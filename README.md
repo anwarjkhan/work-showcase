@@ -2,8 +2,6 @@
 
 A curated collection of independently developed, shareable prototypes, reference implementations, and reusable approaches to AI-enabled delivery, engineering productivity, automation, and portfolio management.
 
-> **Private repository.** Access is by invitation only. Content must be reviewed for ownership, confidentiality and employer policy before sharing with colleagues.
-
 ## Explore
 
 | Area | Purpose |
@@ -35,10 +33,6 @@ cd work-showcase
 
 You can also browse files through GitHub after being granted access.
 
-## Safety and ownership
-
-Do not copy employer-owned code, proprietary templates, internal documents, credentials, production datasets, internal architecture diagrams or confidential information into this repository. Replace any sensitive examples with independently authored material and synthetic data. See [sharing guidelines](docs/sharing-guidelines.md).
-
 ## Licensing
 
-No open-source license has been granted for this repository. Do not assume that access grants redistribution or reuse rights. Any subsequent contribution or transfer to an employer should be explicitly approved and documented.
+No open-source license has been granted for this repository. Do not assume that access grants redistribution or reuse rights.
