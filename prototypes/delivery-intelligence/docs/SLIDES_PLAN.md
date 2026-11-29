@@ -186,9 +186,25 @@ Each kind is one entry in `lib/slides/catalogue.ts`, with the scopes it accepts.
 | Id | Slide | Content |
 |---|---|---|
 | `outcome-summary` | Outcome | Reported status beside acceptance state, weight, due date, owner, work completion |
-| `outcome-criteria` | Acceptance | Criteria with mandatory flag, state, who accepted and when; business acceptance record |
+| `outcome-criteria` | Acceptance | Acceptances with mandatory flag, state, who accepted and when; business acceptance record |
 | `outcome-work` | Work carrying this outcome | Story-level items by Epic; open items; missing reviewer flags |
 | `outcome-evidence` | Evidence | Evidence linked to the outcome, result, date and staleness |
+
+### Blueprint (added 29 Nov 2026)
+
+The Blueprint screen as slides. Scope `{ kind: 'blueprint' }`: configuration, not portfolio records, so these slides cite no records and carry `planned` provenance. Each slide redraws one screen section with the screen's own cards, badges, chips and diagrams (a `canvas` block, section 14).
+
+| Id | Slide | Content |
+|---|---|---|
+| `blueprint-templates` | Three templates side by side | Purpose, hierarchy, issue types and workflow depth per template; the target card outlined in the accent colour |
+| `blueprint-capabilities` | Capabilities by template | Yes, partial or no per capability and template, as the screen's marks |
+| `blueprint-hierarchy` | Current hierarchy and target additions | Today's levels beside the Tech Deliverable type and its many Epics |
+| `blueprint-mapping` | How the two systems map | Portfolio levels, the two joining fields and tracker issue types, either side of the book-of-record boundary |
+| `blueprint-fields` | New fields | Purpose, type, carrying issue types and maintainer per field; continues on a second slide |
+| `blueprint-governance` | Governance work types and automation | Further work types; automation rules as when and then |
+| `blueprint-workflows` | Reusable workflows | Status route and gate per workflow |
+| `blueprint-autonomy` | Agent autonomy by risk tier | Ceiling, description and required evidence per tier |
+| `blueprint-rollout` | Rollout across the estate | Projects by template today; planned waves (placeholders) |
 
 ---
 
@@ -202,6 +218,7 @@ Defined in `lib/slides/compose/packs.ts` as ordered lists of kinds with options.
 | Technology Deliverable | cover, contents, td-verdict, td-readiness, td-outcomes, td-findings, td-plan, td-raid, td-pdlc, td-pod, td-jira-map, td-status, decisions, how-to-read, record-index | Include an outcome summary per outcome; include or omit the status draft |
 | Project | cover, contents, node-overview, node-deliverables, node-disagreements, node-plan, node-risks, decisions, how-to-read, record-index | Append the td-verdict slide for each deliverable |
 | Programme | as Project, plus a projects table on node-overview | Append verdicts for disagreeing deliverables only, or for all |
+| Blueprint | cover, contents, then the nine blueprint slides in screen order | None. No how-to-read, decisions or records-cited slides: it cites no records |
 | Portfolio | cover, contents, portfolio-headline, portfolio-rag, portfolio-disagreements, portfolio-programmes, portfolio-quarter, portfolio-stages, portfolio-hubs, portfolio-findings, portfolio-brief, decisions, how-to-read, record-index | Omit the agent brief; limit tables to the top N rows |
 
 An investment-request pack can follow the Programme pattern later.
@@ -364,4 +381,5 @@ The existing suites (unit, type check, lint, build, browser tests) must still pa
 - **The Node command** takes a project or programme as `pm-node:<record id>`, for example `npm run slides -- --scope pm-node:pm-ccr`; `programme:`, `project:` and `initiative:` prefixes are also accepted.
 - **The deliverable tabs** share one "Add to slides" button that follows the active tab; the Work and Evidence tabs have no slide kind.
 - **`jszip`** is declared as a pinned development dependency because the browser tests open exported files with it.
+- **Canvas blocks** (added with the blueprint pack). A `canvas` block is a list of boxes (fill, border, radius, text runs) and straight rules placed in inches, in colours named by slide palette role. Both renderers draw it natively, so the slide stays editable. `compose/canvas.ts` measures and wraps text with the same rough Arial model as the layout code; `compose/blueprint.test.ts` checks every shape sits inside its canvas and every text box is tall enough for its text. The palette gained `canvas`, `accentSoft` and `accentLine`; the last two are translucent in the app, so the slide uses their solid colour on white, and the theme test checks that.
 - **Checked in LibreOffice, not PowerPoint.** Open the deliverable, programme and portfolio packs in PowerPoint once inside the firm.

@@ -15,6 +15,7 @@ const SCOPES: Record<PackId, SlideScope> = {
   project: { kind: 'pm-node', pmNodeId: 'pm-ccr-exposure' },
   programme: { kind: 'pm-node', pmNodeId: 'pm-ccr' },
   portfolio: { kind: 'portfolio' },
+  blueprint: { kind: 'blueprint' },
 };
 
 describe('determinism', () => {

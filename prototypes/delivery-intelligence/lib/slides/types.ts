@@ -26,9 +26,13 @@ import type {
 // Scopes
 // ---------------------------------------------------------------------------
 
-/** What a slide or pack is about. `pm-node` covers initiative, programme and project. */
+/**
+ * What a slide or pack is about. `pm-node` covers initiative, programme and project.
+ * `blueprint` is the target template design (the Blueprint screen): configuration, not portfolio records.
+ */
 export type SlideScope =
   | { kind: 'portfolio' }
+  | { kind: 'blueprint' }
   | { kind: 'pm-node'; pmNodeId: string }
   | { kind: 'deliverable'; deliverableId: string }
   | { kind: 'outcome'; outcomeId: string };
@@ -68,7 +72,18 @@ export type DeliverableSlideKind =
 
 export type OutcomeSlideKind = 'outcome-summary' | 'outcome-criteria' | 'outcome-work' | 'outcome-evidence';
 
-export type SlideKind = CommonSlideKind | PortfolioSlideKind | NodeSlideKind | DeliverableSlideKind | OutcomeSlideKind;
+export type BlueprintSlideKind =
+  | 'blueprint-templates'
+  | 'blueprint-capabilities'
+  | 'blueprint-hierarchy'
+  | 'blueprint-mapping'
+  | 'blueprint-fields'
+  | 'blueprint-governance'
+  | 'blueprint-workflows'
+  | 'blueprint-autonomy'
+  | 'blueprint-rollout';
+
+export type SlideKind = CommonSlideKind | PortfolioSlideKind | NodeSlideKind | DeliverableSlideKind | OutcomeSlideKind | BlueprintSlideKind;
 
 // ---------------------------------------------------------------------------
 // Layouts (16:9, 13.333 x 7.5 in; regions defined in render/theme.ts)
@@ -168,6 +183,93 @@ export interface DocumentSection {
   sentences: { text: string; cites: number[] }[];
 }
 
+/**
+ * Canvas colours: slide palette roles (render/theme.ts COLOUR_TOKENS), each a
+ * copy of an app theme token. Used only by canvas blocks, which redraw a
+ * screen's visual structure (cards, chips, diagrams) as editable shapes.
+ */
+export type CanvasColour =
+  | 'ink'
+  | 'body'
+  | 'muted'
+  | 'subtle'
+  | 'paper'
+  | 'card'
+  | 'inset'
+  | 'canvas'
+  | 'line'
+  | 'lineStrong'
+  | 'accent'
+  | 'accentSoft'
+  | 'accentLine'
+  | 'heading'
+  | 'greenSoft'
+  | 'greenFg'
+  | 'greenLine'
+  | 'amberSoft'
+  | 'amberFg'
+  | 'amberLine'
+  | 'unknownSoft'
+  | 'unknownFg'
+  | 'unknownLine'
+  | 'chart1'
+  | 'chart2'
+  | 'chart3'
+  | 'chart4'
+  | 'chart5'
+  | 'chart6';
+
+/** A run of text in a canvas box; size in points. */
+export interface CanvasRun {
+  text: string;
+  size: number;
+  bold?: boolean;
+  colour?: CanvasColour;
+  mono?: boolean;
+  /** Upper case with letter spacing, as the app's eyebrow labels. */
+  caps?: boolean;
+}
+
+export interface CanvasParagraph {
+  runs: CanvasRun[];
+  align?: 'left' | 'center' | 'right';
+}
+
+/** Positions and sizes in inches from the canvas's top-left corner. */
+export type CanvasItem =
+  | {
+      kind: 'box';
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      fill?: CanvasColour;
+      line?: CanvasColour;
+      /** Border width in points (default 0.75 when `line` is set). */
+      lineWidth?: number;
+      dashed?: boolean;
+      /** Corner radius in inches; 0 or absent for square corners. */
+      radius?: number;
+      /** The app's soft card shadow. */
+      shadow?: boolean;
+      text?: CanvasParagraph[];
+      /** Inner padding in inches (default 0). */
+      pad?: number;
+      valign?: 'top' | 'middle' | 'bottom';
+    }
+  | {
+      /** A straight horizontal or vertical rule from (x, y) to (x + w, y + h). */
+      kind: 'line';
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      colour: CanvasColour;
+      /** Points. */
+      width: number;
+      dashed?: boolean;
+    };
+
 export type Block =
   | { type: 'kpis'; items: { label: string; value: string; caption?: string; tone?: Tone }[] }
   | { type: 'rag-pair'; reported: RagStatus; reportedText: string; evidence: EvidenceRagStatus; evidenceText: string; disagree: boolean; reason?: string }
@@ -179,7 +281,9 @@ export type Block =
   | { type: 'bullets'; items: { text: string; tone?: Tone }[] }
   | { type: 'text'; text: string; emphasis: 'statement' | 'body' | 'caption' }
   | { type: 'callout'; tone: Tone; title?: string; text: string }
-  | { type: 'document'; sections: DocumentSection[]; label: string };
+  | { type: 'document'; sections: DocumentSection[]; label: string }
+  /** Drawn at `width` x `height` inches, scaled down uniformly when its region is smaller. `label` names it for assistive technology. */
+  | { type: 'canvas'; width: number; height: number; label: string; items: CanvasItem[] };
 
 export type BlockType = Block['type'];
 
@@ -233,7 +337,7 @@ export interface DeckSpec {
 // Catalogue and packs
 // ---------------------------------------------------------------------------
 
-export type PackId = 'outcome' | 'deliverable' | 'project' | 'programme' | 'portfolio';
+export type PackId = 'outcome' | 'deliverable' | 'project' | 'programme' | 'portfolio' | 'blueprint';
 
 export interface PackOptions {
   /** Deliverable pack: add an outcome-summary slide per outcome. */

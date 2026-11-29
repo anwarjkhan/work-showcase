@@ -463,8 +463,67 @@ function DocumentBlock({ b }: { b: BlockOf<'document'> }) {
   );
 }
 
+/** Mirrors drawCanvas in pptx-blocks.ts: same positions, colours, sizes and scale. */
+function Canvas({ b, rect }: { b: BlockOf<'canvas'>; rect: Rect }) {
+  const s = Math.min(1, rect.w / b.width, rect.h / b.height);
+  const pos = (x: number, y: number, w: number, h: number): CSSProperties => ({ position: 'absolute', left: inch(x * s), top: inch(y * s), width: inch(w * s), height: inch(h * s) });
+  return (
+    <div role="img" aria-label={b.label} style={{ position: 'absolute', inset: 0 }}>
+      {b.items.map((it, i) => {
+        if (it.kind === 'line') {
+          const vertical = it.h !== 0;
+          const border = `${inch((it.width * s) / 72)} ${it.dashed ? 'dashed' : 'solid'} ${css(COLOURS[it.colour])}`;
+          return <div key={i} aria-hidden style={{ ...pos(it.x, it.y, it.w, it.h), ...(vertical ? { borderLeft: border } : { borderTop: border }) }} />;
+        }
+        const radius = it.radius ? inch(Math.min(it.radius, it.h / 2, it.w / 2) * s) : 0;
+        return (
+          <div
+            key={i}
+            style={{
+              ...pos(it.x, it.y, it.w, it.h),
+              boxSizing: 'border-box',
+              background: it.fill ? css(COLOURS[it.fill]) : 'transparent',
+              border: it.line ? `${inch(((it.lineWidth ?? 0.75) * s) / 72)} ${it.dashed ? 'dashed' : 'solid'} ${css(COLOURS[it.line])}` : 'none',
+              borderRadius: radius,
+              boxShadow: it.shadow ? `0 ${inch(0.014 * s)} ${inch(0.028 * s)} rgba(11, 26, 51, 0.1)` : 'none',
+              padding: inch((it.pad ?? 0) * s),
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: it.valign === 'middle' ? 'center' : it.valign === 'bottom' ? 'flex-end' : 'flex-start',
+              overflow: 'hidden',
+              lineHeight: 1.2,
+            }}
+          >
+            {it.text?.map((p, pi) => (
+              // The paragraph's own size sets its line height (as in PowerPoint), not the slide's default size.
+              <p key={pi} style={{ margin: 0, textAlign: p.align ?? 'left', fontSize: pt(Math.max(...p.runs.map((r) => r.size)) * s), lineHeight: 1.2 }}>
+                {p.runs.map((r, ri) => (
+                  <span
+                    key={ri}
+                    style={{
+                      fontFamily: r.mono ? `${FONTS.mono}, ui-monospace, monospace` : FONTS.body,
+                      fontSize: pt(r.size * s),
+                      fontWeight: r.bold ? 700 : 400,
+                      color: css(COLOURS[r.colour ?? 'body']),
+                      ...(r.caps ? { textTransform: 'uppercase', letterSpacing: pt(0.8 * s) } : {}),
+                    }}
+                  >
+                    {r.text}
+                  </span>
+                ))}
+              </p>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function HtmlBlock({ block, rect }: { block: Block; rect: Rect }) {
   switch (block.type) {
+    case 'canvas':
+      return <Canvas b={block} rect={rect} />;
     case 'kpis':
       return <Kpis b={block} rect={rect} />;
     case 'rag-pair':

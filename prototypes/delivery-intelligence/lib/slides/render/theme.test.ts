@@ -27,7 +27,17 @@ describe('slide theme', () => {
   it('copies the light-theme colours from app/theme.css exactly', () => {
     const vars = lightThemeVars();
     for (const [role, token] of Object.entries(COLOUR_TOKENS)) {
-      expect(vars.get(token.cssVar), `${role} (${token.cssVar})`).toBe(`#${token.hex.toLowerCase()}`);
+      const value = vars.get(token.cssVar);
+      if ('onPaper' in token && token.onPaper) {
+        // Translucent tokens: the slide uses the solid colour they make on white paper.
+        const m = value?.match(/^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/);
+        expect(m, `${role} (${token.cssVar}) is rgba`).toBeTruthy();
+        const [r, g, b, a] = [Number(m![1]), Number(m![2]), Number(m![3]), Number(m![4])];
+        const hex = [r, g, b].map((ch) => Math.round(255 + (ch - 255) * a).toString(16).padStart(2, '0')).join('');
+        expect(`#${hex}`, `${role} (${token.cssVar}) on paper`).toBe(`#${token.hex.toLowerCase()}`);
+      } else {
+        expect(value, `${role} (${token.cssVar})`).toBe(`#${token.hex.toLowerCase()}`);
+      }
     }
   });
 

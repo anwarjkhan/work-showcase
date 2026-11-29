@@ -12,6 +12,7 @@ const ALL_KINDS: SlideKind[] = [
   'node-overview', 'node-deliverables', 'node-plan', 'node-risks', 'node-disagreements',
   'td-verdict', 'td-readiness', 'td-outcomes', 'td-findings', 'td-plan', 'td-raid', 'td-pdlc', 'td-pod', 'td-jira-map', 'td-status',
   'outcome-summary', 'outcome-criteria', 'outcome-work', 'outcome-evidence',
+  'blueprint-templates', 'blueprint-capabilities', 'blueprint-hierarchy', 'blueprint-mapping', 'blueprint-fields', 'blueprint-governance', 'blueprint-workflows', 'blueprint-autonomy', 'blueprint-rollout',
 ];
 
 describe('catalogue', () => {
@@ -34,8 +35,8 @@ describe('catalogue', () => {
     for (const s of ['portfolio', 'pm-node', 'deliverable', 'outcome'] as const) expect(kindsForScopeKind(s).slice(0, 5)).toEqual(['cover', 'contents', 'how-to-read', 'decisions', 'record-index']);
   });
 
-  it('defines the five packs of section 5 with kinds their scopes accept', () => {
-    expect(PACK_IDS).toEqual(['outcome', 'deliverable', 'project', 'programme', 'portfolio']);
+  it('defines the five packs of section 5 and the blueprint pack, with kinds their scopes accept', () => {
+    expect(PACK_IDS).toEqual(['outcome', 'deliverable', 'project', 'programme', 'portfolio', 'blueprint']);
     for (const id of PACK_IDS) {
       const p = PACKS[id];
       for (const k of p.kinds) expect(p.scopes.some((s) => CATALOGUE[k].scopes.includes(s))).toBe(true);
@@ -43,6 +44,14 @@ describe('catalogue', () => {
     expect(PACKS.deliverable.kinds.length).toBe(15);
     expect(PACKS.portfolio.kinds.length).toBe(14);
     expect(PACKS.project.kinds).toEqual(PACKS.programme.kinds);
+    expect(PACKS.blueprint.kinds).toEqual(['cover', 'contents', ...kindsForScopeKind('blueprint').filter((k) => k.startsWith('blueprint-'))]);
+  });
+
+  it('opens the blueprint with only its own slides plus cover and contents', () => {
+    expect(kindsForScopeKind('blueprint')).toEqual(['cover', 'contents', 'blueprint-templates', 'blueprint-capabilities', 'blueprint-hierarchy', 'blueprint-mapping', 'blueprint-fields', 'blueprint-governance', 'blueprint-workflows', 'blueprint-autonomy', 'blueprint-rollout']);
+    expect(packAcceptsScope('blueprint', { kind: 'blueprint' })).toBe(true);
+    expect(packAcceptsScope('blueprint', { kind: 'portfolio' })).toBe(false);
+    expect(packAcceptsScope('portfolio', { kind: 'blueprint' })).toBe(false);
   });
 
   it('matches PM node levels to packs', () => {

@@ -37,6 +37,8 @@ export function defaultPackFor(scope: SlideScope, ctx: Pick<SlideContext, 'data'
   switch (scope.kind) {
     case 'portfolio':
       return 'portfolio';
+    case 'blueprint':
+      return 'blueprint';
     case 'deliverable':
       return 'deliverable';
     case 'outcome':

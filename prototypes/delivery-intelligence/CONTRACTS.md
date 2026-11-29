@@ -4,7 +4,7 @@ Read with `DESIGN.md` (sections 4 to 6). This file says how to plug into the fou
 
 ## 1. Ownership
 
-- You own only the files listed for your deliverable in `DESIGN.md` section 6. Everything else is read-only for you.
+- You own only the files listed for your deliverable in `DESIGN.md` section 6. 
 - D1 owns, and you must not edit: `package.json` and lockfile, all root config files, `app/layout.tsx`, `app/theme.css`, `app/globals.css`, `components/shell/*`, `lib/types.ts`, `lib/config/*` (except `blueprint.ts` for D11 and `demo-script.ts` for D14), `lib/store/*` (except `actions.ts` for D5), `lib/data/source.ts`, `scripts/*`.
 - Need a new type, label or dependency? Do not add it. Define a local type in your own folder, or raise it with the lead.
 - New components go in your own folder: `components/<area>/`. Shared primitives come from D4 in `components/ui/*` and `components/charts/*`.

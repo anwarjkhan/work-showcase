@@ -10,14 +10,16 @@ import type { PmNodeLevel } from '@/lib/types';
 import type { CatalogueEntry, PackDefinition, PackId, SlideKind, SlideScope, SlideScopeKind } from './types';
 
 const ALL_SCOPES: SlideScopeKind[] = ['portfolio', 'pm-node', 'deliverable', 'outcome'];
+/** Cover and contents also open the blueprint pack; the other common slides are about portfolio records. */
+const WITH_BLUEPRINT: SlideScopeKind[] = [...ALL_SCOPES, 'blueprint'];
 
 const entry = (kind: SlideKind, title: string, description: string, scopes: SlideScopeKind[]): CatalogueEntry => ({ kind, title, description, scopes });
 
 /** Every slide kind, in catalogue order (common, portfolio, node, deliverable, outcome). */
 export const CATALOGUE_LIST: readonly CatalogueEntry[] = [
   // Common
-  entry('cover', 'Cover', 'Scope name and path, as-at date, data source and the prototype marker when synthetic.', ALL_SCOPES),
-  entry('contents', 'Contents', 'Section titles of the pack.', ALL_SCOPES),
+  entry('cover', 'Cover', 'Scope name and path, as-at date, data source and the prototype marker when synthetic.', WITH_BLUEPRINT),
+  entry('contents', 'Contents', 'Section titles of the pack.', WITH_BLUEPRINT),
   entry('how-to-read', 'How to read these measures', 'The three measures, reported against evidence-based status, and what “not computable” means.', ALL_SCOPES),
   entry('decisions', 'Decisions and next steps', 'Editable placeholders, prefilled from the most severe findings that name an action.', ALL_SCOPES),
   entry('record-index', 'Records cited', 'Appendix table of every record cited, with the system it lives in.', ALL_SCOPES),
@@ -53,6 +55,16 @@ export const CATALOGUE_LIST: readonly CatalogueEntry[] = [
   entry('outcome-criteria', 'Acceptance', 'Acceptances with mandatory flag, state, who accepted and when; the business acceptance record.', ['outcome']),
   entry('outcome-work', 'Work carrying this outcome', 'Story-level items by Epic, open items and missing reviewers.', ['outcome']),
   entry('outcome-evidence', 'Evidence', 'Evidence linked to the outcome with result, date and staleness.', ['outcome']),
+  // Blueprint: the target template design, drawn with the Blueprint screen's own cards, chips and diagrams.
+  entry('blueprint-templates', 'Three templates side by side', 'Purpose, hierarchy, issue types and workflow depth of each template, the target highlighted.', ['blueprint']),
+  entry('blueprint-capabilities', 'Capabilities by template', 'Which new-model capabilities each template supports: yes, partial or no.', ['blueprint']),
+  entry('blueprint-hierarchy', 'Current hierarchy and target additions', 'Today’s levels beside the Tech Deliverable type and its many Epics.', ['blueprint']),
+  entry('blueprint-mapping', 'How the two systems map', 'Portfolio levels against tracker issue types, the two joining fields and the book-of-record boundary.', ['blueprint']),
+  entry('blueprint-fields', 'New fields', 'Each new field with its purpose, type, the issue types that carry it and who maintains it.', ['blueprint']),
+  entry('blueprint-governance', 'Governance work types and automation', 'Further work types and the automation rules, written generically.', ['blueprint']),
+  entry('blueprint-workflows', 'Reusable workflows', 'The status route of each workflow and the step that needs evidence or a named person.', ['blueprint']),
+  entry('blueprint-autonomy', 'Agent autonomy by risk tier', 'How far an agent may act at each work-item risk tier, and the evidence each tier requires.', ['blueprint']),
+  entry('blueprint-rollout', 'Rollout across the estate', 'Projects by template today and the planned waves to the target template (placeholders).', ['blueprint']),
 ];
 
 export const CATALOGUE: Readonly<Record<SlideKind, CatalogueEntry>> = Object.fromEntries(CATALOGUE_LIST.map((e) => [e.kind, e])) as Record<SlideKind, CatalogueEntry>;
@@ -132,9 +144,27 @@ export const PACKS: Readonly<Record<PackId, PackDefinition>> = {
       'record-index',
     ],
   },
+  blueprint: {
+    id: 'blueprint',
+    title: 'Blueprint pack',
+    scopes: ['blueprint'],
+    kinds: [
+      'cover',
+      'contents',
+      'blueprint-templates',
+      'blueprint-capabilities',
+      'blueprint-hierarchy',
+      'blueprint-mapping',
+      'blueprint-fields',
+      'blueprint-governance',
+      'blueprint-workflows',
+      'blueprint-autonomy',
+      'blueprint-rollout',
+    ],
+  },
 };
 
-export const PACK_IDS: PackId[] = ['outcome', 'deliverable', 'project', 'programme', 'portfolio'];
+export const PACK_IDS: PackId[] = ['outcome', 'deliverable', 'project', 'programme', 'portfolio', 'blueprint'];
 
 /** Pack for a PM node level: projects use the project pack; programmes and initiatives the programme pack. */
 export function packForNodeLevel(level: PmNodeLevel): PackId {

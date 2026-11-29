@@ -10,6 +10,7 @@ import { catalogueEntry, PACKS } from '../../catalogue';
 import { recordInfo, scopeName, scopePath, scopeRecord, scopeRef, type Citation, type SlideEnv } from '../../extract';
 import type { SlideScope } from '../../types';
 import { at, bullets, callout, col, makeSlide, table, text, TITLE_TARGET, type SlideBuilder } from '../kit';
+import { blueprintCoverLead } from './blueprint';
 import { DRAFT_LABEL } from './shared';
 
 const pts = () => terms.systems['portfolio-system'];
@@ -19,6 +20,25 @@ export const cover: SlideBuilder = (input) => {
   const { env, scope } = input;
   const meta = env.extras.meta;
   const asOf = formatDate(env.asOf);
+  if (scope.kind === 'blueprint') {
+    // The blueprint is a design, not portfolio records: no data source, a planned-design marker instead.
+    return [
+      makeSlide(input, {
+        kind: 'cover',
+        title: scopeName(env, scope),
+        subtitle: input.pack?.title ?? terms.app.name,
+        layout: 'cover',
+        blocks: [
+          at('main', text(blueprintCoverLead(), 'body')),
+          at('main', text(`As at ${asOf} · ${scopePath(env, scope)}. Estate figures are round placeholders.`, 'caption')),
+          at('main', callout('accent', 'A proposed design for discussion, not a configured template.', 'Planned')),
+        ],
+        say: `This deck walks through the ${terms.templates.target.toLowerCase()}: what it adds to ${jira()}, how it joins the ${pts().toLowerCase()}, and how it rolls out across the estate.`,
+        refs: [],
+        provenance: ['planned'],
+      }),
+    ];
+  }
   const source = env.synthetic ? `${terms.app.demoNotice}.` : `${pts()} and ${jira()}, extracted ${formatDate(meta.generatedAt)}.`;
   const record = scopeRecord(scope);
   const name = scopeName(env, scope);
@@ -44,7 +64,7 @@ export const cover: SlideBuilder = (input) => {
 
 /** Section titles of the scope's default pack, for a contents slide built outside a pack. */
 function defaultSections(scope: SlideScope): string[] {
-  const id = scope.kind === 'portfolio' ? 'portfolio' : scope.kind === 'deliverable' ? 'deliverable' : scope.kind === 'outcome' ? 'outcome' : 'programme';
+  const id = scope.kind === 'portfolio' ? 'portfolio' : scope.kind === 'blueprint' ? 'blueprint' : scope.kind === 'deliverable' ? 'deliverable' : scope.kind === 'outcome' ? 'outcome' : 'programme';
   return PACKS[id].kinds.filter((k) => k !== 'cover' && k !== 'contents').map((k) => catalogueEntry(k).title);
 }
 
@@ -110,6 +130,8 @@ function findingsFor(env: SlideEnv, scope: SlideScope): Finding[] {
   switch (scope.kind) {
     case 'portfolio':
       return all;
+    case 'blueprint':
+      return [];
     case 'deliverable':
       return all.filter((f) => f.deliverableId === scope.deliverableId);
     case 'outcome':

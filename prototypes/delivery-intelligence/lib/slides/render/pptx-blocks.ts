@@ -7,7 +7,7 @@
  * here passes a URL or a file path to the library.
  */
 import type PptxGenJS from 'pptxgenjs';
-import type { Block, Cell, MeasureView, ReadinessView, Tone } from '@/lib/slides/types';
+import type { Block, CanvasParagraph, Cell, MeasureView, ReadinessView, Tone } from '@/lib/slides/types';
 import { estimateLines, measuresStacked, ragChipWidth } from './layout';
 import {
   CHART_PALETTE,
@@ -531,8 +531,78 @@ function drawDocument(ctx: DrawContext, slide: Slide, b: BlockOf<'document'>, re
 
 // ---------------------------------------------------------------------------
 
+// --- Canvas: a screen's visual structure as native, editable shapes -------------
+
+/** Text runs for a canvas box: one paragraph per entry, sizes scaled with the canvas. */
+function canvasRuns(paragraphs: readonly CanvasParagraph[], s: number): Run[] {
+  const out: Run[] = [];
+  paragraphs.forEach((p, pi) => {
+    p.runs.forEach((r, ri) => {
+      out.push({
+        text: r.caps ? r.text.toUpperCase() : r.text,
+        options: {
+          fontFace: r.mono ? FONTS.mono : FONTS.body,
+          fontSize: Math.round(r.size * s * 2) / 2,
+          bold: Boolean(r.bold),
+          color: COLOURS[r.colour ?? 'body'],
+          ...(r.caps ? { charSpacing: 0.8 * s } : {}),
+          ...(p.align ? { align: p.align } : {}),
+          ...(ri === p.runs.length - 1 && pi < paragraphs.length - 1 ? { breakLine: true } : {}),
+        },
+      });
+    });
+  });
+  return out;
+}
+
+function drawCanvas(ctx: DrawContext, slide: Slide, b: BlockOf<'canvas'>, rect: Rect) {
+  const s = Math.min(1, rect.w / b.width, rect.h / b.height);
+  if (s < 0.999) ctx.warn(`${ctx.slideId}: canvas "${b.label}" scaled to ${Math.round(s * 100)}% to fit its region`);
+  const X = (v: number) => rect.x + v * s;
+  const Y = (v: number) => rect.y + v * s;
+  for (const it of b.items) {
+    if (it.kind === 'line') {
+      slide.addShape(ctx.pptx.ShapeType.line, {
+        x: X(it.x),
+        y: Y(it.y),
+        w: it.w * s,
+        h: it.h * s,
+        line: { color: COLOURS[it.colour], width: it.width * s, dashType: it.dashed ? 'dash' : 'solid' },
+      });
+      continue;
+    }
+    const shape = it.radius ? ctx.pptx.ShapeType.roundRect : ctx.pptx.ShapeType.rect;
+    const geometry = {
+      x: X(it.x),
+      y: Y(it.y),
+      w: it.w * s,
+      h: it.h * s,
+      ...(it.radius ? { rectRadius: Math.min(it.radius, it.h / 2, it.w / 2) * s } : {}),
+      fill: it.fill ? { color: COLOURS[it.fill] } : { type: 'none' as const },
+      line: it.line ? { color: COLOURS[it.line], width: (it.lineWidth ?? 0.75) * s, dashType: it.dashed ? ('dash' as const) : ('solid' as const) } : { type: 'none' as const },
+      ...(it.shadow ? { shadow: { type: 'outer' as const, color: COLOURS.body, opacity: 0.1, blur: 2, offset: 1, angle: 90 } } : {}),
+    };
+    if (it.text?.length) {
+      const pad = (it.pad ?? 0) * s * 72;
+      slide.addText(canvasRuns(it.text, s), {
+        ...geometry,
+        shape,
+        fontFace: FONTS.body,
+        margin: [pad, pad, pad, pad],
+        valign: it.valign ?? 'top',
+        fit: 'none',
+        lineSpacingMultiple: 1.0,
+      });
+    } else {
+      slide.addShape(shape, geometry);
+    }
+  }
+}
+
 export function drawBlock(ctx: DrawContext, slide: Slide, block: Block, rect: Rect): void {
   switch (block.type) {
+    case 'canvas':
+      return drawCanvas(ctx, slide, block, rect);
     case 'kpis':
       return drawKpis(ctx, slide, block, rect);
     case 'rag-pair':

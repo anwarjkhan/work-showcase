@@ -25,7 +25,7 @@ export interface ExportPackProps {
 }
 
 /** Pack for scopes whose pack does not depend on data; programme and project nodes are resolved in the dialog. */
-const KIND_PACK = { portfolio: 'portfolio', deliverable: 'deliverable', outcome: 'outcome' } as const;
+const KIND_PACK = { portfolio: 'portfolio', blueprint: 'blueprint', deliverable: 'deliverable', outcome: 'outcome' } as const;
 
 /**
  * "Export pack" button. Opens a small dialog with the pack's options and an

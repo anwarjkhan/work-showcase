@@ -28,6 +28,7 @@ describe('no internal ids or "hero" in user-visible text', () => {
       const ctx = syntheticContext(withDrafts);
       const scopes: SlideScope[] = [
         { kind: 'portfolio' },
+        { kind: 'blueprint' },
         ...ctx.data.pmNodes.map((n) => ({ kind: 'pm-node' as const, pmNodeId: n.id })),
         ...ctx.data.deliverables.map((d) => ({ kind: 'deliverable' as const, deliverableId: d.id })),
         ...ctx.data.outcomes.map((o) => ({ kind: 'outcome' as const, outcomeId: o.id })),

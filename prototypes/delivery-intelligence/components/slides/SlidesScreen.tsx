@@ -17,7 +17,7 @@ import { availableKinds, buildDeck, buildPackDeck, buildSlides, CATALOGUE, defau
 import type { DeckSpec, PackId, PackOptions, SlideKind, SlideScope } from '@/lib/slides';
 import { DeckPreviewGrid } from '@/lib/slides/render/html';
 import { moveInBasket, removeFromBasket, useBasket } from './basket';
-import { entityOptions, parseHash, SCOPE_TYPES, scopeTypeOf, type BuildMode, type ScopeType } from './builder-model';
+import { entityOptions, parseHash, SCOPE_TYPES, scopeTypeOf, SINGLE_SCOPES, type BuildMode, type ScopeType } from './builder-model';
 import { EntityPicker } from './EntityPicker';
 import { ExportStatus } from './ExportStatus';
 import { OrderList } from './OrderList';
@@ -66,6 +66,7 @@ export function SlidesScreen() {
     } else if (t.scope) {
       const exists =
         t.scope.kind === 'portfolio' ||
+        t.scope.kind === 'blueprint' ||
         (t.scope.kind === 'pm-node' && data.pmNodes.some((n) => n.id === (t.scope as { pmNodeId: string }).pmNodeId)) ||
         (t.scope.kind === 'deliverable' && data.deliverables.some((d) => d.id === (t.scope as { deliverableId: string }).deliverableId)) ||
         (t.scope.kind === 'outcome' && data.outcomes.some((o) => o.id === (t.scope as { outcomeId: string }).outcomeId));
@@ -88,8 +89,8 @@ export function SlidesScreen() {
   const selectType = (type: ScopeType) => {
     if (type === choice.type) return;
     const first = entityOptions(data, type)[0];
-    const next = type === 'portfolio' ? ({ kind: 'portfolio' } as SlideScope) : null;
-    setChoice((c) => ({ ...c, type, scope: next ?? c.scope, picked: [], problem: null, mode: c.mode === 'basket' ? 'pack' : c.mode }));
+    const next = SINGLE_SCOPES[type] ?? null;
+    setChoice((c) => ({ ...c, type, scope: next ?? c.scope, pack: next ? defaultPackFor(next, ctx) : c.pack, picked: [], problem: null, mode: c.mode === 'basket' ? 'pack' : c.mode }));
     if (!next && first) selectEntity(first.key, type);
   };
   const selectEntity = (key: string, type: ScopeType = choice.type) => {
@@ -179,7 +180,7 @@ export function SlidesScreen() {
                       </Chip>
                     ))}
                   </div>
-                  {choice.type !== 'portfolio' ? (
+                  {!SINGLE_SCOPES[choice.type] ? (
                     <EntityPicker options={options_} value={chosenKey} onChange={(k) => selectEntity(k)} label={types.find((t) => t.id === choice.type)?.noun ?? 'records'} />
                   ) : null}
                 </div>

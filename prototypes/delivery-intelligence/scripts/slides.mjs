@@ -2,7 +2,7 @@
 //
 //   npm run slides -- --scope deliverable:td-1001 [--pack deliverable] [--kinds td-verdict,td-plan] [--out <dir>]
 //
-// Scopes: portfolio | deliverable:<id> | outcome:<id> | pm-node:<id> (also
+// Scopes: portfolio | blueprint | deliverable:<id> | outcome:<id> | pm-node:<id> (also
 // programme:<id>, project:<id>, initiative:<id>). With --kinds the named slide
 // kinds are built; otherwise --pack (default: the pack for the scope). The file
 // is written to --out (default out/slides, which is git-ignored; note that
@@ -100,7 +100,7 @@ const { values: args } = parseArgs({
   strict: true,
 });
 
-const USAGE = 'usage: npm run slides -- --scope <portfolio|deliverable:ID|outcome:ID|pm-node:ID> [--pack ID] [--kinds a,b] [--out DIR] [--no-agent-narrative]';
+const USAGE = 'usage: npm run slides -- --scope <portfolio|blueprint|deliverable:ID|outcome:ID|pm-node:ID> [--pack ID] [--kinds a,b] [--out DIR] [--no-agent-narrative]';
 if (args.help) {
   console.log(USAGE);
   process.exit(0);
@@ -109,6 +109,7 @@ if (!args.scope) fail(`--scope is required.\n${USAGE}`);
 
 function parseScope(text) {
   if (text === 'portfolio') return { kind: 'portfolio' };
+  if (text === 'blueprint') return { kind: 'blueprint' };
   const at = text.indexOf(':');
   if (at < 1) fail(`cannot read scope "${text}".\n${USAGE}`);
   const kind = text.slice(0, at);

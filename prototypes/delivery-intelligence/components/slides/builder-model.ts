@@ -7,7 +7,7 @@ import type { PackId, SlideScope } from '@/lib/slides';
 import type { PortfolioData } from '@/lib/types';
 import type { PickerOption } from './EntityPicker';
 
-export type ScopeType = 'portfolio' | 'programme' | 'project' | 'deliverable' | 'outcome';
+export type ScopeType = 'portfolio' | 'programme' | 'project' | 'deliverable' | 'outcome' | 'blueprint';
 export type BuildMode = 'pack' | 'pick' | 'basket';
 
 export const SCOPE_TYPES: { id: ScopeType; label: string; noun: string }[] = [
@@ -16,7 +16,11 @@ export const SCOPE_TYPES: { id: ScopeType; label: string; noun: string }[] = [
   { id: 'project', label: 'Project', noun: 'projects' },
   { id: 'deliverable', label: 'Deliverable', noun: 'deliverables' },
   { id: 'outcome', label: 'Outcome', noun: 'outcomes' },
+  { id: 'blueprint', label: 'Blueprint', noun: 'blueprint' },
 ];
+
+/** Scope types that are a single thing (no record to pick), with their one scope. */
+export const SINGLE_SCOPES: Partial<Record<ScopeType, SlideScope>> = { portfolio: { kind: 'portfolio' }, blueprint: { kind: 'blueprint' } };
 
 export interface HashTarget {
   basket: boolean;
@@ -57,6 +61,8 @@ export function entityOptions(data: PortfolioData, type: ScopeType): PickerOptio
   switch (type) {
     case 'portfolio':
       return [{ key: 'portfolio', label: 'The whole portfolio' }];
+    case 'blueprint':
+      return [{ key: 'blueprint', label: 'The target template blueprint' }];
     case 'programme':
     case 'project': {
       const wanted = type === 'project' ? ['project'] : ['programme', 'initiative'];

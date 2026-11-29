@@ -65,21 +65,23 @@ test('hierarchy: both sections collapse and expand, and the explorer box uses mo
   const box = await scroll.boundingBox();
   expect(box!.height, 'explorer box height at 1920x1080').toBeGreaterThan(700);
 
-  for (const id of ['hierarchy-diagram', 'hierarchy-explorer']) {
+  // The overview starts hidden; the presenter opens it when needed.
+  const top = () => scroll.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  const hiddenTop = await top();
+  for (const [id, startsOpen] of [['hierarchy-diagram', false], ['hierarchy-explorer', true]] as const) {
     const section = page.getByTestId(id);
     const toggle = page.getByTestId(`${id}-toggle`);
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(section).toHaveAttribute('data-open', String(startsOpen));
+    await expect(toggle).toHaveAttribute('aria-expanded', String(startsOpen));
+    await expect(toggle).toContainText(startsOpen ? 'Hide' : 'Show');
     await toggle.click();
-    await expect(section).toHaveAttribute('data-open', 'false');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(toggle).toContainText('Show');
+    await expect(section).toHaveAttribute('data-open', String(!startsOpen));
+    await expect(toggle).toHaveAttribute('aria-expanded', String(!startsOpen));
     await toggle.click();
-    await expect(section).toHaveAttribute('data-open', 'true');
+    await expect(section).toHaveAttribute('data-open', String(startsOpen));
   }
-  // With the diagram hidden the explorer moves up the page.
+  // Opening the overview pushes the explorer down the page.
   // Measured from the top of the page, so scrolling does not affect it.
-  const top = () => scroll.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
-  const before = await top();
   await page.getByTestId('hierarchy-diagram-toggle').click();
-  await expect.poll(top).toBeLessThan(before - 100);
+  await expect.poll(top).toBeGreaterThan(hiddenTop + 100);
 });

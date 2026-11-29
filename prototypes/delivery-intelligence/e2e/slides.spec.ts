@@ -44,6 +44,38 @@ test('deliverable pack: exported from the TD-1001 page, 18 or more slides, first
   expectClean(w);
 });
 
+test('blueprint pack: exported from the Blueprint screen, and built in the slide builder', async ({ page }) => {
+  const w = watch(page);
+  await open(page, '/blueprint/');
+  await page.getByTestId('blueprint-screen').getByTestId('export-pack').click();
+  const dialog = page.getByRole('dialog', { name: 'Blueprint pack' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('pack-preview').getByRole('group', { name: /Slide 3: Three templates/ })).toBeVisible();
+  // The slide redraws the screen: its diagram is labelled, not a picture of text.
+  await expect(dialog.getByRole('img', { name: /Three template cards/ })).toBeVisible();
+
+  const deck = await exportAndRead(page, () => dialog.getByTestId('export-pack-go').click());
+  expect(deck.name).toBe('Blueprint-blueprint-pack-2027-03-08.pptx');
+  expect(deck.slides.length).toBe(12);
+  expect(deck.slides[0]!.join(' ')).toContain('Jira template blueprint');
+  // Editable text, as on screen: the capability marks and the mapping joins.
+  const text = deck.slides.map((s) => s.join(' ')).join('\n');
+  for (const t of ['● Yes', '▲ Partial', '○ No', '↔ Deliverable ID', '↔ Outcome ID', 'Workflow depth'.toUpperCase()]) expect(text).toContain(t);
+  await page.keyboard.press('Escape');
+
+  // The same pack from the builder: the Blueprint scope chip and its only pack.
+  await page.getByTestId('blueprint-open-builder').click();
+  await expect(page.getByTestId('slides-screen')).toBeVisible();
+  await expect(page.getByTestId('scope-type-blueprint')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('pack-blueprint')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('entity-search')).toHaveCount(0);
+  await expect(page.getByTestId('slide-thumb')).toHaveCount(12);
+  await page.getByTestId('mode-pick').click();
+  await expect(page.getByTestId('pick-blueprint-mapping')).toBeVisible();
+  await expect(page.getByTestId('pick-how-to-read')).toHaveCount(0);
+  expectClean(w);
+});
+
 test('basket: three slides from three screens, reorder, export keeps count and order, survives navigation', async ({ page }) => {
   const w = watch(page);
   await open(page, '/');

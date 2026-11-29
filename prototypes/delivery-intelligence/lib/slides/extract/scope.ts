@@ -8,11 +8,16 @@ import type { EntityRef, PmNode } from '@/lib/types';
 import type { SlideScope } from '../types';
 import type { SlideEnv } from './common';
 
+/** Name of the blueprint scope, e.g. "Jira template blueprint". */
+export const BLUEPRINT_NAME = (): string => `${terms.systems['work-tracker']} template blueprint`;
+
 /** Stable key, e.g. "deliverable:td-1001" (the same form as the builder's `#scope=` hash). */
 export function scopeKey(scope: SlideScope): string {
   switch (scope.kind) {
     case 'portfolio':
       return 'portfolio';
+    case 'blueprint':
+      return 'blueprint';
     case 'pm-node':
       return `pm-node:${scope.pmNodeId}`;
     case 'deliverable':
@@ -25,6 +30,7 @@ export function scopeKey(scope: SlideScope): string {
 /** Parses a scope key back into a scope (null when malformed). */
 export function parseScopeKey(key: string): SlideScope | null {
   if (key === 'portfolio') return { kind: 'portfolio' };
+  if (key === 'blueprint') return { kind: 'blueprint' };
   const at = key.indexOf(':');
   if (at < 0) return null;
   const kind = key.slice(0, at);
@@ -64,6 +70,8 @@ export function scopeRef(env: SlideEnv, scope: SlideScope): string {
   switch (scope.kind) {
     case 'portfolio':
       return 'Portfolio';
+    case 'blueprint':
+      return 'Blueprint';
     case 'pm-node':
       return env.idx.pmNodes.get(scope.pmNodeId)?.ref ?? terms.hierarchy.programme;
     case 'deliverable':
@@ -78,6 +86,8 @@ export function scopeName(env: SlideEnv, scope: SlideScope): string {
   switch (scope.kind) {
     case 'portfolio':
       return 'Portfolio';
+    case 'blueprint':
+      return BLUEPRINT_NAME();
     case 'pm-node': {
       const n = env.idx.pmNodes.get(scope.pmNodeId);
       return n ? `${n.ref} ${n.title}` : scopeRef(env, scope);
@@ -108,6 +118,8 @@ export function scopePath(env: SlideEnv, scope: SlideScope): string {
   switch (scope.kind) {
     case 'portfolio':
       return 'The whole portfolio';
+    case 'blueprint':
+      return `${terms.templates.target} · planned design for the ${terms.systems['work-tracker']} estate`;
     case 'pm-node': {
       const chain = nodeChain(env, scope.pmNodeId);
       const ir = chain[0] ? env.idx.investmentRequests.get(chain[0].investmentRequestId) : undefined;
@@ -134,6 +146,7 @@ export function scopePath(env: SlideEnv, scope: SlideScope): string {
 export function scopeRecord(scope: SlideScope): EntityRef | null {
   switch (scope.kind) {
     case 'portfolio':
+    case 'blueprint':
       return null;
     case 'pm-node':
       return { kind: 'pm-node', id: scope.pmNodeId };

@@ -5,6 +5,7 @@
  */
 import type { SlideKind } from '../../types';
 import type { SlideBuilder } from '../kit';
+import { blueprintAutonomy, blueprintCapabilities, blueprintFields, blueprintGovernance, blueprintHierarchy, blueprintMapping, blueprintRollout, blueprintTemplates, blueprintWorkflows } from './blueprint';
 import { contents, cover, decisions, howToRead, recordIndex } from './common';
 import { tdFindings, tdOutcomes, tdPlan, tdReadiness, tdVerdict } from './deliverable';
 import { tdJiraMap, tdPdlc, tdPod, tdRaid, tdStatus } from './deliverable-more';
@@ -47,4 +48,13 @@ export const BUILDERS: Readonly<Record<SlideKind, SlideBuilder>> = {
   'outcome-criteria': outcomeCriteria,
   'outcome-work': outcomeWork,
   'outcome-evidence': outcomeEvidence,
+  'blueprint-templates': blueprintTemplates,
+  'blueprint-capabilities': blueprintCapabilities,
+  'blueprint-hierarchy': blueprintHierarchy,
+  'blueprint-mapping': blueprintMapping,
+  'blueprint-fields': blueprintFields,
+  'blueprint-governance': blueprintGovernance,
+  'blueprint-workflows': blueprintWorkflows,
+  'blueprint-autonomy': blueprintAutonomy,
+  'blueprint-rollout': blueprintRollout,
 };

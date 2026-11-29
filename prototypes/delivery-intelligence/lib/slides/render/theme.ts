@@ -32,9 +32,11 @@ const CONTENT_W = SLIDE_W - 2 * MARGIN_X;
 interface ColourToken {
   hex: string;
   cssVar: string;
+  /** The token is translucent (rgba); `hex` is its solid colour on white paper. */
+  onPaper?: boolean;
 }
 
-const c = (hex: string, cssVar: string): ColourToken => ({ hex, cssVar });
+const c = (hex: string, cssVar: string, onPaper?: boolean): ColourToken => (onPaper ? { hex, cssVar, onPaper } : { hex, cssVar });
 
 /** Every colour the slides use, keyed by role, with the app token it copies. */
 export const COLOUR_TOKENS = {
@@ -45,11 +47,14 @@ export const COLOUR_TOKENS = {
   paper: c('FFFFFF', '--di-surface'),
   card: c('F8FAFD', '--di-surface-2'),
   inset: c('EEF2F8', '--di-inset'),
+  canvas: c('F3F5F9', '--di-canvas'),
   line: c('E0E6EF', '--di-line'),
   lineStrong: c('C9D3E1', '--di-line-strong'),
   heading: c('1450D8', '--di-heading'),
   accent: c('1A5CFF', '--di-accent'),
   accentStrong: c('0F47D6', '--di-accent-strong'),
+  accentSoft: c('EAF0FF', '--di-accent-soft', true),
+  accentLine: c('B6CBFF', '--di-accent-line', true),
   navy: c('0A1730', '--di-nav-bg'),
   red: c('D1343D', '--di-status-red'),
   redSoft: c('FDEEEE', '--di-status-red-soft'),
@@ -153,6 +158,8 @@ export function toneLabel(tone: Tone | undefined): string {
 export const FONTS = {
   heading: 'Arial',
   body: 'Arial',
+  /** Field types and record keys, as the app shows them in mono. */
+  mono: 'Consolas',
 } as const;
 
 /** Plan section 6: titles 24 to 28 pt, body at least 12 pt, tables at least 11 pt. */

@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { ArrowLeftRight, Bot, Eye, HandHelping, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
 import { BarChart, Legend, StackedBar, chartColor } from '@/components/charts';
 import { ProvenanceBadge, ProvenanceBadges } from '@/components/shell';
+import { ExportPack } from '@/components/slides/ExportPack';
 import { DemoNote, Badge, Card, DataTable, Section, StatTile, cx, type Column } from '@/components/ui';
 import {
   AUTOMATION_RULES,
@@ -36,7 +38,13 @@ export function BlueprintScreen() {
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           We own the {tracker} templates for a large project estate, so we can make the new model real. This is the target template.
         </p>
-        <ProvenanceBadges kinds={['planned', 'sample']} />
+        <div className="flex flex-wrap items-center gap-3">
+          <ProvenanceBadges kinds={['planned', 'sample']} />
+          <ExportPack text scope={{ kind: 'blueprint' }} />
+          <Link href="/slides/#scope=blueprint&pack=blueprint" className="text-[13px] font-medium text-accent underline-offset-2 hover:underline" data-testid="blueprint-open-builder">
+            Open in slide builder
+          </Link>
+        </div>
       </div>
 
       <Section title="Three templates side by side" description="What each is for, how deep it goes, and which new-model capabilities it can support.">

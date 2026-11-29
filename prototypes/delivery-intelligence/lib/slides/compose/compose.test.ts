@@ -18,6 +18,8 @@ const scopesOf = (kind: SlideScope['kind']): SlideScope[] => {
   switch (kind) {
     case 'portfolio':
       return [{ kind: 'portfolio' }];
+    case 'blueprint':
+      return [{ kind: 'blueprint' }];
     case 'pm-node':
       return data.pmNodes.map((n) => ({ kind: 'pm-node', pmNodeId: n.id }));
     case 'deliverable':
@@ -164,6 +166,7 @@ describe('packs', () => {
     project: [{ kind: 'pm-node', pmNodeId: 'pm-ccr-exposure' }],
     programme: [{ kind: 'pm-node', pmNodeId: 'pm-ccr' }, { kind: 'pm-node', pmNodeId: 'pm-ledger-init' }],
     portfolio: [{ kind: 'portfolio' }],
+    blueprint: [{ kind: 'blueprint' }],
   };
   const optionSets: PackOptions[] = [
     {},
@@ -190,7 +193,8 @@ describe('packs', () => {
             const defined = PACKS[packId].kinds.filter((k) => kinds.includes(k));
             expect(kinds.filter((k) => PACKS[packId].kinds.includes(k) && k !== 'td-verdict')).toEqual(defined.filter((k) => k !== 'td-verdict'));
             expect(slides[0]?.kind).toBe('cover');
-            expect(slides.at(-1)?.kind).toBe('record-index');
+            // Record packs end with the records cited; the blueprint is configuration and cites no records.
+            expect(slides.at(-1)?.kind).toBe(packId === 'blueprint' ? 'blueprint-rollout' : 'record-index');
             if (options.topN) for (const s of slides) if (s.kind !== 'record-index') for (const b of s.blocks) if (b.block.type === 'table') expect(b.block.rows.length).toBeLessThanOrEqual(options.topN);
           }
         }

@@ -203,7 +203,7 @@
           }
         }
       ],
-      "notes": "TD-1001 is reported Green; the evidence says Red. Work completion is 82%, 1 of 4 outcomes are accepted and readiness is not ready; each measure moves only with its own evidence.\n\nRecords: TD-1001, CCR-R-07, CCR-301, RUN-5521, CCR-203, TD-1016, OC-1001-2, OC-1001-2 criterion 1, OC-1001-2 criterion 2, OC-1001-2 criterion 3, CCR-104, CCR-105, CCR-106, CCR-201, CCR-202, OC-1001-3, OC-1001-3 criterion 1, OC-1001-3 criterion 2, CCR-204, CCR-205, CCR-206, CCR-207, CCR-302, CCR-303\n\nFurther reasons:\n- 2 high findings (R11: Outcome reported on track or complete with no acceptance recorded). First: Outcome “Stressed exposures reconcile between the risk engine and the reporting layer” (TD-1001) is reported on track in Portfolio system, due 7 days ago, with no acceptance recorded: only 0 of 3 mandatory criteria are accepted and no business acceptance record is held.\n\nShortened on the slide:\n- TD-1001 is reported Green in Portfolio system, but critical dependency “Stressed market-data extract for scenario reconciliation” from TD-1016 (Singapore) is 9 days late (needed by 27 Feb 2027, committed for 8 Mar 2027).\n- Required test result “Reconciliation regression suite” for TD-1001 is failing (Test automation RUN-5521, 5 Mar 2027); T3 High needs it passing before release.",
+      "notes": "TD-1001 is reported Green; the evidence says Red. Work completion is 82%, 1 of 4 outcomes are accepted and readiness is not ready; each measure moves only with its own evidence.\n\nRecords: TD-1001, CCR-R-07, CCR-301, RUN-5521, CCR-203, TD-1016, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, CCR-104, CCR-105, CCR-106, CCR-201, CCR-202, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, CCR-204, CCR-205, CCR-206, CCR-207, CCR-302, CCR-303\n\nFurther reasons:\n- 2 high findings (R11: Outcome reported on track or complete with no acceptance recorded). First: Outcome “Stressed exposures reconcile between the risk engine and the reporting layer” (TD-1001) is reported on track in Portfolio system, due 7 days ago, with no acceptance recorded: only 0 of 3 mandatory acceptances are accepted and no business acceptance record is held.\n\nShortened on the slide:\n- TD-1001 is reported Green in Portfolio system, but critical dependency “Stressed market-data extract for scenario reconciliation” from TD-1016 (Singapore) is 9 days late (needed by 27 Feb 2027, committed for 8 Mar 2027).\n- Required test result “Reconciliation regression suite” for TD-1001 is failing (Test automation RUN-5521, 5 Mar 2027); T3 High needs it passing before release.",
       "citations": [
         {
           "ref": {
@@ -266,7 +266,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-1"
           },
-          "label": "OC-1001-2 criterion 1",
+          "label": "OC-1001-2 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -274,7 +274,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-2"
           },
-          "label": "OC-1001-2 criterion 2",
+          "label": "OC-1001-2 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -282,7 +282,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-3"
           },
-          "label": "OC-1001-2 criterion 3",
+          "label": "OC-1001-2 acceptance 3",
           "system": "Portfolio system"
         },
         {
@@ -338,7 +338,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-1"
           },
-          "label": "OC-1001-3 criterion 1",
+          "label": "OC-1001-3 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -346,7 +346,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-2"
           },
-          "label": "OC-1001-3 criterion 2",
+          "label": "OC-1001-3 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -869,7 +869,7 @@
                 },
                 "R11",
                 "Outcome “Stressed exposures reconcile between the risk engine and the reporting layer” (TD-1001) is reported on track i…",
-                "OC-1001-2, OC-1001-2 criterion 1, OC-10…"
+                "OC-1001-2, OC-1001-2 acceptance 1, OC-1…"
               ],
               [
                 {
@@ -878,7 +878,7 @@
                 },
                 "R11",
                 "Outcome “Reconciliation breaks explained to risk users” (TD-1001) is reported on track in Portfolio system, due 3 days…",
-                "OC-1001-3, OC-1001-3 criterion 1, OC-10…"
+                "OC-1001-3, OC-1001-3 acceptance 1, OC-1…"
               ],
               [
                 {
@@ -903,7 +903,7 @@
           }
         }
       ],
-      "notes": "These findings drive the evidence-based status: critical findings make it Red, high findings Amber. Most severe first.\n\nRecords: TD-1001, CCR-R-07, CCR-301, RUN-5521, CCR-203, TD-1016, OC-1001-2, OC-1001-2 criterion 1, OC-1001-2 criterion 2, OC-1001-2 criterion 3, CCR-104, CCR-105, CCR-106, CCR-201, CCR-202, OC-1001-3, OC-1001-3 criterion 1, OC-1001-3 criterion 2, CCR-204, CCR-205, CCR-206, CCR-207, CCR-302, CCR-303, CCR-R-07\n\nShortened on the slide:\n- TD-1001 is reported Green in Portfolio system, but critical dependency “Stressed market-data extract for scenario reconciliation” from TD-1016 (Singapore) is 9 days late (needed by 27 Feb 2027, committed for 8 Mar 2027).\n- Required test result “Reconciliation regression suite” for TD-1001 is failing (Test automation RUN-5521, 5 Mar 2027); T3 High needs it passing before release.\n- “Stressed market-data extract for scenario reconciliation” is committed for 8 Mar 2027, 9 days after TD-1001 needs it (27 Feb 2027); provider TD-1016.\n- Outcome “Stressed exposures reconcile between the risk engine and the reporting layer” (TD-1001) is reported on track in Portfolio system, due 7 days ago, with no acceptance recorded: only 0 of 3 mandatory criteria are accepted and no business acceptance record is held.\n- OC-1001-2, OC-1001-2 criterion 1, OC-1001-2 criterion 2, OC-1001-2 criterion 3, CCR-104, CCR-105, CCR-106, CCR-201, CCR-202, CCR-203, CCR-301\n- Outcome “Reconciliation breaks explained to risk users” (TD-1001) is reported on track in Portfolio system, due 3 days ago, with no acceptance recorded: only 0 of 2 mandatory criteria are accepted and no business acceptance record is held.\n- OC-1001-3, OC-1001-3 criterion 1, OC-1001-3 criterion 2, CCR-204, CCR-205, CCR-206, CCR-207, CCR-302, CCR-303\n- CCR-301 “Consume the stressed market-data extract from the shared data platform” was due on 27 Feb 2027 (9 days ago) and is still in progress.",
+      "notes": "These findings drive the evidence-based status: critical findings make it Red, high findings Amber. Most severe first.\n\nRecords: TD-1001, CCR-R-07, CCR-301, RUN-5521, CCR-203, TD-1016, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, CCR-104, CCR-105, CCR-106, CCR-201, CCR-202, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, CCR-204, CCR-205, CCR-206, CCR-207, CCR-302, CCR-303, CCR-R-07\n\nShortened on the slide:\n- TD-1001 is reported Green in Portfolio system, but critical dependency “Stressed market-data extract for scenario reconciliation” from TD-1016 (Singapore) is 9 days late (needed by 27 Feb 2027, committed for 8 Mar 2027).\n- Required test result “Reconciliation regression suite” for TD-1001 is failing (Test automation RUN-5521, 5 Mar 2027); T3 High needs it passing before release.\n- “Stressed market-data extract for scenario reconciliation” is committed for 8 Mar 2027, 9 days after TD-1001 needs it (27 Feb 2027); provider TD-1016.\n- Outcome “Stressed exposures reconcile between the risk engine and the reporting layer” (TD-1001) is reported on track in Portfolio system, due 7 days ago, with no acceptance recorded: only 0 of 3 mandatory acceptances are accepted and no business acceptance record is held.\n- OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, CCR-104, CCR-105, CCR-106, CCR-201, CCR-202, CCR-203, CCR-301\n- Outcome “Reconciliation breaks explained to risk users” (TD-1001) is reported on track in Portfolio system, due 3 days ago, with no acceptance recorded: only 0 of 2 mandatory acceptances are accepted and no business acceptance record is held.\n- OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, CCR-204, CCR-205, CCR-206, CCR-207, CCR-302, CCR-303\n- CCR-301 “Consume the stressed market-data extract from the shared data platform” was due on 27 Feb 2027 (9 days ago) and is still in progress.",
       "citations": [
         {
           "ref": {
@@ -966,7 +966,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-1"
           },
-          "label": "OC-1001-2 criterion 1",
+          "label": "OC-1001-2 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -974,7 +974,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-2"
           },
-          "label": "OC-1001-2 criterion 2",
+          "label": "OC-1001-2 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -982,7 +982,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-3"
           },
-          "label": "OC-1001-2 criterion 3",
+          "label": "OC-1001-2 acceptance 3",
           "system": "Portfolio system"
         },
         {
@@ -1038,7 +1038,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-1"
           },
-          "label": "OC-1001-3 criterion 1",
+          "label": "OC-1001-3 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -1046,7 +1046,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-2"
           },
-          "label": "OC-1001-3 criterion 2",
+          "label": "OC-1001-3 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -2112,7 +2112,7 @@
           }
         }
       ],
-      "notes": "Edit these before the meeting. The first 5 items come from the most severe findings that name an action; the rest are blank placeholders.\n\nRecords: TD-1001, CCR-R-07, CCR-301, RUN-5521, CCR-203, TD-1016, OC-1001-2, OC-1001-2 criterion 1, OC-1001-2 criterion 2, OC-1001-2 criterion 3, CCR-104, CCR-105, CCR-106, CCR-201, CCR-202, OC-1001-3, OC-1001-3 criterion 1, OC-1001-3 criterion 2, CCR-204, CCR-205, CCR-206, CCR-207, CCR-302, CCR-303",
+      "notes": "Edit these before the meeting. The first 5 items come from the most severe findings that name an action; the rest are blank placeholders.\n\nRecords: TD-1001, CCR-R-07, CCR-301, RUN-5521, CCR-203, TD-1016, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, CCR-104, CCR-105, CCR-106, CCR-201, CCR-202, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, CCR-204, CCR-205, CCR-206, CCR-207, CCR-302, CCR-303",
       "citations": [
         {
           "ref": {
@@ -2175,7 +2175,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-1"
           },
-          "label": "OC-1001-2 criterion 1",
+          "label": "OC-1001-2 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -2183,7 +2183,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-2"
           },
-          "label": "OC-1001-2 criterion 2",
+          "label": "OC-1001-2 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -2191,7 +2191,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-3"
           },
-          "label": "OC-1001-2 criterion 3",
+          "label": "OC-1001-2 acceptance 3",
           "system": "Portfolio system"
         },
         {
@@ -2247,7 +2247,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-1"
           },
-          "label": "OC-1001-3 criterion 1",
+          "label": "OC-1001-3 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -2255,7 +2255,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-2"
           },
-          "label": "OC-1001-3 criterion 2",
+          "label": "OC-1001-3 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -2422,20 +2422,20 @@
                 "Stressed exposures reconcile between the risk engine and the reportin…"
               ],
               [
-                "OC-1001-2 criterion 1",
-                "Acceptance criterion",
+                "OC-1001-2 acceptance 1",
+                "Acceptance",
                 "Portfolio system",
                 "Stressed exposures agree between the risk engine and the reporting la…"
               ],
               [
-                "OC-1001-2 criterion 2",
-                "Acceptance criterion",
+                "OC-1001-2 acceptance 2",
+                "Acceptance",
                 "Portfolio system",
                 "Differences above tolerance are listed with the netting set and the c…"
               ],
               [
-                "OC-1001-2 criterion 3",
-                "Acceptance criterion",
+                "OC-1001-2 acceptance 3",
+                "Acceptance",
                 "Portfolio system",
                 "Reconciliation reruns reproduce the same result"
               ],
@@ -2446,14 +2446,14 @@
                 "Reconciliation breaks explained to risk users"
               ],
               [
-                "OC-1001-3 criterion 1",
-                "Acceptance criterion",
+                "OC-1001-3 acceptance 1",
+                "Acceptance",
                 "Portfolio system",
                 "Every break above tolerance carries a classified cause"
               ],
               [
-                "OC-1001-3 criterion 2",
-                "Acceptance criterion",
+                "OC-1001-3 acceptance 2",
+                "Acceptance",
                 "Portfolio system",
                 "Risk users confirm the explanation view answers their questions"
               ],
@@ -2474,7 +2474,7 @@
           }
         }
       ],
-      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 criterion 1, OC-1001-2 criterion 2, OC-1001-2 criterion 3, OC-1001-3, OC-1001-3 criterion 1, OC-1001-3 criterion 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Stressed exposures reconcile between the risk engine and the reporting layer\n- Stressed exposures agree between the risk engine and the reporting layer within tolerance for all netting sets\n- Differences above tolerance are listed with the netting set and the cause",
+      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Stressed exposures reconcile between the risk engine and the reporting layer\n- Stressed exposures agree between the risk engine and the reporting layer within tolerance for all netting sets\n- Differences above tolerance are listed with the netting set and the cause",
       "citations": [
         {
           "ref": {
@@ -2497,7 +2497,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-1"
           },
-          "label": "OC-1001-2 criterion 1",
+          "label": "OC-1001-2 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -2505,7 +2505,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-2"
           },
-          "label": "OC-1001-2 criterion 2",
+          "label": "OC-1001-2 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -2513,7 +2513,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-3"
           },
-          "label": "OC-1001-2 criterion 3",
+          "label": "OC-1001-2 acceptance 3",
           "system": "Portfolio system"
         },
         {
@@ -2529,7 +2529,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-1"
           },
-          "label": "OC-1001-3 criterion 1",
+          "label": "OC-1001-3 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -2537,7 +2537,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-2"
           },
-          "label": "OC-1001-3 criterion 2",
+          "label": "OC-1001-3 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -2892,7 +2892,7 @@
           }
         }
       ],
-      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 criterion 1, OC-1001-2 criterion 2, OC-1001-2 criterion 3, OC-1001-3, OC-1001-3 criterion 1, OC-1001-3 criterion 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Collateral dispute log feeding exposure adjustments (TD-1003 to TD-1001)",
+      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Collateral dispute log feeding exposure adjustments (TD-1003 to TD-1001)",
       "citations": [
         {
           "ref": {
@@ -2915,7 +2915,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-1"
           },
-          "label": "OC-1001-2 criterion 1",
+          "label": "OC-1001-2 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -2923,7 +2923,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-2"
           },
-          "label": "OC-1001-2 criterion 2",
+          "label": "OC-1001-2 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -2931,7 +2931,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-3"
           },
-          "label": "OC-1001-2 criterion 3",
+          "label": "OC-1001-2 acceptance 3",
           "system": "Portfolio system"
         },
         {
@@ -2947,7 +2947,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-1"
           },
-          "label": "OC-1001-3 criterion 1",
+          "label": "OC-1001-3 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -2955,7 +2955,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-2"
           },
-          "label": "OC-1001-3 criterion 2",
+          "label": "OC-1001-3 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -3310,7 +3310,7 @@
           }
         }
       ],
-      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 criterion 1, OC-1001-2 criterion 2, OC-1001-2 criterion 3, OC-1001-3, OC-1001-3 criterion 1, OC-1001-3 criterion 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Reconcile stressed potential future exposure between the risk engine and the reporting layer",
+      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Reconcile stressed potential future exposure between the risk engine and the reporting layer",
       "citations": [
         {
           "ref": {
@@ -3333,7 +3333,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-1"
           },
-          "label": "OC-1001-2 criterion 1",
+          "label": "OC-1001-2 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -3341,7 +3341,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-2"
           },
-          "label": "OC-1001-2 criterion 2",
+          "label": "OC-1001-2 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -3349,7 +3349,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-3"
           },
-          "label": "OC-1001-2 criterion 3",
+          "label": "OC-1001-2 acceptance 3",
           "system": "Portfolio system"
         },
         {
@@ -3365,7 +3365,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-1"
           },
-          "label": "OC-1001-3 criterion 1",
+          "label": "OC-1001-3 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -3373,7 +3373,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-2"
           },
-          "label": "OC-1001-3 criterion 2",
+          "label": "OC-1001-3 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -3716,7 +3716,7 @@
           }
         }
       ],
-      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 criterion 1, OC-1001-2 criterion 2, OC-1001-2 criterion 3, OC-1001-3, OC-1001-3 criterion 1, OC-1001-3 criterion 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Stressed market-data extract for scenario reconciliation (TD-1016 to TD-1001)",
+      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Stressed market-data extract for scenario reconciliation (TD-1016 to TD-1001)",
       "citations": [
         {
           "ref": {
@@ -3739,7 +3739,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-1"
           },
-          "label": "OC-1001-2 criterion 1",
+          "label": "OC-1001-2 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -3747,7 +3747,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-2"
           },
-          "label": "OC-1001-2 criterion 2",
+          "label": "OC-1001-2 acceptance 2",
           "system": "Portfolio system"
         },
         {
@@ -3755,7 +3755,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-2-3"
           },
-          "label": "OC-1001-2 criterion 3",
+          "label": "OC-1001-2 acceptance 3",
           "system": "Portfolio system"
         },
         {
@@ -3771,7 +3771,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-1"
           },
-          "label": "OC-1001-3 criterion 1",
+          "label": "OC-1001-3 acceptance 1",
           "system": "Portfolio system"
         },
         {
@@ -3779,7 +3779,7 @@
             "kind": "criterion",
             "id": "ac-oc-1001-3-2"
           },
-          "label": "OC-1001-3 criterion 2",
+          "label": "OC-1001-3 acceptance 2",
           "system": "Portfolio system"
         },
         {

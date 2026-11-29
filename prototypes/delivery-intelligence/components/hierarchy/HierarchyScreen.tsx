@@ -14,8 +14,8 @@ import { ModelDiagram } from './ModelDiagram';
 import { buildTreeModel, type ExplorerView } from './model';
 
 /** A page section whose content can be hidden and shown again; the heading stays put. */
-function CollapsibleSection({ title, description, testId, children }: { title: string; description: string; testId: string; children: ReactNode }) {
-  const [open, setOpen] = useState(true);
+function CollapsibleSection({ title, description, testId, defaultOpen = true, children }: { title: string; description: string; testId: string; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
   const headingId = useId();
   const regionId = useId();
   return (
@@ -66,6 +66,7 @@ export function HierarchyScreen() {
         <ScopeBanner />
         <CollapsibleSection
           testId="hierarchy-diagram"
+          defaultOpen={false}
           title="How work moves through the hierarchy"
           description={`${c.requests} investment requests: ${c.formal} deliverables take the formal route, ${c.standalone} the standalone route. ${c.deliverables} deliverables map to ${c.epics} Epics (${perEpic} each), joined to ${c.stories + c.subTasks} work items by two fields.`}
         >
