@@ -274,7 +274,7 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
         { label: 'Due', value: formatDate(x.dueDate) },
         { label: `Reported (${terms.systems['portfolio-system']})`, value: x.reportedStatus },
         { label: 'Acceptance owner', value: <PersonValue person={idx.people.get(x.acceptanceOwnerId)} /> },
-        { label: 'Accepted', value: m?.acceptance.accepted ? 'Yes' : `No: ${m?.acceptance.mandatoryAccepted ?? 0} of ${m?.acceptance.mandatoryCount ?? 0} mandatory criteria accepted` },
+        { label: 'Accepted', value: m?.acceptance.accepted ? 'Yes' : `No: ${m?.acceptance.mandatoryAccepted ?? 0} of ${m?.acceptance.mandatoryCount ?? 0} mandatory acceptances accepted` },
         { label: terms.measures.workCompletion, value: m?.workCompletion.computable ? `${m.workCompletion.value.percent}% (${m.workCompletion.value.closedPoints} of ${m.workCompletion.value.totalPoints} points)` : terms.measures.notComputable },
       ];
       return (
@@ -282,7 +282,7 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
           <p className="text-[13px] text-fg">{x.title}</p>
           <KeyValue columns={2} items={items} />
           <div>
-            <div className="di-eyebrow mb-2">Acceptance criteria</div>
+            <div className="di-eyebrow mb-2">Acceptances</div>
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
               {crit.map((c) => (
                 <li key={c.id} className="flex items-start gap-2 text-[13px]">

@@ -226,8 +226,8 @@ function evidenceStep(kind: EvidenceKind, input: NextStepInput, failing: Evidenc
         const all = (input.criteriaByOutcome.get(o.id) ?? []).filter((c) => c.mandatory);
         return {
           target: `accept-criterion:${open[0]!.id}`,
-          label: `Accept the outcome's criteria${by}`,
-          detail: `${o.ref}: ${all.length - open.length} of ${all.length} mandatory criteria accepted. Only the acceptance owner can accept; accepting them alone does not accept the outcome.`,
+          label: `Accept the outcome's acceptances${by}`,
+          detail: `${o.ref}: ${all.length - open.length} of ${all.length} mandatory acceptances accepted. Only the acceptance owner can accept; accepting them alone does not accept the outcome.`,
           tone: 'action',
           ...as,
         };
@@ -333,7 +333,7 @@ export function buildHistory({ data, deliverableId, run, audit, proposals }: His
   const outcomeRef = new Map(data.outcomes.map((o) => [o.id, o.ref]));
   for (const c of data.criteria) {
     if (!outcomeIds.has(c.outcomeId) || c.state !== 'accepted' || !c.acceptedAt) continue;
-    items.push({ id: `crit-${c.id}`, at: c.acceptedAt, kind: 'criterion', actor: person(c.acceptedById), title: `Accepted a criterion of ${outcomeRef.get(c.outcomeId)}`, detail: c.text, tone: 'green' });
+    items.push({ id: `crit-${c.id}`, at: c.acceptedAt, kind: 'criterion', actor: person(c.acceptedById), title: `Accepted an acceptance of ${outcomeRef.get(c.outcomeId)}`, detail: c.text, tone: 'green' });
   }
 
   // Session-only events that leave no record of their own in the data.

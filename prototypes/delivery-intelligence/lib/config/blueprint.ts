@@ -190,7 +190,7 @@ export const NEW_FIELDS: NewField[] = [
   {
     id: 'acceptance-ref',
     name: 'Acceptance reference',
-    purpose: 'Points to the accepted criterion and who accepted it.',
+    purpose: 'Points to the acceptance and who accepted it.',
     fieldType: 'Link',
     carriedBy: ['Story level'],
     maintainedBy: 'Acceptance owner (a named person)',
@@ -374,7 +374,7 @@ export const MAPPING_ROWS: MappingRow[] = [
   {
     id: 'outcome',
     portfolioLabel: terms.hierarchy.outcome,
-    portfolioNote: 'Acceptance criteria and acceptance',
+    portfolioNote: 'Acceptances and outcome acceptance',
     join: terms.hierarchy.outcomeIdField,
     trackerLabel: ['Story', 'Task', 'Bug', 'and other story-level types'],
     trackerNote: 'An outcome can draw work from several Epics of its deliverable',

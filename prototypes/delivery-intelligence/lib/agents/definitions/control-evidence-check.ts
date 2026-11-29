@@ -6,7 +6,7 @@
  *              person, and no one holds two core roles
  *   T2 and up  agent-assigned items have a named human reviewer
  *   T3 and up  high and critical RAID items have an owner and a mitigation date;
- *              every outcome has at least one mandatory acceptance criterion
+ *              every outcome has at least one mandatory acceptance
  *   T4         the In-Business Risk Lead is not the deliverable owner (segregation of duties)
  * It changes nothing and proposes nothing.
  */
@@ -148,7 +148,7 @@ export function fieldGapsFor(kit: AgentKit, d: TechDeliverable): ControlGap[] {
     }
     const outcomes = kit.ctx.idx.outcomesByDeliverable.get(d.id) ?? [];
     const noCriteria = outcomes.filter((o) => !(kit.ctx.idx.criteriaByOutcome.get(o.id) ?? []).some((c) => c.mandatory));
-    if (noCriteria.length > 0) gaps.push({ text: `${plural(noCriteria.length, 'outcome')} ${noCriteria.length === 1 ? 'has' : 'have'} no mandatory acceptance criterion: ${listPhrases(noCriteria.map((o) => o.ref))}.`, refs: noCriteria.map((o) => ref.outcome(o.id)) });
+    if (noCriteria.length > 0) gaps.push({ text: `${plural(noCriteria.length, 'outcome')} ${noCriteria.length === 1 ? 'has' : 'have'} no mandatory acceptance: ${listPhrases(noCriteria.map((o) => o.ref))}.`, refs: noCriteria.map((o) => ref.outcome(o.id)) });
   }
   if (tier >= 4 && d.coreTeam['risk-lead']?.personId === d.ownerId) {
     gaps.push({ text: `The ${terms.coreRoles['risk-lead']} (${kit.person(d.ownerId)}) is also the deliverable owner; ${terms.riskTiers.T4} needs them to be different people.`, refs: [dRef, ref.person(d.ownerId)] });

@@ -86,7 +86,7 @@ function applyUnchecked(data: PortfolioData, patch: ChangePatch, at: IsoDateTime
       const clash = patch.items.find((w) => keys.has(w.key));
       if (clash) return { ok: false, reason: `${clash.key} already exists; run the agent again for fresh keys.` };
       const criterionIds = new Set(data.criteria.map((c) => c.id));
-      if (patch.criteria.some((c) => criterionIds.has(c.id))) return { ok: false, reason: 'The drafted criteria already exist; run the agent again.' };
+      if (patch.criteria.some((c) => criterionIds.has(c.id))) return { ok: false, reason: 'The drafted acceptances already exist; run the agent again.' };
       const items = patch.items.map((w) => ({ ...w, epicKey: patch.epicKey, created: at, updated: at }));
       return { ok: true, data: { ...data, workItems: [...data.workItems, ...items], criteria: [...data.criteria, ...patch.criteria] } };
     }

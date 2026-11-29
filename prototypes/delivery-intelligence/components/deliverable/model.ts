@@ -343,7 +343,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
         accepted,
         gap,
         gapText: gap
-          ? `${outcome.reportedStatus === 'complete' ? 'Reported complete' : 'Reported on track'} in the ${terms.systems['portfolio-system'].toLowerCase()}, but not accepted: ${acc ? `${acc.mandatoryAccepted} of ${acc.mandatoryCount} mandatory criteria accepted` : 'no acceptance recorded'}${acc && acc.businessAcceptanceEvidenceIds.length === 0 ? ', no business acceptance record' : ''}.`
+          ? `${outcome.reportedStatus === 'complete' ? 'Reported complete' : 'Reported on track'} in the ${terms.systems['portfolio-system'].toLowerCase()}, but not accepted: ${acc ? `${acc.mandatoryAccepted} of ${acc.mandatoryCount} mandatory acceptances accepted` : 'no acceptance recorded'}${acc && acc.businessAcceptanceEvidenceIds.length === 0 ? ', no business acceptance record' : ''}.`
           : null,
         acceptanceOwner: idx.people.get(outcome.acceptanceOwnerId)?.name ?? null,
       };

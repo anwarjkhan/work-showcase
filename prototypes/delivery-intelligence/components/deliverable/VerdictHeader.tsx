@@ -124,7 +124,7 @@ function MeasureExplanations({ model }: { model: DeliverableModel }) {
       <p className="p-4 text-xs leading-relaxed text-fg-muted">
         <strong className="font-semibold text-fg">How much the business has accepted.</strong>{' '}
         {ao.computable
-          ? `An outcome counts only when a named human has accepted every mandatory criterion and a business acceptance record exists. Weight accepted: ${ao.value.acceptedWeight} of ${ao.value.totalWeight}.`
+          ? `An outcome counts only when a named human has accepted every mandatory acceptance and a business acceptance record exists. Weight accepted: ${ao.value.acceptedWeight} of ${ao.value.totalWeight}.`
           : ao.detail}
       </p>
       <div className="flex items-start justify-between gap-3 p-4">

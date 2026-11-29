@@ -67,7 +67,7 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
               <Badge tone={gap ? 'amber' : 'unknown'} icon={gap ? <TriangleAlert /> : <CircleDot />}>Not accepted</Badge>
             )}
             <span className="text-xs text-fg-muted tabular-nums">
-              {measures?.acceptance.mandatoryAccepted ?? 0} of {measures?.acceptance.mandatoryCount ?? 0} mandatory criteria
+              {measures?.acceptance.mandatoryAccepted ?? 0} of {measures?.acceptance.mandatoryCount ?? 0} mandatory acceptances
             </span>
           </div>
           <span className="text-xs text-fg-subtle">Acceptance owner: {row.acceptanceOwner ?? 'Not named'}</span>
@@ -98,10 +98,10 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
       ) : null}
 
       <div className="mt-3 overflow-hidden rounded-md border border-line">
-        <table className="w-full border-collapse text-[13px]" aria-label={`Acceptance criteria for ${outcome.ref}`}>
+        <table className="w-full border-collapse text-[13px]" aria-label={`Acceptances for ${outcome.ref}`}>
           <thead>
             <tr className="bg-surface-2 text-left text-[11px] tracking-[0.06em] text-fg-muted uppercase">
-              <th scope="col" className="px-3 py-1.5 font-semibold">Acceptance criterion</th>
+              <th scope="col" className="px-3 py-1.5 font-semibold">Acceptance</th>
               <th scope="col" className="px-3 py-1.5 font-semibold">Required</th>
               <th scope="col" className="px-3 py-1.5 font-semibold">State</th>
               <th scope="col" className="px-3 py-1.5 font-semibold">Accepted by</th>
@@ -110,7 +110,7 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
           <tbody>
             {criteria.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-3 py-3 text-fg-muted">No acceptance criteria are defined for this outcome.</td>
+                <td colSpan={4} className="px-3 py-3 text-fg-muted">No acceptances are defined for this outcome.</td>
               </tr>
             ) : null}
             {criteria.map(({ criterion: c, acceptedBy }) => (
@@ -153,14 +153,14 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
 export function OutcomesTab({ model }: { model: DeliverableModel }) {
   const today = model.ctx.clock.today;
   if (model.outcomes.length === 0) {
-    return <EmptyState title="No outcomes defined yet" description="Outcomes and their acceptance criteria appear here once they are recorded in the portfolio system. Accepted outcomes are not computable until then." />;
+    return <EmptyState title="No outcomes defined yet" description="Outcomes and their acceptances appear here once they are recorded in the portfolio system. Accepted outcomes are not computable until then." />;
   }
   const gaps = model.outcomes.filter((o) => o.gap).length;
   return (
     <div className="flex flex-col gap-3">
       {gaps > 0 ? (
         <p className="text-[13px] text-fg-muted">
-          <strong className="font-semibold text-status-amber-fg">{gaps} of {model.outcomes.length} outcomes</strong> are flagged by rule R11: reported complete, or on track while past due or with all linked work closed, yet not accepted. Reported status is the portfolio system&apos;s; acceptance is recorded only by a named human against the criteria.
+          <strong className="font-semibold text-status-amber-fg">{gaps} of {model.outcomes.length} outcomes</strong> are flagged by rule R11: reported complete, or on track while past due or with all linked work closed, yet not accepted. Reported status is the portfolio system&apos;s; acceptance is recorded only by a named human against its acceptances.
         </p>
       ) : null}
       {model.outcomes.map((row) => (

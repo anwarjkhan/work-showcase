@@ -395,8 +395,8 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   'pdlc.moved-back': 'Moved back',
   'evidence.recorded': 'Evidence recorded',
   'evidence.simulated': 'Evidence simulated',
-  'criterion.accepted': 'Criterion accepted',
-  'criterion.rejected': 'Criterion rejected',
+  'criterion.accepted': 'Acceptance accepted',
+  'criterion.rejected': 'Acceptance rejected',
   'governance.blocked': 'Governance refusal',
   'demo.reset': 'Demo reset',
 };

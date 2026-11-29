@@ -50,7 +50,7 @@ export const CATALOGUE_LIST: readonly CatalogueEntry[] = [
   entry('td-status', 'Weekly status', 'The status-reporting agent’s latest draft with numbered citations.', ['deliverable']),
   // Outcome
   entry('outcome-summary', 'Outcome', 'Reported status beside acceptance, weight, due date, owner and work completion.', ['outcome']),
-  entry('outcome-criteria', 'Acceptance', 'Criteria with mandatory flag, state, who accepted and when; the business acceptance record.', ['outcome']),
+  entry('outcome-criteria', 'Acceptance', 'Acceptances with mandatory flag, state, who accepted and when; the business acceptance record.', ['outcome']),
   entry('outcome-work', 'Work carrying this outcome', 'Story-level items by Epic, open items and missing reviewers.', ['outcome']),
   entry('outcome-evidence', 'Evidence', 'Evidence linked to the outcome with result, date and staleness.', ['outcome']),
 ];

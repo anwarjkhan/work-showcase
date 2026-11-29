@@ -11,7 +11,7 @@
  *   reference.ts  hubs, people, pods, agent identities, sprints
  *   catalogue.ts  hand-written investment requests, programmes and deliverables
  *   hierarchy.ts  book-of-record records built from the catalogue
- *   outcomes.ts   outcomes and acceptance criteria
+ *   outcomes.ts   outcomes and acceptances
  *   workitems.ts  Epics, story-level items and sub-tasks
  *   evidence.ts   evidence records that follow each deliverable's PDLC stage
  *   raid.ts       RAID items, dependencies and milestones

@@ -113,12 +113,12 @@ export const ruleR11: Rule = ({ ctx, measures }) => {
     const held = a.businessAcceptanceEvidenceIds.length > 0;
     // Name only what is missing, so the reader sees the gap.
     const parts: string[] = [];
-    if (a.mandatoryCount === 0) parts.push('no mandatory acceptance criteria are defined');
+    if (a.mandatoryCount === 0) parts.push('no mandatory acceptances are defined');
     else if (a.mandatoryAccepted < a.mandatoryCount) {
       parts.push(
         a.mandatoryCount === 1
-          ? 'its mandatory criterion is not accepted'
-          : `only ${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory criteria are accepted`,
+          ? 'its mandatory acceptance is not accepted'
+          : `only ${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory acceptances are accepted`,
       );
     }
     if (!held) parts.push(`no ${evidenceKindLabel('business-acceptance')} record is held`);

@@ -126,7 +126,7 @@ export function criterion(id: string, outcomeId: string, p: Partial<AcceptanceCr
   return {
     id,
     outcomeId,
-    text: `Criterion ${id}`,
+    text: `Acceptance ${id}`,
     mandatory: true,
     state: 'accepted',
     acceptedById: 'p-accept',

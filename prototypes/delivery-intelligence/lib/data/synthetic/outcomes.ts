@@ -1,5 +1,5 @@
 /**
- * Outcomes and acceptance criteria for the generated deliverables. The hero
+ * Outcomes and acceptances for the generated deliverables. The hero
  * and workflow-story outcomes are hand-written in story.ts.
  */
 import type { AcceptanceCriterion, Outcome, WorkItem } from '@/lib/types';

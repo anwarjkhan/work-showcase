@@ -98,7 +98,7 @@ describe('accepted outcomes', () => {
     expect(ao).toMatchObject({ acceptedCount: 1, totalCount: 2, acceptedWeight: 2, totalWeight: 3, percent: 67 });
   });
 
-  it('needs every mandatory criterion accepted; optional criteria do not count', () => {
+  it('needs every mandatory acceptance accepted; optional acceptances do not count', () => {
     const data = change(baseline(), (d) => {
       d.criteria.push(criterion('c-4', 'oc-1', { state: 'open', acceptedById: null, acceptedAt: null }));
     });

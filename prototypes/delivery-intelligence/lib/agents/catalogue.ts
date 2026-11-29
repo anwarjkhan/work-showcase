@@ -42,10 +42,10 @@ export const AGENT_CATALOGUE: Record<AgentId, AgentCatalogueEntry> = {
   'requirements-structuring': {
     id: 'requirements-structuring',
     name: 'Requirements structuring',
-    purpose: 'Turns a thin Epic into stories with testable acceptance criteria.',
+    purpose: 'Turns a thin Epic into stories with testable acceptances.',
     stages: ['ideation-requirements'],
     mode: 'draft',
-    output: 'Proposed stories with acceptance criteria for a thin Epic',
+    output: 'Proposed stories with acceptances for a thin Epic',
     scopes: ['pdlc-stage', 'deliverable'],
     icon: 'ListTree',
   },

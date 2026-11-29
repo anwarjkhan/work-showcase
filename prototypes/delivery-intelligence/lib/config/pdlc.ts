@@ -80,11 +80,11 @@ export const PDLC_STAGES: readonly PdlcStageDefinition[] = [
     order: 1,
     name: 'Ideation & Requirements',
     shortName: 'Requirements',
-    summary: 'Shape the problem, the outcomes and testable acceptance criteria.',
+    summary: 'Shape the problem, the outcomes and testable acceptances.',
     workProducts: [
       { id: 'problem-statement', label: 'Problem statement' },
       { id: 'outcomes', label: 'Outcomes with owners' },
-      { id: 'stories', label: 'Stories with acceptance criteria' },
+      { id: 'stories', label: 'Stories with acceptances' },
     ],
     agentAssist: ['requirements-structuring'],
     reviews: ['risk-lead', 'ux-lead', 'product-manager'],
@@ -141,7 +141,7 @@ export const PDLC_STAGES: readonly PdlcStageDefinition[] = [
     order: 4,
     name: 'Build, Test & Validate',
     shortName: 'Build & test',
-    summary: 'Build, test and independently validate against the criteria.',
+    summary: 'Build, test and independently validate against the acceptances.',
     workProducts: [
       { id: 'build', label: 'Built increment' },
       { id: 'test-results', label: 'Test results' },

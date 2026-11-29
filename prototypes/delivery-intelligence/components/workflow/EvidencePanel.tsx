@@ -195,7 +195,7 @@ function AcceptanceBlock() {
   const { outcomes } = useWorkflow();
   return (
     <section className="flex flex-col gap-2" aria-label="Business acceptance">
-      <div className="di-eyebrow">Acceptance criteria and business acceptance</div>
+      <div className="di-eyebrow">Acceptances and business acceptance</div>
       {outcomes.length === 0 ? <p className="text-[12px] text-fg-muted">No outcomes recorded.</p> : outcomes.map((o) => <OutcomeAcceptanceCard key={o.id} outcome={o} />)}
     </section>
   );
@@ -235,7 +235,7 @@ function OutcomeAcceptanceCard({ outcome: o }: { outcome: Outcome }) {
           <CriterionRow key={c.id} criterionId={c.id} />
         ))}
       </ul>
-      {optional > 0 ? <p className="text-[11px] text-fg-subtle">Plus {optional} story criteria (not mandatory for acceptance).</p> : null}
+      {optional > 0 ? <p className="text-[11px] text-fg-subtle">Plus {optional} story acceptances (not mandatory for the outcome).</p> : null}
       <div className="flex flex-wrap items-center gap-1.5">
         <Button
           size="sm"
@@ -256,7 +256,7 @@ function OutcomeAcceptanceCard({ outcome: o }: { outcome: Outcome }) {
             Held: {terms.evidenceResults[ba.result].toLowerCase()}, {formatStamp(ba.observedAt)}
           </span>
         ) : (
-          <span className="text-[11px] text-fg-subtle">Criteria alone do not accept the outcome.</span>
+          <span className="text-[11px] text-fg-subtle">Acceptances alone do not accept the outcome.</span>
         )}
       </div>
     </div>
@@ -307,7 +307,7 @@ function CriterionRow({ criterionId }: { criterionId: string }) {
             onChange={(e) => setReason(e.target.value)}
             className={cx('h-7 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2 text-[12px] text-fg', FOCUS_RING)}
           />
-          <Button size="sm" type="submit" variant="danger" disabledReason={reason.trim() ? undefined : 'Rejecting a criterion needs a reason.'}>
+          <Button size="sm" type="submit" variant="danger" disabledReason={reason.trim() ? undefined : 'Rejecting an acceptance needs a reason.'}>
             Reject
           </Button>
         </form>

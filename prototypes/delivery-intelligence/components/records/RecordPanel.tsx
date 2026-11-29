@@ -338,7 +338,7 @@ function Related({ r, idx, onOpen }: { r: ResolvedRecord; idx: PortfolioIndex; o
     return (
       <>
         <section className="flex flex-col gap-2">
-          <h3 className="di-eyebrow">Acceptance criteria ({crit.length})</h3>
+          <h3 className="di-eyebrow">Acceptances ({crit.length})</h3>
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
             {crit.map((c) => (
               <li key={c.id} className="flex items-start gap-2 text-[13px]">

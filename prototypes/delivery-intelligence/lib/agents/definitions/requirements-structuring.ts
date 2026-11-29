@@ -1,11 +1,11 @@
 /**
  * Requirements structuring (draft). For the thinnest Epic of a deliverable, it
- * drafts stories with acceptance criteria from the deliverable's title, summary,
- * outcomes, outcome criteria and open assumptions, using scripted templates.
+ * drafts stories with acceptances from the deliverable's title, summary,
+ * outcomes, outcome acceptances and open assumptions, using scripted templates.
  * The draft is labelled as scripted; the stories are also offered as one
  * proposed change (add-work-items) that a named human must approve.
  *
- * Story acceptance criteria are stored as NON-mandatory criteria on the
+ * Story acceptances are stored as NON-mandatory acceptances on the
  * outcome the story serves (text prefixed with the story key), so approving
  * the stories never changes the accepted-outcomes measure.
  */
@@ -79,7 +79,7 @@ function structure(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
     `${target.key} is the thinnest: ${plural(items.length, 'story-level item')}, ${unmapped.length} without an ${terms.hierarchy.outcomeIdField}, ${unestimated.length} not estimated.`,
     [ref.item(target.key), ...items.map((w) => ref.item(w.key))],
   );
-  kit.step('read', `Read ${plural(criteria.length, 'acceptance criterion', 'acceptance criteria')} on ${plural(outcomes.length, 'outcome')}`, `${criteria.filter((c) => c.mandatory).length} mandatory.`, criteria.map((c) => ref.criterion(c.id)));
+  kit.step('read', `Read ${plural(criteria.length, 'acceptance', 'acceptances')} on ${plural(outcomes.length, 'outcome')}`, `${criteria.filter((c) => c.mandatory).length} mandatory.`, criteria.map((c) => ref.criterion(c.id)));
 
   const raid = (kit.ctx.raidByDeliverable.get(d.id) ?? []).filter((r) => r.status !== 'closed' && (r.kind === 'assumption' || r.kind === 'risk'));
   kit.step('read', `Read ${plural(raid.length, 'open assumption or risk', 'open assumptions and risks')}`, raid.length > 0 ? listPhrases(raid.map((r) => r.key)) : 'None open.', raid.map((r) => ref.raid(r.id)));
@@ -220,7 +220,7 @@ function structure(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
       `${target.key} ${quote(epic?.summary ?? target.key)} has ${plural(items.length, 'story-level item')} (${items.reduce((n, w) => n + (w.points ?? 0), 0)} points), ${items.filter(isClosed).length} closed, ${unmapped.length} without an ${terms.hierarchy.outcomeIdField} and ${unestimated.length} not estimated.`,
       [ref.item(target.key), ...items.map((w) => ref.item(w.key))],
     ),
-    kit.sentence(`The stories below are drawn from ${d.ref} ${quote(d.title)}, ${plural(outcomes.length, 'outcome')} and ${plural(criteria.length, 'acceptance criterion', 'acceptance criteria')}.`, [dRef, ...outcomes.map((o) => ref.outcome(o.id))]),
+    kit.sentence(`The stories below are drawn from ${d.ref} ${quote(d.title)}, ${plural(outcomes.length, 'outcome')} and ${plural(criteria.length, 'acceptance', 'acceptances')}.`, [dRef, ...outcomes.map((o) => ref.outcome(o.id))]),
     kit.sentence(`This is a scripted draft from fixed templates; a named person must review and approve it before anything is added, and the ${terms.coreRoles['product-manager']} decides the stage gate.`, [dRef]),
   ];
   kit.section('Basis', basis);
@@ -230,7 +230,7 @@ function structure(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
     s.criteria.forEach((c) => sentences.push(kit.sentence(`Acceptance: ${c.text}.`, c.refs, dRef)));
     kit.section(`${item.key} ${terms.workItemTypes[s.type]}: ${s.summary} (${plural(s.points, 'point')})`, sentences);
   });
-  kit.step('draft', `Drafted ${plural(newItems.length, 'story', 'stories')} with ${plural(newCriteria.length, 'acceptance criterion', 'acceptance criteria')}`, listPhrases(newItems.map((w) => w.key)), [ref.item(target.key)]);
+  kit.step('draft', `Drafted ${plural(newItems.length, 'story', 'stories')} with ${plural(newCriteria.length, 'acceptance', 'acceptances')}`, listPhrases(newItems.map((w) => w.key)), [ref.item(target.key)]);
 
   const points = newItems.reduce((n, w) => n + (w.points ?? 0), 0);
   const beforePoints = items.reduce((n, w) => n + (w.points ?? 0), 0);
@@ -239,11 +239,11 @@ function structure(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
     deliverableId: d.id,
     target: ref.item(target.key),
     title: `Add ${plural(newItems.length, 'drafted story', 'drafted stories')} under ${target.key}`,
-    rationale: `${target.key} has only ${plural(items.length, 'story-level item')}; the drafted stories cover the outcome criteria, the open ${raid.length === 1 ? 'assumption' : 'assumptions'} and release preparation.`,
+    rationale: `${target.key} has only ${plural(items.length, 'story-level item')}; the drafted stories cover the outcome acceptances, the open ${raid.length === 1 ? 'assumption' : 'assumptions'} and release preparation.`,
     evidence: [ref.item(target.key), ...outcomes.map((o) => ref.outcome(o.id)), ...raid.map((r) => ref.raid(r.id))],
     patch: { op: 'add-work-items', epicKey: target.key, items: newItems, criteria: newCriteria },
     beforeText: `${target.key}: ${plural(items.length, 'story-level item')}, ${beforePoints} points.`,
-    afterText: `${target.key}: ${plural(items.length + newItems.length, 'story-level item')}, ${beforePoints + points} points; adds ${listPhrases(newItems.map((w) => w.key))} with ${plural(newCriteria.length, 'story acceptance criterion', 'story acceptance criteria')}.`,
+    afterText: `${target.key}: ${plural(items.length + newItems.length, 'story-level item')}, ${beforePoints + points} points; adds ${listPhrases(newItems.map((w) => w.key))} with ${plural(newCriteria.length, 'story acceptance', 'story acceptances')}.`,
     riskTier: epic?.riskTier ?? d.riskTier,
     assigneeId: null,
   });

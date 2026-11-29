@@ -158,7 +158,7 @@ export function recordInfo(env: SlideEnv, ref: EntityRef): RecordInfo | null {
       if (!x) return null;
       const o = idx.outcomes.get(x.outcomeId);
       const n = (idx.criteriaByOutcome.get(x.outcomeId) ?? []).indexOf(x) + 1;
-      return { label: `${o?.ref ?? terms.hierarchy.outcome} criterion ${n}`, system: PTS(), type: terms.hierarchy.criterion, description: x.text };
+      return { label: `${o?.ref ?? terms.hierarchy.outcome} acceptance ${n}`, system: PTS(), type: terms.hierarchy.criterion, description: x.text };
     }
     case 'milestone': {
       const x = idx.milestones.get(ref.id);

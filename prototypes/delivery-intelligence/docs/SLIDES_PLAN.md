@@ -10,7 +10,7 @@
 
 Let a user turn what the application already knows into editable PowerPoint slides, in two ways:
 
-1. **Single slides.** From any screen, add one view to a slide basket: for example a deliverable's verdict, an outcome's acceptance criteria or the portfolio's status disagreements.
+1. **Single slides.** From any screen, add one view to a slide basket: for example a deliverable's verdict, an outcome's acceptances or the portfolio's status disagreements.
 2. **End-to-end packs.** One click produces a complete, ordered deck for a chosen scope:
 
 | Scope | Example | Typical reader |

@@ -1,6 +1,6 @@
 /**
  * Measure 2, accepted outcomes. An outcome is accepted only when every
- * mandatory acceptance criterion is accepted by a named human AND a passing
+ * mandatory acceptance is accepted by a named human AND a passing
  * business-acceptance evidence record exists for it. Work completion and
  * readiness play no part. The deliverable figure is accepted weight / total weight.
  */
@@ -28,7 +28,7 @@ export function outcomeAcceptance(ctx: EngineContext, outcome: Outcome): Outcome
   if (mandatory.length === 0) {
     reasons.push({
       code: 'no-mandatory-criteria',
-      message: `${terms.hierarchy.outcome} ${quote(outcome.title)} has no mandatory acceptance criteria, so acceptance cannot be shown.`,
+      message: `${terms.hierarchy.outcome} ${quote(outcome.title)} has no mandatory acceptances, so acceptance cannot be shown.`,
       refs: [outcomeRef],
     });
   } else if (acceptedByHuman.length < mandatory.length) {
@@ -38,8 +38,8 @@ export function outcomeAcceptance(ctx: EngineContext, outcome: Outcome): Outcome
       code: 'criteria-not-accepted',
       message:
         (mandatory.length === 1
-          ? 'The mandatory criterion is not accepted by a named person'
-          : `${acceptedByHuman.length} of ${mandatory.length} mandatory criteria are accepted by a named person`) +
+          ? 'The mandatory acceptance is not accepted by a named person'
+          : `${acceptedByHuman.length} of ${mandatory.length} mandatory acceptances are accepted by a named person`) +
         (unnamed.length > 0 ? `; ${unnamed.length} marked accepted without a named person` : '') +
         '.',
       refs: outstanding.map((c) => ({ kind: 'criterion', id: c.id })),

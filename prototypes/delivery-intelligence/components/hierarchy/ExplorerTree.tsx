@@ -323,7 +323,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
                 </Badge>
               ) : (
                 <Badge size="sm" icon={<CircleDashed />}>
-                  {`Not accepted${om ? ` · ${om.acceptance.mandatoryAccepted}/${om.acceptance.mandatoryCount} criteria` : ''}`}
+                  {`Not accepted${om ? ` · ${om.acceptance.mandatoryAccepted}/${om.acceptance.mandatoryCount} acceptances` : ''}`}
                 </Badge>
               )}
             </>

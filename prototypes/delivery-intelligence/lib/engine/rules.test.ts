@@ -328,7 +328,7 @@ describe('R11 outcome reported on track or complete with no acceptance recorded'
     });
     const [f] = findings(data, 'R11');
     expect(f!.message).toBe(
-      `Outcome “Outcome oc-1” (TD-1) is reported on track in ${pm}, due 12 days ago, with no acceptance recorded: its mandatory criterion is not accepted and no business acceptance record is held.`,
+      `Outcome “Outcome oc-1” (TD-1) is reported on track in ${pm}, due 12 days ago, with no acceptance recorded: its mandatory acceptance is not accepted and no business acceptance record is held.`,
     );
   });
 

@@ -26,7 +26,7 @@ export const outcomeSummary: SlideBuilder = (input) => {
       ? `${o.ref} is reported ${status} but not accepted`
       : `${o.ref} is reported ${status} and not accepted`;
   const reasons = a.accepted
-    ? [`Accepted: ${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory criteria accepted and a business acceptance record is held.`]
+    ? [`Accepted: ${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory acceptances accepted and a business acceptance record is held.`]
     : a.reasons.map((r) => r.message);
   return [
     makeSlide(input, {
@@ -38,7 +38,7 @@ export const outcomeSummary: SlideBuilder = (input) => {
           type: 'kpis',
           items: [
             { label: terms.ragKinds.reported, value: outcomeStatusWord(o.reportedStatus), caption: terms.systems['portfolio-system'], tone: outcomeStatusTone(o.reportedStatus) },
-            { label: 'Acceptance', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, caption: `${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory criteria`, tone: a.accepted ? 'green' : 'red' },
+            { label: 'Acceptance', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, caption: `${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory acceptances`, tone: a.accepted ? 'green' : 'red' },
             { label: 'Weight', value: `${f.weight.own} of ${f.weight.total}`, caption: `Across ${f.deliverable?.ref ?? 'the deliverable'}` },
             { label: 'Due', value: date(o.dueDate), tone: !a.accepted && o.dueDate < input.env.asOf ? 'amber' : 'neutral' },
             { label: 'Acceptance owner', value: f.owner?.name ?? 'Not named' },
@@ -47,7 +47,7 @@ export const outcomeSummary: SlideBuilder = (input) => {
         }),
         at('main', bullets(reasons.map((t) => ({ text: t, tone: a.accepted ? ('green' as const) : ('red' as const) })))),
       ],
-      say: `${title}. Work completion of ${f.work.value} does not accept an outcome: only a named person accepting every mandatory criterion, with a business acceptance record, does.`,
+      say: `${title}. Work completion of ${f.work.value} does not accept an outcome: only a named person accepting every mandatory acceptance, with a business acceptance record, does.`,
       refs: [oRef(f), ...(f.deliverable ? [{ kind: 'deliverable' as const, id: f.deliverable.id }] : []), ...a.reasons.flatMap((r) => r.refs), ...f.businessAcceptance.map((e) => ({ kind: 'evidence' as const, id: e.id }))],
       provenance: ['computed', 'reported'],
     }),
@@ -70,7 +70,7 @@ export const outcomeCriteria: SlideBuilder = (input) => {
   return [
     makeSlide(input, {
       kind: 'outcome-criteria',
-      title: `${o.ref}: ${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory criteria accepted`,
+      title: `${o.ref}: ${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory acceptances accepted`,
       layout: 'kpis-over-table',
       blocks: [
         at('top', {
@@ -82,9 +82,9 @@ export const outcomeCriteria: SlideBuilder = (input) => {
             { label: 'Outcome', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, tone: a.accepted ? 'green' : 'red' },
           ],
         }),
-        at('main', table([col('#', 1, { align: 'right' }), col('Criterion', 9, { maxChars: 80 }), col('Mandatory', 2), col('State', 2), col('Accepted by', 3), col('When', 2)], rows, `No acceptance criteria are recorded for ${o.ref}.`)),
+        at('main', table([col('#', 1, { align: 'right' }), col('Acceptance', 9, { maxChars: 80 }), col('Mandatory', 2), col('State', 2), col('Accepted by', 3), col('When', 2)], rows, `No acceptances are recorded for ${o.ref}.`)),
       ],
-      say: `Only ${f.owner?.name ?? 'the named acceptance owner'} can accept these criteria. ${o.ref} counts as accepted once every mandatory criterion is accepted and a business acceptance record is held.`,
+      say: `Only ${f.owner?.name ?? 'the named acceptance owner'} can accept these acceptances. ${o.ref} counts as accepted once every mandatory acceptance is accepted and a business acceptance record is held.`,
       refs: [oRef(f), ...f.criteria.map((c) => ({ kind: 'criterion' as const, id: c.criterion.id })), ...f.businessAcceptance.map((e) => ({ kind: 'evidence' as const, id: e.id }))],
       provenance: ['computed', 'reported'],
     }),

@@ -103,9 +103,9 @@ export interface DemoActions {
   returnReview(deliverableId: string, stageId: PdlcStageId, roleId: ReviewRoleId, reviewerId: string, reason: string): ActionResult;
   /** Records (or simulates) an evidence record. */
   recordEvidence(input: RecordEvidenceInput): ActionResult<{ evidenceId: string }>;
-  /** Accepts an acceptance criterion as its outcome's named acceptance owner (never an agent). */
+  /** Accepts an acceptance as its outcome's named acceptance owner (never an agent). */
   acceptCriterion(criterionId: string, personId: string): ActionResult;
-  /** Rejects an acceptance criterion with a reason, as the acceptance owner. */
+  /** Rejects an acceptance with a reason, as the acceptance owner. */
   rejectCriterion(criterionId: string, personId: string, reason: string): ActionResult;
   /**
    * Simulated demo step: closes the deliverable's open story-level items (and their
@@ -533,7 +533,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     },
 
     rejectCriterion(criterionId, personId, reason) {
-      if (!reason || reason.trim().length === 0) return fail('Rejecting a criterion needs a reason.');
+      if (!reason || reason.trim().length === 0) return fail('Rejecting an acceptance needs a reason.');
       return decideCriterion(criterionId, personId, 'rejected', reason.trim());
     },
 
@@ -613,17 +613,17 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
   function decideCriterion(criterionId: string, personId: string, state: 'accepted' | 'rejected', reason: string | null): ActionResult {
     const idx = indexPortfolio(data());
     const c = idx.criteria.get(criterionId);
-    if (!c) return fail('That acceptance criterion does not exist.');
+    if (!c) return fail('That acceptance does not exist.');
     const subject: EntityRef = { kind: 'criterion', id: c.id };
     const verb = state === 'accepted' ? 'accept' : 'reject';
-    const who = requirePerson(data(), personId, `${verb} an acceptance criterion`);
+    const who = requirePerson(data(), personId, `${verb} an acceptance`);
     if (!who.ok) return blocked(who, personId, subject);
     const outcome = idx.outcomes.get(c.outcomeId);
-    if (!outcome) return fail('The criterion belongs to an outcome that does not exist.');
+    if (!outcome) return fail('The acceptance belongs to an outcome that does not exist.');
     if (outcome.acceptanceOwnerId !== personId) {
-      return blocked({ ok: false, code: 'not-acceptance-owner', reason: `Only ${outcome.ref}'s acceptance owner, ${personName(outcome.acceptanceOwnerId)}, can ${verb} its criteria.` }, personId, subject);
+      return blocked({ ok: false, code: 'not-acceptance-owner', reason: `Only ${outcome.ref}'s acceptance owner, ${personName(outcome.acceptanceOwnerId)}, can ${verb} its acceptances.` }, personId, subject);
     }
-    if (c.state === state) return fail(`The criterion is already ${state}.`);
+    if (c.state === state) return fail(`The acceptance is already ${state}.`);
     const at = store.now();
     const next: AcceptanceCriterion =
       state === 'accepted'
@@ -635,7 +635,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       actor: { kind: 'human', personId },
       action: state === 'accepted' ? 'criterion.accepted' : 'criterion.rejected',
       subject,
-      summary: `${personName(personId)} ${state} a criterion of ${outcome.ref}${reason ? `: ${reason}` : ''}.`,
+      summary: `${personName(personId)} ${state} an acceptance of ${outcome.ref}${reason ? `: ${reason}` : ''}.`,
       refs: [subject, { kind: 'outcome', id: outcome.id }],
       details: { outcomeId: outcome.id, reason },
     });

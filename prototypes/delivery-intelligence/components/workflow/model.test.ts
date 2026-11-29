@@ -94,7 +94,7 @@ describe('guided next step', () => {
     expect(order(/work closed: the first half/)).toBeLessThan(order(/test result: fail/));
     expect(order(/test result: fail/)).toBeLessThan(order(/^Move back to Risk/));
     expect(order(/^Move back/)).toBeLessThan(order(/rerun: pass/));
-    expect(order(/rerun: pass/)).toBeLessThan(order(/criteria/));
+    expect(order(/rerun: pass/)).toBeLessThan(order(/acceptances/));
     expect(order(/Record business acceptance/)).toBeGreaterThan(order(/^Record the release checklist/));
     const m = s().results.deliverables[TD]!;
     expect(work()).toBe(100);

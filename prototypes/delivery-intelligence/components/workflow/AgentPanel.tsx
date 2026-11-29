@@ -216,7 +216,7 @@ function ProposalCard({ proposal: p }: { proposal: ProposedChange }) {
       </div>
       {stories.length > 0 ? (
         <p className="text-[11.5px] text-fg-subtle">
-          {stories.length} stories, {stories.reduce((n, w) => n + (w.points ?? 0), 0)} points. The draft below shows each story with its acceptance criteria.
+          {stories.length} stories, {stories.reduce((n, w) => n + (w.points ?? 0), 0)} points. The draft below shows each story with its acceptances.
         </p>
       ) : null}
       {p.status === 'pending' ? (

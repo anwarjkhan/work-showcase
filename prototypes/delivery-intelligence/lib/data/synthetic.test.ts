@@ -191,7 +191,7 @@ describe('referential integrity', () => {
     for (const e of epics.filter((x) => !planted.has(x.key))) expect(e.deliverableId).toBe(owners.get(e.key)?.[0]);
   });
 
-  it('shapes deliverables for the multi-Epic acceptance criteria', () => {
+  it('shapes deliverables for the multi-Epic acceptances', () => {
     expect(data.deliverables.filter((d) => d.epicKeys.length > 1).length).toBeGreaterThanOrEqual(8);
     const epicsByOutcome = new Map<string, Set<string>>();
     for (const w of data.workItems) if (w.outcomeId && w.epicKey) epicsByOutcome.set(w.outcomeId, (epicsByOutcome.get(w.outcomeId) ?? new Set()).add(w.epicKey));
