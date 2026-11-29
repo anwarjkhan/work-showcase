@@ -2,6 +2,9 @@
 
 import { CalendarCheck2, CalendarClock, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleDot, Landmark, Link2Off, TrendingUp, Diamond } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { RecordPanelProvider } from '@/components/records/RecordPanel';
+import { ScopeBanner } from '@/components/shell/ScopeBanner';
+import { useScope } from '@/lib/store';
 import { ProvenanceBadge, ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import { Button, Chip, IconButton, StatTile, Tabs, cx } from '@/components/ui';
@@ -35,7 +38,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const ZOOM_LABEL: Record<PlanZoom, string> = { year: 'Year', quarter: 'Quarter', month: 'Month', sprint: 'Sprint' };
 
 export function PlanScreen() {
+  // Forecasts and knock-on use the whole book (a late input from another portfolio still counts); rows follow the scope.
   const state = usePlanIndex();
+  const scope = useScope();
   const { index, clock, data, result } = state;
   const sprints = data.sprints;
 
@@ -51,7 +56,10 @@ export function PlanScreen() {
   const sprint = zoom === 'sprint' ? (sprints.find((s) => s.start === window.start) ?? null) : null;
 
   const disagrees = useCallback((id: string) => result.deliverableRag[id]?.disagrees ?? false, [result]);
-  const visible = useMemo(() => filterDeliverables(index, filters, disagrees), [index, filters, disagrees]);
+  const visible = useMemo(() => {
+    const all = filterDeliverables(index, filters, disagrees);
+    return new Set([...all].filter((id) => scope.deliverableIds.has(id)));
+  }, [index, filters, disagrees, scope.deliverableIds]);
   const rows = useMemo(() => buildRows(index, { expanded, visibleDeliverables: visible, zoom, sprintId: sprint?.id ?? null }), [index, expanded, visible, zoom, sprint]);
   const summary = useMemo(() => windowSummary(index, window, visible, clock), [index, window, visible, clock]);
   const knockOns = useMemo(() => windowKnockOns(index, summary, window), [index, summary, window]);
@@ -89,7 +97,9 @@ export function PlanScreen() {
   const insight = buildInsight(summary, knockOns.length, noun, title);
 
   return (
+    <RecordPanelProvider>
     <div className="flex flex-col gap-6">
+      <ScopeBanner />
       {/* Insight first */}
       <section aria-labelledby="plan-heading" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -267,6 +277,7 @@ export function PlanScreen() {
 
       <PlanDrawer state={state} deliverableId={selectedId} onClose={() => setSelectedId(null)} onSelect={reveal} />
     </div>
+    </RecordPanelProvider>
   );
 }
 

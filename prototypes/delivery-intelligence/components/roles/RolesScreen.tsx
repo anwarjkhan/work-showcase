@@ -8,7 +8,8 @@ import { FOCUS_RING, TRANSITION } from '@/components/ui/cx';
 import { CORE_ROLES, GATE_ROLE } from '@/lib/config/pdlc';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
-import { useEngineResult, usePortfolioData, usePortfolioIndex } from '@/lib/store';
+import { usePortfolioIndex, useScopedSnapshot } from '@/lib/store';
+import { ScopeBanner } from '@/components/shell/ScopeBanner';
 import type { CoreRole, ReviewState } from '@/lib/types';
 import { buildRoleBoards, forPerson, parseRolesHash, workflowHref, type RoleGapItem, type RoleReviewItem } from './model';
 
@@ -20,8 +21,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** "By role": what each of the Core Four has waiting, coming up, and the seat gaps. */
 export function RolesScreen() {
-  const data = usePortfolioData();
-  const results = useEngineResult();
+  // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
+  const scoped = useScopedSnapshot();
+  const data = scoped.data;
+  const results = scoped.results;
   const idx = usePortfolioIndex();
   const boards = useMemo(() => buildRoleBoards(data, results), [data, results]);
   const [role, setRole] = useState<CoreRole>(GATE_ROLE);
@@ -66,6 +69,7 @@ export function RolesScreen() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="roles-screen" data-role={role} data-person={validPerson ?? ''}>
+      <ScopeBanner />
       <Section
         title="The Core Four, role by role"
         description={`Every deliverable names a ${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}. Pick a role to see what waits on it across ${total} deliverables.`}

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Boxes, Check, CircleDashed, FileText, Flag, FolderTree, Layers, ListChecks, Route, SquareSplitHorizontal, Target, ArrowUpRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { Fragment, useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { RecordKey } from '@/components/records/RecordPanel';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import { ExportPack } from '@/components/slides/ExportPack';
 import { DemoNote, Avatar, Badge, Button, EmptyState, RagPair, ReadinessPill, Tabs, Tree, TreeRow, cx } from '@/components/ui';
@@ -10,8 +11,8 @@ import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
-import { useEngineResult, usePortfolioData, usePortfolioIndex } from '@/lib/store';
-import type { ActivityRisk, InvestmentRequest, Outcome, PmNode, TechDeliverable, WorkItem } from '@/lib/types';
+import { useEngineResult, usePortfolioIndex, useScopedSnapshot } from '@/lib/store';
+import type { ActivityRisk, DeliveryPortfolio, InvestmentRequest, Outcome, PmNode, TechDeliverable, WorkItem } from '@/lib/types';
 import { allUpperIds, ancestorsOfDeliverable, buildTreeModel, deliverableMatches, type ExplorerView, type GroupMode, type TreeModel } from './model';
 
 const PORTFOLIO_SIDE = 'border-l-2 border-accent';
@@ -84,7 +85,7 @@ function BoundaryKey() {
       <span className="inline-flex items-center gap-2 text-fg">
         <span aria-hidden className="h-4 w-[3px] rounded-sm bg-accent" />
         <span className="font-medium">{terms.systems['portfolio-system']}</span>
-        <span className="text-fg-muted">{terms.bookOfRecord.toLowerCase()}, read-only here</span>
+        <span className="text-fg-muted">{terms.bookOfRecord.toLowerCase()}</span>
       </span>
       <span className="inline-flex items-center gap-2 text-fg">
         <span aria-hidden className="h-4 w-[3px] rounded-sm bg-chart-2" />
@@ -111,11 +112,13 @@ function BoundaryBand({ level }: { level: number }) {
 }
 
 export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onViewChange: (v: ExplorerView) => void }) {
-  const data = usePortfolioData();
+  // Lists follow the scope chosen in the portfolio switcher; lookups and per-record results use the whole book.
+  const { data, results: scopedResults } = useScopedSnapshot();
   const index = usePortfolioIndex();
   const results = useEngineResult();
   const model = useMemo(() => buildTreeModel(data), [data]);
 
+  // Portfolio rows are open unless collapsed ("pfc:" ids), so a newly chosen scope arrives open.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(ancestorsOfDeliverable(buildTreeModel(data), data, HERO_DELIVERABLE_ID)));
   const [groupMode, setGroupMode] = useState<GroupMode>('epic');
   const [overrides, setOverrides] = useState<Record<string, GroupMode>>({});
@@ -162,12 +165,12 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
 
   const modeFor = (id: string): GroupMode => overrides[id] ?? groupMode;
 
-  // Keyboard shortcut on a focused deliverable row: "d" opens its detail page.
+  // Keyboard shortcuts on a focused row: "d" opens a deliverable's detail page, "i" opens a record's panel.
   const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'd' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.key !== 'd' && e.key !== 'i') || e.metaKey || e.ctrlKey || e.altKey) return;
     const el = e.target as HTMLElement;
     if (el.getAttribute('role') !== 'treeitem') return;
-    const link = el.querySelector<HTMLAnchorElement>('a[data-detail-link]');
+    const link = el.querySelector<HTMLElement>(e.key === 'd' ? 'a[data-detail-link]' : 'button[data-record-key]');
     if (link) {
       e.preventDefault();
       link.click();
@@ -201,7 +204,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
           icon={<ListChecks className="text-chart-2" />}
           label={
             <span className="inline-flex items-center gap-2">
-              <Mono>{w.key}</Mono>
+              <RecordKey to={{ kind: 'work-item', id: w.key }} label={w.key} tabIndex={-1} />
               <span className="text-fg-subtle">{terms.workItemTypes[w.type]}</span>
               <span>{w.summary}</span>
             </span>
@@ -231,7 +234,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
                 icon={<Layers className="text-fg-subtle" />}
                 label={
                   <span className="inline-flex items-center gap-2">
-                    <Mono>{s.key}</Mono>
+                    <RecordKey to={{ kind: 'work-item', id: s.key }} label={s.key} tabIndex={-1} />
                     <span className="text-fg-subtle">{terms.hierarchy.subTask}</span>
                     <span>{s.summary}</span>
                   </span>
@@ -267,7 +270,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
           icon={<Boxes className="text-chart-2" />}
           label={
             <span className="inline-flex items-center gap-2">
-              <Mono>{epic.key}</Mono>
+              <RecordKey to={{ kind: 'work-item', id: epic.key }} label={epic.key} tabIndex={-1} />
               <span className="text-fg-subtle">{terms.hierarchy.epic}</span>
               <span className="font-medium">{epic.summary}</span>
             </span>
@@ -303,7 +306,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
           icon={<Target className="text-accent" />}
           label={
             <span className="inline-flex items-center gap-2">
-              <Mono>{o.ref}</Mono>
+              <RecordKey to={{ kind: 'outcome', id: o.id }} label={o.ref} tabIndex={-1} />
               <span className="text-fg-subtle">{terms.hierarchy.outcome}</span>
               <span className="font-medium">{o.title}</span>
             </span>
@@ -499,7 +502,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
     );
   };
 
-  const renderRequest = (r: InvestmentRequest) => {
+  const renderRequest = (r: InvestmentRequest, level: number) => {
     const id = `ir:${r.id}`;
     const open = expanded.has(id);
     const standalone = r.route === 'standalone';
@@ -509,7 +512,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
     return (
       <Fragment key={id}>
         <TreeRow
-          level={1}
+          level={level}
           expandable={roots.length + direct.length > 0}
           expanded={open}
           onToggle={() => toggle(id)}
@@ -533,10 +536,43 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
         />
         {open ? (
           <>
-            {roots.map((p) => renderPm(p, 2))}
-            {direct.map((d) => renderDeliverable(d, 2))}
+            {roots.map((p) => renderPm(p, level + 1))}
+            {direct.map((d) => renderDeliverable(d, level + 1))}
           </>
         ) : null}
+      </Fragment>
+    );
+  };
+
+  const renderPortfolio = (p: DeliveryPortfolio) => {
+    const id = `pfc:${p.id}`;
+    const open = !expanded.has(id);
+    const reqs = requests.filter((r) => r.portfolioId === p.id);
+    if (reqs.length === 0) return null;
+    const total = reqs.reduce((n, r) => n + (visibleByRequest.get(r.id)?.length ?? 0), 0);
+    return (
+      <Fragment key={id}>
+        <TreeRow
+          level={1}
+          expandable
+          expanded={open}
+          onToggle={() => toggle(id)}
+          className={cx(PORTFOLIO_SIDE, 'min-h-10 bg-surface-2')}
+          icon={<Layers className="text-accent" />}
+          label={
+            <span className="inline-flex items-center gap-2" data-portfolio-row={p.id}>
+              <Mono>{p.ref}</Mono>
+              <span className="text-fg-subtle">{terms.hierarchy.portfolio}</span>
+              <span className="font-semibold text-title">{p.name}</span>
+            </span>
+          }
+          trailing={
+            <span className="text-right text-[11px] text-fg-muted tabular-nums">
+              {reqs.length} {reqs.length === 1 ? 'request' : 'requests'} · {total} {total === 1 ? 'deliverable' : 'deliverables'}
+            </span>
+          }
+        />
+        {open ? reqs.map((r) => renderRequest(r, 2)) : null}
       </Fragment>
     );
   };
@@ -545,7 +581,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
     { id: 'all', label: 'All', count: data.deliverables.length },
     { id: 'formal', label: terms.routes.formal, count: model.counts.formal },
     { id: 'standalone', label: terms.routes.standalone, count: model.counts.standalone },
-    { id: 'disagree', label: 'Status disagreements', count: results.portfolio.disagreementDeliverableIds.length },
+    { id: 'disagree', label: 'Status disagreements', count: scopedResults.portfolio.disagreementDeliverableIds.length },
   ];
 
   return (
@@ -567,28 +603,28 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
               { id: 'outcome', label: `By ${terms.hierarchy.outcome.toLowerCase()}` },
             ]}
           />
-          <Button size="sm" variant="secondary" icon={<ChevronsUpDown />} onClick={() => setExpanded((prev) => new Set([...prev, ...allUpperIds(data)]))}>
+          <Button size="sm" variant="secondary" icon={<ChevronsUpDown />} onClick={() => setExpanded((prev) => new Set([...prev, ...allUpperIds(data)].filter((x) => !x.startsWith('pfc:'))))}>
             Expand to deliverables
           </Button>
-          <Button size="sm" variant="secondary" icon={<ChevronsDownUp />} onClick={() => setExpanded(new Set())}>
+          <Button size="sm" variant="secondary" icon={<ChevronsDownUp />} onClick={() => setExpanded(new Set(data.portfolios.map((p) => `pfc:${p.id}`)))}>
             Collapse all
           </Button>
         </div>
       </div>
 
       <div className="di-card overflow-hidden">
-        <div className="max-h-[72vh] overflow-auto" data-testid="explorer-scroll">
+        <div className="h-[max(560px,calc(100vh-var(--di-topbar-height)-160px))] overflow-auto" data-testid="explorer-scroll">
           <BoundaryKey />
           <div className="p-2" onKeyDownCapture={onKeyDownCapture}>
             {requests.length === 0 ? (
               <EmptyState variant="inline" title="Nothing matches this view" description="Switch the quick view to see the full portfolio." />
             ) : (
-              <Tree ariaLabel={`${terms.app.hierarchyModel} explorer`}>{requests.map(renderRequest)}</Tree>
+              <Tree ariaLabel={`${terms.app.hierarchyModel} explorer`}>{data.portfolios.map(renderPortfolio)}</Tree>
             )}
           </div>
         </div>
         <DemoNote as="div" className="border-t border-line px-3 py-2 text-[11px] text-fg-muted">
-          Arrow keys move, Right and Left open and close, Home and End jump, Enter toggles, <kbd className="rounded-xs border border-line-strong px-1 font-mono">D</kbd> opens the deliverable detail. Rows load only when opened.
+          Arrow keys move, Right and Left open and close, Home and End jump, Enter toggles, <kbd className="rounded-xs border border-line-strong px-1 font-mono">D</kbd> opens the deliverable detail, <kbd className="rounded-xs border border-line-strong px-1 font-mono">I</kbd> opens an Outcome, Epic or item record. Rows load only when opened.
         </DemoNote>
       </div>
     </div>

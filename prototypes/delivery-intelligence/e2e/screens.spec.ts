@@ -55,6 +55,31 @@ test('hierarchy: expanding the main storyline deliverable shows its three Epics'
   for (const epic of ['CCR-100', 'CCR-200', 'CCR-300']) {
     await expect(tree.getByRole('treeitem', { name: new RegExp(epic) })).toBeVisible();
   }
-  await expect(tree.locator('[role=treeitem][aria-level="4"]').filter({ hasText: /Epic/ })).toHaveCount(3);
+  await expect(tree.locator('[role=treeitem][aria-level="5"]').filter({ hasText: /Epic/ })).toHaveCount(3);
   expectClean(w);
+});
+
+test('hierarchy: both sections collapse and expand, and the explorer box uses most of the window', async ({ page }) => {
+  await open(page, '/hierarchy/');
+  const scroll = page.getByTestId('explorer-scroll');
+  const box = await scroll.boundingBox();
+  expect(box!.height, 'explorer box height at 1920x1080').toBeGreaterThan(700);
+
+  for (const id of ['hierarchy-diagram', 'hierarchy-explorer']) {
+    const section = page.getByTestId(id);
+    const toggle = page.getByTestId(`${id}-toggle`);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await toggle.click();
+    await expect(section).toHaveAttribute('data-open', 'false');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toContainText('Show');
+    await toggle.click();
+    await expect(section).toHaveAttribute('data-open', 'true');
+  }
+  // With the diagram hidden the explorer moves up the page.
+  // Measured from the top of the page, so scrolling does not affect it.
+  const top = () => scroll.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  const before = await top();
+  await page.getByTestId('hierarchy-diagram-toggle').click();
+  await expect.poll(top).toBeLessThan(before - 100);
 });

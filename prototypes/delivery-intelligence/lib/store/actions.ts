@@ -31,6 +31,7 @@ import {
 import { activeProvider } from '@/lib/agents/provider';
 import { AGENT_WORK_PRODUCT, checkSimulateWorkClosed, EVIDENCE_WORK_PRODUCT, latestEvidence, producingStage, setWorkProduct, updateStage } from '@/lib/agents/workflow';
 import { GATE_ROLE, neighbourStage, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
+import { buildScopeTree, isSelectable } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
 import { canMoveBack, canMoveForward } from '@/lib/engine';
 import type {
@@ -119,6 +120,8 @@ export interface DemoActions {
   // --- Presenter --------------------------------------------------------------
   /** Changes which sample human the presenter acts as. */
   setActingAs(personId: string): void;
+  /** Changes which part of the organisation the screens show. Only loaded or partly loaded scopes; view state, never audited. */
+  setScope(scopeId: string): ActionResult;
 }
 
 const ok = <T>(value: T): ActionResult<T> => ({ ok: true, value });
@@ -598,6 +601,13 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     },
 
     setActingAs: (personId) => store.setState((s) => (s.actingAsPersonId === personId ? s : { ...s, actingAsPersonId: personId })),
+    setScope: (scopeId) => {
+      const entry = buildScopeTree(data().portfolios).find((e) => e.id === scopeId);
+      if (!entry) return fail('That part of the organisation does not exist.');
+      if (!isSelectable(entry)) return fail(`${entry.name} is not loaded in this prototype.`);
+      store.setState((s) => (s.scopeId === scopeId ? s : { ...s, scopeId }));
+      return done;
+    },
   };
 
   function decideCriterion(criterionId: string, personId: string, state: 'accepted' | 'rejected', reason: string | null): ActionResult {

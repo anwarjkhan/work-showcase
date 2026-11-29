@@ -12,6 +12,8 @@
  * wrap the derivation in useMemo over a stable slice).
  */
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
+import { buildScopeTree, deliverablesInScope, scopePath, type ScopeEntry } from '@/lib/config/portfolios';
+import { scopeSnapshot, type ScopedSnapshot } from '@/lib/engine/scope';
 import type {
   AgentRun,
   DeliverableMeasures,
@@ -84,6 +86,61 @@ export const useAuditTrail = () => useDemoState((s) => s.audit);
 export const useActingAs = (): string => useDemoState((s) => s.actingAsPersonId);
 /** Changes on every store update; useful as a key to replay animations. */
 export const useRevision = (): number => useDemoState((s) => s.revision);
+
+// --- Scope ----------------------------------------------------------------------
+//
+// Lists and totals follow the scope; lookups by id (deliverable pages, record links,
+// usePortfolioIndex) always resolve against the whole book.
+
+export const useScopeId = (): string => useDemoState((s) => s.scopeId);
+
+export interface ScopeView {
+  id: string;
+  entry: ScopeEntry;
+  /** Names from the top of the organisation down, e.g. ["Markets Technology", "Risk and Capital Technology"]. */
+  path: string[];
+  tree: ScopeEntry[];
+  deliverableIds: ReadonlySet<string>;
+}
+
+const scopeCache = new WeakMap<PortfolioData, Map<string, ScopeView>>();
+function scopeViewOf(data: PortfolioData, id: string): ScopeView {
+  let byId = scopeCache.get(data);
+  if (!byId) scopeCache.set(data, (byId = new Map()));
+  let v = byId.get(id);
+  if (!v) {
+    const tree = buildScopeTree(data.portfolios);
+    const entry = tree.find((e) => e.id === id) ?? (tree[0] as ScopeEntry);
+    v = { id, entry, path: scopePath(tree, entry), tree, deliverableIds: deliverablesInScope(data, id) };
+    byId.set(id, v);
+  }
+  return v;
+}
+
+/** The current scope: its tree entry, path and the deliverables it covers. */
+export function useScope(): ScopeView {
+  const data = usePortfolioData();
+  const id = useScopeId();
+  return scopeViewOf(data, id);
+}
+
+const snapshotCache = new WeakMap<EngineResult, Map<string, ScopedSnapshot>>();
+
+/** Data and results narrowed to the current scope, totals recomputed from the records in it. */
+export function useScopedSnapshot(): ScopedSnapshot {
+  const data = usePortfolioData();
+  const results = useEngineResult();
+  const clock = useClock();
+  const scope = useScope();
+  let byId = snapshotCache.get(results);
+  if (!byId) snapshotCache.set(results, (byId = new Map()));
+  let snap = byId.get(scope.id);
+  if (!snap) {
+    snap = scopeSnapshot(data, results, scope.deliverableIds, clock);
+    byId.set(scope.id, snap);
+  }
+  return snap;
+}
 
 // --- By id ----------------------------------------------------------------------
 

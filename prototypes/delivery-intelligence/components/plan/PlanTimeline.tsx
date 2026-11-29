@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { Bot, ChevronLeft, ChevronRight, CircleDashed, CircleDot, CircleCheckBig, Flag, Target, ArrowDownToLine, ArrowUpFromLine } from 'lucide-react';
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { RecordKey } from '@/components/records/RecordPanel';
 import { cx, Tooltip } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { MOTION } from '@/components/ui/motion';
@@ -418,7 +419,7 @@ const NameCell = memo(function NameCell({ row, state, onToggle }: { row: PlanRow
           <Target aria-hidden className="size-3.5 shrink-0 text-fg-subtle" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[12px] text-fg">
-              <span className="mr-1.5 font-mono text-[10.5px] text-fg-subtle">{o.ref}</span>
+              <RecordKey to={{ kind: 'outcome', id: o.id }} label={o.ref} className="mr-1.5 text-[10.5px]" />
               {o.title}
             </span>
           </span>
@@ -464,7 +465,7 @@ const NameCell = memo(function NameCell({ row, state, onToggle }: { row: PlanRow
       return (
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px]">
           <Icon aria-hidden className={cx('size-3 shrink-0', w.statusCategory === 'done' ? 'text-accent' : 'text-fg-subtle')} />
-          <span className="shrink-0 font-mono text-[10.5px] text-fg-subtle">{w.key}</span>
+          <RecordKey to={{ kind: 'work-item', id: w.key }} label={w.key} className="shrink-0 text-[10.5px]" />
           <span className="min-w-0 flex-1 truncate text-fg-muted">{w.summary}</span>
           {w.assigneeType === 'agent' ? <Bot aria-label="Agent-assigned" className="size-3 shrink-0 text-prov-scripted" /> : null}
           <span className="shrink-0 text-[10px] text-fg-subtle">{terms.statusCategories[w.statusCategory]}</span>

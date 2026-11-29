@@ -11,7 +11,8 @@ import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { hrefs } from '@/lib/config/routes';
 import { WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story';
 import { terms } from '@/lib/config/terminology';
-import { useEngineResult, usePortfolioData, usePortfolioIndex } from '@/lib/store';
+import { usePortfolioIndex, useScopedSnapshot } from '@/lib/store';
+import { ScopeBanner } from '@/components/shell/ScopeBanner';
 import type { RiskTier } from '@/lib/types';
 import { Connector } from './Connector';
 import { CrossCuttingBand } from './CrossCuttingBand';
@@ -21,9 +22,11 @@ import { buildLifecycleView, STANDALONE_FILTER } from './stage-model';
 const TIERS: RiskTier[] = ['T1', 'T2', 'T3', 'T4'];
 
 export function LifecycleScreen() {
-  const data = usePortfolioData();
+  // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
+  const scoped = useScopedSnapshot();
+  const data = scoped.data;
   const index = usePortfolioIndex();
-  const results = useEngineResult();
+  const results = scoped.results;
   const [programme, setProgramme] = useState('all');
   const [tiers, setTiers] = useState<RiskTier[]>([]);
   const [disagreeOnly, setDisagreeOnly] = useState(false);
@@ -52,6 +55,7 @@ export function LifecycleScreen() {
 
   return (
     <div className="flex flex-col gap-8">
+      <ScopeBanner />
       <Section
         title={terms.app.lifecycleModel}
         description="Agents assist, the Core Four review (the Product Manager decides each gate), evidence is recorded. Work moves forward and back between neighbouring stages; it is iterative, not a waterfall."

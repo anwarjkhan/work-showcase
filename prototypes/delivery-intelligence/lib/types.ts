@@ -192,8 +192,24 @@ export interface Sprint {
 // Hierarchy: InvestmentRequest -> PmNode -> TechDeliverable -> Outcome
 // ---------------------------------------------------------------------------
 
+/**
+ * A delivery portfolio: a group of investment requests owned by one function or
+ * sub-function (for example "Counterparty & Credit Risk" under Risk and Capital
+ * Technology). `functionId` names the owning node in `lib/config/portfolios.ts`.
+ */
+export interface DeliveryPortfolio {
+  id: string;
+  /** Short reference, e.g. "PF-CCR". */
+  ref: string;
+  name: string;
+  description: string;
+  functionId: string;
+}
+
 export interface InvestmentRequest {
   id: string;
+  /** The delivery portfolio this request belongs to. */
+  portfolioId: string;
   /** Book-of-record reference, e.g. "IR-2027-004". */
   ref: string;
   title: string;
@@ -584,6 +600,8 @@ export interface PortfolioMeta {
 /** Everything the app knows. Immutable inside the store: updates replace arrays/objects. */
 export interface PortfolioData {
   meta: PortfolioMeta;
+  /** Delivery portfolios; every investment request names one. */
+  portfolios: DeliveryPortfolio[];
   investmentRequests: InvestmentRequest[];
   pmNodes: PmNode[];
   deliverables: TechDeliverable[];
@@ -1127,6 +1145,8 @@ export interface DemoState {
   audit: AuditEvent[];
   /** The sample human the presenter acts as (approver, or the Core Four role holder deciding a review). */
   actingAsPersonId: string;
+  /** Which part of the organisation the screens show (an id from `lib/config/portfolios.ts`). View state only: never changes data. */
+  scopeId: string;
   /** Increments on every change; handy as a React key. */
   revision: number;
 }

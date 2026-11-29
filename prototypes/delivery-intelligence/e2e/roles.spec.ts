@@ -1,13 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import { describeWorkflow } from '../lib/agents/workflow';
 import { CORE_ROLES } from '../lib/config/pdlc';
+import { DEFAULT_SCOPE_ID, deliverablesInScope } from '../lib/config/portfolios';
 import { terms } from '../lib/config/terminology';
 import { createDemoStore } from '../lib/store/store';
 import { expectClean, FLOW, HERO, open, watch } from './helpers';
 
 // Expectations come from the same logic the screen uses (describeWorkflow over the seeded data), not from the screen.
+// The screen opens on the default scope (Risk and Capital Technology), so the lists cover its deliverables.
 const state = createDemoStore().getState();
-const views = state.data.deliverables.map((d) => ({ d, view: describeWorkflow(state.data, state.results, d.id)! }));
+const allViews = state.data.deliverables.map((d) => ({ d, view: describeWorkflow(state.data, state.results, d.id)! }));
+const inScope = deliverablesInScope(state.data, DEFAULT_SCOPE_ID);
+const views = allViews.filter(({ d }) => inScope.has(d.id));
 
 type Role = (typeof CORE_ROLES)[number];
 const SLUG: Record<Role, string> = { 'product-manager': 'product-manager', 'tech-lead': 'tech-lead', 'risk-lead': 'risk-lead', 'ux-lead': 'ux-lead' };
@@ -117,14 +121,18 @@ test('By role: hashes select the role and the person', async ({ page }) => {
 
 test('By role: seat gaps list the empty and the doubled seats', async ({ page }) => {
   const w = watch(page);
-  const missing = views.filter(({ view }) => view.coreTeam.some((s) => s.roleId === 'risk-lead' && !s.personId)).map(({ d }) => d.id);
+  // TD-1014 (no In-Business Risk Lead) sits in the Finance Ledger portfolio, so look across All portfolios.
+  const missing = allViews.filter(({ view }) => view.coreTeam.some((s) => s.roleId === 'risk-lead' && !s.personId)).map(({ d }) => d.id);
   expect(missing.length, 'the sample data has a deliverable with no In-Business Risk Lead').toBeGreaterThan(0);
   await open(page, '/roles/#role=risk-lead');
+  await page.getByTestId('portfolio-switcher').click();
+  await page.getByTestId('portfolio-option-all').click();
+  await expect(page.getByTestId('scope-banner-name')).toHaveText('All portfolios');
   const gaps = page.getByTestId('role-gaps');
   for (const id of missing) await expect(gaps.locator(`[data-kind="not-named"][data-deliverable="${id}"]`)).toHaveCount(1);
-  const shared = views.filter(({ view }) => view.coreTeam.some((s) => s.shared)).map(({ d }) => d.id);
+  const shared = allViews.filter(({ view }) => view.coreTeam.some((s) => s.shared)).map(({ d }) => d.id);
   expect(shared.length, 'the sample data has a person holding two roles').toBeGreaterThan(0);
-  const roleOfShared = CORE_ROLES.find((r) => views.some(({ view }) => view.coreTeam.some((s) => s.roleId === r && s.shared)))!;
+  const roleOfShared = CORE_ROLES.find((r) => allViews.some(({ view }) => view.coreTeam.some((s) => s.roleId === r && s.shared)))!;
   await page.getByRole('tab', { name: new RegExp(terms.coreRoles[roleOfShared]) }).click();
   await expect(page.getByTestId('role-gaps').locator('[data-kind="two-roles"]').first()).toBeVisible();
   expectClean(w);

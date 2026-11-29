@@ -74,6 +74,9 @@ export { planWindow, planTimeline, stepWindow, barSpan, datePosition, windowDays
 export { forecastEnd, type Forecast, type ForecastMethod } from './forecast';
 export { deliverableForecasts, dependencyKnockOn, type KnockOn } from './plan';
 
+// --- Scope (portfolio, sub-function, function) ------------------------------
+export { scopeData, scopeResults, scopeSnapshot, type ScopedSnapshot } from './scope';
+
 // --- PDLC workflow ----------------------------------------------------------
 export { canMoveForward, canMoveBack, checkStageMove, outstandingReviews, moveBackSuggestion, type TransitionCheck, type TransitionCode } from './pdlc';
 

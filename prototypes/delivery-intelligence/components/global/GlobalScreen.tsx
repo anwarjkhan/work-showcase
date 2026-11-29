@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { Button, Card, Chip, SectionHeading, StatusGlyph, Tabs, cx } from '@/components/ui';
 import { terms } from '@/lib/config/terminology';
-import { useClock, useEngineResult, usePortfolioData } from '@/lib/store';
+import { useClock, useScopedSnapshot } from '@/lib/store';
+import { ScopeBanner } from '@/components/shell/ScopeBanner';
 import type { EvidenceRagStatus } from '@/lib/types';
 import { GlobalList } from './GlobalList';
 import { DeliverableRow, GlobalOverview, HeroCallout, HubDetail } from './HubPanel';
@@ -29,8 +30,10 @@ function setHash(on: boolean) {
 }
 
 export function GlobalScreen() {
-  const data = usePortfolioData();
-  const results = useEngineResult();
+  // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
+  const scoped = useScopedSnapshot();
+  const data = scoped.data;
+  const results = scoped.results;
   const clock = useClock();
   const model = useMemo(() => buildGlobalModel(data, results, clock), [data, results, clock]);
 
@@ -113,6 +116,7 @@ export function GlobalScreen() {
 
   return (
     <div className="flex flex-col gap-6">
+      <ScopeBanner />
       <SectionHeading
         eyebrow={`${model.totals.hubs} hubs · ${model.totals.continents} continents · ${model.totals.crossHub} cross-hub dependencies (${model.totals.crossContinent} cross-continent)`}
         title={headline}

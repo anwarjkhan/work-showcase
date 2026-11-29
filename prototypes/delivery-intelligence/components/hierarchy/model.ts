@@ -116,7 +116,8 @@ export function deliverableMatches(view: ExplorerView, d: TechDeliverable, resul
 export function ancestorsOfDeliverable(model: TreeModel, data: PortfolioData, deliverableId: string): string[] {
   const d = data.deliverables.find((x) => x.id === deliverableId);
   if (!d) return [];
-  const ids = [`ir:${d.investmentRequestId}`];
+  const ir = data.investmentRequests.find((r) => r.id === d.investmentRequestId);
+  const ids = [...(ir ? [`pf:${ir.portfolioId}`] : []), `ir:${d.investmentRequestId}`];
   const byId = new Map(data.pmNodes.map((p) => [p.id, p]));
   let cur = d.pmNodeId ? byId.get(d.pmNodeId) : undefined;
   const guard = new Set<string>();
@@ -128,7 +129,7 @@ export function ancestorsOfDeliverable(model: TreeModel, data: PortfolioData, de
   return ids;
 }
 
-/** Every request and PmNode row id: expanding all of these reveals the deliverable level. */
+/** Every portfolio, request and PmNode row id: expanding all of these reveals the deliverable level. */
 export function allUpperIds(data: PortfolioData): string[] {
-  return [...data.investmentRequests.map((r) => `ir:${r.id}`), ...data.pmNodes.map((p) => `pm:${p.id}`)];
+  return [...data.portfolios.map((p) => `pf:${p.id}`), ...data.investmentRequests.map((r) => `ir:${r.id}`), ...data.pmNodes.map((p) => `pm:${p.id}`)];
 }

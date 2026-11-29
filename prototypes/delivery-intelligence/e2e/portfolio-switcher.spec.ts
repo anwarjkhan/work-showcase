@@ -1,109 +1,185 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectClean, horizontalOverflow, open, watch } from './helpers';
+import { expectClean, horizontalOverflow, open, resetDemo, watch } from './helpers';
 
 const switcher = (page: Page) => page.getByTestId('portfolio-switcher');
 const menu = (page: Page) => page.getByTestId('portfolio-menu');
 const preview = (page: Page) => page.getByTestId('portfolio-preview');
+const search = (page: Page) => page.getByRole('searchbox', { name: 'Search portfolios' });
+const headline = (page: Page) => page.getByTestId('headline-sentence');
+/** Opens the menu, expands `parents` (outermost first) if they are closed, and picks `id`. */
+const choose = async (page: Page, id: string, parents: string[] = []) => {
+  await switcher(page).click();
+  for (const parent of parents) {
+    if ((await page.getByTestId(`portfolio-option-${parent}`).getAttribute('aria-expanded')) !== 'true') await page.getByTestId(`portfolio-toggle-${parent}`).click();
+  }
+  await page.getByTestId(`portfolio-option-${id}`).click();
+};
 
-test('the switcher shows the loaded portfolio and the top bar names it', async ({ page }) => {
+test('the app opens on Risk and Capital Technology, under Markets Technology, with its own figures', async ({ page }) => {
   const w = watch(page);
   await open(page, '/');
-  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Risk & Finance Technology');
-  await expect(page.getByTestId('topbar-eyebrow')).toContainText('Risk & Finance Technology');
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Risk and Capital Technology');
+  await expect(page.getByTestId('portfolio-switcher-parent')).toHaveText('Markets Technology');
+  await expect(page.getByTestId('topbar-eyebrow')).toContainText('Risk and Capital Technology');
+  await expect(page.getByTestId('scope-banner-count')).toHaveText('22 deliverables');
+  await expect(headline(page)).toContainText('5 of 22');
+  // Its three portfolios are compared side by side.
+  await expect(page.getByTestId('portfolio-comparison-row')).toHaveCount(3);
   await expect(menu(page)).toHaveCount(0);
   expectClean(w);
 });
 
-test('the menu opens by click and by keyboard, moves with arrows and closes with Escape returning focus', async ({ page }) => {
+test('the menu is a tree, opens by click and keyboard, and closes with Escape returning focus', async ({ page }) => {
   await open(page, '/');
   await switcher(page).click();
   await expect(menu(page)).toBeVisible();
-  const options = page.getByRole('menuitemradio');
-  await expect(options).toHaveCount(5);
-  await expect(page.getByTestId('portfolio-option-risk-finance')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('portfolio-option-markets')).toHaveAttribute('aria-checked', 'false');
+  // Opens with the path to the current scope expanded; other functions are closed.
+  await expect(page.getByRole('menuitemradio')).toHaveCount(11);
+  await expect(page.getByTestId('portfolio-option-markets')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('portfolio-option-finance')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('portfolio-option-risk-capital')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('portfolio-option-markets')).toHaveAttribute('data-depth', '0');
+  await expect(page.getByTestId('portfolio-option-risk-capital')).toHaveAttribute('data-depth', '1');
+  for (const id of ['pf-ccr', 'pf-mrc', 'pf-rdp']) await expect(page.getByTestId(`portfolio-option-${id}`)).toHaveAttribute('data-depth', '2');
+  await expect(page.getByTestId('portfolio-option-finance')).toHaveAttribute('data-status', 'partial');
+  await expect(page.getByTestId('portfolio-option-services')).toHaveAttribute('data-status', 'not-loaded');
   await page.keyboard.press('Escape');
   await expect(menu(page)).toHaveCount(0);
   await expect(switcher(page)).toBeFocused();
 
   await page.keyboard.press('ArrowDown');
-  await expect(menu(page)).toBeVisible();
-  await expect(page.getByTestId('portfolio-option-risk-finance')).toBeFocused();
+  await expect(search(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByTestId('portfolio-option-markets')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('portfolio-option-risk-capital')).toBeFocused();
   await page.keyboard.press('End');
   await expect(page.getByTestId('portfolio-option-all')).toBeFocused();
   await page.keyboard.press('ArrowUp');
-  await expect(page.getByTestId('portfolio-option-treasury')).toBeFocused();
+  await expect(page.getByTestId('portfolio-option-infrastructure')).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(page.getByTestId('portfolio-option-risk-finance')).toBeFocused();
+  await expect(page.getByTestId('portfolio-option-markets')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(switcher(page)).toBeFocused();
-
-  // Enter opens too (native button), and choosing the current portfolio only closes the menu.
-  await page.keyboard.press('Enter');
-  await expect(menu(page)).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(menu(page)).toHaveCount(0);
-  await expect(preview(page)).toHaveCount(0);
 });
 
-test('choosing a not-loaded portfolio opens a preview, leaves the Portfolio figures alone and Return closes it', async ({ page }) => {
+test('the tree opens and closes by click and with Right and Left', async ({ page }) => {
+  await open(page, '/');
+  await switcher(page).click();
+  const finance = page.getByTestId('portfolio-option-finance');
+  const ledger = page.getByTestId('portfolio-option-pf-ledger');
+  await expect(ledger).toHaveCount(0);
+  await page.getByTestId('portfolio-toggle-finance').click();
+  await expect(finance).toHaveAttribute('aria-expanded', 'true');
+  await expect(ledger).toHaveAttribute('data-status', 'loaded');
+  await expect(page.getByTestId('portfolio-option-treasury')).toBeVisible();
+  await page.getByTestId('portfolio-toggle-finance').click();
+  await expect(ledger).toHaveCount(0);
+  // Clicking the chevron does not choose the node or close the menu.
+  await expect(menu(page)).toBeVisible();
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Risk and Capital Technology');
+
+  // Keyboard: Right opens, Right again moves to the first child, Left goes to the parent, Left again closes it.
+  await finance.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(finance).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('portfolio-option-treasury')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(finance).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(finance).toHaveAttribute('aria-expanded', 'false');
+  await expect(ledger).toHaveCount(0);
+
+  // Collapsing Markets hides Risk and Capital and its portfolios.
+  await page.getByTestId('portfolio-toggle-markets').click();
+  await expect(page.getByTestId('portfolio-option-risk-capital')).toHaveCount(0);
+  await expect(page.getByTestId('portfolio-option-pf-ccr')).toHaveCount(0);
+});
+
+test('choosing a portfolio filters the screens for real, and the banner goes back', async ({ page }) => {
   const w = watch(page);
   await open(page, '/');
-  await expect(page.getByTestId('headline-sentence')).toBeVisible();
-  const before = await page.getByTestId('headline-sentence').innerText();
-  expect(before).toContain('6 of 26');
+  const before = await headline(page).innerText();
 
-  await switcher(page).click();
-  await page.getByTestId('portfolio-option-markets').click();
-  const dialog = page.getByRole('dialog', { name: 'Markets Technology' });
-  await expect(dialog).toBeVisible();
-  // Plain in both label modes: the portfolio is not loaded, and the figures are placeholders.
-  await expect(page.getByTestId('portfolio-preview-status')).toHaveText('Not loaded in this prototype');
-  await expect(dialog.getByText('Expected estate (round placeholder figures)')).toBeVisible();
-  await expect(dialog.getByText('Projects on the standard templates')).toBeVisible();
-  await expect(dialog.getByRole('link', { name: 'View the connection plan' })).toHaveAttribute('href', '/about/#plugging-in');
-  await expect(dialog.getByRole('button', { name: 'Return to Risk & Finance Technology' })).toBeFocused();
-
-  // Demo labelling follows the toggle.
-  const labelsOn = (await page.locator('html').getAttribute('data-labels')) === 'on';
-  const note = page.getByTestId('portfolio-preview-note');
-  if (labelsOn) {
-    await expect(note).toHaveText('This prototype holds one portfolio. Switching loads another portfolio’s records through the same screens.');
-    await expect(dialog.locator('[data-provenance="planned"]')).toHaveText('Placeholder');
-  } else {
-    await expect(note).toBeHidden();
-    await expect(dialog.locator('[data-provenance="planned"]')).toBeHidden();
-  }
-
-  await dialog.getByRole('button', { name: 'Return to Risk & Finance Technology' }).click();
+  await choose(page, 'pf-mrc');
+  await expect(menu(page)).toHaveCount(0);
   await expect(preview(page)).toHaveCount(0);
-  await expect(switcher(page)).toBeFocused();
-  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Risk & Finance Technology');
-  await expect(page.getByTestId('headline-sentence')).toHaveText(before);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Market Risk & Capital');
+  await expect(page.getByTestId('portfolio-switcher-parent')).toHaveText('Risk and Capital Technology');
+  await expect(page.getByTestId('scope-banner-count')).toHaveText('8 deliverables');
+  await expect(headline(page)).not.toHaveText(before);
+  await expect(page.getByTestId('portfolio-comparison')).toHaveCount(0);
+
+  // The scope carries across screens.
+  await page.getByRole('link', { name: 'Hierarchy' }).first().click();
+  await expect(page.getByTestId('scope-banner-name')).toHaveText('Market Risk & Capital');
+  await expect(page.locator('[data-portfolio-row]')).toHaveCount(1);
+  await page.getByRole('link', { name: 'Portfolio', exact: true }).first().click();
+
+  await page.getByTestId('scope-banner-reset').click();
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Risk and Capital Technology');
+  await expect(headline(page)).toHaveText(before);
   expectClean(w);
 });
 
-test('All portfolios explains the roll-up, Escape closes, and the menu still marks the loaded one current', async ({ page }) => {
+test('Finance Technology is partly loaded: it shows the ledger portfolio and says what is missing', async ({ page }) => {
+  await open(page, '/');
+  await choose(page, 'finance');
+  await expect(page.getByTestId('scope-banner-count')).toHaveText('4 deliverables');
+  await expect(page.getByTestId('scope-banner-partial')).toContainText('Treasury & Liquidity Technology is not');
+  await expect(headline(page)).toContainText('1 of 4');
+});
+
+test('All portfolios covers every loaded portfolio', async ({ page }) => {
+  await open(page, '/');
+  await choose(page, 'all');
+  await expect(page.getByTestId('scope-banner-count')).toHaveText('26 deliverables');
+  await expect(headline(page)).toContainText('6 of 26');
+  await expect(page.getByTestId('portfolio-comparison-row')).toHaveCount(4);
+});
+
+test('a not-loaded function opens a preview and leaves the scope and figures alone', async ({ page }) => {
+  const w = watch(page);
+  await open(page, '/');
+  const before = await headline(page).innerText();
+  await choose(page, 'services');
+  const dialog = page.getByRole('dialog', { name: 'Services Technology' });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId('portfolio-preview-status')).toHaveText('Not loaded in this prototype');
+  await expect(dialog.getByText('Expected estate (round placeholder figures)')).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'View the connection plan' })).toHaveAttribute('href', '/about/#plugging-in');
+  await expect(dialog.getByRole('button', { name: 'Return to Risk and Capital Technology' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Return to Risk and Capital Technology' }).click();
+  await expect(preview(page)).toHaveCount(0);
+  await expect(switcher(page)).toBeFocused();
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Risk and Capital Technology');
+  await expect(headline(page)).toHaveText(before);
+  expectClean(w);
+});
+
+test('search keeps a match’s parents, and the preview names the parent', async ({ page }) => {
   await open(page, '/');
   await switcher(page).click();
-  await page.getByTestId('portfolio-option-all').click();
-  const dialog = page.getByRole('dialog', { name: 'All portfolios' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('How the roll-up works')).toBeVisible();
-  await expect(dialog.getByText('Each programme carries its portfolio tag')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(preview(page)).toHaveCount(0);
-  await switcher(page).click();
-  await expect(page.getByTestId('portfolio-option-risk-finance')).toHaveAttribute('aria-checked', 'true');
+  await search(page).fill('treasury');
+  await expect(page.getByRole('menuitemradio')).toHaveCount(2);
+  await expect(page.getByTestId('portfolio-option-finance')).toBeVisible();
+  await page.getByTestId('portfolio-option-treasury').click();
+  await expect(page.getByTestId('portfolio-preview-parent')).toHaveText('Part of Finance Technology');
+});
+
+test('Reset demo returns to Risk and Capital Technology', async ({ page }) => {
+  await open(page, '/');
+  await choose(page, 'pf-ledger', ['finance']);
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Finance Ledger');
+  await resetDemo(page);
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Risk and Capital Technology');
+  await expect(page.getByTestId('scope-banner-count')).toHaveText('22 deliverables');
 });
 
 test('the connection plan link lands on the plugging-in section of About', async ({ page }) => {
   await open(page, '/');
-  await switcher(page).click();
-  await page.getByTestId('portfolio-option-treasury').click();
+  await choose(page, 'treasury', ['finance']);
   await page.getByTestId('portfolio-preview-plan').click();
   await expect(page).toHaveURL(/\/about\/#plugging-in$/);
   await expect(preview(page)).toHaveCount(0);
@@ -117,6 +193,7 @@ test('no horizontal overflow at 1366 with the menu or the preview open', async (
   await switcher(page).click();
   await expect(menu(page)).toBeVisible();
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  await page.getByTestId('portfolio-toggle-infrastructure').click();
   await page.getByTestId('portfolio-option-shared-data').click();
   await expect(preview(page)).toBeVisible();
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);

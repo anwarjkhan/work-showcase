@@ -222,8 +222,9 @@ export function portfolio(parts: Partial<PortfolioData>): PortfolioData {
       heroDeliverableId: deliverables[0]?.id ?? '',
       workflowDeliverableId: deliverables[0]?.id ?? '',
     },
+    portfolios: [{ id: 'pf-1', ref: 'PF-1', name: 'Portfolio one', description: '', functionId: 'risk-capital' }],
     investmentRequests: [
-      { id: 'ir-1', ref: 'IR-1', title: 'Request one', objective: '', ownerId: 'p-owner', activityRisk: 'high', route: 'formal', theme: 'Theme', status: 'in-delivery', approvedOn: '2026-11-01' },
+      { id: 'ir-1', portfolioId: 'pf-1', ref: 'IR-1', title: 'Request one', objective: '', ownerId: 'p-owner', activityRisk: 'high', route: 'formal', theme: 'Theme', status: 'in-delivery', approvedOn: '2026-11-01' },
     ],
     pmNodes: [
       { id: 'pm-1', ref: 'PG-1', title: 'Programme one', level: 'programme', parentId: null, investmentRequestId: 'ir-1', ownerId: 'p-owner', reportedRag: 'green', reportedAt: '2027-03-01', plannedStart: '2027-01-04', plannedEnd: '2027-12-17' },

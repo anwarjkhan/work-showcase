@@ -8,6 +8,7 @@
  * way every time and `reset()` restores the seeded state exactly.
  */
 import { DEMO_CLOCK } from '@/lib/config/clock';
+import { DEFAULT_SCOPE_ID } from '@/lib/config/portfolios';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
 import { getDataSource, type DataSource } from '@/lib/data/source';
 import { computeAll } from '@/lib/engine';
@@ -47,6 +48,7 @@ function initialState(seed: PortfolioData, clock: DemoClock): DemoState {
     drafts: [],
     audit: [],
     actingAsPersonId: PRESENTER_PERSON_ID,
+    scopeId: DEFAULT_SCOPE_ID,
     revision: 0,
   };
 }

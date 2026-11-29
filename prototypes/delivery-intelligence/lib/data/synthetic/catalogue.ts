@@ -5,7 +5,7 @@
  * engine rules (R1 to R14) are meant to find; the Core Four gaps (R15, R16) are set in core-team.ts.
  */
 import { HERO_DELIVERABLE_ID, HERO_PROGRAMME_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story';
-import type { ActivityRisk, PdlcStageId, RagStatus, RiskTier, TemplateId } from '@/lib/types';
+import type { ActivityRisk, DeliveryPortfolio, PdlcStageId, RagStatus, RiskTier, TemplateId } from '@/lib/types';
 import type { ProgrammeKey } from './reference';
 
 export type ThemeKey = ProgrammeKey;
@@ -78,6 +78,28 @@ export interface DeliverableSpec {
 // ---------------------------------------------------------------------------
 // Investment requests and the programme structure
 // ---------------------------------------------------------------------------
+
+/**
+ * Delivery portfolios. Three sit under Risk and Capital Technology; the finance
+ * ledger work sits under Finance Technology (owner decision, 29 Nov 2026).
+ * `functionId` is a node id in lib/config/portfolios.ts.
+ */
+export const DELIVERY_PORTFOLIOS: DeliveryPortfolio[] = [
+  { id: 'pf-ccr', ref: 'PF-CCR', name: 'Counterparty & Credit Risk', description: 'Counterparty exposure, collateral, price risk controls and limit monitoring.', functionId: 'risk-capital' },
+  { id: 'pf-mrc', ref: 'PF-MRC', name: 'Market Risk & Capital', description: 'Trading book capital (FRTB) and stress testing.', functionId: 'risk-capital' },
+  { id: 'pf-rdp', ref: 'PF-RDP', name: 'Risk Data Platforms', description: 'Governed market, reference and position data for risk consumers.', functionId: 'risk-capital' },
+  { id: 'pf-ledger', ref: 'PF-LED', name: 'Finance Ledger', description: 'Chart of accounts, intercompany matching and close controls.', functionId: 'finance' },
+];
+
+/** Which portfolio each programme's investment request belongs to. */
+export const PORTFOLIO_BY_PROGRAMME: Record<ProgrammeKey, string> = {
+  ccr: 'pf-ccr',
+  limits: 'pf-ccr',
+  frtb: 'pf-mrc',
+  stress: 'pf-mrc',
+  data: 'pf-rdp',
+  ledger: 'pf-ledger',
+};
 
 export interface InvestmentRequestSpec {
   id: string;

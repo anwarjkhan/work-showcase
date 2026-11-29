@@ -9,6 +9,7 @@ import {
   INVESTMENT_REQUESTS,
   KEY_START,
   PM_NODES,
+  PORTFOLIO_BY_PROGRAMME,
   PROJECT_KEYS,
   type DeliverableSpec,
 } from './catalogue';
@@ -65,6 +66,7 @@ export function buildHierarchy(root: Rng, ref: Reference): Hierarchy {
 
   const investmentRequests: InvestmentRequest[] = INVESTMENT_REQUESTS.map((spec) => ({
     id: spec.id,
+    portfolioId: PORTFOLIO_BY_PROGRAMME[spec.programme],
     ref: spec.ref,
     title: spec.title,
     objective: spec.objective,

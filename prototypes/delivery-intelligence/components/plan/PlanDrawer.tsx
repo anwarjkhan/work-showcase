@@ -4,6 +4,7 @@ import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, ExternalLink } from 'luci
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
+import { RecordKey } from '@/components/records/RecordPanel';
 import { Badge, Drawer, KeyValue, MeasureTriple, RagPair, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { formatDate } from '@/lib/config/clock';
@@ -153,6 +154,21 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
         <ProvenanceBadge kind="computed" size="sm" />
       </div>
       {measures ? <MeasureTriple compact workCompletion={measures.workCompletion} acceptedOutcomes={measures.acceptedOutcomes} readiness={measures.readiness} /> : null}
+
+      <Block title={`${terms.hierarchy.epic}s in ${terms.systems['work-tracker']} (${d.epicKeys.length})`}>
+        <ul className="m-0 flex list-none flex-col p-0" data-testid="plan-drawer-epics">
+          {d.epicKeys.map((k) => {
+            const epic = data.workItems.find((w) => w.key === k);
+            return (
+              <li key={k} className="flex items-center gap-2 border-b border-line/70 py-1.5 text-[13px] last:border-b-0">
+                <RecordKey to={{ kind: 'work-item', id: k }} label={k} />
+                <span className="min-w-0 flex-1 truncate text-fg">{epic?.summary ?? 'Not found'}</span>
+                {epic ? <span className="shrink-0 text-[11.5px] text-fg-muted">{epic.status}</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+      </Block>
 
       <Block title="Key dates">
         <KeyValue columns={3} items={dates} />

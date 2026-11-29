@@ -24,6 +24,7 @@ import { HERO_DELIVERABLE_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story
 import type { PortfolioData } from '@/lib/types';
 import { settleCoreTeamDates } from './core-team';
 import { buildEvidence } from './evidence';
+import { DELIVERY_PORTFOLIOS } from './catalogue';
 import { buildHierarchy } from './hierarchy';
 import { buildOutcomes, finalizeAcceptance } from './outcomes';
 import { buildRaidAndDependencies } from './raid';
@@ -67,6 +68,7 @@ export function createSyntheticPortfolio(seed: number = DEFAULT_SEED): Portfolio
       heroDeliverableId: HERO_DELIVERABLE_ID,
       workflowDeliverableId: WORKFLOW_DELIVERABLE_ID,
     },
+    portfolios: DELIVERY_PORTFOLIOS.map((p) => ({ ...p })),
     investmentRequests: hierarchy.investmentRequests,
     pmNodes: hierarchy.pmNodes,
     deliverables: hierarchy.deliverables,

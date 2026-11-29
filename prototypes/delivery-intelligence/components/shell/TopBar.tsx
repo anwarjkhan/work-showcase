@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { NAV_GROUP_LABELS, routeForPath } from '@/lib/config/routes';
-import { LOADED_PORTFOLIO } from '@/lib/config/portfolios';
+import { useScope } from '@/lib/store';
 import { BasketControl } from '@/components/slides/BasketControl';
 import { DemoControlSlot } from './DemoSlot';
 import { useCurrentPageMeta } from './page-meta';
@@ -18,6 +18,7 @@ export function TopBar() {
   const meta = useCurrentPageMeta();
   const title = meta.title ?? route?.title ?? '';
   const provenance = meta.provenance ?? route?.provenance ?? [];
+  const scope = useScope();
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--di-topbar-height)] shrink-0 items-center gap-6 border-b border-topbar-line bg-topbar px-[var(--di-gutter)] backdrop-blur-md backdrop-saturate-150">
@@ -25,7 +26,7 @@ export function TopBar() {
         <div className="flex min-w-0 items-center gap-2 text-[11px] font-medium uppercase tracking-[0.09em] text-fg-subtle">
           {route && (
             <span className="min-w-0 truncate" data-testid="topbar-eyebrow">
-              {LOADED_PORTFOLIO.name} <span aria-hidden>·</span> {NAV_GROUP_LABELS[route.group]}
+              {scope.entry.name} <span aria-hidden>·</span> {NAV_GROUP_LABELS[route.group]}
             </span>
           )}
           {meta.subtitle && (
