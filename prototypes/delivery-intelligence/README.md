@@ -150,7 +150,11 @@ DATA_SOURCE=db npm run build              # snapshot, then build from it
 npm run e2e:db                            # the browser suite against a db build: seeds, DATA_SOURCE=db, APP_CLOCK=demo
 ```
 
-With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot's `generatedAt`; once the page is open the clock moves to the present, and is re-read every 5 minutes. A database seeded from the synthetic book gives the same data as the generator, so a `db` build with `APP_CLOCK=demo` renders every screen as the synthetic build does. A `db` build is a snapshot: fresh data means a new build.
+With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot's `generatedAt`; once the page is open the clock moves to the present, and is re-read every 5 minutes. A database seeded from the synthetic book gives the same data as the generator, so a `db` build with `APP_CLOCK=demo` renders every screen as the synthetic build does, except the source label in the sidebar and the About page. A `db` build is a snapshot: fresh data means a new build.
+
+`npm run snapshot -- --on-request treasury` (or `SNAPSHOT_ON_REQUEST=treasury`) holds a function back from the loaded book and offers it as a loadable slice, as the synthetic build does; the default is none, so real data loads everything. The snapshot refuses a function no portfolio belongs to, and one that owns the hero or workflow deliverable. `e2e:db` uses this for every function the synthetic book offers on request.
+
+**The database tests reseed it.** `npm run test:db` and `npm test` with `DATABASE_URL` set rewrite, and in places empty, the database `DATABASE_URL` names. Point it at a development database, then run `npm run db:seed` before a `db` build.
 
 **Access control.** In `db` mode the snapshot, and so `out/`, can hold real Jira data once the sync has loaded it. Serve a `db` build's `out/` only behind access control, and never commit `.snapshot/` or `out/`.
 

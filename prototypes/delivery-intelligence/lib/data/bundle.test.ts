@@ -15,7 +15,7 @@ import { syntheticBundle } from './bundle-synthetic';
 import { writeSnapshot } from './snapshot-writer';
 import { SyntheticSource } from './source';
 import { createSyntheticPortfolio, DEFAULT_SEED, SYNTHETIC_LOADABLE_FUNCTIONS } from './synthetic';
-import { portfolioDifference, splitFunctions } from './merge';
+import { COLLECTIONS, idOf, portfolioDifference, splitFunctions } from './merge';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -62,6 +62,84 @@ describe('splitFunctions', () => {
     const full = createSyntheticPortfolio(DEFAULT_SEED, { functions: ['treasury'] });
     expect(splitFunctions(full, []).base).toStrictEqual(full);
     expect(splitFunctions(full, ['nowhere']).base).toStrictEqual(full);
+  });
+});
+
+describe('splitFunctions on a hand-made book', () => {
+  const build = () => {
+    const book = structuredClone(createSyntheticPortfolio(DEFAULT_SEED, { functions: ['treasury'] }));
+    const baseDeliverable = book.deliverables.find((d) => d.id === 'td-1001')!;
+    const held = book.deliverables.find((d) => d.id === 'td-3001')!;
+    // A hub, a person and a pod that only the held-back function uses.
+    book.hubs.push({ ...book.hubs[0]!, id: 'hub-only' });
+    book.people.push({ ...book.people[0]!, id: 'p-only', hubId: 'hub-only', podId: null });
+    book.pods.push({ ...book.pods[0]!, id: 'pod-only', hubId: 'hub-only', memberIds: ['p-only'], agentIdentityIds: [], leadId: 'p-only' });
+    held.podId = 'pod-only';
+    held.ownerId = 'p-only';
+    held.hubIds = ['hub-only'];
+    // A person used by the held-back function and by a base work item.
+    book.people.push({ ...book.people[0]!, id: 'p-shared' });
+    book.workItems.find((w) => w.deliverableId === 'td-3001')!.assigneeId = 'p-shared';
+    book.workItems.find((w) => w.deliverableId === 'td-1001')!.assigneeId = 'p-shared';
+    // A dependency from a base deliverable to a held-back one.
+    book.dependencies.push({ ...book.dependencies[0]!, id: 'dep-into-held', fromDeliverableId: baseDeliverable.id, toDeliverableId: held.id });
+    // A dependency inside the held-back function.
+    book.dependencies.push({ ...book.dependencies[0]!, id: 'dep-inside-held', fromDeliverableId: 'td-3001', toDeliverableId: 'td-3002' });
+    return book;
+  };
+  const ids = (rows: readonly object[]) => rows.map(idOf);
+
+  it('sends a hub, pod and person only the held-back function uses with it, and keeps a shared person in the base', () => {
+    const book = build();
+    const { base, slices } = splitFunctions(book, ['treasury']);
+    const slice = slices.treasury!;
+    expect(ids(slice.hubs)).toEqual(['hub-only']);
+    expect(ids(slice.pods)).toEqual(['pod-only']);
+    expect(ids(slice.people)).toEqual(['p-only']);
+    expect(ids(base.hubs)).not.toContain('hub-only');
+    expect(ids(base.pods)).not.toContain('pod-only');
+    expect(ids(base.people)).toContain('p-shared');
+    expect(ids(base.people)).not.toContain('p-only');
+    expect(ids(slice.people)).not.toContain('p-shared');
+    // Every record is in exactly one place, in its original order.
+    for (const c of COLLECTIONS) {
+      expect(ids(base[c] as object[]).length + ids(slice[c] as object[]).length, c).toBe(book[c].length);
+      expect(ids([...(base[c] as object[]), ...(slice[c] as object[])]).sort(), c).toEqual(ids(book[c] as object[]).sort());
+    }
+  });
+
+  it('keeps a dependency from the base into a held-back deliverable in the base, and a dependency inside the function with it', () => {
+    const { base, slices } = splitFunctions(build(), ['treasury']);
+    expect(ids(base.dependencies)).toContain('dep-into-held');
+    expect(ids(slices.treasury!.dependencies)).not.toContain('dep-into-held');
+    // The reference dangles in the base until the function loads, as R14-style references already may.
+    expect(base.deliverables.some((d) => d.id === 'td-3001')).toBe(false);
+    expect(ids(slices.treasury!.dependencies)).toEqual(['dep-inside-held']);
+    expect(ids(base.dependencies)).not.toContain('dep-inside-held');
+  });
+});
+
+describe('writeSnapshot refuses bad on-request input', () => {
+  const book = createSyntheticPortfolio(DEFAULT_SEED, { functions: ['treasury'] });
+  const source = { load: async () => book };
+  const refuse = async (onRequest: string[], message: RegExp) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'di-refuse-'));
+    try {
+      const target = path.join(dir, '.snapshot');
+      await expect(writeSnapshot(source, target, onRequest)).rejects.toThrow(message);
+      expect(existsSync(target)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('names an id no portfolio belongs to, and lists the functions present', async () => {
+    await refuse(['treasury', 'nowhere'], /Cannot hold back "nowhere".*Functions present: .*treasury/);
+  });
+
+  it('names the hero or workflow deliverable when its function would be held back', async () => {
+    const functionOfHero = book.portfolios.find((p) => book.investmentRequests.some((r) => r.portfolioId === p.id && book.deliverables.some((d) => d.id === book.meta.heroDeliverableId && d.investmentRequestId === r.id)))!.functionId;
+    await refuse([functionOfHero], new RegExp(`deliverable "(${book.meta.heroDeliverableId}|${book.meta.workflowDeliverableId})"`));
   });
 });
 

@@ -16,7 +16,7 @@
 | From a fresh database | `docker compose down -v`, `db:up`, `db:seed` (857 work items and 26 deliverables in about 1 second), then `test:db`: 55 passed | Orchestrator |
 | The app is unchanged without a database | With no database: `npm test` gives 733 passed and 16 skipped (with one visible skip message); `typecheck`, `lint` and `build` pass. No app code imports `lib/db` | Orchestrator |
 | The migration matches the schema | `drizzle-kit generate` reports no changes | Orchestrator, reviewer |
-| In CI | `/.github/workflows/delivery-intelligence.yml` runs typecheck, lint, migrate and the whole unit suite against a `postgres:16` service. **It has not run yet:** it first runs when the work is pushed | Reviewer (by reading) |
+| In CI | `/.github/workflows/delivery-intelligence.yml` ran on the push of 4 Dec 2026 (run 47429836378): typecheck, lint, migrate, then the whole unit suite against a `postgres:16` service: 772 tests passed in 50 files, every database test included. One skipped: phase 3's check of the built bundle, which needs a build CI does not run | Orchestrator |
 
 ## Fixed after review, by the orchestrator
 

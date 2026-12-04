@@ -70,6 +70,11 @@ const stringSet = (records: Iterable<unknown>): Set<string> => {
  * function only when nothing outside that function's records refers to its id.
  * A record two functions both own goes with the first listed. Array order is kept.
  *
+ * A dependency whose two ends are both held-back deliverables goes with the
+ * function that owns its `from` end. A dependency from a base deliverable to a
+ * held-back one stays in the base; its reference dangles until the function
+ * loads, as R14-style references already may.
+ *
  * Each slice has `full`'s meta, as `portfolioDifference` gives. The base has
  * `full`'s meta with each freshness `recordCount` reduced by the records removed
  * from that system (portfolio-system: deliverables, PM nodes, requests;
@@ -99,9 +104,18 @@ export function splitFunctions(full: PortfolioData, functionIds: readonly string
       (r.deliverableId !== null && deliverables.has(r.deliverableId)) || epics.has(r.key) || (r.epicKey !== null && epics.has(r.epicKey)) || (r.outcomeId !== null && outcomes.has(r.outcomeId)));
     claim(src.evidence, f, (r: { deliverableId: string }) => deliverables.has(r.deliverableId));
     claim(src.raid, f, (r: { deliverableId: string }) => deliverables.has(r.deliverableId));
-    claim(src.dependencies, f, (r: { fromDeliverableId: string; toDeliverableId: string }) => deliverables.has(r.fromDeliverableId) || deliverables.has(r.toDeliverableId));
     claim(src.milestones, f, (r: { deliverableId: string }) => deliverables.has(r.deliverableId));
     claim(src.pdlcRuns, f, (r: { deliverableId: string }) => deliverables.has(r.deliverableId));
+  }
+
+  // A dependency goes with a function only when both its ends are held-back
+  // deliverables (the one at its `from` end owns it). One that reaches from the
+  // base into a held-back deliverable stays in the base, and its reference dangles
+  // until the function loads, as R14-style references already may.
+  const deliverableOwner = new Map(full.deliverables.filter((d) => owner.has(d)).map((d) => [d.id, owner.get(d)!]));
+  for (const d of full.dependencies) {
+    const from = deliverableOwner.get(d.fromDeliverableId);
+    if (from !== undefined && deliverableOwner.has(d.toDeliverableId)) owner.set(d, from);
   }
 
   // Reference records: with a function only when no record outside it refers to them.
@@ -142,6 +156,7 @@ export function splitFunctions(full: PortfolioData, functionIds: readonly string
     if (c === 'workItems' || c === 'raid') bump('work-tracker', gone.length);
     if (c === 'evidence') for (const e of gone as Array<{ source: string }>) bump(e.source);
   }
-  base.meta = { ...full.meta, freshness: full.meta.freshness.map((s) => ({ ...s, recordCount: s.recordCount - (removed.get(s.system) ?? 0) })) };
+  // Follows the synthetic generator's counting rule (lib/data/synthetic/index.ts); see the docstring.
+  base.meta = { ...full.meta, freshness: full.meta.freshness.map((s) => ({ ...s, recordCount: Math.max(0, s.recordCount - (removed.get(s.system) ?? 0)) })) };
   return { base, slices };
 }

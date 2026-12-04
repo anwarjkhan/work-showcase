@@ -66,8 +66,21 @@ Database on port 54329 (`DI_DB_PORT=54329`, `DATABASE_URL=postgres://di:di@local
 
 I did not run `npm run db:down`.
 
+## Fixes after review
+
+Review: `review-3.1.md` (pass with notes). Fixed in the working tree, nothing committed:
+
+- **M1.** `vitest.config.ts` pins `test.env` to `DATA_SOURCE: ''` and `APP_CLOCK: ''`. Proof: `DATA_SOURCE=db APP_CLOCK=real npx vitest run` gives 758 passed, 19 skipped, the same as a plain run (the review saw 8 failures before).
+- **M2.** `writeSnapshot` refuses, writing nothing: an `--on-request` id with no portfolio in the database (the message names it and lists the functions present), and holding back the function that owns `meta.heroDeliverableId` or `meta.workflowDeliverableId` (the message names the deliverable). Tests in `lib/data/bundle.test.ts` (they use an in-memory source, so they run without a database).
+- **L1.** `splitFunctions` tests on a hand-made book (the synthetic book with Treasury, plus edits): a hub, pod and person used only by Treasury go to its slice; a person also used by a base work item stays in the base; every record is in exactly one place. Decision on dependencies: a dependency goes with a function only when both ends are held-back deliverables; one from a base deliverable into a held-back one stays in the base and its reference dangles until the function loads (code comment says so). This changes the earlier cascade, which gave such a dependency to the slice; the Treasury proof test is unaffected.
+- **L2.** The freshness `recordCount` adjustment is floored at zero, with a comment that it follows the generator's counting rule.
+- **L6.** The db bundle's error now reads `This snapshot cannot load "<id>".`
+- **L8, L9.** README: "except the source label in the sidebar and the About page"; `--on-request` and `SNAPSHOT_ON_REQUEST` documented; a note that the database tests reseed (and sometimes empty) the database `DATABASE_URL` names.
+- Left as they are, as instructed: rename atomicity (L3), stale `.snapshot` with a direct `next dev` (L4), Playwright port from `.env` (L5), UTC-only real clock (L7).
+
+Results after the fixes (database on port 54329): `npm test` without a database 758 passed, 19 skipped; with the database 777 passed; typecheck, lint and build pass; `npm run e2e:db` 210 passed. `npm run e2e` was not re-run (synthetic path unchanged).
+
 ## Open questions
 
-1. Which option for the Treasury loading tests (blocker)?
-2. `AboutScreen.tsx` "Plugging in" still shows a code sample mentioning `getDataSource()` and `kind`; both are gone. The packet limits that file to the label and "data as of", so I left it.
-3. A stray `D:\tmp_e2e.log` (my mistaken log path) is left at the drive root; the safety check blocked me from deleting it. Please delete it.
+1. A stray `D:	mp_e2e.log` (my mistaken log path) is at the drive root; the safety check blocked deleting it. Raised by the coordinator with the user.
+2. Product decision recorded by the review (L7): the real clock is UTC only; no build setting exists for a time zone.

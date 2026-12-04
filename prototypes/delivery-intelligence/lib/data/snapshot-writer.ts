@@ -46,7 +46,7 @@ export function snapshotModule(data: PortfolioData, slices: Record<string, Portf
     `  loadable: ${JSON.stringify(ids)},`,
     '  loadFunction(functionId) {',
     '    const slice = Object.hasOwn(slices, functionId) ? slices[functionId] : undefined;',
-    '    if (!slice) throw new Error(`The synthetic source cannot load "${functionId}".`);',
+    '    if (!slice) throw new Error(`This snapshot cannot load "${functionId}".`);',
     '    return slice;',
     '  },',
     '};',
@@ -60,8 +60,15 @@ export function snapshotModule(data: PortfolioData, slices: Record<string, Portf
  */
 export async function writeSnapshot(source: Pick<DataSource, 'load'>, dir: string, onRequest: readonly string[] = []): Promise<SnapshotMeta> {
   const full = await source.load();
+  const present = [...new Set(full.portfolios.map((p) => p.functionId))];
+  for (const f of onRequest) {
+    if (!present.includes(f)) throw new Error(`Cannot hold back "${f}": no portfolio in the database belongs to it. Functions present: ${present.join(', ') || 'none'}.`);
+  }
   const { base, slices } = onRequest.length > 0 ? splitFunctions(full, onRequest) : { base: full, slices: {} };
   const data = base;
+  for (const id of [full.meta.heroDeliverableId, full.meta.workflowDeliverableId]) {
+    if (onRequest.length > 0 && !base.deliverables.some((d) => d.id === id)) throw new Error(`Cannot hold back the function that owns deliverable "${id}": the hero and workflow screens need it in the loaded book.`);
+  }
   const meta = snapshotMeta(data, onRequest);
   await mkdir(dir, { recursive: true });
   const files: Array<[string, string]> = [
