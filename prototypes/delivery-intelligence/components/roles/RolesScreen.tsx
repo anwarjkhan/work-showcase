@@ -236,7 +236,6 @@ function ReviewRow({ item, idx, primary }: { item: RoleReviewItem; idx: ReturnTy
 
 const GAP_BADGE: Record<RoleGapItem['kind'], { label: string; icon: React.ReactNode }> = {
   'not-named': { label: terms.coreTeam.missing, icon: <UserRoundX /> },
-  'two-roles': { label: 'Holds two roles', icon: <UsersRound /> },
   late: { label: 'Work started first', icon: <Clock3 /> },
 };
 

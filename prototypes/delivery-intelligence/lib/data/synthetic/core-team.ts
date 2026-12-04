@@ -1,6 +1,6 @@
 /**
- * Core Four seats for the generated deliverables, and the deliberate gaps the
- * demo shows (rules R15 and R16). Every other deliverable has four different
+ * Core Four seats for the generated deliverables, the deliberate gaps the
+ * demo shows (rules R15 and R16), and one person holding two seats (allowed). Every other deliverable has four different
  * people, all joined before work started.
  *
  * The gaps sit on deliverables whose evidence-based status is already Amber or
@@ -10,8 +10,8 @@
  *     Risk, Control & Compliance Reviews. Work has started, so R16 too (medium).
  *   - td-1019 (T2, Amber) and td-1007 (T4, Amber): no UX Design Lead (R15 medium; R16 medium).
  *   - td-1005 (T2, Amber): its Tech Lead (a pod data engineer, not the pod lead, so nobody
- *     seated on the hero or the walk-through) also holds the UX Design Lead seat (R15 medium);
- *     that person may not decide reviews until the seat is given to someone else.
+ *     seated on the hero or the walk-through) also holds the UX Design Lead seat. This is
+ *     allowed (owner decision, 4 Dec 2026): no finding; the screens show it for information.
  *   - td-1009 (T3, Amber): the In-Business Risk Lead joined after work started (R16 medium).
  *   - td-2005 (T2, Green): the UX Design Lead joined after work started (R16 medium: no RAG effect).
  */

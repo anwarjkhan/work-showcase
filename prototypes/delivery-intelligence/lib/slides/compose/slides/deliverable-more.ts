@@ -169,7 +169,7 @@ export const tdPod: SlideBuilder = (input) => {
       case 'missing':
         return toned(terms.coreTeam.missing, 'red', true);
       case 'shared':
-        return toned(`Also ${s.alsoHolds.map((r) => terms.coreRolesShort[r]).join(', ')}`, 'amber');
+        return toned(`Also ${s.alsoHolds.map((r) => terms.coreRolesShort[r]).join(', ')}`, 'neutral');
       case 'late':
         return toned(terms.coreTeam.joinedLate, 'amber');
       case 'in-place':
@@ -178,11 +178,9 @@ export const tdPod: SlideBuilder = (input) => {
   };
   const coreRows: Cell[][] = f.coreTeam.map((s) => [roleLabel(s.roleId), s.personId ? personName(env, s.personId) : '—', s.joinedAt ? date(s.joinedAt) : '—', flagCell(s)]);
   const missing = f.coreTeam.filter((s) => s.flag === 'missing').map((s) => roleLabel(s.roleId));
-  const shared = f.coreTeam.filter((s) => s.flag === 'shared');
   const late = f.coreTeam.filter((s) => s.flag === 'late').map((s) => roleLabel(s.roleId));
   const gaps: string[] = [];
   if (missing.length > 0) gaps.push(`no ${listOf(missing)}`);
-  if (shared.length > 0) gaps.push(`${personName(env, shared[0]!.personId)} holds two core roles`);
   if (late.length > 0) gaps.push(`the ${listOf(late)} joined after work started`);
   const coreName = terms.coreTeam.name;
   const candidates =

@@ -215,7 +215,7 @@ Checks (each produces `Finding` records; thresholds live in config):
 | R12 | Evidence older than the latest change to the work it covers |
 | R13 | A required test result is failing |
 | R14 | Epic with no Deliverable ID, or a Deliverable ID that does not exist |
-| R15 | *Added (section 13).* Core Four incomplete: a role not named, or one person holding two core roles. High when the In-Business Risk Lead is missing on a T3 or T4 deliverable, otherwise medium |
+| R15 | *Added (section 13).* Core Four incomplete: a role not named. High when the In-Business Risk Lead is missing on a T3 or T4 deliverable, otherwise medium. One person holding two core roles is allowed and raises nothing (owner decision, 4 Dec 2026) |
 | R16 | *Added (section 13).* Work started before the Core Four was complete. Medium |
 
 Evidence-based RAG: Red if any critical finding or a missed committed date; Amber if any high finding or stale data; Green otherwise; Unknown if there is too little data. It is always shown beside the reported RAG and never replaces it.
@@ -354,7 +354,7 @@ Each deliverable is built by one subagent. "Model" is the cheapest that should d
   - Shows the five stages with the current one marked, and per stage: work products, agent assist, review state, evidence required and held.
   - The presenter can run the stage agent and see its steps and draft; approve or return the review; simulate evidence arriving; accept acceptances as the named owner; move forward or back.
   - Forward is disabled with the reason shown until the review is approved.
-  - A failing test result blocks readiness and offers the move back; a passing rerun clears it.
+  - A failing test result blocks readiness. At Delivery & Launch (the pre-launch rerun) it offers the move back to Build, Test & Validate; at Build it is fixed in place. A passing rerun clears it (owner decision, 4 Dec 2026).
   - The three measures update live as actions are taken and match the Deliverable detail screen.
   - The workflow-story deliverable can be walked from the first stage to `ready` in under two minutes.
   - Simulated evidence and scripted agent output are labelled as such.
@@ -365,7 +365,7 @@ Each deliverable is built by one subagent. "Model" is the cheapest that should d
 - Files: `components/demo/*`, `lib/config/demo-script.ts`, `e2e/*`, `README.md`, `/prototypes/README.md`, `/README.md` (one table row)
 - Acceptance:
   - Guided mode walks the eleven steps in section 3 with a prompt per step, forward and back, by keyboard.
-  - Browser tests: every route loads with no console errors; the guided journey completes; approving a change in the Agent centre changes the hero deliverable's evidence view; the workflow-story deliverable is walked from the first stage to `ready`, including the failed test and the move back; reset restores everything.
+  - Browser tests: every route loads with no console errors; the guided journey completes; approving a change in the Agent centre changes the hero deliverable's evidence view; the workflow-story deliverable is walked from the first stage to `ready`, including the test failing before launch and the move back to Build; reset restores everything.
   - `README.md` follows the repository's project documentation standard: problem, approach, demonstration, running locally, limitations, sharing status.
 
 **D15 — Review and release** · Done by the lead, not a subagent
@@ -403,7 +403,7 @@ Section 16 expands this into a working checklist.
 - **Forecasts are gated.** A throughput forecast is shown only when the deliverable started at least 28 days ago, is at least 25% complete and closed at least five items in the last 42 days. Otherwise the planned end is shown with the reason. A projected slip over 120 days is flagged as at risk without a date.
 - **A "simulate work closed" step was added** to the Build, Test & Validate stage, so the walk-through ends with all three measures complete. It is labelled as simulated.
 - **Required evidence per risk tier is illustrative:** T1 needs requirements sign-off, test result, business acceptance and release checklist; T2 adds design review; T3 and T4 need all six kinds. Set in `lib/config/risk-tiers.ts`.
-- **Evidence-based status for a parent** (project, programme, initiative, investment request) is its worst child's.
+- **Evidence-based status for a parent** (project, programme, initiative, investment request) is its worst child's. Beside it, a **weighted** status scores each deliverable Green 0, Amber 1, Red 2, weighted by its total story points; under 0.5 is Green, under 1.5 Amber, otherwise Red. Unknown and unestimated deliverables are left out and counted. Thresholds in `WEIGHTED_RAG` (`lib/config/thresholds.ts`); code in `weightedRag` (`lib/engine/rag.ts`). Shown on the Hierarchy explorer, the Plan rows (a small W glyph), the agent centre's record panel and the programme overview slide (owner decision, 4 Dec 2026: both views).
 - **Any open critical incoming dependency makes a deliverable not ready**, even when it is on track.
 - **Synthetic volumes:** 855 work items and 301 evidence records, against about 900 and about 300 in section 5.
 - **A sixth provenance label, "Simulated evidence"**, was added to those in section 4.
@@ -424,6 +424,7 @@ Section 16 expands this into a working checklist.
 | 24 Nov 2026 | Sample presenter renamed by the owner |
 | 27 Nov 2026 | Core Four pod roles adopted across model, rules, workflow, screens and template blueprint (section 13) |
 | 27 Nov 2026 | Portfolio switcher added as a visual stub: one real portfolio, others shown as not-loaded previews (section 17) |
+| 4 Dec 2026 | Owner answers to the open questions (section 15): a failing test surfaces at Delivery & Launch and moves back to Build; weighted parent status beside the worst-child status; one person may hold two core roles. `scripts/next.mjs` now flattens the static export's prefetch files on Windows (Next.js wrote them as folders there, so every prefetch returned 404) |
 
 ---
 
@@ -509,8 +510,8 @@ The full plan, and where the build differs from it, is in `docs/SLIDES_PLAN.md`.
 
   Every refusal is audited as `governance.blocked`.
 - **Workflow read model:** `describeWorkflow(data, results, id, actingAs?)` returns each review with its holder, what they confirm and whether the acting person may decide it. It also returns `nextReview`, so the next-step control can switch persona and act in one click.
-- **Rules:** R15 and R16 are in `lib/engine/rules-team.ts`, with helpers in `lib/engine/core-team.ts`. Duplicate holders are reported under R15, not a separate R17.
-- **Rule counts on the default seed:** R1 3, R2 3, R3 22, R4 11, R5 2, R6 5, R7 3, R8 4, R9 12, R10 6, R11 7, R12 4, R13 2, R14 4, R15 4, R16 5.
+- **Rules:** R15 and R16 are in `lib/engine/rules-team.ts`, with helpers in `lib/engine/core-team.ts`. One person may hold two seats (owner decision, 4 Dec 2026): no rule, no refusal; the screens show it for information.
+- **Rule counts on the default seed:** R1 3, R2 3, R3 22, R4 11, R5 2, R6 5, R7 3, R8 4, R9 12, R10 6, R11 7, R12 4, R13 2, R14 4, R15 3, R16 5.
 
 ### Synthetic data (`lib/data/synthetic/core-team.ts`)
 Every deliverable has four distinct people, except these deliberate gaps:
@@ -520,7 +521,7 @@ Every deliverable has four distinct people, except these deliberate gaps:
 | TD-1014 (T3) | No In-Business Risk Lead | R15 high, R16 |
 | TD-1019 (T2) | No UX Design Lead | R15, R16 |
 | TD-1007 (T4) | No UX Design Lead | R15, R16 |
-| TD-1005 (T2) | One person holds the Tech Lead and UX Design Lead seats | R15 |
+| TD-1005 (T2) | One person holds the Tech Lead and UX Design Lead seats (allowed) | none |
 | TD-1009 (T3) | Risk Lead joined after work started | R16 |
 | TD-2005 (T2) | UX Lead joined after work started | R16 |
 
@@ -528,7 +529,7 @@ The gaps sit on deliverables that were already Amber, or are medium severity, so
 
 ### Screens
 - **Workflow page:** "The Core Four review" shows one row per confirmation and a distinct "Gate · Product Manager" row. The "Acting as" list shows the Core Four first. The next-step control acts as the right person in one click. The TD-2001 walk-through is 34 clicks.
-- **Pod tab:** a Core Four panel with each seat In place, Not named, Holds two roles or Joined late.
+- **Pod tab:** a Core Four panel with each seat In place, Not named or Joined late, plus a neutral Holds two roles marker (allowed, not a gap).
 - **Lifecycle board:** stage headers list the confirming roles. Cards say who they are waiting on and flag gaps.
 - **By role (`/roles`):** count cards per role, then three lists: waiting on you, coming up, and seat gaps. Each "Open workflow as …" link opens the workflow with that person selected. Supports the hashes `#role=`, `#person=` and, on the workflow page, `#act-as=`.
 - **Blueprint:** the target template adds the four role pickers, governance mode, the requirements validation result (Pass, Conditional pass or Fail) and the risk sign-off reference. It also adds a capability row, and an automation rule that blocks moving past Ideation & Requirements until all four seats are filled.
@@ -539,15 +540,15 @@ The gaps sit on deliverables that were already Amber, or are medium severity, so
 
 **Routes (13):** portfolio, hierarchy, deliverable detail, plan, global, slides, lifecycle, PDLC workflow, by role, agent centre, blueprint, pilot evidence, about.
 
-**Checks at the last update (27 Nov 2026)**, all passing:
+**Checks at the last update (4 Dec 2026, on Windows)**, all passing:
 
 | Command | Result |
 |---|---|
 | `npm run typecheck` | clean |
 | `npm run lint` | clean |
-| `npm test` | 467 tests in 33 files |
+| `npm test` | 508 tests in 37 files |
 | `npm run build` | static export |
-| `npm run e2e` | 163 tests, run once with labels on and once with labels off (about 3 minutes) |
+| `npm run e2e` | 191 tests, run once with labels on and once with labels off (about 2 minutes) |
 
 **Requirements:** Node 22 (22.22 or later) or 24 (24.15 or later). `npm run slides` needs Node 22.15 or later. Works on Windows, macOS and Linux.
 
@@ -592,12 +593,14 @@ Ordered by value for the next MD conversation. "Model" is a suggestion for an AI
 | B15 | **Record write path** (section 18) | Replace the "Not sent" step with a real write: Jira for Epics and items, the portfolio system for outcomes. Route each change through the proposal and approval flow so it is audited, re-check `canEditRecord` on the server side, and map the placeholder field ids in `lib/config/record-fields.ts` | `lib/data/*`, `lib/store/actions.ts`, `components/records/*`, `lib/config/record-fields.ts` | Opus |
 | B14 | **Another function's data** (section 17) | Scope, portfolios and the All portfolios roll-up are built. Load a not-loaded function's portfolios through `DataSource` (for example Treasury & Liquidity under Finance Technology); its switcher entry then filters instead of opening a preview | `lib/data/*`, `lib/store/*`, `lib/config/portfolios.ts`, `components/shell/PortfolioSwitcher.tsx` | Opus |
 
-### Open questions for the owner
-1. **Moving back from Build:** a failing test at Build, Test & Validate moves the deliverable back one stage, to Risk, Control & Compliance Reviews. Should a failure instead surface at Delivery & Launch and move back to Build?
-2. **Parent status:** a programme's evidence-based status is its worst deliverable's. Is a weighted view wanted?
-3. **Records-cited appendix:** it is 4 slides in the TD-1001 pack. Should it be capped, or moved into the speaker notes?
-4. **Repository visibility:** the root `README.md` still describes the repository as private. It is public.
-5. **R17:** should a person holding two seats become its own rule? It would need a second example in the data.
+### Owner answers (4 Dec 2026)
+1. **Where a failing test sends the deliverable:** it surfaces at Delivery & Launch, which reruns the tests before launch (`evidenceRechecked` in `lib/config/pdlc.ts`), and the move back goes to Build, Test & Validate. A failure at Build is fixed there and rerun; no move back is offered. Built.
+2. **Parent status:** show both. The worst-child status stays, with a size-weighted status beside it (section 9). Built.
+3. **Records-cited appendix:** leave it where it is (4 slides in the TD-1001 pack).
+4. **Repository visibility:** no change.
+5. **Two seats:** one person may hold two core roles. No R17; R15 no longer flags it and reviews are no longer refused. Built.
+
+No open questions remain.
 
 ---
 

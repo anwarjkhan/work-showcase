@@ -14,7 +14,7 @@ export { ProgressBar, type ProgressBarProps } from './ProgressBar';
 export { Skeleton, SkeletonText } from './Skeleton';
 export { StatTile, type StatDelta, type StatTileProps } from './StatTile';
 export { StatusGlyph, TONE, type StatusTone } from './status';
-export { RagPair, RagPill, ReadinessPill, SeverityBadge, type RagPairProps, type RagPillProps } from './StatusPills';
+export { RagPair, RagPill, ReadinessPill, SeverityBadge, WeightedRagPill, weightedRagText, type RagPairProps, type RagPillProps } from './StatusPills';
 export { TabPanel, Tabs, type TabItem, type TabsProps } from './Tabs';
 export { Timeline, type StepState, type TimelineProps, type TimelineStep } from './Timeline';
 export { Tooltip, type TooltipProps } from './Tooltip';

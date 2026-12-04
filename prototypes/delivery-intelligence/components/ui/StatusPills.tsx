@@ -1,7 +1,7 @@
 import { GitCompareArrows } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { terms } from '@/lib/config/terminology';
-import type { EvidenceRagStatus, RagStatus, ReadinessState, Severity } from '@/lib/types';
+import type { EvidenceRagStatus, RagStatus, ReadinessState, Severity, WeightedRag } from '@/lib/types';
 import { BADGE_SIZE } from './Badge';
 import { cx } from './cx';
 import { uiText } from './labels';
@@ -118,6 +118,30 @@ export function RagPair({ reported, evidence, disagrees, layout = 'inline', size
         <RagPill status={evidence} size={size} />
       </span>
       {flag}
+    </span>
+  );
+}
+
+/** One-line explanation of a weighted roll-up status, for tooltips and screen readers. */
+export function weightedRagText(w: WeightedRag): string {
+  const left = w.excludedIds.length > 0 ? ` ${w.excludedIds.length} left out (Unknown on evidence or no points).` : '';
+  if (w.score === null) return `${terms.ragKinds.weighted}: ${terms.rag.unknown}. No deliverable could be weighed.${left}`;
+  return `${terms.ragKinds.weighted} by size: ${terms.rag[w.status]} (score ${w.score.toFixed(2)} of 2, across ${w.weighedIds.length} deliverable${w.weighedIds.length === 1 ? '' : 's'} and ${w.weighedPoints} points; Green 0, Amber 1, Red 2).${left} The worst-child status is shown beside it.`;
+}
+
+/**
+ * A parent's evidence-based status weighted by deliverable size, labelled "Weighted".
+ * Always shown beside the worst-child status, never instead of it.
+ *
+ *   <WeightedRagPill weighted={rag.weighted} size="sm" />
+ */
+export function WeightedRagPill({ weighted, size = 'sm', className }: { weighted: WeightedRag; size?: PillSize; className?: string }) {
+  const text = weightedRagText(weighted);
+  return (
+    <span title={text} data-testid="weighted-rag" className={cx('inline-flex items-center gap-1.5', className)}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="text-[11px] text-fg-muted">{terms.ragKinds.weighted}</span>
+      <span aria-hidden><RagPill status={weighted.status} size={size} /></span>
     </span>
   );
 }

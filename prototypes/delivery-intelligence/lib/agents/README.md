@@ -52,7 +52,7 @@ Every deliverable has four named roles, the Core Four, in `deliverable.coreTeam`
 
 - The **Product Manager** owns the process and takes the go / no-go decision at **every** stage gate, always last.
 - The **Tech Lead**, **In-Business Risk Lead** and **UX Design Lead** confirm in their specialism, before the gate. They never take the gate decision.
-- Only the person holding a role on the deliverable decides that role's review. One person may not hold two core roles on a deliverable: they are refused until a seat is given to someone else (and rule R15 flags it). An empty seat means nobody can decide that review. Agents never decide.
+- Only the person holding a role on the deliverable decides that role's review. One person may hold two core roles on a deliverable and then decides each review in its turn; nothing flags it. An empty seat means nobody can decide that review. Agents never decide.
 
 Stage reviews, in order (`PDLC_STAGES[i].reviews`, with `confirms[role]` giving `{ confirms, confirmed }` phrases and `evidenceBefore[role]` the evidence the review looks at):
 
@@ -78,14 +78,14 @@ Business acceptance is the Product Manager's: each outcome's `acceptanceOwnerId`
 | Action | Notes |
 |---|---|
 | `runStageAgent(id, stageId?, by?)` | Current stage only. Runs that stage's agent, marks its work product `drafted`, and sets the reviews to `pending` |
-| `approveReview(id, stageId, roleId, personId)` | Current stage only, by the holder of `coreTeam[roleId]`, in the stage's order (the Product Manager last). Refused for anyone else, for a person holding two core roles there, for an empty seat, while an earlier review is outstanding ("Waiting on the In-Business Risk Lead (…) to confirm risk and controls."), and while the stage's evidence is failing. Once every review is approved, the stage is `approved` and its drafted work products become `complete` |
+| `approveReview(id, stageId, roleId, personId)` | Current stage only, by the holder of `coreTeam[roleId]`, in the stage's order (the Product Manager last). Refused for anyone else, for an empty seat, while an earlier review is outstanding ("Waiting on the In-Business Risk Lead (…) to confirm risk and controls."), and while the stage's evidence is failing (at Delivery & Launch this includes the rerun test result). Once every review is approved, the stage is `approved` and its drafted work products become `complete` |
 | `returnReview(id, stageId, roleId, personId, reason)` | By the role holder, in order. Records the reason and moves the deliverable back one stage (if there is one) |
 | `recordEvidence({ deliverableId, kind, result, title, recordedById, simulated, outcomeId?, workItemKey? })` | With `simulated: true`, the provenance is `simulated` (use this for "Simulate evidence arriving"). A passing `business-acceptance` needs the outcome's acceptance owner and every mandatory acceptance accepted first. If the deliverable has only one outcome, it is filled in automatically |
 | `acceptCriterion(criterionId, personId)` / `rejectCriterion(..., reason)` | Only by the outcome's `acceptanceOwnerId` |
 | `simulateWorkClosed(id, actorId, { share? })` | A **simulated** demo step. Closes open story-level items (and their sub-tasks) in key order: all of them, or the first `share` (0 to 1, rounded up), so two clicks of `0.5` then all show progress. Allowed from Build, Test & Validate onwards, by a named person. Audited as `evidence.simulated` with `details.simulation = 'work-closed'`. Closing work changes `updated` and `resolved`, so evidence already held for that work goes **stale** under the engine's rule (correct, and worth showing): close work **before** recording test evidence. `describeWorkflow(...).stages[3].simulatedSteps[0]` gives `{ enabled, reason, openItems }` for the button. Badge it `Simulated evidence` |
 | `moveStage(id, 'forward' \| 'back', by, reason?)` | Uses the engine's transition checks. Back needs a reason and resets the target stage's reviews to `pending`, so they must be approved again. `TechDeliverable.pdlcStage` follows the run |
 
-Failing evidence does not move the deliverable on its own. The screen offers the move back (`backSuggestion`), and the presenter confirms it with `moveStage(..., 'back', ..., reason)`.
+Failing evidence does not move the deliverable on its own. The screen offers the move back (`backSuggestion`) only when the failing evidence was produced by an earlier stage: a test result that fails at Delivery & Launch (which reruns the tests, `evidenceRechecked`) offers the move back to Build, Test & Validate; a test that fails at Build is fixed there and rerun. The presenter confirms it with `moveStage(..., 'back', ..., reason)`.
 
 ## 5. Refusals
 
@@ -97,7 +97,6 @@ Every action returns `{ ok: false, reason }` with a sentence you can show as it 
 - A T4 proposal: "T4 Critical / Regulated items are advisory only; there is nothing to approve."
 - Not the role holder: "Only the In-Business Risk Lead of TD-2001, <name>, can confirm this review; <other> cannot."
 - Out of order: "Waiting on the In-Business Risk Lead (<name>) to name the obligations that apply and the UX Design Lead (<name>) to confirm the user context."
-- Two core roles: "<name> holds both the Tech Lead and UX Design Lead roles on TD-1005; one person may not hold two core roles, so they cannot decide its reviews until one seat is given to someone else."
 - An empty seat: "TD-1014 has no In-Business Risk Lead named, so this review cannot be decided until one joins the Core Four."
 - Moving forward with reviews open: the engine's "Moving to … needs the Tech Lead to confirm the technical validation (pending) and the Product Manager to approve the stage gate (pending)."
 - Moving back with no reason: "Moving back to … needs a reason to be recorded."
@@ -133,18 +132,19 @@ actions.moveStage(TD, 'forward', PM);                          // Build, Test & 
 actions.runStageAgent(TD);                                     // Release readiness checklist
 actions.simulateWorkClosed(TD, TL, { share: 0.5 });            // simulated: half the items closed, 0/1, unknown
 actions.simulateWorkClosed(TD, TL);                            // simulated: the rest, 18/18 (100%), 0/1, unknown
-actions.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'fail', title: 'Filter regression suite', recordedById: TL, simulated: true });
-//   18/18, 0/1, not-ready. The Tech Lead's confirmation is refused. describeWorkflow(...).backSuggestion.offer === true
-actions.moveStage(TD, 'back', TL, 'Regression suite failed; control mapping must cover the saved default.');
-actions.approveReview(TD, 'risk-control-compliance', 'risk-lead', RL);          // needed again after the move back
-actions.approveReview(TD, 'risk-control-compliance', 'product-manager', PM);
-actions.moveStage(TD, 'forward', PM);
-actions.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'pass', title: 'Filter regression suite (rerun)', recordedById: TL, simulated: true });
+actions.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'pass', title: 'Filter regression suite', recordedById: TL, simulated: true });
 //   readiness: unknown (business acceptance and release checklist still missing)
 actions.approveReview(TD, 'build-test-validate', 'tech-lead', TL);
 actions.approveReview(TD, 'build-test-validate', 'product-manager', PM);
 actions.moveStage(TD, 'forward', PM);                          // Delivery & Launch
 actions.runStageAgent(TD);
+actions.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'fail', title: 'Filter regression suite (pre-launch rerun)', recordedById: TL, simulated: true });
+//   18/18, 0/1, not-ready. Launch reviews are refused. describeWorkflow(...).backSuggestion: { offer: true, to: 'build-test-validate' }
+actions.moveStage(TD, 'back', TL, 'Regression suite failed before launch; the saved default needs a fix.');
+actions.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'pass', title: 'Filter regression suite (rerun)', recordedById: TL, simulated: true });
+actions.approveReview(TD, 'build-test-validate', 'tech-lead', TL);          // needed again after the move back
+actions.approveReview(TD, 'build-test-validate', 'product-manager', PM);
+actions.moveStage(TD, 'forward', PM);                          // Delivery & Launch again
 actions.acceptCriterion('ac-oc-2001-1-1', PM);
 actions.acceptCriterion('ac-oc-2001-1-2', PM);                 // still 0/1: no business-acceptance record yet
 actions.recordEvidence({ deliverableId: TD, kind: 'business-acceptance', result: 'pass', title: 'Desk heads accept the filters', outcomeId: 'oc-2001-1', recordedById: PM, simulated: false });

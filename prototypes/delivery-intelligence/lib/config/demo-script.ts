@@ -88,8 +88,8 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     title: 'Walk one deliverable through the stages',
     screen: 'PDLC workflow',
     route: `/lifecycle/${WORKFLOW_DELIVERABLE_ID}`,
-    point: '{flowRef}, {flowTitle}, moves forward only when each Core Four role holder has confirmed and the Product Manager approves the gate, and a failed test sends it back.',
-    prompts: ['Follow the highlighted next step, starting with the stage agent.', 'Act as each role holder in turn, the Product Manager last, then simulate a failing test result.', 'Take the move-back offer, then rerun until readiness shows Ready.'],
+    point: '{flowRef}, {flowTitle}, moves forward only when each Core Four role holder has confirmed and the Product Manager approves the gate, and a test that fails before launch sends it back to Build.',
+    prompts: ['Follow the highlighted next step, starting with the stage agent.', 'Act as each role holder in turn, the Product Manager last; at Delivery & Launch, simulate the pre-launch test rerun failing.', 'Take the move back to Build, rerun the tests, then carry on until readiness shows Ready.'],
     seconds: 75,
   },
   {

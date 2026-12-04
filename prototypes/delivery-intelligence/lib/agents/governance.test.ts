@@ -265,18 +265,23 @@ describe('Core Four review decisions (G6)', () => {
     expect(checkReviewDecision(s().data, WORKFLOW_DELIVERABLE_ID, 'ideation-requirements', 'risk-lead', s().data.agentIdentities[0]!.id)).toMatchObject({ ok: false, code: 'agent-actor' });
   });
 
-  it('refuses a person holding two core roles on the deliverable, audits it, and the engine flags it', () => {
+  it('lets one person hold two core roles and decide each review in its turn, with no finding', () => {
     const { actions, s } = setup();
     const core = coreOf(s(), 'td-1005');
     const both = core['tech-lead']!.personId;
     expect(core['ux-lead']!.personId).toBe(both);
-    const run = s().data.pdlcRuns.find((r) => r.deliverableId === 'td-1005')!;
-    const res = actions.approveReview('td-1005', run.currentStage, 'tech-lead', both);
-    expect(res).toEqual({ ok: false, reason: `${nameOf(s(), both)} holds both the Tech Lead and UX Design Lead roles on TD-1005; one person may not hold two core roles, so they cannot decide its reviews until one seat is given to someone else.` });
-    expect(s().audit.at(-1)).toMatchObject({ action: 'governance.blocked', details: { code: 'two-core-roles' } });
-    expect(s().results.findings.some((f) => f.ruleId === 'R15' && f.deliverableId === 'td-1005' && f.message.includes('holds both'))).toBe(true);
-    const step = describeWorkflow(s().data, s().results, 'td-1005', PRESENTER_PERSON_ID)!.nextReview!;
-    expect(step).toMatchObject({ roleId: 'tech-lead', personId: both, blocked: expect.stringMatching(/two core roles/) });
+    expect(s().results.findings.some((f) => f.ruleId === 'R15' && f.deliverableId === 'td-1005')).toBe(false);
+    const view = describeWorkflow(s().data, s().results, 'td-1005', PRESENTER_PERSON_ID)!;
+    expect(view.coreTeamGaps.shared).toEqual([{ personId: both, roles: expect.arrayContaining(['tech-lead', 'ux-lead']) }]);
+    const stage = view.stages.find((x) => x.current)!;
+    for (const r of stage.reviews) expect(r.holderBlocked).toBeNull();
+    // The double-seated person decides their reviews in order; nothing refuses them for holding two seats.
+    for (const r of stage.reviews) {
+      if (r.state === 'approved') continue;
+      if (r.personId !== both) break;
+      expect(actions.approveReview('td-1005', stage.definition.id, r.roleId, both).ok).toBe(true);
+    }
+    expect(s().audit.some((e) => e.action === 'governance.blocked' && e.details.code === 'two-core-roles')).toBe(false);
   });
 
   it('refuses any decision on a review whose role is unfilled', () => {

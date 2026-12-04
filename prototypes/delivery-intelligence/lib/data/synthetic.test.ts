@@ -377,9 +377,9 @@ describe('the Core Four', () => {
     for (const o of data.outcomes) expect(o.acceptanceOwnerId, o.id).toBe(byId(o.deliverableId).coreTeam['product-manager']?.personId);
   });
 
-  it('flags exactly the deliberate gaps, high only for the T3 deliverable missing its risk lead', () => {
+  it('flags exactly the deliberate gaps (a doubled seat is allowed), high only for the T3 deliverable missing its risk lead', () => {
     const r15 = result.findings.filter((f) => f.ruleId === 'R15');
-    expect(r15.map((f) => `${f.deliverableId}:${f.severity}`).sort()).toEqual(['td-1005:medium', 'td-1007:medium', 'td-1014:high', 'td-1019:medium']);
+    expect(r15.map((f) => `${f.deliverableId}:${f.severity}`).sort()).toEqual(['td-1007:medium', 'td-1014:high', 'td-1019:medium']);
     const r16 = result.findings.filter((f) => f.ruleId === 'R16');
     expect(r16.map((f) => f.deliverableId).sort()).toEqual(['td-1007', 'td-1009', 'td-1014', 'td-1019', 'td-2005']);
     for (const f of r16) expect(f.severity).toBe('medium');

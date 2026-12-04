@@ -9,7 +9,7 @@ import { ArrowUpRight, FileSearch } from 'lucide-react';
 import Link from 'next/link';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
-import { Badge, Drawer, KeyValue, RagPair, ReadinessPill, SeverityBadge, cx, type KeyValueItem } from '@/components/ui';
+import { Badge, Drawer, KeyValue, RagPair, ReadinessPill, SeverityBadge, WeightedRagPill, cx, type KeyValueItem } from '@/components/ui';
 import { resolveRef } from '@/lib/agents';
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
@@ -270,7 +270,11 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
       return {
         title: n.title,
         status: rag ? <RagPair reported={rag.reported} evidence={rag.evidence} size="sm" /> : undefined,
-        items: [{ label: 'Level', value: terms.pmNodeLevels[n.level] }, { label: 'Owner', value: personName(state, n.ownerId) }],
+        items: [
+          { label: 'Level', value: terms.pmNodeLevels[n.level] },
+          { label: 'Owner', value: personName(state, n.ownerId) },
+          ...(rag?.weighted ? [{ label: `${terms.ragKinds.weighted} status`, value: <WeightedRagPill weighted={rag.weighted} /> }] : []),
+        ],
       };
     }
     case 'finding': {

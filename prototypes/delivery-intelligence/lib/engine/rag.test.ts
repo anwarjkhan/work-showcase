@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EvidenceRag } from '@/lib/types';
-import { computeAll, computeHierarchyRollups, statusDisagreements, worstRag } from './index';
+import { computeAll, computeHierarchyRollups, statusDisagreements, weightedRag, worstRag } from './index';
 import { CLOCK, baseline, change, deliverable, dependency, milestone, openStory } from './test-fixtures';
 
 describe('evidence-based RAG per deliverable', () => {
@@ -142,6 +142,32 @@ describe('roll-ups up the hierarchy', () => {
     expect(r.portfolio.programmeHealth).toEqual([
       { pmNodeId: 'pm-1', deliverableIds: ['td-1', 'td-2'], reported: 'green', evidence: 'unknown', deliverableRag: { red: 0, amber: 0, green: 1, unknown: 1 } },
     ]);
+  });
+
+  it('gives a size-weighted status beside the worst-child status', () => {
+    const rag = (id: string, evidence: EvidenceRag['evidence']): EvidenceRag => ({ entity: { kind: 'deliverable', id }, reported: 'green', evidence, disagrees: false, reasons: [] });
+    const rags = { a: rag('a', 'red'), b: rag('b', 'green'), c: rag('c', 'green'), u: rag('u', 'unknown'), z: rag('z', 'amber') };
+    // One small Red among large Greens: worst child is Red, weighted is Green.
+    expect(weightedRag(['a', 'b', 'c'], rags, { a: 5, b: 40, c: 55 })).toEqual({ status: 'green', score: 0.1, weighedPoints: 100, weighedIds: ['a', 'b', 'c'], excludedIds: [] });
+    // Red carrying half the points: Amber.
+    expect(weightedRag(['a', 'b'], rags, { a: 50, b: 50 }).status).toBe('amber');
+    // Red carrying most of the points: Red.
+    expect(weightedRag(['a', 'b'], rags, { a: 80, b: 20 })).toMatchObject({ status: 'red', score: 1.6 });
+    // Unknown and unestimated deliverables are left out and listed.
+    expect(weightedRag(['b', 'u', 'z'], rags, { b: 10, u: 50, z: 0 })).toEqual({ status: 'green', score: 0, weighedPoints: 10, weighedIds: ['b'], excludedIds: ['u', 'z'] });
+    expect(weightedRag(['u'], rags, { u: 10 })).toEqual({ status: 'unknown', score: null, weighedPoints: 0, weighedIds: [], excludedIds: ['u'] });
+  });
+
+  it('carries the weighted status on PM node roll-ups, weighted by story points', () => {
+    const data = change(twoDeliverables(), (d) => {
+      d.deliverables[1]!.epicKeys = ['E-9'];
+      d.workItems.push({ ...d.workItems[0]!, key: 'E-9', deliverableId: 'td-2' }, openStory('S-90', 'E-9', null, { points: 10 }));
+    });
+    const r = computeAll(data, CLOCK);
+    const w = r.pmNodeRag['pm-1']!.weighted!;
+    expect(w.weighedPoints).toBe(w.weighedIds.reduce((sum, id) => sum + (r.deliverables[id]!.workCompletion.computable ? (r.deliverables[id]!.workCompletion as { value: { totalPoints: number } }).value.totalPoints : 0), 0));
+    expect([...w.weighedIds, ...w.excludedIds].sort()).toEqual(['td-1', 'td-2']);
+    expect(computeHierarchyRollups(data, r).pmNodes['pm-1']!.rag.weighted).toEqual(w);
   });
 
   it('rolls up the three measures for PM nodes and investment requests', () => {

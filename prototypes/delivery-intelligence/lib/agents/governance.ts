@@ -11,14 +11,15 @@
  *       acceptance and stage move appends an audit event (lib/store/actions.ts).
  *   G6  Core Four: a PDLC review is decided only by the person holding that core
  *       role on the deliverable; a stage's reviews are decided in order, the
- *       Product Manager's gate decision last; a person holding two core roles on
- *       the same deliverable may not decide its reviews (checkReviewDecision).
+ *       Product Manager's gate decision last (checkReviewDecision). One person may
+ *       hold two core roles on a deliverable (owner decision, 4 Dec 2026) and then
+ *       decides both roles' reviews, each in its turn.
  * Every check returns a refusal sentence for the UI instead of throwing.
  */
 import { GATE_ROLE, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
 import { RISK_TIER_POLICIES, autonomyFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
-import { coreRoleHolder, rolesHeldBy } from '@/lib/engine/core-team';
+import { coreRoleHolder } from '@/lib/engine/core-team';
 import { indexPortfolio } from '@/lib/store/indexes';
 import { resolveRef } from './refs';
 import type { AutonomyCeiling, CoreRole, PdlcStageId, PortfolioData, ProposalStatus, ProposedChange, ProposedChangeSpec, RiskTier } from '@/lib/types';
@@ -33,7 +34,6 @@ export type GovernanceCode =
   | 'not-pending'
   | 'not-role-holder'
   | 'role-unfilled'
-  | 'two-core-roles'
   | 'review-out-of-order'
   | 'not-acceptance-owner';
 
@@ -46,7 +46,7 @@ export const GOVERNANCE_RULES: { id: string; text: string }[] = [
   { id: 'G5', text: 'Every run, proposal, approval, rejection, review decision, evidence record, acceptance and stage move is written to the audit trail.' },
   {
     id: 'G6',
-    text: `Every pod has its ${terms.coreTeam.name}: ${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}. Only the person holding a role decides that role's reviews, in order; the ${terms.coreRoles['product-manager']} takes the gate decision last at every stage; one person may not hold two core roles on a deliverable.`,
+    text: `Every pod has its ${terms.coreTeam.name}: ${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}. Only the person holding a role decides that role's reviews, in order; the ${terms.coreRoles['product-manager']} takes the gate decision last at every stage. One person may hold two core roles and then decides each in its turn.`,
   },
 ];
 
@@ -170,15 +170,6 @@ export function checkReviewDecision(data: PortfolioData, deliverableId: string, 
   if (!holder) return { ok: false, code: 'role-unfilled', reason: roleUnfilledReason(d.ref, roleId) };
   if (holder !== personId) {
     return { ok: false, code: 'not-role-holder', reason: `Only the ${role} of ${d.ref}, ${name(holder)}, can ${reviewVerb(roleId, decision)} this review; ${name(personId as string)} cannot.` };
-  }
-  const held = rolesHeldBy(d, personId);
-  if (held.length > 1) {
-    const roles = held.map((r) => terms.coreRoles[r]);
-    return {
-      ok: false,
-      code: 'two-core-roles',
-      reason: `${name(personId)} holds both the ${roles.slice(0, -1).join(', ')} and ${roles[roles.length - 1]} roles on ${d.ref}; one person may not hold two core roles, so they cannot decide its reviews until one seat is given to someone else.`,
-    };
   }
   const waiting = waitingOnSentence(data, deliverableId, stageId, roleId);
   if (waiting) return { ok: false, code: 'review-out-of-order', reason: waiting };

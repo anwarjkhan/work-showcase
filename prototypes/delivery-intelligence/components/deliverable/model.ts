@@ -443,11 +443,12 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
   const lateIds = new Set(findings.filter((f) => f.ruleId === 'R16').flatMap((f) => f.evidence.filter((e) => e.kind === 'person').map((e) => e.id)));
   const started = workStartedAt(stories);
   const seats: CoreSeatRow[] = coreTeamSeats(d).map((seat) => {
-    const statuses: CoreSeatStatus[] = [];
-    if (!seat.personId) statuses.push('not-named');
-    if (seat.shared) statuses.push('two-roles');
-    if (seat.personId && lateIds.has(seat.personId) && seat.joinedAt && started && seat.joinedAt > started.at.slice(0, 10)) statuses.push('joined-late');
-    return { roleId: seat.roleId, person: seat.personId ? idx.people.get(seat.personId) : undefined, joinedAt: seat.joinedAt, statuses: statuses.length > 0 ? statuses : ['in-place'] };
+    const issues: CoreSeatStatus[] = [];
+    if (!seat.personId) issues.push('not-named');
+    if (seat.personId && lateIds.has(seat.personId) && seat.joinedAt && started && seat.joinedAt > started.at.slice(0, 10)) issues.push('joined-late');
+    // Holding two roles is allowed: shown for information, never counted as a gap.
+    const statuses: CoreSeatStatus[] = [...(issues.length > 0 ? issues : (['in-place'] as CoreSeatStatus[])), ...(seat.shared ? (['two-roles'] as CoreSeatStatus[]) : [])];
+    return { roleId: seat.roleId, person: seat.personId ? idx.people.get(seat.personId) : undefined, joinedAt: seat.joinedAt, statuses };
   });
   const coreFour: CoreFourModel = { seats, workStartedAt: started?.at ?? null, workStartedKey: started?.key ?? null, gaps: seats.filter((x) => !x.statuses.includes('in-place')).length };
 

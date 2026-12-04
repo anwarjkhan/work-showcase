@@ -119,7 +119,7 @@ test('By role: hashes select the role and the person', async ({ page }) => {
   expectClean(w);
 });
 
-test('By role: seat gaps list the empty and the doubled seats', async ({ page }) => {
+test('By role: seat gaps list the empty seats, not a doubled seat (allowed)', async ({ page }) => {
   const w = watch(page);
   // TD-1014 (no In-Business Risk Lead) sits in the Finance Ledger portfolio, so look across All portfolios.
   const missing = allViews.filter(({ view }) => view.coreTeam.some((s) => s.roleId === 'risk-lead' && !s.personId)).map(({ d }) => d.id);
@@ -134,6 +134,6 @@ test('By role: seat gaps list the empty and the doubled seats', async ({ page })
   expect(shared.length, 'the sample data has a person holding two roles').toBeGreaterThan(0);
   const roleOfShared = CORE_ROLES.find((r) => allViews.some(({ view }) => view.coreTeam.some((s) => s.roleId === r && s.shared)))!;
   await page.getByRole('tab', { name: new RegExp(terms.coreRoles[roleOfShared]) }).click();
-  await expect(page.getByTestId('role-gaps').locator('[data-kind="two-roles"]').first()).toBeVisible();
+  await expect(page.getByTestId('role-gaps').locator('[data-kind="two-roles"]')).toHaveCount(0);
   expectClean(w);
 });

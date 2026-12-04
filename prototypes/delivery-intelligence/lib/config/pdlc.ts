@@ -66,6 +66,12 @@ export interface PdlcStageDefinition {
   evidenceBefore: Partial<Record<ReviewRoleId, EvidenceKind>>;
   /** Evidence the stage should leave behind. */
   evidenceLeft: EvidenceKind[];
+  /**
+   * Evidence an earlier stage produced that this stage runs again before it decides
+   * (Delivery & Launch reruns the test suite before launch). A failure here is
+   * offered as a move back to the stage before, where it is fixed and rerun.
+   */
+  evidenceRechecked?: EvidenceKind[];
 }
 
 /**
@@ -175,6 +181,8 @@ export const PDLC_STAGES: readonly PdlcStageDefinition[] = [
     },
     evidenceBefore: { 'tech-lead': 'release-checklist', 'product-manager': 'business-acceptance' },
     evidenceLeft: ['business-acceptance', 'release-checklist'],
+    // Owner decision, 4 Dec 2026: a failing test surfaces here, before launch, and moves the deliverable back to Build.
+    evidenceRechecked: ['test-result'],
   },
 ] as const;
 
@@ -183,6 +191,11 @@ export const PDLC_STAGE_IDS: PdlcStageId[] = PDLC_STAGES.map((s) => s.id);
 /** What `roleId` confirms in `stageId` (falls back to a generic phrase for a role the stage does not list). */
 export function reviewConfirmation(stageId: PdlcStageId, roleId: ReviewRoleId): ReviewConfirmation {
   return stageDefinition(stageId).confirms[roleId] ?? (roleId === GATE_ROLE ? GATE : { confirms: 'confirm the stage', confirmed: 'Stage confirmed' });
+}
+
+/** Evidence a stage holds: what it leaves behind, then what it reruns from earlier stages. */
+export function stageEvidenceKinds(def: PdlcStageDefinition): EvidenceKind[] {
+  return [...def.evidenceLeft, ...(def.evidenceRechecked ?? [])];
 }
 
 export function stageDefinition(id: PdlcStageId): PdlcStageDefinition {

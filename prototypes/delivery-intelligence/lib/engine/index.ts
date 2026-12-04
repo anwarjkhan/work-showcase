@@ -35,7 +35,7 @@ export function computeAll(data: PortfolioData, clock: DemoClock): EngineResult 
 
   const deliverableRag: Record<string, EvidenceRag> = {};
   for (const d of data.deliverables) deliverableRag[d.id] = deliverableEvidenceRag(ctx, d, findingsByDeliverable.get(d.id) ?? [], measures);
-  const pmNodeRag = pmNodeRags(ctx, deliverableRag);
+  const pmNodeRag = pmNodeRags(ctx, deliverableRag, measures.deliverables);
 
   return {
     computedFor: clock.today,
@@ -59,7 +59,7 @@ export { dependencyLateDays, isDependencyLate, isDependencyOpen, isDependencyTro
 
 // --- Findings and RAG --------------------------------------------------------
 export { RULES, RULE_IDS, runRules, compareFindings } from './findings';
-export { statusDisagreements, worstRag, rollupRag, missedMilestones } from './rag';
+export { statusDisagreements, worstRag, rollupRag, weightedRag, missedMilestones } from './rag';
 export { titleSimilarity } from './rules-raid';
 export { missingRoleSeverity } from './rules-team';
 

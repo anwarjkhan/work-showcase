@@ -2,6 +2,7 @@
 // Runs the Next.js CLI with networking switched off (telemetry disabled and the
 // offline guard preloaded). Cross-platform replacement for `VAR=1 next ...`.
 import { spawn } from 'node:child_process';
+import { readdir, rename, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,8 +23,42 @@ const env = {
   NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${quotedGuard}`].filter(Boolean).join(' '),
 };
 
+/**
+ * Next.js names each static-export prefetch file by replacing "/" with "." in the
+ * segment path, but on Windows that path uses "\\", so the dots become folders:
+ * out/hierarchy/__next.hierarchy/__PAGE__.txt instead of
+ * out/hierarchy/__next.hierarchy.__PAGE__.txt, and every client prefetch 404s.
+ * Flatten any such folders after a build. A no-op where the names are already right.
+ */
+async function flattenSegmentFiles(dir) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (!entry.isDirectory()) continue;
+    if (!entry.name.startsWith('__next.')) {
+      await flattenSegmentFiles(full);
+      continue;
+    }
+    const moves = [];
+    const walk = async (d, prefix) => {
+      for (const e of await readdir(d, { withFileTypes: true })) {
+        if (e.isDirectory()) await walk(path.join(d, e.name), `${prefix}.${e.name}`);
+        else moves.push([path.join(d, e.name), path.join(dir, `${prefix}.${e.name}`)]);
+      }
+    };
+    await walk(full, entry.name);
+    for (const [from, to] of moves) await rename(from, to);
+    await rm(full, { recursive: true, force: true });
+  }
+}
+
 const child = spawn(process.execPath, [nextBin, ...process.argv.slice(2)], { stdio: 'inherit', env });
-child.on('exit', (code, signal) => {
+child.on('exit', async (code, signal) => {
   if (signal) process.kill(process.pid, signal);
+  if (code === 0 && process.argv[2] === 'build' && process.platform === 'win32') {
+    await flattenSegmentFiles(path.join(here, '..', 'out')).catch((err) => {
+      console.error(`Could not flatten the export's prefetch files: ${err.message}`);
+      process.exit(1);
+    });
+  }
   process.exit(code ?? 1);
 });

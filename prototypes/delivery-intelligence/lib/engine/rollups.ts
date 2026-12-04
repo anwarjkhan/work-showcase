@@ -91,10 +91,18 @@ export interface HierarchyRollups {
   investmentRequests: Record<string, HierarchyRollup>;
 }
 
-export function pmNodeRags(ctx: EngineContext, deliverableRag: Record<string, EvidenceRag>): Record<string, EvidenceRag> {
+/** Total story points per deliverable, the weight of the weighted roll-up status (0 when not computable). */
+export function deliverablePoints(measures: Readonly<Record<string, Pick<DeliverableMeasures, 'workCompletion'>>>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, m] of Object.entries(measures)) out[id] = m.workCompletion.computable ? m.workCompletion.value.totalPoints : 0;
+  return out;
+}
+
+export function pmNodeRags(ctx: EngineContext, deliverableRag: Record<string, EvidenceRag>, measures: Readonly<Record<string, Pick<DeliverableMeasures, 'workCompletion'>>> = {}): Record<string, EvidenceRag> {
+  const points = deliverablePoints(measures);
   const out: Record<string, EvidenceRag> = {};
   for (const n of ctx.data.pmNodes) {
-    out[n.id] = rollupRag({ kind: 'pm-node', id: n.id }, n.reportedRag, ctx.deliverablesUnderPmNode.get(n.id) ?? [], deliverableRag, ctx.idx.deliverables);
+    out[n.id] = rollupRag({ kind: 'pm-node', id: n.id }, n.reportedRag, ctx.deliverablesUnderPmNode.get(n.id) ?? [], deliverableRag, ctx.idx.deliverables, points);
   }
   return out;
 }
@@ -105,13 +113,14 @@ const REPORTED_ORDER = ['red', 'amber', 'green'] as const;
 export function computeHierarchyRollups(data: PortfolioData, result: EngineResult): HierarchyRollups {
   // Only the hierarchy lookups are used here; the clock is the one the result was computed for.
   const ctx = buildContext(data, { today: result.computedFor, now: `${result.computedFor}T00:00:00.000Z`, timeZone: 'UTC' });
+  const points = deliverablePoints(result.deliverables);
   const pmNodes: Record<string, HierarchyRollup> = {};
   for (const n of data.pmNodes) {
     const ids = ctx.deliverablesUnderPmNode.get(n.id) ?? [];
     pmNodes[n.id] = {
       ...rollupMeasures(result, ids),
       level: n.level,
-      rag: result.pmNodeRag[n.id] ?? rollupRag({ kind: 'pm-node', id: n.id }, n.reportedRag, ids, result.deliverableRag, ctx.idx.deliverables),
+      rag: result.pmNodeRag[n.id] ?? rollupRag({ kind: 'pm-node', id: n.id }, n.reportedRag, ids, result.deliverableRag, ctx.idx.deliverables, points),
     };
   }
   const investmentRequests: Record<string, HierarchyRollup> = {};
@@ -121,7 +130,7 @@ export function computeHierarchyRollups(data: PortfolioData, result: EngineResul
     investmentRequests[ir.id] = {
       ...rollupMeasures(result, ids),
       level: 'investment-request',
-      rag: rollupRag({ kind: 'investment-request', id: ir.id }, reported, ids, result.deliverableRag, ctx.idx.deliverables),
+      rag: rollupRag({ kind: 'investment-request', id: ir.id }, reported, ids, result.deliverableRag, ctx.idx.deliverables, points),
     };
   }
   return { pmNodes, investmentRequests };

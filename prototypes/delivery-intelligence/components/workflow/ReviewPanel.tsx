@@ -146,7 +146,7 @@ function ReviewRow({ stage, review }: { stage: StageView; review: ReviewView }) 
           </span>
           <span className={cx('flex min-w-0 items-center gap-1.5 text-[12px]', p ? 'text-fg-muted' : 'font-medium text-status-amber-fg')}>
             <span className="truncate" data-testid={`review-holder-${review.roleId}`}>{p ? p.name : terms.coreTeam.missing}</span>
-            {seat?.shared ? <Badge size="sm" tone="amber">{terms.coreTeam.twoRoles}</Badge> : null}
+            {seat?.shared ? <Badge size="sm" tone="neutral">{terms.coreTeam.twoRoles}</Badge> : null}
           </span>
         </div>
         <ReviewStateBadge state={review.state} />

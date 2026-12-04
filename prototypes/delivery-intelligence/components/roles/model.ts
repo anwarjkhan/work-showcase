@@ -33,7 +33,7 @@ export interface RoleGapItem {
   deliverableId: string;
   ref: string;
   title: string;
-  kind: 'not-named' | 'two-roles' | 'late';
+  kind: 'not-named' | 'late';
   /** One plain sentence. */
   text: string;
   /** The person involved (for the person filter), if any. */
@@ -68,20 +68,10 @@ export function buildRoleBoards(data: PortfolioData, results: EngineResult): Rec
         roster.set(k, row);
       }
     }
-    // Seat gaps.
+    // Seat gaps. One person holding two roles is allowed and is not a gap.
     for (const seat of view.coreTeam) {
       if (!seat.personId) {
         boards[seat.roleId].gaps.push({ deliverableId: d.id, ref: d.ref, title: d.title, kind: 'not-named', personId: null, text: `${d.ref} has no ${terms.coreRoles[seat.roleId]} named, so nobody can decide that role's reviews.` });
-      } else if (seat.shared) {
-        const other = view.coreTeam.filter((s) => s.personId === seat.personId && s.roleId !== seat.roleId).map((s) => terms.coreRoles[s.roleId]);
-        boards[seat.roleId].gaps.push({
-          deliverableId: d.id,
-          ref: d.ref,
-          title: d.title,
-          kind: 'two-roles',
-          personId: seat.personId,
-          text: `${seat.personName} holds the ${terms.coreRoles[seat.roleId]} and the ${other.join(' and ')} roles on ${d.ref}; one person may not hold two, so neither review can be decided until a seat is given to someone else.`,
-        });
       }
     }
     // R16: work started before the Core Four was complete. The finding names the seats that joined late (as person records) and the ones still unfilled.

@@ -1569,13 +1569,13 @@
                 "Delivery & Launch",
                 "Not started",
                 "Tech Lead not requested (Imogen Pemberton); PM not requested (Anwar K…",
-                "Business acceptance: pass; Release checklist: missing"
+                "Business acceptance: pass; Release checklist: missing; Test result: f…"
               ]
             ]
           }
         }
       ],
-      "notes": "TD-1001 in Build, Test & Validate; Tech Lead pending. Moving to Delivery & Launch needs the Tech Lead to confirm the technical validation (pending) and the Product Manager to approve the stage gate (pending).\n\nRecords: TD-1001, DOC-1120, DOC-1138, RUN-5521, DOC-118\n\nShortened on the slide:\n- Tech Lead not requested (Imogen Pemberton); PM not requested (Anwar Khan)",
+      "notes": "TD-1001 in Build, Test & Validate; Tech Lead pending. Moving to Delivery & Launch needs the Tech Lead to confirm the technical validation (pending) and the Product Manager to approve the stage gate (pending).\n\nRecords: TD-1001, DOC-1120, DOC-1138, RUN-5521, DOC-118\n\nShortened on the slide:\n- Tech Lead not requested (Imogen Pemberton); PM not requested (Anwar Khan)\n- Business acceptance: pass; Release checklist: missing; Test result: fail",
       "citations": [
         {
           "ref": {

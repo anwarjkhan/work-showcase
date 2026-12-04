@@ -4,7 +4,7 @@
  * the deliverable's Core Four and, per review, who decides it, what they
  * confirm and whether the current actor may decide it now.
  */
-import { GATE_ROLE, PDLC_STAGE_IDS, PDLC_STAGES, reviewConfirmation, stageDefinition, type PdlcStageDefinition } from '@/lib/config/pdlc';
+import { GATE_ROLE, PDLC_STAGE_IDS, PDLC_STAGES, reviewConfirmation, stageDefinition, stageEvidenceKinds, type PdlcStageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
 import { buildContext, canMoveBack, canMoveForward, isClosed, moveBackSuggestion, type TransitionCheck } from '@/lib/engine';
 import { coreRoleHolder, coreTeamSeats, missingCoreRoles, sharedCoreSeats, type CoreSeatView } from '@/lib/engine/core-team';
@@ -94,8 +94,8 @@ export interface ReviewView extends PdlcReviewState {
   /** Why not (or why it can be decided), for a tooltip. */
   decideReason: string;
   /**
-   * Set when even the role holder could not decide it now on Core Four grounds (an empty seat,
-   * or the holder holds two core roles): switching persona will not help. Null otherwise.
+   * Set when even the role holder could not decide it now on Core Four grounds (an empty seat):
+   * switching persona will not help. Null otherwise.
    */
   holderBlocked: string | null;
   /** Button text: "Confirm as In-Business Risk Lead (Jordan Ellis)" or "Approve the gate as Product Manager (Anwar Khan)". */
@@ -180,7 +180,7 @@ export interface WorkflowView {
   run: PdlcRun;
   /** The deliverable's Core Four in role order, gaps included. */
   coreTeam: CoreSeat[];
-  /** Core roles with no named person, and people holding two roles (rule R15). */
+  /** Core roles with no named person (rule R15), and, for information only, people holding two roles (allowed). */
   coreTeamGaps: { missing: CoreRole[]; shared: { personId: string; roles: CoreRole[] }[] };
   /** The person the review checks were made for (`canDecide`, `needsActAs`), or null. */
   actingAs: string | null;
@@ -252,10 +252,6 @@ export function describeWorkflow(data: PortfolioData, results: EngineResult, del
         canDecide = check.ok;
         decideReason = check.ok ? `${personName ?? 'The holder'} can decide this now.` : check.reason;
         if (!personId) holderBlocked = roleUnfilledReason(deliverable.ref, r.roleId);
-        else {
-          const forHolder = actor === personId ? check : checkReviewDecision(data, deliverableId, def.id, r.roleId, personId);
-          if (!forHolder.ok && forHolder.code === 'two-core-roles') holderBlocked = forHolder.reason;
-        }
       }
       return {
         ...r,
@@ -281,7 +277,7 @@ export function describeWorkflow(data: PortfolioData, results: EngineResult, del
       current,
       agentId: stageAgentId(def.id),
       reviews,
-      evidence: def.evidenceLeft.map((kind) => {
+      evidence: stageEvidenceKinds(def).map((kind) => {
         const latest = latestEvidence(data, deliverableId, kind);
         return { kind, latest, result: latest ? latest.result : ('missing' as const) };
       }),

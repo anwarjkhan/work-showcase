@@ -30,7 +30,7 @@ import {
 } from '@/lib/agents';
 import { activeProvider } from '@/lib/agents/provider';
 import { AGENT_WORK_PRODUCT, checkSimulateWorkClosed, EVIDENCE_WORK_PRODUCT, latestEvidence, producingStage, setWorkProduct, updateStage } from '@/lib/agents/workflow';
-import { GATE_ROLE, neighbourStage, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
+import { GATE_ROLE, neighbourStage, reviewConfirmation, stageDefinition, stageEvidenceKinds } from '@/lib/config/pdlc';
 import { buildScopeTree, isSelectable } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
 import { canMoveBack, canMoveForward } from '@/lib/engine';
@@ -95,7 +95,7 @@ export interface DemoActions {
   /**
    * Approves one review of the current stage as the person holding that core role on the
    * deliverable (G6): specialists confirm in the stage's order, then the Product Manager
-   * approves the gate. Refused for anyone else, for a person holding two core roles there,
+   * approves the gate (a person holding two roles decides each in its turn). Refused for anyone else,
    * while an earlier review is outstanding ("Waiting on …"), and while the stage's evidence is failing.
    */
   approveReview(deliverableId: string, stageId: PdlcStageId, roleId: ReviewRoleId, reviewerId: string): ActionResult;
@@ -414,8 +414,8 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       const { run } = checked.value;
       const review = run.stages[stageId].reviews.find((r) => r.roleId === roleId);
       if (review?.state === 'approved') return fail(`The ${terms.coreRoles[roleId]} review is already approved.`);
-      const failing = stageDefinition(stageId)
-        .evidenceLeft.map((k) => latestEvidence(data(), deliverableId, k))
+      const failing = stageEvidenceKinds(stageDefinition(stageId))
+        .map((k) => latestEvidence(data(), deliverableId, k))
         .find((e): e is Evidence => e !== null && e.result === 'fail');
       if (failing) {
         return fail(`The ${terms.coreRoles[roleId]} review cannot be approved while the ${terms.evidenceKinds[failing.kind].toLowerCase()} (${failing.sourceRef}) is failing.`);
@@ -485,7 +485,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       }
 
       const run = runOf(d.id);
-      const stageId = input.stageId ?? (run && stageDefinition(run.currentStage).evidenceLeft.includes(input.kind) ? run.currentStage : producingStage(input.kind));
+      const stageId = input.stageId ?? (run && stageEvidenceKinds(stageDefinition(run.currentStage)).includes(input.kind) ? run.currentStage : producingStage(input.kind));
       const at = store.now();
       const id = store.nextId('ev');
       const evidence: Evidence = {

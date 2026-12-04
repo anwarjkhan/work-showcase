@@ -729,6 +729,29 @@ export interface EvidenceRag {
   /** True when reported and evidence-based RAG differ (and evidence is not `unknown`). */
   disagrees: boolean;
   reasons: Reason[];
+  /**
+   * Roll-ups only (programme, project, initiative, investment request): the status
+   * weighted by each deliverable's size, shown beside the worst-child status in `evidence`.
+   */
+  weighted?: WeightedRag;
+}
+
+/**
+ * Evidence-based status weighted by size: each deliverable's status scores
+ * Green 0, Amber 1, Red 2, weighted by its total story points. Unknown and
+ * unestimated deliverables are left out and listed.
+ */
+export interface WeightedRag {
+  /** Unknown when no deliverable could be weighed. */
+  status: EvidenceRagStatus;
+  /** Weighted score, 0 (all Green) to 2 (all Red), or null when nothing was weighed. */
+  score: number | null;
+  /** Total story points weighed. */
+  weighedPoints: number;
+  /** Deliverables weighed, by id. */
+  weighedIds: string[];
+  /** Deliverables left out (Unknown on evidence, or no points), by id. */
+  excludedIds: string[];
 }
 
 export type RuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10' | 'R11' | 'R12' | 'R13' | 'R14' | 'R15' | 'R16';

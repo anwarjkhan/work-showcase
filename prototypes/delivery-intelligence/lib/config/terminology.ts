@@ -152,6 +152,8 @@ export const baseTerminology = {
   ragKinds: {
     reported: 'Reported',
     evidence: 'Evidence-based',
+    /** A parent's evidence-based status weighted by deliverable size, beside the worst-child status. */
+    weighted: 'Weighted',
   },
   severity: {
     critical: 'Critical',

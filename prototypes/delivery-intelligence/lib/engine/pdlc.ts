@@ -104,20 +104,22 @@ export function checkStageMove(run: PdlcRun, to: PdlcStageId, reason?: string | 
 
 /**
  * Whether to offer a move back because required evidence is failing (for example a
- * failed test). Offered when a failing kind is left by the current stage or an earlier one.
+ * failed test). Offered only when the failing kind was produced by an earlier stage,
+ * so a test that fails again at Delivery & Launch sends the deliverable back to Build,
+ * Test & Validate; a failure in the stage that produces it is fixed there and rerun.
  */
 export function moveBackSuggestion(run: PdlcRun, readiness: ReadinessAssessment): { offer: boolean; to: PdlcStageId | null; reason: string } {
   const to = neighbourStage(run.currentStage, 'back');
   const currentIndex = PDLC_STAGE_IDS.indexOf(run.currentStage);
   const relevant: EvidenceKind[] = readiness.failing.filter((kind) => {
     const producer = PDLC_STAGE_IDS.findIndex((id) => stageDefinition(id).evidenceLeft.includes(kind));
-    return producer !== -1 && producer <= currentIndex;
+    return producer !== -1 && producer < currentIndex;
   });
   if (!to || relevant.length === 0) return { offer: false, to, reason: '' };
   return {
     offer: true,
     to,
-    reason: `Required evidence is failing (${listPhrases(relevant.map((k) => evidenceKindLabel(k)))}); move back to ${stageName(to)} to address it.`,
+    reason: `Required evidence is failing (${listPhrases(relevant.map((k) => evidenceKindLabel(k)))}); move back to ${stageName(to)} to fix it and rerun.`,
   };
 }
 

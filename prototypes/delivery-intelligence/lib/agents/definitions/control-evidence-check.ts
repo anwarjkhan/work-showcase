@@ -3,7 +3,7 @@
  * the evidence its risk tier requires and whether each kind is held, passing,
  * failing, stale, pending or missing, and checks the fields the tier depends on:
  *   all tiers  Epics carry a valid Deliverable ID; every Core Four role has a named
- *              person, and no one holds two core roles
+ *              person (one person may hold two)
  *   T2 and up  agent-assigned items have a named human reviewer
  *   T3 and up  high and critical RAID items have an owner and a mitigation date;
  *              every outcome has at least one mandatory acceptance
@@ -14,7 +14,7 @@ import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { CORE_ROLES } from '@/lib/config/pdlc';
 import { requiredEvidenceFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
-import { missingCoreRoles, sharedCoreSeats } from '@/lib/engine/core-team';
+import { missingCoreRoles } from '@/lib/engine/core-team';
 import type { AgentRunOutput, DraftSentence, EntityRef, RiskTier, TechDeliverable } from '@/lib/types';
 import { AgentKit, listPhrases, lowerFirst, plural, ref } from '../kit';
 import type { ScriptedAgent, ScriptedAgentInput } from '../types';
@@ -127,9 +127,6 @@ export function fieldGapsFor(kit: AgentKit, d: TechDeliverable): ControlGap[] {
   }
   const unnamed = CORE_ROLES.filter((r) => missingCoreRoles(d).includes(r) || !kit.ctx.idx.people.has(d.coreTeam[r]?.personId ?? ''));
   if (unnamed.length > 0) gaps.push({ text: `No named ${listPhrases(unnamed.map((r) => terms.coreRoles[r]))} in the ${terms.coreTeam.name}.`, refs: [dRef] });
-  for (const shared of sharedCoreSeats(d)) {
-    gaps.push({ text: `${kit.person(shared.personId)} holds the ${listPhrases(shared.roles.map((r) => terms.coreRoles[r]))} roles; each core role needs a different person.`, refs: [dRef, ref.person(shared.personId)] });
-  }
 
   if (tier >= 2) {
     const agentItems = kit.stories(d.id).filter((w) => w.assigneeType === 'agent');

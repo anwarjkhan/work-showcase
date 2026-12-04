@@ -120,14 +120,16 @@ describe('moves to a chosen stage', () => {
 });
 
 describe('move-back suggestion from failing evidence', () => {
-  it('offers the move back when a required test result fails at or after Build, Test & Validate', () => {
+  it('offers the move back to Build when a test result fails at Delivery & Launch, not at Build itself', () => {
     const data = change(baseline(), (d) => {
       d.evidence[1]!.result = 'fail';
     });
     const readiness = computeAll(data, CLOCK).deliverables['td-1']!.readiness;
-    const s = moveBackSuggestion(runAt('build-test-validate'), readiness);
-    expect(s).toMatchObject({ offer: true, to: 'risk-control-compliance' });
+    const s = moveBackSuggestion(runAt('delivery-launch'), readiness);
+    expect(s).toMatchObject({ offer: true, to: 'build-test-validate' });
     expect(s.reason).toContain('test result');
+    expect(s.reason).toContain('Build, Test & Validate');
+    expect(moveBackSuggestion(runAt('build-test-validate'), readiness).offer).toBe(false); // fixed and rerun where it is produced
     expect(moveBackSuggestion(runAt('design-specifications'), readiness).offer).toBe(false); // test not produced yet
   });
 

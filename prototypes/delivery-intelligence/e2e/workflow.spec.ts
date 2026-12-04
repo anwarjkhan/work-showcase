@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { expectClean, FLOW, open, resetDemo, watch } from './helpers';
 
-test('workflow walk-through: the Core Four take a deliverable from the first stage to Ready, with the failing test and the move back; reset returns to the start', async ({ page }) => {
+test('workflow walk-through: the Core Four take a deliverable from the first stage to Ready, with the test failing before launch and the move back to Build; reset returns to the start', async ({ page }) => {
   const w = watch(page);
   // The final approvals ask for confirmation; the presenter says yes.
   page.on('dialog', (dialog) => void dialog.accept());
@@ -95,11 +95,15 @@ test('workflow walk-through: the Core Four take a deliverable from the first sta
     }
     if (target === 'simulate:test-result:fail') {
       sawFailure = true;
+      // The failure surfaces at Delivery & Launch, and the offer is to go back to Build, Test & Validate.
+      expect(stage).toBe('delivery-launch');
       await expect(measures).toContainText('Not ready');
       await expect(page.getByTestId('move-back-offer')).toBeVisible();
+      await expect(page.getByTestId('move-back-offer')).toContainText('Move back to Build & test');
     }
+    if (target === 'move-back-offer') await expect(screen).toHaveAttribute('data-stage', 'build-test-validate');
     if (target === 'simulate:test-result:pass') {
-      sawRecovery = true;
+      if (sawFailure) sawRecovery = true;
       await expect(measures).not.toContainText('Not ready');
       await expect(page.getByTestId('move-back-offer')).toHaveCount(0);
     }
@@ -113,8 +117,9 @@ test('workflow walk-through: the Core Four take a deliverable from the first sta
   // Specialists first, the Product Manager's gate last, at every stage.
   expect(roleOrder.get('ideation-requirements')).toEqual(['risk-lead', 'ux-lead', 'product-manager']);
   expect(roleOrder.get('design-specifications')).toEqual(['tech-lead', 'ux-lead', 'product-manager']);
-  expect(roleOrder.get('risk-control-compliance')?.slice(0, 2)).toEqual(['risk-lead', 'product-manager']);
-  expect(roleOrder.get('build-test-validate')).toEqual(['tech-lead', 'product-manager']);
+  expect(roleOrder.get('risk-control-compliance')).toEqual(['risk-lead', 'product-manager']);
+  // Build twice: the move back from Delivery & Launch returns there.
+  expect(roleOrder.get('build-test-validate')).toEqual(['tech-lead', 'product-manager', 'tech-lead', 'product-manager']);
   expect(roleOrder.get('delivery-launch')).toEqual(['tech-lead', 'product-manager']);
   await expect(next).toHaveAttribute('data-next-target', 'ready');
   await expect(measures).toContainText(/100\s*%/);

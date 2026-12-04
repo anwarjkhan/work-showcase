@@ -10,10 +10,10 @@ import { AGENT_CATALOGUE } from '@/lib/agents';
 import type { CoreSeatRow, CoreSeatStatus, DeliverableModel } from './model';
 import { RecordChip } from './records';
 
-const STATUS: Record<CoreSeatStatus, { label: string; tone: 'green' | 'amber' | 'red'; icon: React.ReactNode }> = {
+const STATUS: Record<CoreSeatStatus, { label: string; tone: 'green' | 'amber' | 'red' | 'neutral'; icon: React.ReactNode }> = {
   'in-place': { label: terms.coreTeam.inPlace, tone: 'green', icon: <CheckCircle2 /> },
   'not-named': { label: terms.coreTeam.missing, tone: 'red', icon: <UserRoundX /> },
-  'two-roles': { label: 'Holds two roles', tone: 'amber', icon: <UsersRound /> },
+  'two-roles': { label: 'Holds two roles', tone: 'neutral', icon: <UsersRound /> },
   'joined-late': { label: terms.coreTeam.joinedLate, tone: 'amber', icon: <Clock3 /> },
 };
 
@@ -60,7 +60,7 @@ function CoreFourPanel({ model }: { model: DeliverableModel }) {
       padding="sm"
       eyebrow="Named on this deliverable"
       title={`${terms.coreTeam.name}${coreFour.gaps > 0 ? `: ${coreFour.gaps} ${coreFour.gaps === 1 ? 'seat needs' : 'seats need'} attention` : ''}`}
-      description={`Each stage's reviews are decided by these four people: the specialists confirm first, then the ${terms.coreRoles[GATE_ROLE]} decides the gate. Each role needs a different person, in place before work starts.`}
+      description={`Each stage's reviews are decided by these four people: the specialists confirm first, then the ${terms.coreRoles[GATE_ROLE]} decides the gate. Every role needs a named person, in place before work starts; one person may hold two roles and then decides each in its turn.`}
     >
       <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-4" data-testid="core-four">
         {coreFour.seats.map((seat) => (
