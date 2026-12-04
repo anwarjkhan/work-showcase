@@ -115,6 +115,14 @@ npm test             # Vitest: data, engine, agents, governance, store, config
 npm run e2e          # builds, serves out/ on port 4173, runs the Playwright browser tests
 ```
 
+Database (not used by the app yet; see [`lib/db/README.md`](lib/db/README.md)):
+
+```bash
+npm run db:up        # Postgres 16 in Docker
+npm run db:migrate   # apply the schema
+npx vitest run lib/db  # schema tests against in-process Postgres (PGlite), no Docker needed
+```
+
 - The application is fully static. It has no server code and makes no network request at build time or run time, to any host. The fonts are bundled from npm packages and the map geometry is embedded (`world-atlas`). The browser tests assert that no request leaves the machine.
 - The browser tests use the Chromium that Playwright already has. Do not run `playwright install` on a restricted machine; if the browser is somewhere else, set `PW_CHROMIUM_PATH` to its executable (for example `/opt/pw-browsers/chromium`). They run at 1920 wide, and the route checks also run at 1366.
 - The demo clock is fixed at 8 March 2027, so every screen shows the same thing on every run.
@@ -189,6 +197,8 @@ components/demo/        guided demo: top-bar control, docked overlay, state in s
 lib/config/             terminology.ts, story.ts, pdlc.ts, risk-tiers.ts, thresholds.ts, estate.ts,
                         blueprint.ts, routes.ts, clock.ts, demo-script.ts
 lib/data/               source.ts (DataSource), synthetic/ (seeded generator)
+lib/db/                 Postgres schema (Drizzle), migrations, roles, synthetic loader (see its README)
+docs/spec/              Jira Cloud data model and database spec
 lib/engine/             measures, readiness, rules R1 to R16, evidence-based RAG, plan maths
 lib/agents/             nine scripted agents, governance, playback, ModelProvider (see its README)
 lib/store/              store, selector hooks, actions, indexes
@@ -203,7 +213,7 @@ scripts/                next wrapper (telemetry off, network guard), static file
 1. **Internal names.** Copy `lib/config/terminology.local.fallback.ts` to `lib/config/terminology.local.ts` (git-ignored) and override only the labels you need: systems, templates, levels, statuses. Every label in the interface comes from `terms`, so nothing else changes. Restart the dev server after creating the file.
 2. **Brand.** Set colours, fonts and the logo in `app/theme.css`. All colours are variables there; components use theme tokens only.
 3. **Estate numbers.** Set the real figures in `lib/config/estate.ts` (blueprint rollout) and the template content in `lib/config/blueprint.ts`. Replace the placeholders on the Pilot evidence screen with the measured baseline.
-4. **Real data.** Implement `JiraSource` against the `DataSource` interface in `lib/data/source.ts` (read-only first; the intended options are sketched there), and select it in `getDataSource()`. Screens read through the store and the engine, so they do not change.
+4. **Real data.** The plan and the database are in [`docs/spec/jira-data-model.md`](docs/spec/jira-data-model.md) and [`lib/db/`](lib/db/README.md). Implement `JiraSource` against the `DataSource` interface in `lib/data/source.ts` (read-only first; the intended options are sketched there), and select it in `getDataSource()`. Screens read through the store and the engine, so they do not change.
 5. **A model.** Implement a `ModelProvider` (see `lib/agents/provider.ts`) against the approved platform. It would take over the wording only; facts and citations stay computed. Return it from `activeProvider()` behind a configuration flag.
 6. **Thresholds, rules and tiers.** `lib/config/thresholds.ts` (rule thresholds and severities), `risk-tiers.ts` (required evidence and autonomy per tier) and `pdlc.ts` (stages, reviews, evidence).
 7. **The demo.** Edit `lib/config/demo-script.ts`. Text may use the tokens `{heroRef}`, `{heroTitle}`, `{flowRef}` and `{flowTitle}`, filled from the data; ids of the two story deliverables are in `lib/config/story.ts`.
