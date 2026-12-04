@@ -20,3 +20,6 @@ lib/config/terminology.local.ts
 .DS_Store
 *.log
 .env*.local
+
+# Local database settings
+.env

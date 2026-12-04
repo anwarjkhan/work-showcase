@@ -1,0 +1,3 @@
+ir_ref,title,objective,owner_email,activity_risk,route,status,approved_on,pts_updated_at
+IR-1042,FRTB SA capital uplift,"Move SA calculation to the strategic engine, retiring the tactical spreadsheet",j.smith@example.com,high,formal,proposed,,2026-11-20T09:12:00Z
+IR-1077,Lineage for CCR exposures,,a.patel@example.com,moderate,formal,proposed,,2026-11-20T16:40:00Z

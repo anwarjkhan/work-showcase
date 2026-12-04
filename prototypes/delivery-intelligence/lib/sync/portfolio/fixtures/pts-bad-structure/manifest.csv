@@ -1,0 +1,4 @@
+extract_id,as_of,file,row_count,sha256
+pts-bad-structure,2026-11-29T10:00:00Z,investment_requests.csv,2,5b2fa5dda9581ea674dcf39e1901c265a4551503f220ed2af908bc5646317229
+pts-bad-structure,2026-11-29T10:00:00Z,investment_request_links.csv,1,f36f311e5d74bbc3f086b08cd19e21a7d94a1b5a13f83e23eb40b19c80419017
+pts-bad-structure,2026-11-29T10:00:00Z,reported_status.csv,2,48ef3cab463a510a112a382f5b9ee03c286c2a96d9b595eb679a3c5667b039d3

@@ -1,0 +1,542 @@
+[
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10000",
+    "id": "10000",
+    "name": "Ideation & Requirements",
+    "untranslatedName": "Ideation & Requirements",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10001",
+    "id": "10001",
+    "name": "Design & Specifications",
+    "untranslatedName": "Design & Specifications",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10002",
+    "id": "10002",
+    "name": "Risk, Control & Compliance Reviews",
+    "untranslatedName": "Risk, Control & Compliance Reviews",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10003",
+    "id": "10003",
+    "name": "Build, Test & Validate",
+    "untranslatedName": "Build, Test & Validate",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10004",
+    "id": "10004",
+    "name": "Delivery & Launch",
+    "untranslatedName": "Delivery & Launch",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10005",
+    "id": "10005",
+    "name": "Closed",
+    "untranslatedName": "Closed",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10006",
+    "id": "10006",
+    "name": "Defined",
+    "untranslatedName": "Defined",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10007",
+    "id": "10007",
+    "name": "In delivery",
+    "untranslatedName": "In delivery",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10008",
+    "id": "10008",
+    "name": "Awaiting acceptance",
+    "untranslatedName": "Awaiting acceptance",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10009",
+    "id": "10009",
+    "name": "Accepted",
+    "untranslatedName": "Accepted",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10010",
+    "id": "10010",
+    "name": "Open",
+    "untranslatedName": "Open",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10011",
+    "id": "10011",
+    "name": "Rejected",
+    "untranslatedName": "Rejected",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10012",
+    "id": "10012",
+    "name": "To do",
+    "untranslatedName": "To do",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10013",
+    "id": "10013",
+    "name": "In progress",
+    "untranslatedName": "In progress",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10014",
+    "id": "10014",
+    "name": "In review",
+    "untranslatedName": "In review",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10015",
+    "id": "10015",
+    "name": "In test",
+    "untranslatedName": "In test",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10016",
+    "id": "10016",
+    "name": "Done",
+    "untranslatedName": "Done",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10017",
+    "id": "10017",
+    "name": "Raised",
+    "untranslatedName": "Raised",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10018",
+    "id": "10018",
+    "name": "Triaged",
+    "untranslatedName": "Triaged",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10019",
+    "id": "10019",
+    "name": "Fixing",
+    "untranslatedName": "Fixing",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10020",
+    "id": "10020",
+    "name": "Verified",
+    "untranslatedName": "Verified",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10021",
+    "id": "10021",
+    "name": "Identified",
+    "untranslatedName": "Identified",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10022",
+    "id": "10022",
+    "name": "Assessed",
+    "untranslatedName": "Assessed",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10023",
+    "id": "10023",
+    "name": "Mitigating",
+    "untranslatedName": "Mitigating",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10024",
+    "id": "10024",
+    "name": "Requested",
+    "untranslatedName": "Requested",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10025",
+    "id": "10025",
+    "name": "Committed",
+    "untranslatedName": "Committed",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10026",
+    "id": "10026",
+    "name": "Blocked",
+    "untranslatedName": "Blocked",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10027",
+    "id": "10027",
+    "name": "Delivered",
+    "untranslatedName": "Delivered",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10028",
+    "id": "10028",
+    "name": "Planned",
+    "untranslatedName": "Planned",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10029",
+    "id": "10029",
+    "name": "Met",
+    "untranslatedName": "Met",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10030",
+    "id": "10030",
+    "name": "Missed",
+    "untranslatedName": "Missed",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10031",
+    "id": "10031",
+    "name": "Recorded",
+    "untranslatedName": "Recorded",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10032",
+    "id": "10032",
+    "name": "Pending",
+    "untranslatedName": "Pending",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+      "id": 2,
+      "key": "new",
+      "colorName": "blue-gray",
+      "name": "To Do"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10033",
+    "id": "10033",
+    "name": "Approved",
+    "untranslatedName": "Approved",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10034",
+    "id": "10034",
+    "name": "Returned",
+    "untranslatedName": "Returned",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10035",
+    "id": "10035",
+    "name": "Parked",
+    "untranslatedName": "Parked",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  }
+]

@@ -1,0 +1,4 @@
+extract_id,as_of,file,row_count,sha256
+pts-bad-manifest,2026-11-29T09:00:00Z,investment_requests.csv,2,e0f175ec72d3f1608b3502e958207caf182843972be37c30d3fde118bfa32d8d
+pts-bad-manifest,2026-11-29T09:00:00Z,investment_request_links.csv,1,036f311e5d74bbc3f086b08cd19e21a7d94a1b5a13f83e23eb40b19c80419017
+pts-bad-manifest,2026-11-29T09:00:00Z,reported_status.csv,1,bf7502e17d7f0c9da86ea01c08152ed3068cb0352832770584c3e7e78d7e8652

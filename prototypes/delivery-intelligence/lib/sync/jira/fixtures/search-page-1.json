@@ -1,0 +1,4553 @@
+{
+  "isLast": false,
+  "nextPageToken": "fixture-page-token-2",
+  "issues": [
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20001",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20001",
+      "key": "DEMO-1",
+      "fields": {
+        "summary": "Example capital programme",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10300",
+          "id": "10300",
+          "description": "",
+          "name": "Theme",
+          "subtask": false,
+          "hierarchyLevel": 3
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": []
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20002",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+      "key": "DEMO-2",
+      "fields": {
+        "summary": "Example ledger modernisation",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+          "id": "10301",
+          "description": "",
+          "name": "Initiative",
+          "subtask": false,
+          "hierarchyLevel": 2
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20001",
+          "key": "DEMO-1",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20001",
+          "fields": {
+            "summary": "Example capital programme",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10300",
+              "id": "10300",
+              "description": "",
+              "name": "Theme",
+              "subtask": false,
+              "hierarchyLevel": 3
+            }
+          }
+        },
+        "customfield_10104": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10500",
+          "value": "moderate",
+          "id": "10500"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20003",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20003",
+      "key": "DEMO-3",
+      "fields": {
+        "summary": "Ledger export service",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+          "id": "10302",
+          "description": "",
+          "name": "Tech Deliverable",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10003",
+          "id": "10003",
+          "name": "Build, Test & Validate",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Export the ledger to the reporting platform."
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Owned by the example core team."
+                }
+              ]
+            }
+          ]
+        },
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-05T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [
+          {
+            "id": "50004",
+            "type": {
+              "id": "10100",
+              "name": "Provides",
+              "inward": "is provided by",
+              "outward": "provides"
+            },
+            "outwardIssue": {
+              "id": "20100",
+              "key": "DEMO-100",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20100",
+              "fields": {
+                "summary": "Adapter delivers feed schema to the export service",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10013",
+                  "id": "10013",
+                  "name": "In progress",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                    "id": 4,
+                    "key": "indeterminate",
+                    "colorName": "yellow",
+                    "name": "In Progress"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10313",
+                  "id": "10313",
+                  "description": "",
+                  "name": "Dependency",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          }
+        ],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10015": "2026-01-12",
+        "customfield_10100": " TD-1001 ",
+        "customfield_10102": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10501",
+          "value": "advanced",
+          "id": "10501"
+        },
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10502",
+          "value": "T3",
+          "id": "10502"
+        },
+        "customfield_10104": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10500",
+          "value": "moderate",
+          "id": "10500"
+        },
+        "customfield_10105": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10503",
+          "value": "amber",
+          "id": "10503"
+        },
+        "customfield_10106": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Vendor test window slipped."
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Recovery plan agreed with the vendor."
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Re-run the export test on 14 December"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Confirm the new window with the reporting team"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "customfield_10107": "2027-04-14",
+        "customfield_10108": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10109": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e06",
+          "accountId": "5b10ac8d82e05b22cc7d4e06",
+          "emailAddress": "fay.mock@example.com",
+          "displayName": "Fay Mock",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10110": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e03",
+          "accountId": "5b10ac8d82e05b22cc7d4e03",
+          "emailAddress": "cleo.test@example.com",
+          "displayName": "Cleo Test",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10111": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e04",
+          "accountId": "5b10ac8d82e05b22cc7d4e04",
+          "emailAddress": "dev.placeholder@example.com",
+          "displayName": "Dev Placeholder",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10112": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10504",
+          "value": "light",
+          "id": "10504"
+        },
+        "customfield_10113": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10505",
+          "value": "standard",
+          "id": "10505"
+        },
+        "customfield_10114": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10506",
+          "value": "Design & Specifications",
+          "id": "10506"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20004",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20004",
+      "key": "DEMO-4",
+      "fields": {
+        "summary": "Reporting feed adapter",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+          "id": "10302",
+          "description": "",
+          "name": "Tech Deliverable",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10005",
+          "id": "10005",
+          "name": "Closed",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+          "accountId": "5b10ac8d82e05b22cc7d4e02",
+          "emailAddress": "ben.sample@example.com",
+          "displayName": "Ben Sample",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-20T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [
+          {
+            "id": "50005",
+            "type": {
+              "id": "10101",
+              "name": "Needs",
+              "inward": "is needed by",
+              "outward": "needs"
+            },
+            "outwardIssue": {
+              "id": "20100",
+              "key": "DEMO-100",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20100",
+              "fields": {
+                "summary": "Adapter delivers feed schema to the export service",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10013",
+                  "id": "10013",
+                  "name": "In progress",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                    "id": 4,
+                    "key": "indeterminate",
+                    "colorName": "yellow",
+                    "name": "In Progress"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10313",
+                  "id": "10313",
+                  "description": "",
+                  "name": "Dependency",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          },
+          {
+            "id": "50006",
+            "type": {
+              "id": "10100",
+              "name": "Provides",
+              "inward": "is provided by",
+              "outward": "provides"
+            },
+            "outwardIssue": {
+              "id": "20101",
+              "key": "DEMO-101",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20101",
+              "fields": {
+                "summary": "Adapter delivers test endpoint",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10024",
+                  "id": "10024",
+                  "name": "Requested",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+                    "id": 2,
+                    "key": "new",
+                    "colorName": "blue-gray",
+                    "name": "To Do"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10313",
+                  "id": "10313",
+                  "description": "",
+                  "name": "Dependency",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          }
+        ],
+        "resolutiondate": "2026-04-20T10:00:00.000+0000",
+        "customfield_10100": "TD-1002",
+        "customfield_10102": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10507",
+          "value": "rapid",
+          "id": "10507"
+        },
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10508",
+          "value": "T2",
+          "id": "10508"
+        },
+        "customfield_10104": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10509",
+          "value": "low",
+          "id": "10509"
+        },
+        "customfield_10108": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10109": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+          "accountId": "5b10ac8d82e05b22cc7d4e02",
+          "emailAddress": "ben.sample@example.com",
+          "displayName": "Ben Sample",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10110": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e03",
+          "accountId": "5b10ac8d82e05b22cc7d4e03",
+          "emailAddress": "cleo.test@example.com",
+          "displayName": "Cleo Test",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10111": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e04",
+          "accountId": "5b10ac8d82e05b22cc7d4e04",
+          "emailAddress": "dev.placeholder@example.com",
+          "displayName": "Dev Placeholder",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20005",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20005",
+      "key": "DEMO-5",
+      "fields": {
+        "summary": "Ledger export service (duplicate claim)",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+          "id": "10302",
+          "description": "",
+          "name": "Tech Deliverable",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10000",
+          "id": "10000",
+          "name": "Ideation & Requirements",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-01T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10100": "TD-1001",
+        "customfield_10102": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10507",
+          "value": "rapid",
+          "id": "10507"
+        },
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10508",
+          "value": "T2",
+          "id": "10508"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20006",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20006",
+      "key": "DEMO-6",
+      "fields": {
+        "summary": "Archive purge job (lower-case id)",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+          "id": "10302",
+          "description": "",
+          "name": "Tech Deliverable",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10000",
+          "id": "10000",
+          "name": "Ideation & Requirements",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-02T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10100": "td-1004",
+        "customfield_10102": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10507",
+          "value": "rapid",
+          "id": "10507"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20007",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20007",
+      "key": "DEMO-7",
+      "fields": {
+        "summary": "Archive index (no id)",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+          "id": "10302",
+          "description": "",
+          "name": "Tech Deliverable",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10000",
+          "id": "10000",
+          "name": "Ideation & Requirements",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-03T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10102": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10507",
+          "value": "rapid",
+          "id": "10507"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20008",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20008",
+      "key": "DEMO-8",
+      "fields": {
+        "summary": "Archive search (clean PDLC run)",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+          "id": "10302",
+          "description": "",
+          "name": "Tech Deliverable",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10002",
+          "id": "10002",
+          "name": "Risk, Control & Compliance Reviews",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-04T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10100": "TD-1005",
+        "customfield_10102": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10501",
+          "value": "advanced",
+          "id": "10501"
+        },
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10502",
+          "value": "T3",
+          "id": "10502"
+        },
+        "customfield_10104": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10500",
+          "value": "moderate",
+          "id": "10500"
+        },
+        "customfield_10108": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10109": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+          "accountId": "5b10ac8d82e05b22cc7d4e02",
+          "emailAddress": "ben.sample@example.com",
+          "displayName": "Ben Sample",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10110": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e03",
+          "accountId": "5b10ac8d82e05b22cc7d4e03",
+          "emailAddress": "cleo.test@example.com",
+          "displayName": "Cleo Test",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "customfield_10111": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e04",
+          "accountId": "5b10ac8d82e05b22cc7d4e04",
+          "emailAddress": "dev.placeholder@example.com",
+          "displayName": "Dev Placeholder",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20010",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+      "key": "DEMO-10",
+      "fields": {
+        "summary": "Export service core",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+          "id": "10303",
+          "description": "",
+          "name": "Epic",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10100": "TD-1001",
+        "customfield_10115": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10510",
+          "value": "Pod Alpha",
+          "id": "10510"
+        },
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10502",
+          "value": "T3",
+          "id": "10502"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20011",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+      "key": "DEMO-11",
+      "fields": {
+        "summary": "Export service operations",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+          "id": "10303",
+          "description": "",
+          "name": "Epic",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10100": "TD-1001",
+        "customfield_10115": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10510",
+          "value": "Pod Alpha",
+          "id": "10510"
+        },
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10502",
+          "value": "T3",
+          "id": "10502"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20012",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20012",
+      "key": "DEMO-12",
+      "fields": {
+        "summary": "Reporting adapter build",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+          "id": "10303",
+          "description": "",
+          "name": "Epic",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10016",
+          "id": "10016",
+          "name": "Done",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10100": "TD-1002",
+        "customfield_10115": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10511",
+          "value": "Pod Beta",
+          "id": "10511"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20013",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20013",
+      "key": "DEMO-13",
+      "fields": {
+        "summary": "Legacy bridge (dangling id)",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+          "id": "10303",
+          "description": "",
+          "name": "Epic",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10012",
+          "id": "10012",
+          "name": "To do",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20002",
+          "key": "DEMO-2",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20002",
+          "fields": {
+            "summary": "Example ledger modernisation",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10301",
+              "id": "10301",
+              "description": "",
+              "name": "Initiative",
+              "subtask": false,
+              "hierarchyLevel": 2
+            }
+          }
+        },
+        "customfield_10100": "TD-9999",
+        "customfield_10115": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10511",
+          "value": "Pod Beta",
+          "id": "10511"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20020",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20020",
+      "key": "DEMO-20",
+      "fields": {
+        "summary": "Define ledger export",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [
+          "b",
+          "a",
+          "a"
+        ],
+        "issuelinks": [
+          {
+            "id": "50000",
+            "type": {
+              "id": "10102",
+              "name": "Evidences",
+              "inward": "is evidenced by",
+              "outward": "evidences"
+            },
+            "inwardIssue": {
+              "id": "20080",
+              "key": "DEMO-80",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20080",
+              "fields": {
+                "summary": "Requirements validation (conditional, no conditions)",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10031",
+                  "id": "10031",
+                  "name": "Recorded",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+                    "id": 3,
+                    "key": "done",
+                    "colorName": "green",
+                    "name": "Done"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10315",
+                  "id": "10315",
+                  "description": "",
+                  "name": "Evidence",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          },
+          {
+            "id": "50001",
+            "type": {
+              "id": "10102",
+              "name": "Evidences",
+              "inward": "is evidenced by",
+              "outward": "evidences"
+            },
+            "inwardIssue": {
+              "id": "20081",
+              "key": "DEMO-81",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20081",
+              "fields": {
+                "summary": "Requirements validation (conditional with conditions)",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10031",
+                  "id": "10031",
+                  "name": "Recorded",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+                    "id": 3,
+                    "key": "done",
+                    "colorName": "green",
+                    "name": "Done"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10315",
+                  "id": "10315",
+                  "description": "",
+                  "name": "Evidence",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          },
+          {
+            "id": "50003",
+            "type": {
+              "id": "10102",
+              "name": "Evidences",
+              "inward": "is evidenced by",
+              "outward": "evidences"
+            },
+            "inwardIssue": {
+              "id": "20082",
+              "key": "DEMO-82",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20082",
+              "fields": {
+                "summary": "Export test run",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10031",
+                  "id": "10031",
+                  "name": "Recorded",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+                    "id": 3,
+                    "key": "done",
+                    "colorName": "green",
+                    "name": "Done"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10315",
+                  "id": "10315",
+                  "description": "",
+                  "name": "Evidence",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          },
+          {
+            "id": "50008",
+            "type": {
+              "id": "10103",
+              "name": "Delivers",
+              "inward": "is delivered by",
+              "outward": "delivers"
+            },
+            "outwardIssue": {
+              "id": "20110",
+              "key": "DEMO-110",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20110",
+              "fields": {
+                "summary": "Export in production",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10028",
+                  "id": "10028",
+                  "name": "Planned",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+                    "id": 2,
+                    "key": "new",
+                    "colorName": "blue-gray",
+                    "name": "To Do"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10314",
+                  "id": "10314",
+                  "description": "",
+                  "name": "Milestone",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          }
+        ],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 3,
+        "customfield_10200": 5,
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10502",
+          "value": "T3",
+          "id": "10502"
+        },
+        "customfield_10101": "DEMO-40",
+        "customfield_10115": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10510",
+          "value": "Pod Alpha",
+          "id": "10510"
+        },
+        "customfield_10116": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10512",
+          "value": "human",
+          "id": "10512"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20021",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20021",
+      "key": "DEMO-21",
+      "fields": {
+        "summary": "Write export schema",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10317",
+          "id": "10317",
+          "description": "",
+          "name": "Sub-task",
+          "subtask": true,
+          "hierarchyLevel": -1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20020",
+          "key": "DEMO-20",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20020",
+          "fields": {
+            "summary": "Define ledger export",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+              "id": "10304",
+              "description": "",
+              "name": "Story",
+              "subtask": false,
+              "hierarchyLevel": 0
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 1
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20022",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20022",
+      "key": "DEMO-22",
+      "fields": {
+        "summary": "Export retry policy",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [
+          {
+            "id": "50009",
+            "type": {
+              "id": "10103",
+              "name": "Delivers",
+              "inward": "is delivered by",
+              "outward": "delivers"
+            },
+            "outwardIssue": {
+              "id": "20110",
+              "key": "DEMO-110",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20110",
+              "fields": {
+                "summary": "Export in production",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10028",
+                  "id": "10028",
+                  "name": "Planned",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+                    "id": 2,
+                    "key": "new",
+                    "colorName": "blue-gray",
+                    "name": "To Do"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10314",
+                  "id": "10314",
+                  "description": "",
+                  "name": "Milestone",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          }
+        ],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2.5,
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10508",
+          "value": "T2",
+          "id": "10508"
+        },
+        "customfield_10101": "DEMO-40"
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20023",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20023",
+      "key": "DEMO-23",
+      "fields": {
+        "summary": "Export dry run",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 0
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20024",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20024",
+      "key": "DEMO-24",
+      "fields": {
+        "summary": "Export audit trail",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": -1
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20025",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20025",
+      "key": "DEMO-25",
+      "fields": {
+        "summary": "Export schedule",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": "2026-02-30",
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 1
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20026",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20026",
+      "key": "DEMO-26",
+      "fields": {
+        "summary": "Export notifications",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10115": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10513",
+          "value": "Pod Zeta",
+          "id": "10513"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20027",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20027",
+      "key": "DEMO-27",
+      "fields": {
+        "summary": "Export access control",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10103": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10514",
+          "value": "Tier 4",
+          "id": "10514"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20028",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20028",
+      "key": "DEMO-28",
+      "fields": {
+        "summary": "Export documentation",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10103": null
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20029",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20029",
+      "key": "DEMO-29",
+      "fields": {
+        "summary": "Export bot task (bad agent id)",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea1",
+          "accountId": "5b10ac8d82e05b22cc7d4ea1",
+          "displayName": "Code Assist (app)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "app"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20010",
+          "key": "DEMO-10",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20010",
+          "fields": {
+            "summary": "Export service core",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10116": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10515",
+          "value": "agent",
+          "id": "10515"
+        },
+        "customfield_10117": "Code-Bot",
+        "customfield_10118": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+          "accountId": "5b10ac8d82e05b22cc7d4e02",
+          "emailAddress": "ben.sample@example.com",
+          "displayName": "Ben Sample",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20030",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20030",
+      "key": "DEMO-30",
+      "fields": {
+        "summary": "Generate export tests",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea1",
+          "accountId": "5b10ac8d82e05b22cc7d4ea1",
+          "displayName": "Code Assist (app)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "app"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10116": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10515",
+          "value": "agent",
+          "id": "10515"
+        },
+        "customfield_10117": "code-assist",
+        "customfield_10118": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+          "accountId": "5b10ac8d82e05b22cc7d4e02",
+          "emailAddress": "ben.sample@example.com",
+          "displayName": "Ben Sample",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20031",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20031",
+      "key": "DEMO-31",
+      "fields": {
+        "summary": "Generate export fixtures",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea1",
+          "accountId": "5b10ac8d82e05b22cc7d4ea1",
+          "displayName": "Code Assist (app)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "app"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10118": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+          "accountId": "5b10ac8d82e05b22cc7d4e02",
+          "emailAddress": "ben.sample@example.com",
+          "displayName": "Ben Sample",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20032",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20032",
+      "key": "DEMO-32",
+      "fields": {
+        "summary": "Review export logs",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+          "accountId": "5b10ac8d82e05b22cc7d4e05",
+          "emailAddress": "eli.fixture@example.com",
+          "displayName": "Eli Fixture",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20033",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20033",
+      "key": "DEMO-33",
+      "fields": {
+        "summary": "Tune export batch size",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea3",
+          "accountId": "5b10ac8d82e05b22cc7d4ea3",
+          "displayName": "Unregistered Helper (app)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "app"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10116": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10512",
+          "value": "human",
+          "id": "10512"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20034",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20034",
+      "key": "DEMO-34",
+      "fields": {
+        "summary": "Draft runbook",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea3",
+          "accountId": "5b10ac8d82e05b22cc7d4ea3",
+          "displayName": "Unregistered Helper (app)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "app"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10116": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10515",
+          "value": "agent",
+          "id": "10515"
+        },
+        "customfield_10118": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+          "accountId": "5b10ac8d82e05b22cc7d4e02",
+          "emailAddress": "ben.sample@example.com",
+          "displayName": "Ben Sample",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20035",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20035",
+      "key": "DEMO-35",
+      "fields": {
+        "summary": "Refactor export client",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea1",
+          "accountId": "5b10ac8d82e05b22cc7d4ea1",
+          "displayName": "Code Assist (app)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "app"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2,
+        "customfield_10116": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10515",
+          "value": "agent",
+          "id": "10515"
+        },
+        "customfield_10117": "code-assist"
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20036",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20036",
+      "key": "DEMO-36",
+      "fields": {
+        "summary": "Unassigned story",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20037",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20037",
+      "key": "DEMO-37",
+      "fields": {
+        "summary": "Export capacity check",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e07",
+          "accountId": "5b10ac8d82e05b22cc7d4e07",
+          "emailAddress": "gus.newcomer@example.com",
+          "displayName": "Gus Newcomer",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20038",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20038",
+      "key": "DEMO-38",
+      "fields": {
+        "summary": "Export clean-up",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef1",
+          "accountId": "5b10ac8d82e05b22cc7d4ef1",
+          "displayName": "Former user",
+          "active": false,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20039",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20039",
+      "key": "DEMO-39",
+      "fields": {
+        "summary": "Export release notes",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10304",
+          "id": "10304",
+          "description": "",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10013",
+          "id": "10013",
+          "name": "In progress",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20011",
+          "key": "DEMO-11",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20011",
+          "fields": {
+            "summary": "Export service operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10013",
+              "id": "10013",
+              "name": "In progress",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10303",
+              "id": "10303",
+              "description": "",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10020": [
+          {
+            "id": 2,
+            "name": "Sprint 25",
+            "state": "active",
+            "boardId": 42,
+            "goal": "First export slice",
+            "startDate": "2026-11-02T08:00:00.000Z",
+            "endDate": "2026-11-16T16:00:00.000Z"
+          }
+        ],
+        "customfield_10201": 2
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20040",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20040",
+      "key": "DEMO-40",
+      "fields": {
+        "summary": "Ledger exported nightly",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+          "id": "10311",
+          "description": "",
+          "name": "Outcome",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10008",
+          "id": "10008",
+          "name": "Awaiting acceptance",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-14T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [
+          {
+            "id": "50002",
+            "type": {
+              "id": "10102",
+              "name": "Evidences",
+              "inward": "is evidenced by",
+              "outward": "evidences"
+            },
+            "inwardIssue": {
+              "id": "20081",
+              "key": "DEMO-81",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20081",
+              "fields": {
+                "summary": "Requirements validation (conditional with conditions)",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10031",
+                  "id": "10031",
+                  "name": "Recorded",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+                    "id": 3,
+                    "key": "done",
+                    "colorName": "green",
+                    "name": "Done"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10315",
+                  "id": "10315",
+                  "description": "",
+                  "name": "Evidence",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          },
+          {
+            "id": "50007",
+            "type": {
+              "id": "10103",
+              "name": "Delivers",
+              "inward": "is delivered by",
+              "outward": "delivers"
+            },
+            "outwardIssue": {
+              "id": "20110",
+              "key": "DEMO-110",
+              "self": "https://sandbox.example.com/rest/api/3/issue/20110",
+              "fields": {
+                "summary": "Export in production",
+                "status": {
+                  "self": "https://sandbox.example.com/rest/api/3/status/10028",
+                  "id": "10028",
+                  "name": "Planned",
+                  "statusCategory": {
+                    "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+                    "id": 2,
+                    "key": "new",
+                    "colorName": "blue-gray",
+                    "name": "To Do"
+                  }
+                },
+                "issuetype": {
+                  "self": "https://sandbox.example.com/rest/api/3/issuetype/10314",
+                  "id": "10314",
+                  "description": "",
+                  "name": "Milestone",
+                  "subtask": false,
+                  "hierarchyLevel": 0
+                }
+              }
+            }
+          }
+        ],
+        "parent": {
+          "id": "20003",
+          "key": "DEMO-3",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20003",
+          "fields": {
+            "summary": "Ledger export service",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10003",
+              "id": "10003",
+              "name": "Build, Test & Validate",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+              "id": "10302",
+              "description": "",
+              "name": "Tech Deliverable",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10119": 5,
+        "customfield_10120": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10516",
+          "value": "on-track",
+          "id": "10516"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20041",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20041",
+      "key": "DEMO-41",
+      "fields": {
+        "summary": "Export errors visible to operations",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+          "id": "10311",
+          "description": "",
+          "name": "Outcome",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10007",
+          "id": "10007",
+          "name": "In delivery",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-14T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20003",
+          "key": "DEMO-3",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20003",
+          "fields": {
+            "summary": "Ledger export service",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10003",
+              "id": "10003",
+              "name": "Build, Test & Validate",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+              "id": "10302",
+              "description": "",
+              "name": "Tech Deliverable",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10119": 3,
+        "customfield_10120": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10517",
+          "value": "at-risk",
+          "id": "10517"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20042",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20042",
+      "key": "DEMO-42",
+      "fields": {
+        "summary": "Export cost within budget",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+          "id": "10311",
+          "description": "",
+          "name": "Outcome",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10006",
+          "id": "10006",
+          "name": "Defined",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "description": null,
+        "assignee": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-14T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20003",
+          "key": "DEMO-3",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20003",
+          "fields": {
+            "summary": "Ledger export service",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10003",
+              "id": "10003",
+              "name": "Build, Test & Validate",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10302",
+              "id": "10302",
+              "description": "",
+              "name": "Tech Deliverable",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        },
+        "customfield_10120": {
+          "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10516",
+          "value": "on-track",
+          "id": "10516"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20043",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20043",
+      "key": "DEMO-43",
+      "fields": {
+        "summary": "Export completes within 30 minutes",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10318",
+          "id": "10318",
+          "description": "",
+          "name": "Acceptance Criterion",
+          "subtask": true,
+          "hierarchyLevel": -1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10009",
+          "id": "10009",
+          "name": "Accepted",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20040",
+          "key": "DEMO-40",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20040",
+          "fields": {
+            "summary": "Ledger exported nightly",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10008",
+              "id": "10008",
+              "name": "Awaiting acceptance",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+              "id": "10311",
+              "description": "",
+              "name": "Outcome",
+              "subtask": false,
+              "hierarchyLevel": 0
+            }
+          }
+        },
+        "customfield_10121": [
+          {
+            "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10518",
+            "value": "Mandatory",
+            "id": "10518"
+          }
+        ],
+        "customfield_10122": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20044",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20044",
+      "key": "DEMO-44",
+      "fields": {
+        "summary": "Export includes every account",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10318",
+          "id": "10318",
+          "description": "",
+          "name": "Acceptance Criterion",
+          "subtask": true,
+          "hierarchyLevel": -1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10011",
+          "id": "10011",
+          "name": "Rejected",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20040",
+          "key": "DEMO-40",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20040",
+          "fields": {
+            "summary": "Ledger exported nightly",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10008",
+              "id": "10008",
+              "name": "Awaiting acceptance",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+              "id": "10311",
+              "description": "",
+              "name": "Outcome",
+              "subtask": false,
+              "hierarchyLevel": 0
+            }
+          }
+        },
+        "customfield_10121": [
+          {
+            "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10518",
+            "value": "Mandatory",
+            "id": "10518"
+          }
+        ],
+        "customfield_10123": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Two closed accounts are missing from the export."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20045",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20045",
+      "key": "DEMO-45",
+      "fields": {
+        "summary": "Failures raise an alert",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10318",
+          "id": "10318",
+          "description": "",
+          "name": "Acceptance Criterion",
+          "subtask": true,
+          "hierarchyLevel": -1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10009",
+          "id": "10009",
+          "name": "Accepted",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20041",
+          "key": "DEMO-41",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20041",
+          "fields": {
+            "summary": "Export errors visible to operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10007",
+              "id": "10007",
+              "name": "In delivery",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+              "id": "10311",
+              "description": "",
+              "name": "Outcome",
+              "subtask": false,
+              "hierarchyLevel": 0
+            }
+          }
+        },
+        "customfield_10121": [
+          {
+            "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10518",
+            "value": "Mandatory",
+            "id": "10518"
+          }
+        ]
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20046",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20046",
+      "key": "DEMO-46",
+      "fields": {
+        "summary": "Alert reaches the on-call channel",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10318",
+          "id": "10318",
+          "description": "",
+          "name": "Acceptance Criterion",
+          "subtask": true,
+          "hierarchyLevel": -1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10009",
+          "id": "10009",
+          "name": "Accepted",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20041",
+          "key": "DEMO-41",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20041",
+          "fields": {
+            "summary": "Export errors visible to operations",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10007",
+              "id": "10007",
+              "name": "In delivery",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+                "id": 4,
+                "key": "indeterminate",
+                "colorName": "yellow",
+                "name": "In Progress"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+              "id": "10311",
+              "description": "",
+              "name": "Outcome",
+              "subtask": false,
+              "hierarchyLevel": 0
+            }
+          }
+        },
+        "customfield_10121": [
+          {
+            "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10518",
+            "value": "Mandatory",
+            "id": "10518"
+          }
+        ]
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20047",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20047",
+      "key": "DEMO-47",
+      "fields": {
+        "summary": "Monthly cost report is produced",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10318",
+          "id": "10318",
+          "description": "",
+          "name": "Acceptance Criterion",
+          "subtask": true,
+          "hierarchyLevel": -1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10009",
+          "id": "10009",
+          "name": "Accepted",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20042",
+          "key": "DEMO-42",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20042",
+          "fields": {
+            "summary": "Export cost within budget",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10006",
+              "id": "10006",
+              "name": "Defined",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+                "id": 2,
+                "key": "new",
+                "colorName": "blue-gray",
+                "name": "To Do"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+              "id": "10311",
+              "description": "",
+              "name": "Outcome",
+              "subtask": false,
+              "hierarchyLevel": 0
+            }
+          }
+        },
+        "customfield_10121": [
+          {
+            "self": "https://sandbox.example.com/rest/api/3/customFieldOption/10518",
+            "value": "Mandatory",
+            "id": "10518"
+          }
+        ],
+        "customfield_10122": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea1",
+          "accountId": "5b10ac8d82e05b22cc7d4ea1",
+          "displayName": "Code Assist (app)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "app"
+        }
+      }
+    },
+    {
+      "expand": "operations,versionedRepresentations",
+      "id": "20048",
+      "self": "https://sandbox.example.com/rest/api/3/issue/20048",
+      "key": "DEMO-48",
+      "fields": {
+        "summary": "Cost report is reviewed",
+        "issuetype": {
+          "self": "https://sandbox.example.com/rest/api/3/issuetype/10318",
+          "id": "10318",
+          "description": "",
+          "name": "Acceptance Criterion",
+          "subtask": true,
+          "hierarchyLevel": -1
+        },
+        "project": {
+          "self": "https://sandbox.example.com/rest/api/3/project/10000",
+          "id": "10000",
+          "key": "DEMO",
+          "name": "Delivery Demo",
+          "projectTypeKey": "software"
+        },
+        "status": {
+          "self": "https://sandbox.example.com/rest/api/3/status/10010",
+          "id": "10010",
+          "name": "Open",
+          "statusCategory": {
+            "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "description": null,
+        "assignee": null,
+        "reporter": {
+          "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+          "accountId": "5b10ac8d82e05b22cc7d4e01",
+          "emailAddress": "ada.example@example.com",
+          "displayName": "Ada E. (Contractor)",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-01-15T09:00:00.000+0000",
+        "updated": "2026-11-10T08:00:00.000+0000",
+        "duedate": null,
+        "labels": [],
+        "issuelinks": [],
+        "parent": {
+          "id": "20042",
+          "key": "DEMO-42",
+          "self": "https://sandbox.example.com/rest/api/3/issue/20042",
+          "fields": {
+            "summary": "Export cost within budget",
+            "status": {
+              "self": "https://sandbox.example.com/rest/api/3/status/10006",
+              "id": "10006",
+              "name": "Defined",
+              "statusCategory": {
+                "self": "https://sandbox.example.com/rest/api/3/statuscategory/2",
+                "id": 2,
+                "key": "new",
+                "colorName": "blue-gray",
+                "name": "To Do"
+              }
+            },
+            "issuetype": {
+              "self": "https://sandbox.example.com/rest/api/3/issuetype/10311",
+              "id": "10311",
+              "description": "",
+              "name": "Outcome",
+              "subtask": false,
+              "hierarchyLevel": 0
+            }
+          }
+        },
+        "customfield_10121": null
+      }
+    }
+  ]
+}

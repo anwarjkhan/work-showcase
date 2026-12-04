@@ -1,0 +1,23 @@
+# Local Postgres for the delivery-intelligence database work (phase 1).
+# The host port is 55432 unless DI_DB_PORT is set (some machines reserve it).
+# The credentials below are for this throwaway local container only; they are
+# not a secret and must never be reused anywhere else.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: delivery_intel_dev
+      POSTGRES_USER: di
+      POSTGRES_PASSWORD: di
+    ports:
+      - '${DI_DB_PORT:-55432}:5432'
+    volumes:
+      - di_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U di -d delivery_intel_dev']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  di_pgdata:

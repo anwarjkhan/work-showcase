@@ -18,6 +18,8 @@ export default defineConfig({
     // Logic tests run in Node; a test that renders React can opt in with
     // `// @vitest-environment jsdom` at the top of the file.
     environment: 'node',
+    // Prints one line when the database tests will be skipped (no DATABASE_URL).
+    globalSetup: ['./scripts/vitest-db-note.mjs'],
     include: ['**/*.test.{ts,tsx}'],
     exclude: ['node_modules/**', 'e2e/**', '.next/**', 'out/**'],
   },

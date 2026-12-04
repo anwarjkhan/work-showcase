@@ -1,0 +1,4 @@
+extract_id,as_of,file,row_count,sha256
+pts-older,2026-11-25T08:00:00Z,investment_requests.csv,2,dd99b5a4647545602d8a095977a919e5cdc290f8d6985eb4f5bb890dbf4aee29
+pts-older,2026-11-25T08:00:00Z,investment_request_links.csv,2,d0454a05bef7759eef40c966037946b3690d9de18c42c5d9bc8e6a42f9bf4032
+pts-older,2026-11-25T08:00:00Z,reported_status.csv,1,bf7502e17d7f0c9da86ea01c08152ed3068cb0352832770584c3e7e78d7e8652

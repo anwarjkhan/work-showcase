@@ -120,6 +120,19 @@ npm run e2e          # builds, serves out/ on port 4173, runs the Playwright bro
 - The browser tests use the Chromium that Playwright already has. Do not run `playwright install` on a restricted machine; if the browser is somewhere else, set `PW_CHROMIUM_PATH` to its executable (for example `/opt/pw-browsers/chromium`). They run at 1920 wide, and the route checks also run at 1366.
 - The demo clock is fixed at 8 March 2027, so every screen shows the same thing on every run.
 
+### Database (phase 1)
+
+By default the app does not use a database (see "Data source and clock" below). Phase 1 adds a Postgres 16 schema (`lib/db`), a writer that loads a snapshot into it, and `DbSource`, which reads it back; the contract test proves the round trip is identical to the synthetic source. The static export builds without a database. Docker is needed only for the database tests.
+
+```bash
+npm run db:up        # Postgres 16 in Docker on localhost:55432 (set DI_DB_PORT to use another port)
+npm run db:seed      # apply the migrations, then load the synthetic book (add: -- --functions treasury)
+npm run test:db      # the database tests in lib/db
+npm run db:down      # stop the container
+```
+
+Copy `.env.example` to `.env` to set `DATABASE_URL` (the default matches `docker-compose.yml`; if you change the port, change it in both). `npm test` skips the database tests with a message when `DATABASE_URL` is not set. After a change to `lib/db/schema`, run `npm run db:generate` and commit the new migration; never edit a generated migration.
+
 ### Labels on/off
 
 A small tag button in the top bar, next to the theme switch, hides the explanatory layer for a crisper screen when you present it yourself. Default is **Labels on** (fully labelled, safe when someone runs the demo alone). Its tooltip and accessible name say "Labels on" or "Labels off"; **Shift+L** toggles it (ignored while focus is in an input, select or text area), and the Start guided demo popover has a matching "Labels on" checkbox. The choice is `data-labels="on|off"` on `<html>`, set before first paint and kept in `localStorage` (`di-labels`); **Reset demo** resets data only and leaves it alone.
@@ -205,7 +218,7 @@ scripts/                next wrapper (telemetry off, network guard), static file
 1. **Internal names.** Copy `lib/config/terminology.local.fallback.ts` to `lib/config/terminology.local.ts` (git-ignored) and override only the labels you need: systems, templates, levels, statuses. Every label in the interface comes from `terms`, so nothing else changes. Restart the dev server after creating the file.
 2. **Brand.** Set colours, fonts and the logo in `app/theme.css`. All colours are variables there; components use theme tokens only.
 3. **Estate numbers.** Set the real figures in `lib/config/estate.ts` (blueprint rollout) and the template content in `lib/config/blueprint.ts`. Replace the placeholders on the Pilot evidence screen with the measured baseline.
-4. **Real data.** Implement `JiraSource` against the `DataSource` interface in `lib/data/source.ts` (read-only first; the intended options are sketched there), and select it in `getDataSource()`. Screens read through the store and the engine, so they do not change. A source can also offer functions on request (`loadable`, `loadFunction`): the synthetic source does this for Treasury & Liquidity Technology, which the switcher preview can load.
+4. **Real data.** Implement `JiraSource` against the `DataSource` interface in `lib/data/source.ts` (read-only first), and read it through a snapshot (`scripts/snapshot.mjs`). Screens read through the store and the engine, so they do not change. A source can also offer functions on request (`loadable`, `loadFunction`): the synthetic source does this for Treasury & Liquidity Technology, which the switcher preview can load.
 5. **A model.** Implement a `ModelProvider` (see `lib/agents/provider.ts`) against the approved platform. It would take over the wording only; facts and citations stay computed. Return it from `activeProvider()` behind a configuration flag.
 6. **Thresholds, rules and tiers.** `lib/config/thresholds.ts` (rule thresholds and severities), `risk-tiers.ts` (required evidence and autonomy per tier) and `pdlc.ts` (stages, reviews, evidence).
 7. **The demo.** Edit `lib/config/demo-script.ts`. Text may use the tokens `{heroRef}`, `{heroTitle}`, `{flowRef}` and `{flowTitle}`, filled from the data; ids of the two story deliverables are in `lib/config/story.ts`.

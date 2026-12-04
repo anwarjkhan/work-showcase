@@ -1,0 +1,2 @@
+# Sample PTS extracts carry sha256 digests of their exact bytes: never convert line endings.
+prototypes/delivery-intelligence/lib/sync/portfolio/fixtures/** -text

@@ -1,0 +1,4 @@
+target_type,target_ref,period_end,rag,commentary,forecast_end,reported_by_email,reported_at
+deliverable,TD-1001,2026-10-31,green,,2027-03-31,j.smith@example.com,2026-11-03T10:00:00Z
+deliverable,TD-1001,2026-11-30,red,Vendor window slipped again; escalated to the programme board,2027-05-12,j.smith@example.com,2026-11-27T08:15:00Z
+investment_request,IR-1077,2026-11-30,green,,,a.patel@example.com,2026-11-24T11:05:00Z

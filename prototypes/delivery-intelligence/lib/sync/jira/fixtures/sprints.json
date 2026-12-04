@@ -1,0 +1,36 @@
+{
+  "maxResults": 50,
+  "startAt": 0,
+  "isLast": true,
+  "values": [
+    {
+      "id": 1,
+      "self": "https://sandbox.example.com/rest/agile/1.0/sprint/1",
+      "state": "closed",
+      "name": "Sprint 24",
+      "startDate": "2026-10-05T08:00:00.000Z",
+      "endDate": "2026-10-19T16:00:00.000Z",
+      "completeDate": "2026-10-19T15:30:00.000Z",
+      "originBoardId": 42,
+      "goal": "Ledger export design"
+    },
+    {
+      "id": 2,
+      "self": "https://sandbox.example.com/rest/agile/1.0/sprint/2",
+      "state": "active",
+      "name": "Sprint 25",
+      "startDate": "2026-11-02T08:00:00.000Z",
+      "endDate": "2026-11-16T16:00:00.000Z",
+      "originBoardId": 42,
+      "goal": "First export slice"
+    },
+    {
+      "id": 3,
+      "self": "https://sandbox.example.com/rest/agile/1.0/sprint/3",
+      "state": "future",
+      "name": "Sprint 26",
+      "originBoardId": 42,
+      "goal": ""
+    }
+  ]
+}

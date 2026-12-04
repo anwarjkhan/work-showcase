@@ -1,0 +1,918 @@
+{
+  "_comment": "Two pages of POST /rest/api/3/changelog/bulkfetch. DEMO-3 histories 70001 to 70007 are on page 1 and 70008 to 70014 on page 2.",
+  "pages": [
+    {
+      "nextPageToken": "fixture-changelog-token-2",
+      "issueChangeLogs": [
+        {
+          "issueId": "20003",
+          "changeHistories": [
+            {
+              "id": "70001",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-01-12T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10000",
+                  "fromString": "Ideation & Requirements",
+                  "to": "10001",
+                  "toString": "Design & Specifications"
+                }
+              ]
+            },
+            {
+              "id": "70002",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-01-19T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10001",
+                  "fromString": "Design & Specifications",
+                  "to": "10000",
+                  "toString": "Ideation & Requirements"
+                },
+                {
+                  "field": "Return Reason",
+                  "fieldId": "customfield_10126",
+                  "fieldtype": "custom",
+                  "from": null,
+                  "fromString": null,
+                  "to": null,
+                  "toString": "Requirements are missing the data owner."
+                }
+              ]
+            },
+            {
+              "id": "70003",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-01-26T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10000",
+                  "fromString": "Ideation & Requirements",
+                  "to": "10001",
+                  "toString": "Design & Specifications"
+                }
+              ]
+            },
+            {
+              "id": "70004",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-01T10:00:00.000+0000",
+              "items": [
+                {
+                  "field": "Tech Lead",
+                  "fieldId": "customfield_10109",
+                  "fieldtype": "custom",
+                  "from": null,
+                  "fromString": null,
+                  "to": "5b10ac8d82e05b22cc7d4e02",
+                  "toString": "Ben Sample"
+                }
+              ]
+            },
+            {
+              "id": "70005",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-02T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10001",
+                  "fromString": "Design & Specifications",
+                  "to": "10000",
+                  "toString": "Ideation & Requirements"
+                }
+              ]
+            },
+            {
+              "id": "70006",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-09T10:00:00.000+0000",
+              "items": [
+                {
+                  "field": "Tech Lead",
+                  "fieldId": "customfield_10109",
+                  "fieldtype": "custom",
+                  "from": "5b10ac8d82e05b22cc7d4e02",
+                  "fromString": "Ben Sample",
+                  "to": "5b10ac8d82e05b22cc7d4e06",
+                  "toString": "Fay Mock"
+                }
+              ]
+            },
+            {
+              "id": "70007",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea2",
+                "accountId": "5b10ac8d82e05b22cc7d4ea2",
+                "displayName": "Automation for Jira",
+                "active": true,
+                "accountType": "app"
+              },
+              "created": "2026-02-16T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10000",
+                  "fromString": "Ideation & Requirements",
+                  "to": "10001",
+                  "toString": "Design & Specifications"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20004",
+          "changeHistories": [
+            {
+              "id": "70101",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+                "accountId": "5b10ac8d82e05b22cc7d4e02",
+                "displayName": "Ben Sample",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-10T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10000",
+                  "fromString": "Ideation & Requirements",
+                  "to": "10002",
+                  "toString": "Risk, Control & Compliance Reviews"
+                }
+              ]
+            },
+            {
+              "id": "70102",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+                "accountId": "5b10ac8d82e05b22cc7d4e02",
+                "displayName": "Ben Sample",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-03-10T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10002",
+                  "fromString": "Risk, Control & Compliance Reviews",
+                  "to": "10003",
+                  "toString": "Build, Test & Validate"
+                }
+              ]
+            },
+            {
+              "id": "70103",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+                "accountId": "5b10ac8d82e05b22cc7d4e02",
+                "displayName": "Ben Sample",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-04-18T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10003",
+                  "fromString": "Build, Test & Validate",
+                  "to": "10004",
+                  "toString": "Delivery & Launch"
+                }
+              ]
+            },
+            {
+              "id": "70104",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+                "accountId": "5b10ac8d82e05b22cc7d4e02",
+                "displayName": "Ben Sample",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-04-20T10:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10004",
+                  "fromString": "Delivery & Launch",
+                  "to": "10005",
+                  "toString": "Closed"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20008",
+          "changeHistories": [
+            {
+              "id": "70201",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-11T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10000",
+                  "fromString": "Ideation & Requirements",
+                  "to": "10001",
+                  "toString": "Design & Specifications"
+                }
+              ]
+            },
+            {
+              "id": "70202",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-25T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10001",
+                  "fromString": "Design & Specifications",
+                  "to": "10002",
+                  "toString": "Risk, Control & Compliance Reviews"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20060",
+          "changeHistories": [
+            {
+              "id": "71001",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e06",
+                "accountId": "5b10ac8d82e05b22cc7d4e06",
+                "displayName": "Fay Mock",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-15T11:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10032",
+                  "fromString": "Pending",
+                  "to": "10034",
+                  "toString": "Returned"
+                },
+                {
+                  "field": "Return Reason",
+                  "fieldId": "customfield_10126",
+                  "fieldtype": "custom",
+                  "from": null,
+                  "fromString": null,
+                  "to": null,
+                  "toString": "Solution design does not cover failure handling."
+                }
+              ]
+            },
+            {
+              "id": "71002",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea2",
+                "accountId": "5b10ac8d82e05b22cc7d4ea2",
+                "displayName": "Automation for Jira",
+                "active": true,
+                "accountType": "app"
+              },
+              "created": "2026-02-17T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10034",
+                  "fromString": "Returned",
+                  "to": "10032",
+                  "toString": "Pending"
+                }
+              ]
+            },
+            {
+              "id": "71003",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e06",
+                "accountId": "5b10ac8d82e05b22cc7d4e06",
+                "displayName": "Fay Mock",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-24T11:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10032",
+                  "fromString": "Pending",
+                  "to": "10033",
+                  "toString": "Approved"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20064",
+          "changeHistories": [
+            {
+              "id": "71010",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-02-10T11:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10032",
+                  "fromString": "Pending",
+                  "to": "10033",
+                  "toString": "Approved"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20040",
+          "changeHistories": [
+            {
+              "id": "72001",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-01-20T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10006",
+                  "fromString": "Defined",
+                  "to": "10007",
+                  "toString": "In delivery"
+                }
+              ]
+            },
+            {
+              "id": "72002",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-04-01T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10007",
+                  "fromString": "In delivery",
+                  "to": "10008",
+                  "toString": "Awaiting acceptance"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20043",
+          "changeHistories": [
+            {
+              "id": "73001",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-04-02T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10010",
+                  "fromString": "Open",
+                  "to": "10009",
+                  "toString": "Accepted"
+                },
+                {
+                  "field": "Accepted By",
+                  "fieldId": "customfield_10122",
+                  "fieldtype": "custom",
+                  "from": null,
+                  "fromString": null,
+                  "to": "5b10ac8d82e05b22cc7d4e01",
+                  "toString": "Ada E. (Contractor)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20044",
+          "changeHistories": [
+            {
+              "id": "73010",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+                "accountId": "5b10ac8d82e05b22cc7d4e02",
+                "displayName": "Ben Sample",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-04-03T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10010",
+                  "fromString": "Open",
+                  "to": "10011",
+                  "toString": "Rejected"
+                },
+                {
+                  "field": "Rejection Reason",
+                  "fieldId": "customfield_10123",
+                  "fieldtype": "custom",
+                  "from": null,
+                  "fromString": null,
+                  "to": null,
+                  "toString": "Two closed accounts are missing from the export."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "issueChangeLogs": [
+        {
+          "issueId": "20003",
+          "changeHistories": [
+            {
+              "id": "70008",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-03-03T09:30:00.000+0000",
+              "items": [
+                {
+                  "field": "Governance Mode",
+                  "fieldId": "customfield_10112",
+                  "fieldtype": "custom",
+                  "from": null,
+                  "fromString": null,
+                  "to": "10505",
+                  "toString": "standard"
+                }
+              ]
+            },
+            {
+              "id": "70009",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+                "accountId": "5b10ac8d82e05b22cc7d4e05",
+                "displayName": "Eli Fixture",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-03-05T14:00:00.000+0000",
+              "items": [
+                {
+                  "field": "Governance Mode",
+                  "fieldId": "customfield_10112",
+                  "fieldtype": "custom",
+                  "from": "10505",
+                  "fromString": "standard",
+                  "to": "10504",
+                  "toString": "light"
+                }
+              ]
+            },
+            {
+              "id": "70010",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-03-09T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10001",
+                  "fromString": "Design & Specifications",
+                  "to": "10002",
+                  "toString": "Risk, Control & Compliance Reviews"
+                }
+              ]
+            },
+            {
+              "id": "70011",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-03-16T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10002",
+                  "fromString": "Risk, Control & Compliance Reviews",
+                  "to": "10035",
+                  "toString": "Parked"
+                }
+              ]
+            },
+            {
+              "id": "70012",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-03-23T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10035",
+                  "fromString": "Parked",
+                  "to": "10003",
+                  "toString": "Build, Test & Validate"
+                }
+              ]
+            },
+            {
+              "id": "70014",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-03-30T12:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10004",
+                  "fromString": "Delivery & Launch",
+                  "to": "10003",
+                  "toString": "Build, Test & Validate"
+                },
+                {
+                  "field": "Return Reason",
+                  "fieldId": "customfield_10126",
+                  "fieldtype": "custom",
+                  "from": null,
+                  "fromString": null,
+                  "to": null,
+                  "toString": "Launch checklist incomplete; back to build."
+                }
+              ]
+            },
+            {
+              "id": "70013",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-03-30T12:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10003",
+                  "fromString": "Build, Test & Validate",
+                  "to": "10004",
+                  "toString": "Delivery & Launch"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20061",
+          "changeHistories": [
+            {
+              "id": "71020",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e03",
+                "accountId": "5b10ac8d82e05b22cc7d4e03",
+                "displayName": "Cleo Test",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-01-08T11:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10032",
+                  "fromString": "Pending",
+                  "to": "10033",
+                  "toString": "Approved"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20062",
+          "changeHistories": [
+            {
+              "id": "71021",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e04",
+                "accountId": "5b10ac8d82e05b22cc7d4e04",
+                "displayName": "Dev Placeholder",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-01-09T11:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10032",
+                  "fromString": "Pending",
+                  "to": "10033",
+                  "toString": "Approved"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20063",
+          "changeHistories": [
+            {
+              "id": "71022",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-01-10T11:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10032",
+                  "fromString": "Pending",
+                  "to": "10033",
+                  "toString": "Approved"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20041",
+          "changeHistories": [
+            {
+              "id": "72010",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-01-21T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10006",
+                  "fromString": "Defined",
+                  "to": "10007",
+                  "toString": "In delivery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20045",
+          "changeHistories": [
+            {
+              "id": "73020",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+                "accountId": "5b10ac8d82e05b22cc7d4e02",
+                "displayName": "Ben Sample",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-04-04T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10010",
+                  "fromString": "Open",
+                  "to": "10009",
+                  "toString": "Accepted"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20046",
+          "changeHistories": [
+            {
+              "id": "73030",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea2",
+                "accountId": "5b10ac8d82e05b22cc7d4ea2",
+                "displayName": "Automation for Jira",
+                "active": true,
+                "accountType": "app"
+              },
+              "created": "2026-04-05T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10010",
+                  "fromString": "Open",
+                  "to": "10009",
+                  "toString": "Accepted"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "issueId": "20047",
+          "changeHistories": [
+            {
+              "id": "73040",
+              "author": {
+                "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+                "accountId": "5b10ac8d82e05b22cc7d4e01",
+                "displayName": "Ada E. (Contractor)",
+                "active": true,
+                "accountType": "atlassian"
+              },
+              "created": "2026-04-06T09:00:00.000+0000",
+              "items": [
+                {
+                  "field": "status",
+                  "fieldId": "status",
+                  "fieldtype": "jira",
+                  "from": "10010",
+                  "fromString": "Open",
+                  "to": "10009",
+                  "toString": "Accepted"
+                },
+                {
+                  "field": "Accepted By",
+                  "fieldId": "customfield_10122",
+                  "fieldtype": "custom",
+                  "from": null,
+                  "fromString": null,
+                  "to": "5b10ac8d82e05b22cc7d4ea1",
+                  "toString": "Code Assist (app)"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

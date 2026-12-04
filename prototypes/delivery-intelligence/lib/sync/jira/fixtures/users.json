@@ -1,0 +1,112 @@
+{
+  "request": {
+    "accountId": [
+      "5b10ac8d82e05b22cc7d4e01",
+      "5b10ac8d82e05b22cc7d4e02",
+      "5b10ac8d82e05b22cc7d4e03",
+      "5b10ac8d82e05b22cc7d4e04",
+      "5b10ac8d82e05b22cc7d4e05",
+      "5b10ac8d82e05b22cc7d4e06",
+      "5b10ac8d82e05b22cc7d4e07",
+      "5b10ac8d82e05b22cc7d4ea1",
+      "5b10ac8d82e05b22cc7d4ea2",
+      "5b10ac8d82e05b22cc7d4ea3",
+      "5b10ac8d82e05b22cc7d4ef1"
+    ]
+  },
+  "response": {
+    "maxResults": 200,
+    "startAt": 0,
+    "total": 10,
+    "isLast": true,
+    "values": [
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e01",
+        "accountId": "5b10ac8d82e05b22cc7d4e01",
+        "emailAddress": "ada.example@example.com",
+        "displayName": "Ada E. (Contractor)",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "atlassian"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e02",
+        "accountId": "5b10ac8d82e05b22cc7d4e02",
+        "emailAddress": "ben.sample@example.com",
+        "displayName": "Ben Sample",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "atlassian"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e03",
+        "accountId": "5b10ac8d82e05b22cc7d4e03",
+        "emailAddress": "cleo.test@example.com",
+        "displayName": "Cleo Test",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "atlassian"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e04",
+        "accountId": "5b10ac8d82e05b22cc7d4e04",
+        "emailAddress": "dev.placeholder@example.com",
+        "displayName": "Dev Placeholder",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "atlassian"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e05",
+        "accountId": "5b10ac8d82e05b22cc7d4e05",
+        "emailAddress": "eli.fixture@example.com",
+        "displayName": "Eli Fixture",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "atlassian"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e06",
+        "accountId": "5b10ac8d82e05b22cc7d4e06",
+        "emailAddress": "fay.mock@example.com",
+        "displayName": "Fay Mock",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "atlassian"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4e07",
+        "accountId": "5b10ac8d82e05b22cc7d4e07",
+        "emailAddress": "gus.newcomer@example.com",
+        "displayName": "Gus Newcomer",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "atlassian"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea1",
+        "accountId": "5b10ac8d82e05b22cc7d4ea1",
+        "displayName": "Code Assist (app)",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "app"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea2",
+        "accountId": "5b10ac8d82e05b22cc7d4ea2",
+        "displayName": "Automation for Jira",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "app"
+      },
+      {
+        "self": "https://sandbox.example.com/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ea3",
+        "accountId": "5b10ac8d82e05b22cc7d4ea3",
+        "displayName": "Unregistered Helper (app)",
+        "active": true,
+        "timeZone": "Europe/London",
+        "accountType": "app"
+      }
+    ]
+  }
+}
