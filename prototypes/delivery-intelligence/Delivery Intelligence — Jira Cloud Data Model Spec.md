@@ -1,6 +1,6 @@
 # Delivery Intelligence — Jira Cloud Data Model Spec
 
-Nov 26, 2026 · @Anwar Khan
+Nov 26, 2026 · Jira admin
 
 ## Summary
 
@@ -591,7 +591,7 @@ Every handoff is a file in the repository under delivery/, so the orchestrator c
 | Build report | Builder → Test Engineer | Branch and diff, what was built, deviations from the spec with reasons, open questions |
 | Test report | Test Engineer → Reviewer | Tests added, full suite result, contract test result, coverage of the packet's acceptance tests |
 | Review verdict | Reviewer → Orchestrator | Pass or rework, findings by severity, spec sections at risk |
-| Gate pack | Orchestrator → Anwar (or Jira admin) | Gate criterion, evidence it is met, decisions needed, next phase's packets |
+| Gate pack | Orchestrator → the Jira admin | Gate criterion, evidence it is met, decisions needed, next phase's packets |
 
 Rules:
 
@@ -622,7 +622,7 @@ All five open decisions are closed. One action is left: the pilot project keys a
 | Hosting | The firm's internal platform | Postgres, the sync worker and the app run inside the network. Production keeps OAuth 2.0 (3LO). Webhooks need an inbound route from Atlassian, so 15-minute polling is the baseline |
 | Investment Requests and Reported RAG | Stay CSV-fed for now. A PTS MCP connector replaces the CSV later | portfolio\_import stays. The importer sits behind a PortfolioFeed interface that a PTS MCP source can implement without schema changes |
 | Acceptance criteria | Sub-tasks under an Outcome | No change. The hierarchy above stands |
-| Pilot projects | Anwar picks the 2 projects and supplies their keys and data | Keys go in env vars and terminology.local.ts. The pilot phases start when they arrive |
+| Pilot projects | The Jira admin picks the 2 projects and supplies their keys and data | Keys go in env vars and terminology.local.ts. The pilot phases start when they arrive |
 | Write-back | Wanted where appropriate. Agent runs write back to the Jira issues they concern | Phase 6 is in scope. See Write-back (phase 6) |
 
-- [ ] Supply the 2 pilot project keys and their data — @Anwar Khan
+- [ ] Supply the 2 pilot project keys and their data — Jira admin
