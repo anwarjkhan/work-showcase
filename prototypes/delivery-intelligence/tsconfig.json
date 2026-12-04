@@ -21,6 +21,7 @@
     "plugins": [{ "name": "next" }],
     "paths": {
       "@/*": ["./*"],
+      "@di/portfolio-bundle": ["./lib/data/bundle-synthetic.ts"],
       "@local/*": ["./lib/config/*.local.ts", "./lib/config/*.local.fallback.ts"]
     }
   },

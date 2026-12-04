@@ -4,7 +4,9 @@ import { Cpu, Database, Palette, PlugZap, Server, Ban } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge, ProvenanceBadges } from '@/components/shell';
 import { Card, DataTable, Section, StatTile, type Column } from '@/components/ui';
+import { clockMode, formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
+import { getBundle } from '@/lib/data/bundle';
 import { useEngineResult, usePortfolioData } from '@/lib/store';
 import type { Provenance } from '@/lib/types';
 
@@ -54,6 +56,7 @@ function Step({ icon, title, children }: { icon: ReactNode; title: string; child
 
 export function AboutScreen() {
   const data = usePortfolioData();
+  const bundle = getBundle();
   const result = useEngineResult();
   const epics = data.workItems.filter((w) => w.type === 'epic' || w.type === 'tech-deliverable').length;
   return (
@@ -65,7 +68,7 @@ export function AboutScreen() {
         <ProvenanceBadge kind="sample" />
       </div>
 
-      <Section title="Live data volumes" description={`Read from the store now (${data.meta.sourceId}, seed ${data.meta.seed ?? 'none'}).`}>
+      <Section title="Live data volumes" description={`Read from the store now (${data.meta.sourceId}, seed ${data.meta.seed ?? 'none'}).${bundle.sourceId === 'db' ? ` Source: ${bundle.label}.` : ''}${clockMode() === 'real' ? ` Data as of ${formatDate(data.meta.generatedAt)}.` : ''}`}>
         <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-5">
           <StatTile label="Deliverables" value={data.deliverables.length} provenance="sample" />
           <StatTile label="Epics" value={epics} provenance="sample" />
@@ -111,15 +114,14 @@ export function AboutScreen() {
       <Section id="plugging-in" title="Plugging in" description="Four places to change after import. None needs a screen to be rewritten.">
         <div className="grid gap-4 xl:grid-cols-2">
           <Step icon={<Database aria-hidden />} title="Real data: DataSource">
-            <p className="text-xs text-fg-muted">Screens read everything through one interface. Write a Jira source that loads read-only, then return it from <code className="font-mono">getDataSource()</code>.</p>
+            <p className="text-xs text-fg-muted">Build-time code reads a source (the generator, or Postgres) through one async interface. A script writes the result as a snapshot, and the static app bundles it; the browser never calls the source.</p>
             <Code>{`interface DataSource {
   readonly id: string;
-  readonly kind: 'synthetic' | 'stub' | 'jira';
   readonly label: string;
-  load(): PortfolioData;   // deterministic snapshot
+  load(): Promise<PortfolioData>;   // deterministic snapshot
 }
-// JiraSourceOptions: baseUrl, epicJql,
-// fields { deliverableId, outcomeId, podId, ... }`}</Code>
+// DATA_SOURCE=db npm run build  -> npm run snapshot
+//   writes .snapshot/bundle.ts, bundled as @di/portfolio-bundle`}</Code>
           </Step>
           <Step icon={<Cpu aria-hidden />} title="An approved model: ModelProvider">
             <p className="text-xs text-fg-muted">Agents ask a provider for text. The scripted provider is the only one today; implement the same interface against the approved model platform. Citations stay required.</p>

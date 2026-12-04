@@ -34,6 +34,7 @@ import type {
   TechDeliverable,
   WorkItem,
 } from '@/lib/types';
+import type { DataSource } from '@/lib/data/source';
 import type { Database } from './client';
 import * as t from './schema';
 import { CORE_ROLE, PDLC_STAGE_ID } from './schema/enums';
@@ -58,7 +59,7 @@ function group<K, V>(rows: Iterable<V>, key: (row: V) => K): Map<K, V[]> {
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
-export class DbSource {
+export class DbSource implements DataSource {
   readonly id = 'db';
   readonly label = 'Postgres';
 

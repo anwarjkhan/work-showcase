@@ -5,7 +5,8 @@ import { createDemoActions } from '@/lib/store/actions';
 import { createDemoStore } from '@/lib/store/store';
 import type { PortfolioData } from '@/lib/types';
 import { COLLECTIONS, idOf, mergePortfolio, portfolioDifference } from './merge';
-import { deliverableStaticParams, getDataSource } from './source';
+import { deliverableStaticParams } from './bundle';
+import { syntheticBundle } from './bundle-synthetic';
 import { createSyntheticPortfolio, SYNTHETIC_LOADABLE_FUNCTIONS } from './synthetic';
 
 // Backlog B14: a function the default book leaves out, loaded through the data source.
@@ -28,7 +29,7 @@ describe('the synthetic source can add Treasury & Liquidity on request', () => {
   });
 
   it('gives Treasury a complete slice: portfolio, request, programme, four deliverables and their records', () => {
-    const slice = getDataSource().loadFunction!('treasury');
+    const slice = syntheticBundle().loadFunction!('treasury');
     expect(ids(slice.deliverables)).toEqual(['td-3001', 'td-3002', 'td-3003', 'td-3004']);
     expect(ids(slice.investmentRequests)).toEqual(['ir-tlq']);
     expect(slice.pmNodes.map((n) => n.ref)).toEqual(['PG-TLQ', 'PJ-TLQ-01', 'PJ-TLQ-02']);
@@ -73,7 +74,7 @@ describe('merging a slice', () => {
 
 describe('loading a function in the demo store', () => {
   it('adds Treasury, shows it, and Reset demo unloads it', () => {
-    const store = createDemoStore();
+    const store = createDemoStore(syntheticBundle());
     const actions = createDemoActions(store);
     expect(store.canLoadFunction('treasury')).toBe(true);
     expect(store.unloadedFunctionOf('td-3002')).toEqual({ functionId: 'treasury', ref: 'TD-3002' });
@@ -96,7 +97,7 @@ describe('loading a function in the demo store', () => {
   });
 
   it('refuses a function the source does not hold, or one already loaded', () => {
-    const actions = createDemoActions(createDemoStore());
+    const actions = createDemoActions(createDemoStore(syntheticBundle()));
     expect(actions.loadFunction('services')).toEqual({ ok: false, reason: 'The data source cannot load Services Technology.' });
     expect(actions.loadFunction('finance')).toEqual({ ok: false, reason: 'Finance Technology is already loaded.' });
     expect(actions.loadFunction('nowhere').ok).toBe(false);

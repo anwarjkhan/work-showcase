@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Runs the Next.js CLI with networking switched off (telemetry disabled and the
 // offline guard preloaded). Cross-platform replacement for `VAR=1 next ...`.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readdir, rename, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dataSourceMode, loadDotEnv } from './data-source-alias.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -16,6 +17,27 @@ const guard = path.join(here, 'offline-guard.cjs');
 // so a Windows path such as D:\dev\app\scripts\offline-guard.cjs would lose its
 // separators. Escape backslashes and quotes so the path survives on every platform.
 const quotedGuard = `"${guard.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+// A database build bundles a snapshot. Next loads .env itself, but the snapshot
+// runs before Next, so read DATA_SOURCE (and DATABASE_URL) from .env here too.
+if (process.argv[2] === 'build') {
+  const rootDir = path.join(here, '..');
+  loadDotEnv(rootDir);
+  let mode;
+  try {
+    mode = dataSourceMode();
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  if (mode === 'db') {
+    const result = spawnSync(process.execPath, [path.join(here, 'snapshot.mjs')], { cwd: rootDir, stdio: 'inherit' });
+    if (result.status !== 0) {
+      console.error('Build stopped: the database snapshot failed, so nothing was built.');
+      process.exit(result.status ?? 1);
+    }
+  }
+}
 
 const env = {
   ...process.env,

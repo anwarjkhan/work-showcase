@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
+import { clockModeFor, dataSourceMode, loadDotEnv, PORTFOLIO_BUNDLE_ALIAS, portfolioBundleFile } from './scripts/data-source-alias.mjs';
 import { TERMINOLOGY_ALIAS, terminologyOverrideFile } from './scripts/terminology-alias.mjs';
 
 // No network at build or run time: opt out of Next.js telemetry before the
@@ -8,6 +9,13 @@ process.env.NEXT_TELEMETRY_DISABLED = '1';
 
 const rootDir = process.cwd();
 const overrideFile = terminologyOverrideFile(rootDir);
+
+// DATA_SOURCE picks the portfolio bundle; APP_CLOCK picks the clock. Both are
+// fixed at build time and reach the browser bundle through `env` below.
+loadDotEnv(rootDir);
+const dataSource = dataSourceMode();
+const bundleFile = portfolioBundleFile(rootDir, dataSource);
+const toTurbopackPath = (file: string) => `./${path.relative(rootDir, file).split(path.sep).join('/')}`;
 
 const nextConfig: NextConfig = {
   // Fully static: `next build` writes plain files to out/ for internal hosting.
@@ -20,16 +28,19 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // `next dev` would otherwise write an AGENTS.md into the project folder.
   agentRules: false,
+  env: { DATA_SOURCE: dataSource, APP_CLOCK: clockModeFor(dataSource) },
   turbopack: {
     root: rootDir,
     resolveAlias: {
       // Turbopack wants a project-relative path here.
-      [TERMINOLOGY_ALIAS]: `./${path.relative(rootDir, overrideFile).split(path.sep).join('/')}`,
+      [TERMINOLOGY_ALIAS]: toTurbopackPath(overrideFile),
+      [PORTFOLIO_BUNDLE_ALIAS]: toTurbopackPath(bundleFile),
     },
   },
   // Only used with `next build --webpack`; kept so both bundlers agree.
   webpack(config: { resolve: { alias: Record<string, string> } }) {
     config.resolve.alias[TERMINOLOGY_ALIAS] = overrideFile;
+    config.resolve.alias[PORTFOLIO_BUNDLE_ALIAS] = bundleFile;
     return config;
   },
 };

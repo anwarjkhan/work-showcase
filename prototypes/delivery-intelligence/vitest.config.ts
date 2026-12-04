@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { PORTFOLIO_BUNDLE_ALIAS, syntheticBundleFile } from './scripts/data-source-alias.mjs';
 import { TERMINOLOGY_ALIAS, terminologyOverrideFile } from './scripts/terminology-alias.mjs';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -11,6 +12,8 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: TERMINOLOGY_ALIAS, replacement: terminologyOverrideFile(rootDir) },
+      // Unit tests never depend on a snapshot: always the synthetic bundle.
+      { find: PORTFOLIO_BUNDLE_ALIAS, replacement: syntheticBundleFile(rootDir) },
       { find: /^@\//, replacement: `${rootDir}${path.sep}` },
     ],
   },

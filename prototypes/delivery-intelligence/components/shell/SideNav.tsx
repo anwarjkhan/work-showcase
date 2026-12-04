@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Radar } from 'lucide-react';
-import { formatDate } from '@/lib/config/clock';
+import { clockMode, formatDate } from '@/lib/config/clock';
 import { NAV_GROUP_LABELS, ROUTES, routeForPath, type NavGroup } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { getBundle } from '@/lib/data/bundle';
 import { useClock, useDemoState } from '@/lib/store';
 import { NAV_ICONS } from './nav-icons';
 import { PortfolioSwitcher } from './PortfolioSwitcher';
@@ -18,6 +19,8 @@ export function SideNav() {
   const activeId = routeForPath(pathname)?.id;
   const clock = useClock();
   const sourceKind = useDemoState((s) => s.data.meta.sourceKind);
+  const bundle = getBundle();
+  const dataAsOf = useDemoState((s) => s.seed.meta.generatedAt);
 
   return (
     <nav
@@ -77,8 +80,14 @@ export function SideNav() {
         </div>
         <div className="flex items-center justify-between gap-2">
           <span className="text-nav-muted">{terms.shell.dataSource}</span>
-          <span className="text-nav-fg">{sourceKind === 'jira' ? terms.systems['work-tracker'] : 'Synthetic'}</span>
+          <span className="text-nav-fg">{bundle.sourceId === 'db' ? bundle.label : sourceKind === 'jira' ? terms.systems['work-tracker'] : 'Synthetic'}</span>
         </div>
+        {clockMode() === 'real' && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-nav-muted">Data as of</span>
+            <span className="font-mono text-nav-fg">{formatDate(dataAsOf)}</span>
+          </div>
+        )}
         <p className="mt-2 text-[10.5px] text-nav-muted">{terms.app.demoNotice}</p>
       </div>
     </nav>

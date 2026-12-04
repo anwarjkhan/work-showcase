@@ -7,11 +7,42 @@ import type { DemoClock, IsoDate, IsoDateTime } from '@/lib/types';
  */
 export const DEMO_TODAY: IsoDate = '2027-03-08';
 
-export const DEMO_CLOCK: DemoClock = Object.freeze({
+export type ClockMode = 'demo' | 'real';
+
+/** A `DemoClock` that also says whether it is the fixed demo clock or a real one. */
+export interface AppClock extends DemoClock {
+  readonly mode: ClockMode;
+}
+
+export const DEMO_CLOCK: AppClock = Object.freeze({
   today: DEMO_TODAY,
   now: '2027-03-08T09:00:00.000Z',
   timeZone: 'UTC',
+  mode: 'demo',
 });
+
+/**
+ * A clock for the instant `at`. The only place a `Date` becomes a clock: `today`
+ * is the calendar date at `at` in `timeZone` (an IANA zone), `now` is `at` as ISO.
+ */
+export function realClock(at: Date, timeZone = 'UTC'): AppClock {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return Object.freeze({ today: `${part('year')}-${part('month')}-${part('day')}`, now: at.toISOString(), timeZone, mode: 'real' });
+}
+
+/**
+ * Which clock the app uses, from `APP_CLOCK` (baked in at build time through
+ * next.config.ts). Unset means `demo`, unless `DATA_SOURCE` is `db`, which means `real`.
+ */
+export function clockMode(): ClockMode {
+  // Written out in full so Next can replace these two reads in the browser bundle.
+  const value = process.env.APP_CLOCK;
+  const source = process.env.DATA_SOURCE;
+  if (value === undefined || value === '') return source === 'db' ? 'real' : 'demo';
+  if (value === 'demo' || value === 'real') return value;
+  throw new Error(`APP_CLOCK must be "demo" or "real" (got "${value}").`);
+}
 
 const DAY_MS = 86_400_000;
 

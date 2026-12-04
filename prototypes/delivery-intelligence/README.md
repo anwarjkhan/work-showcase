@@ -133,6 +133,27 @@ npm run db:down      # stop the container
 
 Copy `.env.example` to `.env` to set `DATABASE_URL` (the default matches `docker-compose.yml`; if you change the port, change it in both). `npm test` skips the database tests with a message when `DATABASE_URL` is not set. After a change to `lib/db/schema`, run `npm run db:generate` and commit the new migration; never edit a generated migration.
 
+### Data source and clock
+
+Two build-time switches, read from the environment or `.env` (see `.env.example`):
+
+| Variable | Values | Default |
+|---|---|---|
+| `DATA_SOURCE` | `synthetic` (the seeded generator), `db` (a snapshot of Postgres) | `synthetic` |
+| `APP_CLOCK` | `demo` (fixed 8 Mar 2027), `real` (the present) | `demo` for `synthetic`, `real` for `db` |
+
+The app is a static export with no server, so the browser never talks to Postgres. With `DATA_SOURCE=db`, `npm run build` first runs `npm run snapshot`, which reads the database through `DbSource` and writes `.snapshot/bundle.ts` and `.snapshot/meta.json` (git-ignored). The build then bundles that snapshot in place of the generator. If the database is unreachable or empty the build stops before Next starts, and no snapshot is written. An unknown value for either variable fails the build and names the allowed ones.
+
+```bash
+npm run db:up && npm run db:seed          # a database to read (DATABASE_URL, as above)
+DATA_SOURCE=db npm run build              # snapshot, then build from it
+npm run e2e:db                            # the browser suite against a db build: seeds, DATA_SOURCE=db, APP_CLOCK=demo
+```
+
+With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot's `generatedAt`; once the page is open the clock moves to the present, and is re-read every 5 minutes. A database seeded from the synthetic book gives the same data as the generator, so a `db` build with `APP_CLOCK=demo` renders every screen as the synthetic build does. A `db` build is a snapshot: fresh data means a new build.
+
+**Access control.** In `db` mode the snapshot, and so `out/`, can hold real Jira data once the sync has loaded it. Serve a `db` build's `out/` only behind access control, and never commit `.snapshot/` or `out/`.
+
 ### Labels on/off
 
 A small tag button in the top bar, next to the theme switch, hides the explanatory layer for a crisper screen when you present it yourself. Default is **Labels on** (fully labelled, safe when someone runs the demo alone). Its tooltip and accessible name say "Labels on" or "Labels off"; **Shift+L** toggles it (ignored while focus is in an input, select or text area), and the Start guided demo popover has a matching "Labels on" checkbox. The choice is `data-labels="on|off"` on `<html>`, set before first paint and kept in `localStorage` (`di-labels`); **Reset demo** resets data only and leaves it alone.

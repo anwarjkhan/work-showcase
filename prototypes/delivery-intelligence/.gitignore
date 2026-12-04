@@ -23,3 +23,6 @@ lib/config/terminology.local.ts
 
 # Local database settings
 .env
+
+# Build-time database snapshot (may hold real data)
+.snapshot/

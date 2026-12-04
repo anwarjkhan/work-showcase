@@ -14,6 +14,7 @@ import module from 'node:module';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { PORTFOLIO_BUNDLE_ALIAS, syntheticBundleFile } from './data-source-alias.mjs';
 import { TERMINOLOGY_ALIAS, terminologyOverrideFile } from './terminology-alias.mjs';
 
 const CANDIDATES = ['', '.ts', '/index.ts', '.mjs', '.js'];
@@ -43,6 +44,8 @@ export function registerTsLoader(rootDir, fail) {
     resolve(specifier, context, nextResolve) {
       let base = null;
       if (specifier === TERMINOLOGY_ALIAS) return { url: pathToFileURL(terminologyOverrideFile(rootDir)).href, format: 'module', shortCircuit: true };
+      // Scripts (slides, snapshot) always read the synthetic bundle; only the built app switches.
+      if (specifier === PORTFOLIO_BUNDLE_ALIAS) return { url: pathToFileURL(syntheticBundleFile(rootDir)).href, format: 'module', shortCircuit: true };
       if (specifier.startsWith('@/')) base = path.join(rootDir, specifier.slice(2));
       else if ((specifier.startsWith('./') || specifier.startsWith('../')) && context.parentURL && isAppTs(context.parentURL)) {
         base = path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier);
