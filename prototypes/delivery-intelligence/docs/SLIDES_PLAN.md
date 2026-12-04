@@ -155,6 +155,7 @@ Each kind is one entry in `lib/slides/catalogue.ts`, with the scopes it accepts.
 | `portfolio-quarter` | This quarter's commitments | Due, forecast to slip, regulatory milestones at risk, knock-on list |
 | `portfolio-hubs` | Where the work sits | Work and health per region; late cross-hub dependencies |
 | `portfolio-brief` | Executive brief | The executive-briefing agent's draft, labelled scripted |
+| `role-queue` | Waiting on the Core Four | The By role view: confirmations waiting on each Core Four role, what is coming up, and seat gaps (an empty seat counted once, as empty). Built from `lib/roles/boards.ts`, the screen's own logic |
 
 ### Programme, project or initiative
 
@@ -219,7 +220,7 @@ Defined in `lib/slides/compose/packs.ts` as ordered lists of kinds with options.
 | Project | cover, contents, node-overview, node-deliverables, node-disagreements, node-plan, node-risks, decisions, how-to-read, record-index | Append the td-verdict slide for each deliverable |
 | Programme | as Project, plus a projects table on node-overview | Append verdicts for disagreeing deliverables only, or for all |
 | Blueprint | cover, contents, then the nine blueprint slides in screen order | None. No how-to-read, decisions or records-cited slides: it cites no records |
-| Portfolio | cover, contents, portfolio-headline, portfolio-rag, portfolio-disagreements, portfolio-programmes, portfolio-quarter, portfolio-stages, portfolio-hubs, portfolio-findings, portfolio-brief, decisions, how-to-read, record-index | Omit the agent brief; limit tables to the top N rows |
+| Portfolio | cover, contents, portfolio-headline, portfolio-rag, portfolio-disagreements, portfolio-programmes, portfolio-quarter, portfolio-stages, (role-queue), portfolio-hubs, portfolio-findings, portfolio-brief, decisions, how-to-read, record-index | Omit the agent brief; add the role-queue slide (off by default); limit tables to the top N rows |
 
 An investment-request pack can follow the Programme pattern later.
 
@@ -323,10 +324,24 @@ The guided demo can gain one optional step showing the builder exporting the TD-
 | Unit: determinism | Same state gives deeply equal specs | Snapshot of the TD-1001 pack specification |
 | Unit: wording | No internal ids, no "hero", provenance footer present | Reuse the pattern in `lib/agents/wording.test.ts` |
 | File structure | Generated `.pptx` in Node | Open with `jszip`. Check slide count, a notes part per slide, footer text on every slide, valid XML in every part, and no external relationships (no URLs) |
-| Visual | Look at the slides | Where LibreOffice is available, convert to PDF headless and render pages to images for review. Otherwise open in PowerPoint and check each layout once |
+| Visual | Look at the slides | Open in PowerPoint with `scripts/check-in-powerpoint.ps1` (Windows): it exports every slide as an image and reports text PowerPoint lays out beyond its box. See below for the B11 check |
 | End to end | Playwright | Export the TD-1001 pack from the deliverable page and capture the download. Add three slides from three screens to the basket, reorder, export, and check the count and order. Exercise the builder route |
 
 The existing suites (unit, type check, lint, build, browser tests) must still pass.
+
+### PowerPoint check (B11, 4 Dec 2026)
+
+The portfolio (24 slides, with the Core Four queues), TD-1001 deliverable (18), PG-CCR programme (16) and blueprint (12) packs were opened in PowerPoint for Windows (Microsoft 365) through `scripts/check-in-powerpoint.ps1`, and every slide was looked at as exported by PowerPoint. All four open without a repair prompt, at 16:9 (960 x 540 pt), with speaker notes on every slide. Found and fixed:
+
+| Found | Fix |
+|---|---|
+| Contents showed a bullet and a typed number on each line | The bullets block takes `start`; contents use PowerPoint's own numbering (an ordered list in the preview) |
+| KPI tiles: a status word that did not fit beside the label, and two-line captions, fell below the tile (pod, RAID and Q1 commitment slides) | The status word sits beside the value when it fits; labels are fitted to one line; tiles grow for up to two caption lines (`naturalHeight`); captions are cut to the lines the tile has |
+| Lifecycle stepper said "Current" and "Not started" twice | The stage detail no longer repeats the state word |
+| RAID titles cut to about 16 characters in the half-width table | Owner moved to the speaker notes; the title column is twice as wide |
+| Pod tile label "Agent share of items" wrapped | "Agent share", caption "n of m items" |
+
+Not changed: PowerPoint lists an unnamed font and Aptos. The first is the theme's empty East Asian and complex-script slots (as in Office's own templates); the second is PowerPoint's default, which it adds on open. All slide text is Arial, as the theme sets. The arrows between workflow states on blueprint slide 10 report a few points wider than their boxes but draw correctly.
 
 ---
 

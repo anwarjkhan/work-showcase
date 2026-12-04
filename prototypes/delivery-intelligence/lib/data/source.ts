@@ -8,7 +8,8 @@
  * (or behind a loading boundary) and then served through the same interface.
  */
 import type { PortfolioData } from '@/lib/types';
-import { createSyntheticPortfolio, DEFAULT_SEED } from './synthetic';
+import { portfolioDifference } from './merge';
+import { createSyntheticPortfolio, DEFAULT_SEED, SYNTHETIC_LOADABLE_FUNCTIONS } from './synthetic';
 
 export interface DataSource {
   /** Stable id, e.g. "synthetic". */
@@ -18,6 +19,17 @@ export interface DataSource {
   readonly label: string;
   /** Returns a complete snapshot. Must be deterministic for a given source. */
   load(): PortfolioData;
+  /**
+   * Functions (node ids in `lib/config/portfolios.ts`) that are not in `load()`
+   * but that this source can add on request. Absent or empty when it loads everything at once.
+   */
+  readonly loadable?: readonly string[];
+  /**
+   * The records one more function adds: only records `load()` does not have, so
+   * merging them (`mergePortfolio`) leaves every loaded record as it is. Deterministic.
+   * A live source would fetch the function's portfolios here, behind the same contract.
+   */
+  loadFunction?(functionId: string): PortfolioData;
 }
 
 /**
@@ -48,6 +60,17 @@ class SyntheticSource implements DataSource {
     this.cache ??= createSyntheticPortfolio(this.seed);
     return this.cache;
   }
+
+  readonly loadable = SYNTHETIC_LOADABLE_FUNCTIONS;
+
+  private slices = new Map<string, PortfolioData>();
+
+  loadFunction(functionId: string): PortfolioData {
+    if (!this.loadable.includes(functionId)) throw new Error(`The synthetic source cannot load "${functionId}".`);
+    let slice = this.slices.get(functionId);
+    if (!slice) this.slices.set(functionId, (slice = portfolioDifference(createSyntheticPortfolio(this.seed, { functions: [functionId] }), this.load())));
+    return slice;
+  }
 }
 
 let current: DataSource | null = null;
@@ -58,9 +81,13 @@ export function getDataSource(): DataSource {
   return current;
 }
 
-/** Ids for `generateStaticParams` of `/deliverables/[id]` and `/lifecycle/[id]`. */
+/**
+ * Ids for `generateStaticParams` of `/deliverables/[id]` and `/lifecycle/[id]`:
+ * the loaded book and every function the source can load on request, so a page
+ * exists for a deliverable once its function is loaded in the browser.
+ */
 export function deliverableStaticParams(): Array<{ id: string }> {
-  return getDataSource()
-    .load()
-    .deliverables.map((d) => ({ id: d.id }));
+  const source = getDataSource();
+  const extra = (source.loadable ?? []).flatMap((f) => source.loadFunction?.(f).deliverables ?? []);
+  return [...source.load().deliverables, ...extra].map((d) => ({ id: d.id }));
 }

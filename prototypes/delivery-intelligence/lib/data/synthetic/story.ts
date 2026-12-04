@@ -223,7 +223,7 @@ export function buildStoryRecords(ref: Reference): StoryRecords {
     deliverableId: HERO_DELIVERABLE_ID,
     outcomeId,
     workItemKey,
-    stageId: { 'requirements-sign-off': 'ideation-requirements', 'design-review': 'design-specifications', 'control-assessment': 'risk-control-compliance', 'test-result': 'build-test-validate', 'business-acceptance': 'delivery-launch', 'release-checklist': 'delivery-launch' }[kind] as Evidence['stageId'],
+    stageId: { 'requirements-validation': 'ideation-requirements', 'requirements-sign-off': 'ideation-requirements', 'design-review': 'design-specifications', 'control-assessment': 'risk-control-compliance', 'test-result': 'build-test-validate', 'business-acceptance': 'delivery-launch', 'release-checklist': 'delivery-launch' }[kind] as Evidence['stageId'],
     result,
     source,
     sourceRef,

@@ -6,13 +6,14 @@ import { PACKS } from '@/lib/slides';
 import type { PackId, PackOptions } from '@/lib/slides';
 
 /** The defaults the pack builders assume, written out so the form shows them. */
-export const DEFAULT_OPTIONS: Required<PackOptions> = { includeOutcomeSummaries: false, includeAgentNarrative: true, appendVerdicts: 'none', topN: 0 };
+export const DEFAULT_OPTIONS: Required<PackOptions> = { includeOutcomeSummaries: false, includeAgentNarrative: true, includeRoleQueue: false, appendVerdicts: 'none', topN: 0 };
 
 /** Form state to builder options: `topN` 0 means no cap. */
 export function toPackOptions(o: PackOptions, packId: PackId): PackOptions {
   const out: PackOptions = {};
   if (packId === 'deliverable') out.includeOutcomeSummaries = o.includeOutcomeSummaries ?? false;
   if (packId === 'deliverable' || packId === 'portfolio') out.includeAgentNarrative = o.includeAgentNarrative !== false;
+  if (packId === 'portfolio') out.includeRoleQueue = o.includeRoleQueue ?? false;
   if (packId === 'project' || packId === 'programme') out.appendVerdicts = o.appendVerdicts ?? 'none';
   if ((packId === 'project' || packId === 'programme' || packId === 'portfolio') && o.topN) out.topN = o.topN;
   return out;
@@ -57,6 +58,15 @@ export function PackOptionsForm({ packId, value, onChange }: { packId: PackId; v
           hint="Shown on the slide as a scripted agent draft. Leave it out to keep the pack to recorded facts."
           checked={v.includeAgentNarrative}
           onChange={(x) => set({ includeAgentNarrative: x })}
+        />
+      ) : null}
+      {packId === 'portfolio' ? (
+        <Check
+          testId="opt-role-queue"
+          label="Add the Core Four queues (the By role view)"
+          hint="One slide: what waits on each role, what is coming up, and seat gaps."
+          checked={v.includeRoleQueue}
+          onChange={(x) => set({ includeRoleQueue: x })}
         />
       ) : null}
       {showVerdicts ? (

@@ -17,6 +17,7 @@ import type { AcceptanceDates, OutcomePlan } from './outcomes';
 import type { Rng } from './random';
 
 const KIND_STAGE: Record<EvidenceKind, PdlcStageId> = {
+  'requirements-validation': 'ideation-requirements',
   'requirements-sign-off': 'ideation-requirements',
   'design-review': 'design-specifications',
   'control-assessment': 'risk-control-compliance',
@@ -26,6 +27,7 @@ const KIND_STAGE: Record<EvidenceKind, PdlcStageId> = {
 };
 
 const KIND_SOURCE: Record<EvidenceKind, SourceSystemId> = {
+  'requirements-validation': 'document-store',
   'requirements-sign-off': 'document-store',
   'design-review': 'document-store',
   'control-assessment': 'control-register',
@@ -36,6 +38,7 @@ const KIND_SOURCE: Record<EvidenceKind, SourceSystemId> = {
 
 /** Core role that records each kind (test results arrive from the test harness, unrecorded). */
 const KIND_REVIEWER: Partial<Record<EvidenceKind, CoreRole>> = {
+  'requirements-validation': 'product-manager',
   'requirements-sign-off': 'product-manager',
   'design-review': 'tech-lead',
   'control-assessment': 'risk-lead',
@@ -44,6 +47,7 @@ const KIND_REVIEWER: Partial<Record<EvidenceKind, CoreRole>> = {
 };
 
 const KIND_PREFIX: Record<EvidenceKind, string> = {
+  'requirements-validation': 'RV',
   'requirements-sign-off': 'DOC',
   'design-review': 'DOC',
   'control-assessment': 'CTL',
@@ -53,6 +57,7 @@ const KIND_PREFIX: Record<EvidenceKind, string> = {
 };
 
 const KIND_SHORT: Record<EvidenceKind, string> = {
+  'requirements-validation': 'rv',
   'requirements-sign-off': 'rs',
   'design-review': 'dr',
   'control-assessment': 'ca',

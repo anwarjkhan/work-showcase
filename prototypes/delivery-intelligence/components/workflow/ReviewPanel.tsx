@@ -2,6 +2,7 @@
 
 import { Check, ShieldCheck, Undo2, UserRoundX, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { isPassing } from '@/lib/config/pdlc';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
 import { terms } from '@/lib/config/terminology';
 import { DemoNote, Avatar, Badge, Button, cx } from '@/components/ui';
@@ -10,6 +11,7 @@ import { usePortfolioIndex } from '@/lib/store';
 import type { ReviewView, StageView } from '@/lib/agents/workflow';
 import { BeatHeader, ReviewStateBadge } from './bits';
 import { NEXT_RING, useWorkflow } from './context';
+import { GovernanceModePanel } from './GovernanceModePanel';
 import { formatStamp } from './model';
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -37,6 +39,7 @@ export function ReviewPanel() {
           <ReviewRow key={r.roleId} stage={cur} review={r} />
         ))}
       </ul>
+      <GovernanceModePanel />
       <DemoNote as="p" className="mt-auto text-[11.5px] leading-snug text-fg-subtle">
         Illustrative, set in configuration, not official gates. Only a role&apos;s holder decides it; an agent never approves.
       </DemoNote>
@@ -115,7 +118,15 @@ function ReviewRow({ stage, review }: { stage: StageView; review: ReviewView }) 
   const lastDecision = review.decisions.at(-1);
 
   const failing = stage.evidence.find((e) => e.latest && e.latest.result === 'fail');
-  const evidenceBlock = failing?.latest ? `The ${review.roleLabel} review cannot be approved while the ${lower(terms.evidenceKinds[failing.kind])} (${failing.latest.sourceRef}) is failing.` : undefined;
+  // G7: evidence the stage requires before this review (the requirements validation before the first gate).
+  const requiredKind = def.evidenceRequiredBefore?.[review.roleId] ?? null;
+  const requiredHeld = requiredKind ? stage.evidence.find((e) => e.kind === requiredKind)?.latest : null;
+  const requiredMissing = requiredKind && review.next && !(requiredHeld && isPassing(requiredHeld.result));
+  const evidenceBlock = failing?.latest
+    ? `The ${review.roleLabel} review cannot be approved while the ${lower(terms.evidenceKinds[failing.kind])} (${failing.latest.sourceRef}) is failing.`
+    : requiredMissing
+      ? `Record the ${lower(terms.evidenceKinds[requiredKind])} first: the ${review.roleLabel} needs a ${lower(terms.evidenceResults.pass)} or ${lower(terms.evidenceResults.conditional)}.`
+      : undefined;
   const decideLabel = review.gate ? 'Approve the gate' : 'Confirm';
   const label = review.next && !holderActing && !review.holderBlocked ? review.actionLabel : decideLabel;
   // Active for the next review (the highlighted control switches persona), and for the holder acting out of order, so the refusal can be shown.
@@ -153,7 +164,14 @@ function ReviewRow({ stage, review }: { stage: StageView; review: ReviewView }) 
       </div>
       <p className="text-[11.5px] leading-snug text-fg-muted">
         <span className="text-fg-subtle">{review.gate ? 'Decides' : 'Confirms'}:</span> {review.confirmed}
-        {review.evidenceBefore ? <span className="text-fg-subtle"> · looks at the {lower(terms.evidenceKinds[review.evidenceBefore])}</span> : null}
+        {requiredKind ? (
+          <span className="text-fg-subtle" data-testid={`review-needs-${review.roleId}`}>
+            {' '}
+            · needs the {lower(terms.evidenceKinds[requiredKind])} ({lower(terms.evidenceResults.pass)} or {lower(terms.evidenceResults.conditional)})
+          </span>
+        ) : review.evidenceBefore ? (
+          <span className="text-fg-subtle"> · looks at the {lower(terms.evidenceKinds[review.evidenceBefore])}</span>
+        ) : null}
       </p>
       {approved && lastDecision ? (
         <p className="text-[11.5px] leading-snug text-status-green-fg">

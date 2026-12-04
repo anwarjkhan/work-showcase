@@ -286,7 +286,7 @@ function StageRail({ b }: { b: BlockOf<'stage-rail'> }) {
           >
             <strong style={{ fontSize: pt(TYPE.label) }}>{`${i + 1}. ${s.name}`}</strong>
             <span style={{ fontWeight: current ? 700 : 400 }}>{current ? RENDER_TEXT.stageCurrent : done ? RENDER_TEXT.stageDone : RENDER_TEXT.stageNotStarted}</span>
-            <span style={{ color: current ? '#DCE6FA' : css(COLOURS.muted) }}>{s.detail}</span>
+            {s.detail ? <span style={{ color: current ? '#DCE6FA' : css(COLOURS.muted) }}>{s.detail}</span> : null}
             {s.movedBackFrom ? (
               <span style={{ marginTop: 'auto', background: css(COLOURS.amberSoft), border: `1px solid ${css(COLOURS.amberLine)}`, color: css(COLOURS.amberFg), fontWeight: 700, borderRadius: inch(0.05), padding: `${inch(0.03)} ${inch(0.07)}` }}>
                 {`◄ ${RENDER_TEXT.movedBackFrom} ${s.movedBackFrom}`}
@@ -403,20 +403,22 @@ function Timeline({ b, rect }: { b: BlockOf<'timeline'>; rect: Rect }) {
 }
 
 function Bullets({ b }: { b: BlockOf<'bullets'> }) {
+  const numbered = b.start !== undefined;
+  const List = numbered ? 'ol' : 'ul';
   return (
-    <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: pt(TYPE.bullet) }}>
+    <List start={numbered ? b.start : undefined} style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: pt(TYPE.bullet) }}>
       {b.items.map((item, i) => {
         const tone = item.tone && isStatusTone(item.tone) ? TONES[item.tone] : undefined;
         return (
           <li key={i} style={{ display: 'flex', gap: inch(0.12), marginBottom: pt(6), color: tone ? css(tone.fg) : css(COLOURS.body) }}>
-            <span aria-hidden style={{ color: tone ? css(tone.mark) : css(COLOURS.body), width: inch(0.14), flex: '0 0 auto' }}>
-              {tone ? tone.glyph : '•'}
+            <span aria-hidden style={{ color: tone ? css(tone.mark) : css(COLOURS.body), width: inch(numbered ? 0.24 : 0.14), flex: '0 0 auto', textAlign: numbered ? 'right' : undefined }}>
+              {numbered ? `${b.start! + i}.` : tone ? tone.glyph : '•'}
             </span>
             <span>{item.text}</span>
           </li>
         );
       })}
-    </ul>
+    </List>
   );
 }
 

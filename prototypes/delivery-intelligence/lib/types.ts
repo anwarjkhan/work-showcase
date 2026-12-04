@@ -269,6 +269,23 @@ export interface CoreTeamSeat {
   joinedAt: IsoDate;
 }
 
+/**
+ * How closely a deliverable is governed. Chosen by the Product Manager, advised by
+ * the In-Business Risk Lead. Labels, descriptions and which modes are relaxed live in
+ * `lib/config/governance-modes.ts`; rule R17 flags a relaxed mode on T3 or T4 work.
+ */
+export type GovernanceMode = 'standard' | 'light';
+
+/** The deliverable's governance mode, who chose it, and the Risk Lead's advice. */
+export interface GovernanceModeRecord {
+  mode: GovernanceMode;
+  /** The Product Manager who set it (null when it came from a migration or default). */
+  setById: string | null;
+  setOn: IsoDate | null;
+  /** The In-Business Risk Lead's advice, when given. */
+  advice: { personId: string; mode: GovernanceMode; on: IsoDate } | null;
+}
+
 export interface TechDeliverable {
   id: string;
   /** Deliverable ID as carried on Epics, e.g. "TD-1001". */
@@ -299,6 +316,8 @@ export interface TechDeliverable {
    * and may not decide reviews. Only the seat holder can decide that role's PDLC reviews.
    */
   coreTeam: Partial<Record<CoreRole, CoreTeamSeat>>;
+  /** Governance mode (proposal change 5). Absent when the source does not carry it: shown as "Not set" and never flagged. */
+  governance?: GovernanceModeRecord;
   plannedStart: IsoDate;
   plannedEnd: IsoDate;
   /** Forecast end as recorded in the portfolio system; the engine computes its own forecast too. */
@@ -411,6 +430,7 @@ export interface WorkItem {
 // ---------------------------------------------------------------------------
 
 export type EvidenceKind =
+  | 'requirements-validation'
   | 'requirements-sign-off'
   | 'design-review'
   | 'control-assessment'
@@ -418,7 +438,12 @@ export type EvidenceKind =
   | 'business-acceptance'
   | 'release-checklist';
 
-export type EvidenceResult = 'pass' | 'fail' | 'pending';
+/**
+ * `conditional` is a pass with conditions attached (for example a requirements
+ * validation passed on condition that two acceptances are rewritten). It counts as
+ * passing for readiness and gates; the conditions are kept on the record.
+ */
+export type EvidenceResult = 'pass' | 'conditional' | 'fail' | 'pending';
 
 export interface Evidence {
   id: string;
@@ -437,6 +462,8 @@ export interface Evidence {
   /** Named human who recorded it; null for system-fed evidence. */
   recordedById: string | null;
   provenance: Provenance;
+  /** The conditions of a `conditional` result; absent otherwise. */
+  conditions?: string | null;
 }
 
 export type RaidKind = 'risk' | 'assumption' | 'issue' | 'dependency';
@@ -754,7 +781,7 @@ export interface WeightedRag {
   excludedIds: string[];
 }
 
-export type RuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10' | 'R11' | 'R12' | 'R13' | 'R14' | 'R15' | 'R16';
+export type RuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10' | 'R11' | 'R12' | 'R13' | 'R14' | 'R15' | 'R16' | 'R17';
 
 export interface Finding {
   id: string;
@@ -1069,6 +1096,8 @@ export type AuditAction =
   | 'criterion.accepted'
   | 'criterion.rejected'
   | 'governance.blocked'
+  | 'governance.mode-advised'
+  | 'governance.mode-set'
   | 'demo.reset';
 
 export interface AuditEvent {

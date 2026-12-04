@@ -16,6 +16,7 @@ import { cx, FOCUS_RING } from '@/components/ui/cx';
 import { availableKinds, buildDeck, buildPackDeck, buildSlides, CATALOGUE, defaultPackFor, footerText, PACKS, packsFor, parseScopeKey, scopeKey, scopeLabel } from '@/lib/slides';
 import type { DeckSpec, PackId, PackOptions, SlideKind, SlideScope } from '@/lib/slides';
 import { DeckPreviewGrid } from '@/lib/slides/render/html';
+import { subscribeHash } from '@/lib/nav/hash';
 import { moveInBasket, removeFromBasket, useBasket } from './basket';
 import { entityOptions, parseHash, SCOPE_TYPES, scopeTypeOf, SINGLE_SCOPES, type BuildMode, type ScopeType } from './builder-model';
 import { EntityPicker } from './EntityPicker';
@@ -26,10 +27,6 @@ import { SlideViewer } from './SlideViewer';
 import { useExport } from './useExport';
 import { useSlideContext } from './useSlideContext';
 
-const subscribeHash = (cb: () => void) => {
-  window.addEventListener('hashchange', cb);
-  return () => window.removeEventListener('hashchange', cb);
-};
 const readHash = () => window.location.hash;
 const serverHash = () => '';
 

@@ -4,10 +4,11 @@
  */
 import { AGENT_CATALOGUE } from '@/lib/agents';
 import { daysBetween } from '@/lib/config/clock';
+import { GOVERNANCE_MODES } from '@/lib/config/governance-modes';
 import { stageDefinition } from '@/lib/config/pdlc';
 import { routeById } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
-import type { CoreRole, EntityRef, PdlcStageStatus, ReviewState, Severity } from '@/lib/types';
+import type { CoreRole, EntityRef, GovernanceMode, PdlcStageStatus, ReviewState, Severity } from '@/lib/types';
 import { date, personName, plural, type CoreSeatLine } from '../../extract';
 import type { Cell, StageView, Tone } from '../../types';
 import { at, callout, col, makeSlide, table, text, TITLE_TARGET, toned, type SlideBuilder } from '../kit';
@@ -36,7 +37,6 @@ export const tdRaid: SlideBuilder = (input) => {
       terms.raidKinds[r.kind],
       r.status === 'mitigating' ? `${r.title} (${terms.raidStatus.mitigating.toLowerCase()})` : r.title,
       severityCell(r.severity),
-      personName(env, r.ownerId),
       `${daysBetween(r.created, env.asOf)}d`,
     ]);
   const closed = raid.filter((r) => r.status === 'closed');
@@ -53,13 +53,17 @@ export const tdRaid: SlideBuilder = (input) => {
       title: `${ref}: ${plural(open, 'open RAID item')}, ${plural(troubled, 'late dependency', 'late dependencies')}`,
       layout: 'two-column',
       blocks: [
-        at('left', table([col('Key', 2), col('Kind', 2), col('Title', 5, { maxChars: 60 }), col('Severity', 2), col('Owner', 3), col('Age', 1, { align: 'right' })], raidRows, `No open RAID items are recorded for ${ref}.`)),
+        // Half width: the owner is in the notes so the title keeps room (checked in PowerPoint, B11).
+        at('left', table([col('Key', 2), col('Kind', 2), col('Title', 7, { maxChars: 70 }), col('Severity', 2), col('Age', 1, { align: 'right' })], raidRows, `No open RAID items are recorded for ${ref}.`)),
         at('right', table([col('Direction', 3), col('Dependency', 5, { maxChars: 40 }), col('Need by', 2), col('Status', 2), col('Late', 1, { align: 'right' })], depRows, `${ref} has no dependencies recorded.`)),
       ],
       say: `${ref} has ${plural(open, 'open RAID item')} and ${plural(troubled, 'late or blocked dependency', 'late or blocked dependencies')}. Age counts days since each item was raised.`,
       refs: [{ kind: 'deliverable', id: f.deliverable.id }, ...raid.map((r) => ({ kind: 'raid' as const, id: r.id })), ...f.dependencies.map((d) => ({ kind: 'dependency' as const, id: d.dependency.id }))],
       provenance: ['computed', 'reported'],
-      extraNotes: closed.length > 0 ? [`${terms.raidStatus.closed}:\n${closed.map((r) => `- ${r.key} ${r.title}`).join('\n')}`] : [],
+      extraNotes: [
+        ...(open > 0 ? [`Owners:\n${raid.filter((r) => r.status !== 'closed').map((r) => `- ${r.key}: ${r.ownerId ? personName(env, r.ownerId) : 'no owner'}`).join('\n')}`] : []),
+        ...(closed.length > 0 ? [`${terms.raidStatus.closed}:\n${closed.map((r) => `- ${r.key} ${r.title}`).join('\n')}`] : []),
+      ],
     }),
   ];
 };
@@ -106,8 +110,9 @@ export const tdPdlc: SlideBuilder = (input) => {
       state === 'done'
         ? `${approvedBy.length > 0 ? `Approved by ${[...new Set(approvedBy)].join(', ')}` : STAGE_STATUS[s.state.status]} · ${plural(held, 'record')}`
         : state === 'current'
-          ? `Current · ${s.reviews.filter((r) => r.state !== 'approved').map(reviewText).join('; ') || 'reviews approved'}`
-          : terms.pdlcStageStatus['not-started'];
+          ? s.reviews.filter((r) => r.state !== 'approved').map(reviewText).join('; ') || 'Reviews approved'
+          : // The card already says "Not started"; repeating it read twice in PowerPoint (B11).
+            '';
     const view: StageView = { stageId: s.definition.id, name: s.definition.name, state, detail };
     const back = backInto.get(s.definition.id);
     return back ? { ...view, movedBackFrom: back } : view;
@@ -192,6 +197,12 @@ export const tdPod: SlideBuilder = (input) => {
     gaps.length > 0
       ? `The ${coreName} of ${ref} is not complete: ${gaps.join('; ')}.`
       : `${ref} has its full ${coreName}, four different people, all in place before work started.`;
+  const g = f.deliverable.governance;
+  const modeLabel = (m: GovernanceMode) => GOVERNANCE_MODES[m].label;
+  const govSay = !g
+    ? `No ${terms.governanceMode.name.toLowerCase()} is recorded for ${ref}.`
+    : `${ref} runs in ${modeLabel(g.mode)} governance${g.setById ? `, set by the ${terms.coreRoles['product-manager']} (${personName(env, g.setById)})` : ''}` +
+      (g.advice ? (g.advice.mode === g.mode ? `, as the ${terms.coreRoles['risk-lead']} advised.` : `; the ${terms.coreRoles['risk-lead']} (${personName(env, g.advice.personId)}) advised ${modeLabel(g.advice.mode)}.`) : '.');
   return [
     makeSlide(input, {
       kind: 'td-pod',
@@ -204,7 +215,7 @@ export const tdPod: SlideBuilder = (input) => {
           items: [
             { label: 'People', value: String(f.members.length), caption: `Lead: ${personName(env, f.pod.leadId)}` },
             { label: 'Agent identities', value: String(f.agents.length) },
-            { label: 'Agent share of items', value: agentShare, caption: `${f.workShare.agent} of ${totalItems} items assigned to agents` },
+            { label: 'Agent share', value: agentShare, caption: `${f.workShare.agent} of ${totalItems} items` },
           ],
         }),
         at('right', table([col('Name', 3), col('Title', 3, { maxChars: 28 }), col('Hub', 2)], f.members.map((p) => [p.name, p.title, hub(p.hubId)]), 'No people are recorded in this pod.')),
@@ -217,7 +228,7 @@ export const tdPod: SlideBuilder = (input) => {
           ),
         ),
       ],
-      say: `${coreSay} ${f.pod.name} in ${hub(f.pod.hubId)} delivers ${ref}. Agents carry ${f.workShare.agent} of ${totalItems} items; each agent identity has a named accountable owner.`,
+      say: `${coreSay} ${govSay} ${f.pod.name} in ${hub(f.pod.hubId)} delivers ${ref}. Agents carry ${f.workShare.agent} of ${totalItems} items; each agent identity has a named accountable owner.`,
       refs: [dRef, ...f.coreTeam.flatMap((s) => (s.personId ? [{ kind: 'person' as const, id: s.personId }] : []))],
       provenance: ['computed', 'reported'],
     }),

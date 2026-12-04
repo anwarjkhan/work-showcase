@@ -16,6 +16,7 @@
 import {
   applyPatch,
   checkApproval,
+  checkGovernanceModeChange,
   checkRejection,
   checkReviewDecision,
   checkScope,
@@ -30,7 +31,8 @@ import {
 } from '@/lib/agents';
 import { activeProvider } from '@/lib/agents/provider';
 import { AGENT_WORK_PRODUCT, checkSimulateWorkClosed, EVIDENCE_WORK_PRODUCT, latestEvidence, producingStage, setWorkProduct, updateStage } from '@/lib/agents/workflow';
-import { GATE_ROLE, neighbourStage, reviewConfirmation, stageDefinition, stageEvidenceKinds } from '@/lib/config/pdlc';
+import { GOVERNANCE_MODES } from '@/lib/config/governance-modes';
+import { CONDITIONAL_PASS_KINDS, GATE_ROLE, neighbourStage, reviewConfirmation, stageDefinition, stageEvidenceKinds } from '@/lib/config/pdlc';
 import { buildScopeTree, isSelectable } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
 import { canMoveBack, canMoveForward } from '@/lib/engine';
@@ -46,6 +48,7 @@ import type {
   Evidence,
   EvidenceKind,
   EvidenceResult,
+  GovernanceMode,
   IsoDateTime,
   PdlcRun,
   PdlcStageId,
@@ -71,6 +74,8 @@ export interface RecordEvidenceInput {
   sourceRef?: string;
   /** Named human recording it. */
   recordedById: string;
+  /** Required for a `conditional` result: what must still be done. Only kinds in CONDITIONAL_PASS_KINDS take one. */
+  conditions?: string;
   /** True for the "Simulate evidence arriving" control: provenance becomes `simulated`. */
   simulated: boolean;
 }
@@ -103,6 +108,10 @@ export interface DemoActions {
   returnReview(deliverableId: string, stageId: PdlcStageId, roleId: ReviewRoleId, reviewerId: string, reason: string): ActionResult;
   /** Records (or simulates) an evidence record. */
   recordEvidence(input: RecordEvidenceInput): ActionResult<{ evidenceId: string }>;
+  /** Sets the deliverable's governance mode, as its Product Manager (G7). Audited as `governance.mode-set`. */
+  setGovernanceMode(deliverableId: string, mode: GovernanceMode, personId: string): ActionResult;
+  /** Records the In-Business Risk Lead's advice on the governance mode (G7). Audited as `governance.mode-advised`. */
+  adviseGovernanceMode(deliverableId: string, mode: GovernanceMode, personId: string): ActionResult;
   /** Accepts an acceptance as its outcome's named acceptance owner (never an agent). */
   acceptCriterion(criterionId: string, personId: string): ActionResult;
   /** Rejects an acceptance with a reason, as the acceptance owner. */
@@ -122,6 +131,8 @@ export interface DemoActions {
   setActingAs(personId: string): void;
   /** Changes which part of the organisation the screens show. Only loaded or partly loaded scopes; view state, never audited. */
   setScope(scopeId: string): ActionResult;
+  /** Loads a not-loaded function's portfolios through the data source, then shows it. View state, never audited; Reset demo unloads it. */
+  loadFunction(scopeId: string): ActionResult;
 }
 
 const ok = <T>(value: T): ActionResult<T> => ({ ok: true, value });
@@ -315,6 +326,35 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     });
   }
 
+  function changeGovernanceMode(deliverableId: string, mode: GovernanceMode, personId: string, kind: 'set' | 'advise'): ActionResult {
+    const subject: EntityRef = { kind: 'deliverable', id: deliverableId };
+    const check = checkGovernanceModeChange(data(), deliverableId, kind, personId, mode);
+    if (!check.ok) return blocked(check, personId, subject);
+    const d = indexPortfolio(data()).deliverables.get(deliverableId)!;
+    const current = d.governance ?? null;
+    if (kind === 'set' && current?.mode === mode && current.setById === personId) return fail(`${d.ref} is already in ${GOVERNANCE_MODES[mode].label} governance.`);
+    if (kind === 'advise' && current?.advice?.mode === mode && current.advice.personId === personId) return fail(`${personName(personId)} has already advised ${GOVERNANCE_MODES[mode].label} for ${d.ref}.`);
+    const at = store.now();
+    const on = at.slice(0, 10);
+    const base = current ?? { mode, setById: null, setOn: null, advice: null };
+    const next = kind === 'set' ? { ...base, mode, setById: personId, setOn: on } : { ...base, advice: { personId, mode, on } };
+    store.updateData((cur) => ({ ...cur, deliverables: cur.deliverables.map((x) => (x.id === deliverableId ? { ...x, governance: next } : x)) }));
+    const label = GOVERNANCE_MODES[mode].label;
+    store.appendAudit({
+      at,
+      actor: { kind: 'human', personId },
+      action: kind === 'set' ? 'governance.mode-set' : 'governance.mode-advised',
+      subject,
+      summary:
+        kind === 'set'
+          ? `${personName(personId)}, ${terms.coreRoles['product-manager']}, set ${d.ref} to ${label} governance${current && current.mode !== mode ? ` (was ${GOVERNANCE_MODES[current.mode].label})` : ''}.`
+          : `${personName(personId)}, ${terms.coreRoles['risk-lead']}, advised ${label} governance for ${d.ref}.`,
+      refs: [subject],
+      details: { mode, previous: kind === 'set' ? (current?.mode ?? null) : (current?.advice?.mode ?? null) },
+    });
+    return done;
+  }
+
   // ---------------------------------------------------------------------------
   // The actions
   // ---------------------------------------------------------------------------
@@ -468,6 +508,11 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       const who = requirePerson(data(), input.recordedById, 'record evidence');
       if (!who.ok) return blocked(who, input.recordedById, subject);
       if (!input.title || input.title.trim().length === 0) return fail('Evidence needs a title.');
+      const conditions = input.conditions?.trim() ?? '';
+      if (input.result === 'conditional') {
+        if (!CONDITIONAL_PASS_KINDS.includes(input.kind)) return fail(`A ${terms.evidenceKinds[input.kind].toLowerCase()} is recorded as ${terms.evidenceResults.pass} or ${terms.evidenceResults.fail}; ${terms.evidenceResults.conditional.toLowerCase()} applies to the ${CONDITIONAL_PASS_KINDS.map((k) => terms.evidenceKinds[k].toLowerCase()).join(' and ')}.`);
+        if (!conditions) return fail(`A ${terms.evidenceResults.conditional.toLowerCase()} needs its conditions.`);
+      }
       const outcomes = idx.outcomesByDeliverable.get(d.id) ?? [];
       let outcomeId = input.outcomeId ?? null;
       if (outcomeId && !outcomes.some((o) => o.id === outcomeId)) return fail(`${idx.outcomes.get(outcomeId)?.ref ?? 'That outcome'} is not an outcome of ${d.ref}.`);
@@ -502,6 +547,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
         observedAt: at,
         recordedById: input.recordedById,
         provenance: input.simulated ? 'simulated' : 'sample',
+        ...(input.result === 'conditional' ? { conditions } : {}),
       };
       store.updateData((current) => {
         let next: PortfolioData = { ...current, evidence: [...current.evidence, evidence] };
@@ -510,7 +556,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
           const wp = EVIDENCE_WORK_PRODUCT[input.kind];
           const updated = updateStage(live, stageId, (st) => {
             const s2 = { ...st, evidenceIds: [...st.evidenceIds, id] };
-            return wp && input.result === 'pass' ? setWorkProduct(s2, wp, 'complete', { kind: 'evidence', id }) : s2;
+            return wp && (input.result === 'pass' || input.result === 'conditional') ? setWorkProduct(s2, wp, 'complete', { kind: 'evidence', id }) : s2;
           });
           next = withRun(next, { ...updated, updatedAt: at });
         }
@@ -521,11 +567,19 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
         actor: { kind: 'human', personId: input.recordedById },
         action: input.simulated ? 'evidence.simulated' : 'evidence.recorded',
         subject: { kind: 'evidence', id },
-        summary: `${input.simulated ? 'Simulated' : 'Recorded'} ${terms.evidenceKinds[input.kind].toLowerCase()} for ${d.ref}: ${terms.evidenceResults[input.result].toLowerCase()}.`,
+        summary: `${input.simulated ? 'Simulated' : 'Recorded'} ${terms.evidenceKinds[input.kind].toLowerCase()} for ${d.ref}: ${terms.evidenceResults[input.result].toLowerCase()}${input.result === 'conditional' ? ` (${conditions})` : ''}.`,
         refs: [{ kind: 'evidence', id }, subject],
-        details: { kind: input.kind, result: input.result, simulated: input.simulated },
+        details: { kind: input.kind, result: input.result, simulated: input.simulated, conditions: input.result === 'conditional' ? conditions : null },
       });
       return ok({ evidenceId: id });
+    },
+
+    setGovernanceMode(deliverableId, mode, personId) {
+      return changeGovernanceMode(deliverableId, mode, personId, 'set');
+    },
+
+    adviseGovernanceMode(deliverableId, mode, personId) {
+      return changeGovernanceMode(deliverableId, mode, personId, 'advise');
     },
 
     acceptCriterion(criterionId, personId) {
@@ -606,6 +660,14 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       if (!entry) return fail('That part of the organisation does not exist.');
       if (!isSelectable(entry)) return fail(`${entry.name} is not loaded in this prototype.`);
       store.setState((s) => (s.scopeId === scopeId ? s : { ...s, scopeId }));
+      return done;
+    },
+    loadFunction: (scopeId) => {
+      const entry = buildScopeTree(data().portfolios).find((e) => e.id === scopeId);
+      if (!entry) return fail('That part of the organisation does not exist.');
+      if (entry.status !== 'not-loaded') return fail(`${entry.name} is already loaded.`);
+      if (!store.loadFunction(scopeId)) return fail(`The data source cannot load ${entry.name}.`);
+      store.setState((s) => ({ ...s, scopeId }));
       return done;
     },
   };

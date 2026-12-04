@@ -39,6 +39,7 @@ import { RULE_DESCRIPTIONS } from '@/lib/config/thresholds';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
 import { useActingAs, useAgentRuns, useAuditTrail, useDemoActions, useDemoState, useDemoStore, useEngineResult, usePortfolioData, useProposals, useStatusDrafts } from '@/lib/store';
 import type { AgentId, AuditEvent, PortfolioData } from '@/lib/types';
+import { subscribeHash } from '@/lib/nav/hash';
 import { ApprovalQueue } from './ApprovalQueue';
 import { AuditTrail, RunHistory } from './AuditTrail';
 import { Catalogue, GovernanceSummary } from './Catalogue';
@@ -85,10 +86,6 @@ function initialUi(data: PortfolioData, hash: string, marker: AuditEvent | undef
 }
 
 // Location hash as an external store, so deep links work after hydration and on later hash changes.
-const subscribeHash = (cb: () => void) => {
-  window.addEventListener('hashchange', cb);
-  return () => window.removeEventListener('hashchange', cb);
-};
 const readHash = () => window.location.hash;
 const serverHash = () => '';
 

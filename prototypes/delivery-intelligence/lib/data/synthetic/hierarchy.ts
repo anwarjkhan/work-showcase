@@ -5,12 +5,11 @@
 import { HERO_DELIVERABLE_ID, PRESENTER_PERSON_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story';
 import type { CoreRole, InvestmentRequest, PmNode, RagStatus, TechDeliverable } from '@/lib/types';
 import {
-  DELIVERABLES,
-  INVESTMENT_REQUESTS,
+  catalogueFor,
   KEY_START,
-  PM_NODES,
   PORTFOLIO_BY_PROGRAMME,
   PROJECT_KEYS,
+  type CatalogueSlice,
   type DeliverableSpec,
 } from './catalogue';
 import { addDays, maxDate, minDate } from './dates';
@@ -56,7 +55,7 @@ export interface Hierarchy {
 
 const RAG_ORDER: Record<RagStatus, number> = { green: 0, amber: 1, red: 2 };
 
-export function buildHierarchy(root: Rng, ref: Reference): Hierarchy {
+export function buildHierarchy(root: Rng, ref: Reference, catalogue: CatalogueSlice = catalogueFor()): Hierarchy {
   const rng = root.fork('hierarchy');
   const cast: Cast = ref.cast;
   const keys = new KeyAllocator();
@@ -64,7 +63,7 @@ export function buildHierarchy(root: Rng, ref: Reference): Hierarchy {
 
   const podLead = (podId: string): string => ref.pods.find((p) => p.id === podId)?.leadId ?? PRESENTER_PERSON_ID;
 
-  const investmentRequests: InvestmentRequest[] = INVESTMENT_REQUESTS.map((spec) => ({
+  const investmentRequests: InvestmentRequest[] = catalogue.investmentRequests.map((spec) => ({
     id: spec.id,
     portfolioId: PORTFOLIO_BY_PROGRAMME[spec.programme],
     ref: spec.ref,
@@ -77,10 +76,10 @@ export function buildHierarchy(root: Rng, ref: Reference): Hierarchy {
     status: spec.status,
     approvedOn: spec.approvedOn,
   }));
-  const irByProgramme = new Map(INVESTMENT_REQUESTS.map((ir) => [ir.programme, ir.id]));
+  const irByProgramme = new Map(catalogue.investmentRequests.map((ir) => [ir.programme, ir.id]));
 
   const specs = new Map<string, DeliverableSpec>();
-  const deliverables: TechDeliverable[] = DELIVERABLES.map((spec) => {
+  const deliverables: TechDeliverable[] = catalogue.deliverables.map((spec) => {
     specs.set(spec.id, spec);
     const dr = rng.fork(spec.id);
     const epicKeys = PINNED_EPIC_KEYS[spec.id] ?? spec.epics.map(() => keys.next(spec.programme));
@@ -135,7 +134,7 @@ export function buildHierarchy(root: Rng, ref: Reference): Hierarchy {
 
   // Programme structure: dates roll up from deliverables, RAG from the worst child unless set.
   const childrenOf = new Map<string, string[]>();
-  for (const node of PM_NODES) if (node.parentId) childrenOf.set(node.parentId, [...(childrenOf.get(node.parentId) ?? []), node.id]);
+  for (const node of catalogue.pmNodes) if (node.parentId) childrenOf.set(node.parentId, [...(childrenOf.get(node.parentId) ?? []), node.id]);
 
   const spanOf = (nodeId: string): { start: string; end: string; rag: RagStatus } | null => {
     let start: string | null = null;
@@ -153,7 +152,7 @@ export function buildHierarchy(root: Rng, ref: Reference): Hierarchy {
     return start === null || end === null ? null : { start, end, rag };
   };
 
-  const pmNodes: PmNode[] = PM_NODES.map((spec) => {
+  const pmNodes: PmNode[] = catalogue.pmNodes.map((spec) => {
     const span = spanOf(spec.id);
     const firstDeliverable = deliverables.find((d) => d.pmNodeId === spec.id);
     return {

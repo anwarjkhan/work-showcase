@@ -1,5 +1,5 @@
 /**
- * Pure derivation for the By role screen: for each of the Core Four, what is
+ * Pure derivation for the By role screen and the role-queue slide: for each of the Core Four, what is
  * waiting on that role, what is coming up, and where a seat is empty or held
  * twice. Everything comes from `describeWorkflow` per deliverable and the
  * engine's findings; nothing is hard-coded, so it follows the data.
@@ -121,6 +121,25 @@ export function buildRoleBoards(data: PortfolioData, results: EngineResult): Rec
       .sort((a, b) => b.waiting - a.waiting || a.name.localeCompare(b.name, 'en'));
   }
   return boards;
+}
+
+const refsOf = (items: readonly { ref: string }[]) => [...new Set(items.map((i) => i.ref))];
+
+/**
+ * Seats with a gap, once per deliverable. An empty seat also raises the
+ * late-joiner rule (work started before the Core Four was complete), so the
+ * board can list one seat twice; an empty seat counts only as empty.
+ */
+export function seatGaps(board: RoleBoard): { empty: string[]; late: string[] } {
+  const empty = refsOf(board.gaps.filter((g) => g.kind === 'not-named'));
+  const late = refsOf(board.gaps.filter((g) => g.kind === 'late')).filter((ref) => !empty.includes(ref));
+  return { empty, late };
+}
+
+/** How many seats have a gap: each deliverable once, however many findings it raised. The screen and the slide both count this way. */
+export function seatGapCount(board: RoleBoard): number {
+  const { empty, late } = seatGaps(board);
+  return empty.length + late.length;
 }
 
 /** Narrows a board to one person in the role (items for that person, and gaps that involve them or an empty seat). */

@@ -51,6 +51,7 @@ export const RULE_SEVERITY: Record<RuleId, Severity> = {
   /** Base severity; raised by CORE_TEAM_SEVERITY (a missing In-Business Risk Lead on T3/T4 is high). */
   R15: 'medium',
   R16: 'medium',
+  R17: 'high',
 };
 
 /** One-line description of each rule, for tooltips and the About page. */
@@ -71,6 +72,7 @@ export const RULE_DESCRIPTIONS: Record<RuleId, string> = {
   R14: 'Epic with no Deliverable ID, or a Deliverable ID that does not exist',
   R15: 'Core Four incomplete: a core role has no named person (one person may hold two roles)',
   R16: 'Work started before the Core Four was complete',
+  R17: 'A T3 or T4 deliverable uses a relaxed governance mode',
 };
 
 /**

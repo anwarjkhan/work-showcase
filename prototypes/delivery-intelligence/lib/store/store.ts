@@ -10,6 +10,7 @@
 import { DEMO_CLOCK } from '@/lib/config/clock';
 import { DEFAULT_SCOPE_ID } from '@/lib/config/portfolios';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
+import { mergePortfolio } from '@/lib/data/merge';
 import { getDataSource, type DataSource } from '@/lib/data/source';
 import { computeAll } from '@/lib/engine';
 import type { AuditEvent, DemoClock, DemoState, IsoDateTime, PortfolioData } from '@/lib/types';
@@ -32,8 +33,14 @@ export interface DemoStoreApi {
   nextId(prefix: string): string;
   /** Deterministic "now": the demo clock's start plus one minute per call. */
   now(): IsoDateTime;
-  /** Restores the seeded state exactly (data, results, runs, proposals, audit, counters). */
+  /** Restores the seeded state exactly (data, results, runs, proposals, audit, counters). Unloads any function loaded since. */
   reset(): void;
+  /** True when the data source can add this function's portfolios and they are not loaded yet. */
+  canLoadFunction(functionId: string): boolean;
+  /** Adds a function's portfolios from the data source to `data` (engine re-runs). False when the source cannot. */
+  loadFunction(functionId: string): boolean;
+  /** For a deliverable that is not in `data` but that a loadable function holds: that function and the deliverable's reference. */
+  unloadedFunctionOf(deliverableId: string): { functionId: string; ref: string } | null;
 }
 
 function initialState(seed: PortfolioData, clock: DemoClock): DemoState {
@@ -104,6 +111,24 @@ export function createDemoStore(source: DataSource = getDataSource(), clock: Dem
       // Same seeded objects, fresh revision so every subscriber re-renders.
       state = { ...pristine, revision: state.revision + 1 };
       emit();
+    },
+    canLoadFunction(functionId) {
+      return !!source.loadFunction && !!source.loadable?.includes(functionId) && !state.data.portfolios.some((p) => p.functionId === functionId);
+    },
+    loadFunction(functionId) {
+      if (!api.canLoadFunction(functionId)) return false;
+      const extra = source.loadFunction!(functionId);
+      api.updateData((d) => mergePortfolio(d, extra));
+      return true;
+    },
+    unloadedFunctionOf(deliverableId) {
+      if (state.data.deliverables.some((d) => d.id === deliverableId)) return null;
+      for (const functionId of source.loadable ?? []) {
+        if (!api.canLoadFunction(functionId)) continue;
+        const d = source.loadFunction!(functionId).deliverables.find((x) => x.id === deliverableId);
+        if (d) return { functionId, ref: d.ref };
+      }
+      return null;
     },
   };
   return api;

@@ -103,7 +103,7 @@ function computeStaleness(ctx: EngineContext, e: Evidence): EvidenceStaleness {
 
 const HELD_RANK: Record<Exclude<EvidenceHeldState, 'missing'>, number> = { failing: 3, stale: 2, pending: 1, passing: 0 };
 
-/** State of one record: failing beats stale (a stale failure is still a failure). */
+/** State of one record: failing beats stale (a stale failure is still a failure). A conditional pass counts as passing. */
 export function recordState(e: Evidence, staleness: EvidenceStaleness): Exclude<EvidenceHeldState, 'missing'> {
   if (e.result === 'fail') return 'failing';
   if (staleness.stale) return 'stale';

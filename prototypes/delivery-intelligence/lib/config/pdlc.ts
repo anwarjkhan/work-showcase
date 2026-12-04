@@ -1,6 +1,7 @@
 import type {
   AgentId,
   CoreRole,
+  Evidence,
   EvidenceKind,
   IsoDateTime,
   PdlcReviewState,
@@ -64,6 +65,11 @@ export interface PdlcStageDefinition {
    * decided (a guide for the screen's next step; the store does not enforce it).
    */
   evidenceBefore: Partial<Record<ReviewRoleId, EvidenceKind>>;
+  /**
+   * Evidence that must be held, with a Pass or Conditional pass, before that review can be
+   * approved, at every risk tier. Unlike `evidenceBefore`, enforced (lib/agents/governance.ts).
+   */
+  evidenceRequiredBefore?: Partial<Record<ReviewRoleId, EvidenceKind>>;
   /** Evidence the stage should leave behind. */
   evidenceLeft: EvidenceKind[];
   /**
@@ -99,8 +105,10 @@ export const PDLC_STAGES: readonly PdlcStageDefinition[] = [
       'ux-lead': { confirms: 'confirm the user context', confirmed: 'User context confirmed' },
       'product-manager': GATE,
     },
-    evidenceBefore: {},
-    evidenceLeft: ['requirements-sign-off'],
+    evidenceBefore: { 'product-manager': 'requirements-validation' },
+    // Proposal change 5: the requirements are validated (Pass, Conditional pass or Fail) before the gate.
+    evidenceRequiredBefore: { 'product-manager': 'requirements-validation' },
+    evidenceLeft: ['requirements-validation', 'requirements-sign-off'],
   },
   {
     id: 'design-specifications',
@@ -187,6 +195,14 @@ export const PDLC_STAGES: readonly PdlcStageDefinition[] = [
 ] as const;
 
 export const PDLC_STAGE_IDS: PdlcStageId[] = PDLC_STAGES.map((s) => s.id);
+
+/** Evidence kinds a person may record as a Conditional pass (with its conditions). Others are Pass or Fail. */
+export const CONDITIONAL_PASS_KINDS: readonly EvidenceKind[] = ['requirements-validation'];
+
+/** True for a result that lets a gate through: Pass, or Conditional pass. */
+export function isPassing(result: Evidence['result']): boolean {
+  return result === 'pass' || result === 'conditional';
+}
 
 /** What `roleId` confirms in `stageId` (falls back to a generic phrase for a role the stage does not list). */
 export function reviewConfirmation(stageId: PdlcStageId, roleId: ReviewRoleId): ReviewConfirmation {

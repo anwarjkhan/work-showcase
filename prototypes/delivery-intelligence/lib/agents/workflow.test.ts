@@ -45,7 +45,11 @@ function setup() {
   };
   /** Approves every review of the current stage by its holder, in order. */
   const approveStage = (stage: PdlcStageId) => {
-    for (const role of stageDefinition(stage).reviews) must(a.approveReview(TD, stage, role, holder(role)));
+    for (const role of stageDefinition(stage).reviews) {
+      const needed = stageDefinition(stage).evidenceRequiredBefore?.[role];
+      if (needed) must(a.recordEvidence({ deliverableId: TD, kind: needed, result: 'pass', title: 'Requirements validated', recordedById: holder(role), simulated: false }));
+      must(a.approveReview(TD, stage, role, holder(role)));
+    }
   };
   return { store, a, s, holder, nameOf, view, decideNext, approveStage };
 }
@@ -127,6 +131,21 @@ describe('PDLC workflow: the workflow-story deliverable from first stage to read
     expect(s().actingAsPersonId).toBe(RL);
     decideNext(`Confirm as ${as('UX Design Lead', UX)}`);
     expect(a.moveStage(TD, 'forward', PM).ok).toBe(false); // the gate is not approved yet
+    // G7: the gate needs the requirements validated first (Pass or Conditional pass).
+    expect(a.approveReview(TD, 'ideation-requirements', 'product-manager', PM)).toEqual({
+      ok: false,
+      reason: 'The Product Manager cannot approve the Ideation & Requirements gate: no requirements validation is recorded. It needs a Pass or Conditional pass first.',
+    });
+    expect(s().audit.at(-1)?.details.code).toBe('evidence-required');
+    const rvFailed = must(a.recordEvidence({ deliverableId: TD, kind: 'requirements-validation', result: 'fail', title: 'Requirements validation', recordedById: PM, simulated: false })).evidenceId;
+    const afterFail = a.approveReview(TD, 'ideation-requirements', 'product-manager', PM);
+    expect(afterFail.ok).toBe(false);
+    if (!afterFail.ok) expect(afterFail.reason).toMatch(/the latest requirements validation \(.+\) is fail\. It needs a Pass or Conditional pass first\.$/);
+    expect(s().data.evidence.find((e) => e.id === rvFailed)?.stageId).toBe('ideation-requirements');
+    expect(a.recordEvidence({ deliverableId: TD, kind: 'requirements-validation', result: 'conditional', title: 'Requirements validation', recordedById: PM, simulated: false })).toEqual({ ok: false, reason: 'A conditional pass needs its conditions.' });
+    expect(a.recordEvidence({ deliverableId: TD, kind: 'design-review', result: 'conditional', title: 'Design review', conditions: 'x', recordedById: PM, simulated: false }).ok).toBe(false);
+    const cond = must(a.recordEvidence({ deliverableId: TD, kind: 'requirements-validation', result: 'conditional', title: 'Requirements validation', conditions: 'Name the desk owner for each filter.', recordedById: PM, simulated: false })).evidenceId;
+    expect(s().data.evidence.find((e) => e.id === cond)).toMatchObject({ result: 'conditional', conditions: 'Name the desk owner for each filter.' });
     decideNext(`Approve the gate as ${as('Product Manager', PM)}`);
     expect(s().actingAsPersonId).toBe(PM);
     expect(view().nextReview).toBeNull();

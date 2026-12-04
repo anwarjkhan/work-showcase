@@ -14,7 +14,6 @@ const NOTE_PHRASES = [
   'not presented as official gates',
   'Scripted agent, no live model',
   'Every slide is printed with',
-  'Placeholder figures, not measured',
   'illustrative for the prototype',
   'Provider: scripted, no external call',
   'not a language model. A named human',

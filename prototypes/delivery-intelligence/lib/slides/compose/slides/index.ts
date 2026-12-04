@@ -13,6 +13,7 @@ import { nodeDeliverables, nodeDisagreements, nodeOverview, nodePlan, nodeRisks 
 import { outcomeCriteria, outcomeEvidence, outcomeSummary, outcomeWork } from './outcome';
 import { portfolioDisagreements, portfolioHeadline, portfolioProgrammes, portfolioRag, portfolioStages } from './portfolio';
 import { portfolioBrief, portfolioFindings, portfolioHubs, portfolioQuarter } from './portfolio-more';
+import { roleQueue } from './roles';
 
 export const BUILDERS: Readonly<Record<SlideKind, SlideBuilder>> = {
   cover,
@@ -29,6 +30,7 @@ export const BUILDERS: Readonly<Record<SlideKind, SlideBuilder>> = {
   'portfolio-quarter': portfolioQuarter,
   'portfolio-hubs': portfolioHubs,
   'portfolio-brief': portfolioBrief,
+  'role-queue': roleQueue,
   'node-overview': nodeOverview,
   'node-deliverables': nodeDeliverables,
   'node-plan': nodePlan,

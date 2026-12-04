@@ -9,7 +9,8 @@ import { ProvenanceBadge } from '@/components/shell';
 import { DemoNote, Badge, Button, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { usePortfolioIndex } from '@/lib/store';
-import type { EvidenceKind, Outcome } from '@/lib/types';
+import { CONDITIONAL_PASS_KINDS } from '@/lib/config/pdlc';
+import type { CoreRole, EvidenceKind, Outcome } from '@/lib/types';
 import { BeatHeader, HeldBadge, ResultBadge } from './bits';
 import { useTarget, useWorkflow } from './context';
 import { formatStamp, heldState, SYSTEM_FED_KINDS } from './model';
@@ -70,7 +71,12 @@ export function EvidencePanel() {
 }
 
 function EvidenceRow({ item }: { item: StageView['evidence'][number] }) {
-  const { id, deliverable, measures, actions, act, actingAs, personName } = useWorkflow();
+  const { id, deliverable, measures, actions, act, actingAs, actorFor, personName, view } = useWorkflow();
+  const [conditional, setConditional] = useState(false);
+  const [conditions, setConditions] = useState('');
+  const canBeConditional = CONDITIONAL_PASS_KINDS.includes(item.kind);
+  const cur = view.stages.find((s) => s.current);
+  const gateRole = cur ? (Object.entries(cur.definition.evidenceRequiredBefore ?? {}).find(([, k]) => k === item.kind)?.[0] as CoreRole | undefined) : undefined;
   const required = measures.readiness.requiredEvidence.includes(item.kind);
   const held = measures.readiness.held.find((h) => h.kind === item.kind);
   const e = item.latest;
@@ -78,15 +84,16 @@ function EvidenceRow({ item }: { item: StageView['evidence'][number] }) {
   const passT = useTarget(systemFed ? `simulate:${item.kind}:pass` : `record:${item.kind}`);
   const failT = useTarget(`simulate:${item.kind}:fail`);
 
-  const record = (result: 'pass' | 'fail') =>
+  const record = (result: 'pass' | 'fail' | 'conditional') =>
     act(() =>
       actions.recordEvidence({
         deliverableId: id,
         kind: item.kind,
         result,
         title: titleFor(item.kind, deliverable.ref, Boolean(e)),
-        recordedById: actingAs,
+        recordedById: result === 'pass' ? actorFor(systemFed ? `simulate:${item.kind}:pass` : `record:${item.kind}`) : actingAs,
         simulated: systemFed,
+        ...(result === 'conditional' ? { conditions } : {}),
       }),
     );
 
@@ -98,7 +105,13 @@ function EvidenceRow({ item }: { item: StageView['evidence'][number] }) {
           {required ? (held ? <HeldBadge state={held.state} /> : <ResultBadge result={item.result} />) : <ResultBadge result={item.result} />}
         </span>
       </div>
-      <div className="text-[11px] text-fg-subtle">{required ? `Required for ${terms.riskTiers[deliverable.riskTier]}` : `Not required for ${terms.riskTiers[deliverable.riskTier]}; recorded when the review asks for it`}</div>
+      <div className="text-[11px] text-fg-subtle">
+        {gateRole
+          ? `Needed before the ${terms.coreRoles[gateRole]}'s gate at every risk tier: ${lower(terms.evidenceResults.pass)}, ${lower(terms.evidenceResults.conditional)} or ${lower(terms.evidenceResults.fail)}`
+          : required
+            ? `Required for ${terms.riskTiers[deliverable.riskTier]}`
+            : `Not required for ${terms.riskTiers[deliverable.riskTier]}; recorded when the review asks for it`}
+      </div>
       {e ? (
         <div className="flex flex-col gap-1 rounded-sm bg-surface-2 px-2 py-1.5 text-[11.5px]">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -110,6 +123,11 @@ function EvidenceRow({ item }: { item: StageView['evidence'][number] }) {
             {terms.systems[e.source]} <span className="font-mono">{e.sourceRef}</span> · {formatStamp(e.observedAt)}
             {e.recordedById ? ` · recorded by ${personName(e.recordedById)}` : ''}
           </div>
+          {e.result === 'conditional' && e.conditions ? (
+            <div className="text-status-amber-fg" data-testid={`evidence-conditions-${item.kind}`}>
+              Conditions: {e.conditions}
+            </div>
+          ) : null}
           {held?.state === 'stale' ? (
             <div className="text-status-amber-fg">
               Stale: the work it covers changed {held.workChangedAt ? formatStamp(held.workChangedAt) : 'after it was observed'}
@@ -135,8 +153,13 @@ function EvidenceRow({ item }: { item: StageView['evidence'][number] }) {
         ) : (
           <>
             <Button size="sm" variant="secondary" icon={<PenLine />} onClick={() => record('pass')} {...passT}>
-              Record {lower(terms.evidenceKinds[item.kind])}
+              {canBeConditional ? `Record: ${lower(terms.evidenceResults.pass)}` : `Record ${lower(terms.evidenceKinds[item.kind])}`}
             </Button>
+            {canBeConditional ? (
+              <Button size="sm" variant="ghost" onClick={() => setConditional((v) => !v)} aria-expanded={conditional} data-testid={`evidence-conditional-${item.kind}`}>
+                {terms.evidenceResults.conditional}
+              </Button>
+            ) : null}
             <Button size="sm" variant="ghost" onClick={() => record('fail')}>
               Record as failed
             </Button>
@@ -144,6 +167,38 @@ function EvidenceRow({ item }: { item: StageView['evidence'][number] }) {
           </>
         )}
       </div>
+      {conditional ? (
+        <form
+          className="flex flex-col gap-1.5"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (record('conditional').ok) {
+              setConditional(false);
+              setConditions('');
+            }
+          }}
+        >
+          <label className="text-[11.5px] text-fg-muted" htmlFor={`cond-${item.kind}`}>
+            Conditions (required; kept on the record)
+          </label>
+          <textarea
+            id={`cond-${item.kind}`}
+            data-testid={`evidence-conditions-input-${item.kind}`}
+            value={conditions}
+            onChange={(ev) => setConditions(ev.target.value)}
+            rows={2}
+            className={cx('w-full resize-none rounded-md border border-line-strong bg-surface px-2 py-1.5 text-[12.5px] text-fg', FOCUS_RING)}
+          />
+          <div className="flex gap-2">
+            <Button size="sm" type="submit" variant="secondary" disabledReason={conditions.trim() ? undefined : `A ${lower(terms.evidenceResults.conditional)} needs its conditions.`}>
+              Record {lower(terms.evidenceResults.conditional)}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setConditional(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : null}
     </li>
   );
 }
@@ -154,6 +209,8 @@ function titleFor(kind: EvidenceKind, ref: string, again: boolean): string {
       return again ? `${ref} regression suite (rerun)` : `${ref} regression suite`;
     case 'requirements-sign-off':
       return 'Requirements signed off';
+    case 'requirements-validation':
+      return again ? 'Requirements validated again' : 'Requirements validated';
     case 'design-review':
       return 'Design review held';
     case 'control-assessment':

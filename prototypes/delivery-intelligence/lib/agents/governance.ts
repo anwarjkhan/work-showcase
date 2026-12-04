@@ -14,15 +14,21 @@
  *       Product Manager's gate decision last (checkReviewDecision). One person may
  *       hold two core roles on a deliverable (owner decision, 4 Dec 2026) and then
  *       decides both roles' reviews, each in its turn.
+ *   G7  Governance mode and requirements validation (proposal change 5): only the
+ *       Product Manager sets a deliverable's governance mode and only the In-Business
+ *       Risk Lead advises on it (checkGovernanceModeChange). A review listed in the
+ *       stage's `evidenceRequiredBefore` (the Ideation & Requirements gate) needs that
+ *       evidence held with a Pass or Conditional pass first (checkReviewDecision).
  * Every check returns a refusal sentence for the UI instead of throwing.
  */
-import { GATE_ROLE, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
+import { GOVERNANCE_MODES } from '@/lib/config/governance-modes';
+import { GATE_ROLE, isPassing, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
 import { RISK_TIER_POLICIES, autonomyFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import { coreRoleHolder } from '@/lib/engine/core-team';
 import { indexPortfolio } from '@/lib/store/indexes';
 import { resolveRef } from './refs';
-import type { AutonomyCeiling, CoreRole, PdlcStageId, PortfolioData, ProposalStatus, ProposedChange, ProposedChangeSpec, RiskTier } from '@/lib/types';
+import type { AutonomyCeiling, CoreRole, Evidence, EvidenceKind, GovernanceMode, PdlcStageId, PortfolioData, ProposalStatus, ProposedChange, ProposedChangeSpec, RiskTier } from '@/lib/types';
 
 export type Check = { ok: true } | { ok: false; reason: string; code: GovernanceCode };
 
@@ -35,6 +41,7 @@ export type GovernanceCode =
   | 'not-role-holder'
   | 'role-unfilled'
   | 'review-out-of-order'
+  | 'evidence-required'
   | 'not-acceptance-owner';
 
 /** The rules as sentences, for the Agent centre and About screens. */
@@ -47,6 +54,10 @@ export const GOVERNANCE_RULES: { id: string; text: string }[] = [
   {
     id: 'G6',
     text: `Every pod has its ${terms.coreTeam.name}: ${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}. Only the person holding a role decides that role's reviews, in order; the ${terms.coreRoles['product-manager']} takes the gate decision last at every stage. One person may hold two core roles and then decides each in its turn.`,
+  },
+  {
+    id: 'G7',
+    text: `Only the ${terms.coreRoles['product-manager']} sets a deliverable's ${terms.governanceMode.name.toLowerCase()}, advised by the ${terms.coreRoles['risk-lead']}. The ${terms.coreRoles['product-manager']} cannot approve the Ideation & Requirements gate until the requirements validation is recorded as Pass or Conditional pass.`,
   },
 ];
 
@@ -173,5 +184,56 @@ export function checkReviewDecision(data: PortfolioData, deliverableId: string, 
   }
   const waiting = waitingOnSentence(data, deliverableId, stageId, roleId);
   if (waiting) return { ok: false, code: 'review-out-of-order', reason: waiting };
+  if (decision === 'approve') {
+    const needed = checkEvidenceBeforeReview(data, deliverableId, stageId, roleId);
+    if (!needed.ok) return needed;
+  }
+  return { ok: true };
+}
+
+/** Latest record of a kind for a deliverable (by observed time, then id). */
+function latestOfKind(data: PortfolioData, deliverableId: string, kind: EvidenceKind): Evidence | null {
+  let best: Evidence | null = null;
+  for (const e of data.evidence) {
+    if (e.deliverableId !== deliverableId || e.kind !== kind) continue;
+    if (!best || e.observedAt > best.observedAt || (e.observedAt === best.observedAt && e.id > best.id)) best = e;
+  }
+  return best;
+}
+
+/**
+ * G7: evidence the stage requires before this review (`evidenceRequiredBefore`) must be
+ * held, and its latest record must be a Pass or a Conditional pass.
+ */
+export function checkEvidenceBeforeReview(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole): Check {
+  const kind = stageDefinition(stageId).evidenceRequiredBefore?.[roleId];
+  if (!kind) return { ok: true };
+  const latest = latestOfKind(data, deliverableId, kind);
+  if (latest && isPassing(latest.result)) return { ok: true };
+  const what = terms.evidenceKinds[kind].toLowerCase();
+  const who = roleId === GATE_ROLE ? `The ${terms.coreRoles[roleId]} cannot approve the ${stageDefinition(stageId).name} gate` : `The ${terms.coreRoles[roleId]} review cannot be confirmed`;
+  const state = !latest ? `no ${what} is recorded` : `the latest ${what} (${latest.sourceRef}) is ${terms.evidenceResults[latest.result].toLowerCase()}`;
+  return { ok: false, code: 'evidence-required', reason: `${who}: ${state}. It needs a ${terms.evidenceResults.pass} or ${terms.evidenceResults.conditional} first.` };
+}
+
+/**
+ * G7: setting the governance mode (the Product Manager) or advising on it (the
+ * In-Business Risk Lead), by the named person holding that seat on the deliverable.
+ */
+export function checkGovernanceModeChange(data: PortfolioData, deliverableId: string, kind: 'set' | 'advise', personId: string | null | undefined, mode: GovernanceMode): Check {
+  const verb = kind === 'set' ? `set a ${terms.governanceMode.name.toLowerCase()}` : `advise on a ${terms.governanceMode.name.toLowerCase()}`;
+  const who = requirePerson(data, personId, verb);
+  if (!who.ok) return who;
+  const idx = indexPortfolio(data);
+  const d = idx.deliverables.get(deliverableId);
+  if (!d) return { ok: false, code: 'not-role-holder', reason: 'That deliverable does not exist.' };
+  if (!GOVERNANCE_MODES[mode]) return { ok: false, code: 'not-role-holder', reason: `${String(mode)} is not a ${terms.governanceMode.name.toLowerCase()}.` };
+  const roleId: CoreRole = kind === 'set' ? 'product-manager' : 'risk-lead';
+  const holder = coreRoleHolder(d, roleId);
+  if (!holder) return { ok: false, code: 'role-unfilled', reason: `${d.ref} has no ${terms.coreRoles[roleId]} named, so nobody can ${verb} until one joins the ${terms.coreTeam.name}.` };
+  if (holder !== personId) {
+    const name = (id: string) => idx.people.get(id)?.name ?? id;
+    return { ok: false, code: 'not-role-holder', reason: `Only the ${terms.coreRoles[roleId]} of ${d.ref}, ${name(holder)}, can ${verb} for it; ${name(personId as string)} cannot.` };
+  }
   return { ok: true };
 }

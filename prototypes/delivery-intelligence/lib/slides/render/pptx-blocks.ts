@@ -8,7 +8,7 @@
  */
 import type PptxGenJS from 'pptxgenjs';
 import type { Block, CanvasParagraph, Cell, MeasureView, ReadinessView, Tone } from '@/lib/slides/types';
-import { estimateLines, measuresStacked, ragChipWidth } from './layout';
+import { estimateLines, KPI_CAPTION_LINE, KPI_GAP, KPI_PAD, measuresStacked, ragChipWidth } from './layout';
 import {
   CHART_PALETTE,
   COLOURS,
@@ -100,32 +100,46 @@ function rows(rect: Rect, n: number, gap: number): Rect[] {
 // kpis, measures, rag-pair
 // ---------------------------------------------------------------------------
 
+/** `text` cut at a word, with an ellipsis, to at most `lines` lines of `size` pt in `width` inches. */
+function fitLines(text: string, width: number, size: number, lines: number): string {
+  if (estimateLines(text, width, size) <= lines) return text;
+  const words = text.split(' ');
+  while (words.length > 1 && estimateLines(`${words.join(' ')}\u2026`, width, size) > lines) words.pop();
+  return `${words.join(' ').replace(/[\s,;:\u00B7-]+$/, '')}\u2026`;
+}
+
 /**
- * One stat tile: label (with the status word beside it when it fits), value
- * sized to fit one line, then caption (led by the status word when it did not
- * fit beside the label).
+ * One stat tile: label on one line (with the status word beside it when it
+ * fits), value sized to fit one line (with the status word beside it when it
+ * did not fit by the label), then the caption, cut to the lines the tile has.
+ * Checked slide by slide in PowerPoint (B11): nothing may spill out of the tile.
  */
 function statTile(ctx: DrawContext, slide: Slide, r: Rect, label: string, value: string, caption: string | undefined, tone: Tone | undefined) {
   tile(ctx, slide, r, tone);
-  const pad = 0.18;
-  const inner = { x: r.x + pad, w: r.w - 2 * pad };
+  const inner = { x: r.x + KPI_PAD, w: r.w - 2 * KPI_PAD };
   const status = toneLabel(tone);
   const toneFg = tone && isStatusTone(tone) ? TONES[tone].fg : COLOURS.ink;
+  const statusW = textWidth(status, TYPE.label) + 0.1;
   // A value that already leads with the status glyph (readiness state, not computable) carries its own status.
   const own = Boolean(status) && value.startsWith(TONES[tone!].glyph);
   const beside = Boolean(status) && !own && statusBesideLabel(label, status, inner.w);
-  const statusW = beside ? textWidth(status, TYPE.label) + 0.1 : 0;
-  addText(slide, label, { ...inner, y: r.y + 0.1, w: inner.w - statusW, h: 0.3 }, { fontSize: TYPE.label, color: COLOURS.muted });
+  const valueSize = tileValueSize(value, inner.w);
+  const byValue = Boolean(status) && !own && !beside && textWidth(value, valueSize) + statusW + 0.15 <= inner.w;
+  const labelW = inner.w - (beside ? statusW : 0);
+  addText(slide, fitLines(label, labelW, TYPE.label, 1), { ...inner, y: r.y + 0.1, w: labelW, h: 0.3 }, { fontSize: TYPE.label, color: COLOURS.muted });
   if (beside) addText(slide, status, { x: inner.x + inner.w - statusW, y: r.y + 0.1, w: statusW, h: 0.3 }, { fontSize: TYPE.label, bold: true, color: toneFg, align: 'right' });
-  addText(slide, value, { ...inner, y: r.y + 0.4, h: 0.5 }, { fontFace: FONTS.heading, fontSize: tileValueSize(value, inner.w), bold: true, color: toneFg, valign: 'middle' });
+  addText(slide, value, { ...inner, y: r.y + 0.4, h: 0.5, w: inner.w - (byValue ? statusW : 0) }, { fontFace: FONTS.heading, fontSize: valueSize, bold: true, color: toneFg, valign: 'middle' });
+  if (byValue) addText(slide, status, { x: inner.x + inner.w - statusW, y: r.y + 0.4, w: statusW, h: 0.5 }, { fontSize: TYPE.label, bold: true, color: toneFg, align: 'right', valign: 'middle' });
+  const lead = status && !own && !beside && !byValue ? (caption ? `${status} \u00B7 ` : status) : '';
+  const room = Math.max(1, Math.floor((r.h - 0.97 + 0.02) / KPI_CAPTION_LINE));
   const runs: Run[] = [];
-  if (status && !own && !beside) runs.push({ text: caption ? `${status} \u00B7 ` : status, options: { bold: true, color: toneFg } });
-  if (caption) runs.push({ text: caption, options: { color: COLOURS.muted } });
-  if (runs.length) addText(slide, runs, { ...inner, y: r.y + 0.92, h: Math.max(0.25, r.h - 0.97) }, { fontSize: TYPE.caption });
+  if (lead) runs.push({ text: lead, options: { bold: true, color: toneFg } });
+  if (caption) runs.push({ text: fitLines(`${lead}${caption}`, inner.w, TYPE.caption, room).slice(lead.length), options: { color: COLOURS.muted } });
+  if (runs.length) addText(slide, runs, { ...inner, y: r.y + 0.92, h: Math.max(0.25, r.h - 0.97) }, { fontSize: TYPE.caption, valign: 'top' });
 }
 
 function drawKpis(ctx: DrawContext, slide: Slide, b: BlockOf<'kpis'>, rect: Rect) {
-  const tiles = columns(rect, b.items.length, 0.2);
+  const tiles = columns(rect, b.items.length, KPI_GAP);
   b.items.forEach((item, i) => statTile(ctx, slide, tiles[i]!, item.label, item.value, item.caption, item.tone));
 }
 
@@ -321,8 +335,8 @@ function drawStageRail(ctx: DrawContext, slide: Slide, b: BlockOf<'stage-rail'>,
     });
     const runs: Run[] = [
       { text: `${i + 1}. ${stage.name}`, options: { bold: true, fontSize: TYPE.label, color: fg, breakLine: true } },
-      { text: stateWord, options: { fontSize: TYPE.caption, bold: current, color: current ? 'BFD3FF' : fg, breakLine: true } },
-      { text: stage.detail, options: { fontSize: TYPE.caption, color: current ? 'DCE6FA' : COLOURS.muted } },
+      { text: stateWord, options: { fontSize: TYPE.caption, bold: current, color: current ? 'BFD3FF' : fg, breakLine: Boolean(stage.detail) } },
+      ...(stage.detail ? [{ text: stage.detail, options: { fontSize: TYPE.caption, color: current ? 'DCE6FA' : COLOURS.muted } }] : []),
     ];
     addText(slide, runs, { x: r.x + 0.1, y: r.y + 0.08, w: r.w - 0.2, h: r.h - 0.16 - chipH }, { paraSpaceAfter: 3 });
     if (stage.movedBackFrom) {
@@ -455,7 +469,7 @@ function drawBullets(_ctx: DrawContext, slide: Slide, b: BlockOf<'bullets'>, rec
     return {
       text: item.text,
       options: {
-        bullet: code ? { characterCode: code, indent: 18 } : { indent: 18 },
+        bullet: b.start !== undefined ? { type: 'number', numberType: 'arabicPeriod', numberStartAt: b.start, indent: 22 } : code ? { characterCode: code, indent: 18 } : { indent: 18 },
         color: tone ? tone.fg : COLOURS.body,
         breakLine: i < b.items.length - 1,
         paraSpaceAfter: 6,

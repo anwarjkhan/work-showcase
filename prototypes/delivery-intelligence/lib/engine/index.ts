@@ -4,7 +4,7 @@
  *
  * `computeAll(data, clock)` is the contract the store calls on load and after
  * every data change. It indexes the snapshot once (buildContext), computes the
- * three independent measures, runs rules R1 to R16, derives evidence-based RAG
+ * three independent measures, runs rules R1 to R17, derives evidence-based RAG
  * beside the reported RAG, rolls up the hierarchy and builds the plan model.
  *
  * Helpers for screens and agents are re-exported below: plan windows and bar

@@ -1,12 +1,16 @@
 'use client';
 
-import { CheckCircle2, UserRoundX, UsersRound, Clock3 } from 'lucide-react';
+import { CheckCircle2, UserRoundX, UsersRound, Clock3, TriangleAlert } from 'lucide-react';
+import Link from 'next/link';
 import { DemoNote, Avatar, Badge, Card, EmptyState } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
+import { GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-modes';
+import { hrefs } from '@/lib/config/routes';
 import { CORE_ROLE_SUMMARY, GATE_ROLE } from '@/lib/config/pdlc';
 import { StackedBar, chartColor } from '@/components/charts';
 import { terms } from '@/lib/config/terminology';
 import { AGENT_CATALOGUE } from '@/lib/agents';
+import type { GovernanceMode } from '@/lib/types';
 import type { CoreSeatRow, CoreSeatStatus, DeliverableModel } from './model';
 import { RecordChip } from './records';
 
@@ -77,12 +81,56 @@ function CoreFourPanel({ model }: { model: DeliverableModel }) {
   );
 }
 
+/** Governance mode (proposal change 5): read here; set on the workflow page by the Product Manager, advised by the Risk Lead. */
+function GovernancePanel({ model }: { model: DeliverableModel }) {
+  const d = model.deliverable;
+  const g = d.governance ?? null;
+  const name = (id: string) => model.ctx.idx.people.get(id)?.name ?? id;
+  const label = (m: GovernanceMode) => GOVERNANCE_MODES[m].label;
+  const flagged = g ? relaxedOnFlaggedTier(g.mode, d.riskTier) : false;
+  return (
+    <Card
+      level={4}
+      padding="sm"
+      eyebrow={`Set by the ${terms.coreRoles['product-manager']}, advised by the ${terms.coreRoles['risk-lead']}`}
+      title={`${terms.governanceMode.name}: ${g ? label(g.mode) : terms.governanceMode.notSet}`}
+      description={g ? GOVERNANCE_MODES[g.mode].summary : `No ${terms.governanceMode.name.toLowerCase()} is recorded for ${d.ref}.`}
+    >
+      <div className="flex flex-col gap-1.5 text-xs text-fg-muted" data-testid="pod-governance-mode">
+        {g ? (
+          <>
+            <span>{g.setById ? `Set by ${name(g.setById)}${g.setOn ? ` on ${formatDate(g.setOn)}` : ''}.` : `Not set by a ${terms.coreRoles['product-manager']}.`}</span>
+            <span>
+              {g.advice
+                ? `${terms.governanceMode.advice}: ${label(g.advice.mode)} (${name(g.advice.personId)}, ${formatDate(g.advice.on)})${g.advice.mode !== g.mode ? ', not followed' : ''}.`
+                : `${terms.governanceMode.advice}: none recorded.`}
+            </span>
+          </>
+        ) : null}
+        {flagged && g ? (
+          <span className="inline-flex items-center gap-1.5 font-medium text-status-amber-fg">
+            <TriangleAlert aria-hidden className="size-3.5" />
+            {terms.riskTiers[d.riskTier]} work in {label(g.mode)} governance raises rule R17.
+          </span>
+        ) : null}
+        <span>
+          <Link href={hrefs.workflow(d.id)} className="text-accent hover:underline">
+            Change it on the workflow page
+          </Link>
+          , acting as the {terms.coreRoles['product-manager']}.
+        </span>
+      </div>
+    </Card>
+  );
+}
+
 export function PodTab({ model }: { model: DeliverableModel }) {
   const { pod, members, agents, share } = model;
   if (!pod)
     return (
       <div className="flex flex-col gap-4">
         <CoreFourPanel model={model} />
+        <GovernancePanel model={model} />
         <EmptyState title="No pod is assigned" description="Pod members and agent identities appear here once a pod is set for this deliverable." />
       </div>
     );
@@ -90,6 +138,7 @@ export function PodTab({ model }: { model: DeliverableModel }) {
   return (
     <div className="flex flex-col gap-4">
       <CoreFourPanel model={model} />
+      <GovernancePanel model={model} />
       <Card
         level={4}
         padding="sm"

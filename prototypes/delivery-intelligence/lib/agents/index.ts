@@ -7,7 +7,7 @@
  */
 export { AGENT_CATALOGUE, AGENT_IDS, agentsForStage, crossCuttingAgents, type AgentCatalogueEntry, type AgentIconName } from './catalogue';
 export { AGENTS, AGENT_LIST, getAgent, stageAgentId, acceptsScope, checkScope, runAgent, runScopeOf, runFindings, type RunResult } from './registry';
-export { GOVERNANCE_RULES, ceilingFor, isAutoApplicable, initialStatus, checkApproval, checkRejection, checkReviewDecision, requirePerson, reviewVerb, roleWithHolder, waitingOnSentence, type Check, type GovernanceCode } from './governance';
+export { GOVERNANCE_RULES, ceilingFor, isAutoApplicable, initialStatus, checkApproval, checkRejection, checkReviewDecision, checkEvidenceBeforeReview, checkGovernanceModeChange, requirePerson, reviewVerb, roleWithHolder, waitingOnSentence, type Check, type GovernanceCode } from './governance';
 export { applyPatch, isEditable, EDITABLE_FIELDS, type PatchResult } from './patches';
 export { playbackAt, playbackDuration, stepTimeline, type PlaybackView, type PlayState, type StepTiming } from './playback';
 export { scriptedProvider, activeProvider } from './provider';

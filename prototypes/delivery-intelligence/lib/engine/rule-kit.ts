@@ -1,5 +1,5 @@
 /**
- * Shared shape for rules R1 to R16: each rule is a pure function of the engine
+ * Shared shape for rules R1 to R17: each rule is a pure function of the engine
  * context (and the measures where it needs them) returning findings with a
  * deterministic id, the configured severity and the records that prove it.
  */

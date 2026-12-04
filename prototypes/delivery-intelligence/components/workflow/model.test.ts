@@ -112,6 +112,9 @@ describe('guided next step', () => {
     const firstGate = labels.findIndex((l) => l.startsWith('Approve the gate as'));
     expect(labels.slice(0, firstGate).filter((l) => l.startsWith('Confirm as')).length).toBe(2);
     expect(labels[firstGate]).toBe(`Approve the gate as ${terms.coreRoles['product-manager']} (Anwar Khan)`);
+    // The requirements validation is recorded, as the Product Manager, just before the first gate (G7).
+    expect(labels[firstGate - 1]).toBe(`Record the requirements validation as Anwar Khan, the ${terms.coreRoles['product-manager']}`);
+    expect(labels.filter((l) => l.startsWith('Record the requirements validation'))).toHaveLength(1);
 
     const history = buildHistory({ data: s().data, deliverableId: TD, run: s().data.pdlcRuns.find((x) => x.deliverableId === TD), audit: s().audit, proposals: s().proposals });
     expect(history.some((h) => h.kind === 'move-back' && h.detail)).toBe(true);

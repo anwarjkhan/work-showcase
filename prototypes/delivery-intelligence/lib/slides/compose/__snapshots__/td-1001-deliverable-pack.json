@@ -76,27 +76,28 @@
             "type": "bullets",
             "items": [
               {
-                "text": "1. Verdict"
+                "text": "Verdict"
               },
               {
-                "text": "2. Readiness evidence"
+                "text": "Readiness evidence"
               },
               {
-                "text": "3. Outcomes"
+                "text": "Outcomes"
               },
               {
-                "text": "4. Why the evidence says this"
+                "text": "Why the evidence says this"
               },
               {
-                "text": "5. Plan"
+                "text": "Plan"
               },
               {
-                "text": "6. Risks, issues and dependencies"
+                "text": "Risks, issues and dependencies"
               },
               {
-                "text": "7. Lifecycle position"
+                "text": "Lifecycle position"
               }
-            ]
+            ],
+            "start": 1
           }
         },
         {
@@ -105,24 +106,25 @@
             "type": "bullets",
             "items": [
               {
-                "text": "8. Pod"
+                "text": "Pod"
               },
               {
-                "text": "9. How it maps to Jira"
+                "text": "How it maps to Jira"
               },
               {
-                "text": "10. Weekly status"
+                "text": "Weekly status"
               },
               {
-                "text": "11. Decisions and next steps"
+                "text": "Decisions and next steps"
               },
               {
-                "text": "12. How to read these measures"
+                "text": "How to read these measures"
               },
               {
-                "text": "13. Records cited"
+                "text": "Records cited"
               }
-            ]
+            ],
+            "start": 8
           }
         }
       ],
@@ -1300,16 +1302,12 @@
               },
               {
                 "header": "Title",
-                "width": 0.98,
-                "maxChars": 16
+                "width": 2.11,
+                "maxChars": 39
               },
               {
                 "header": "Severity",
                 "width": 1.21
-              },
-              {
-                "header": "Owner",
-                "width": 1.13
               },
               {
                 "header": "Age",
@@ -1321,34 +1319,31 @@
               [
                 "CCR-R-07",
                 "Risk",
-                "Stressed market…",
+                "Stressed market data arrives late from…",
                 {
                   "text": "High",
                   "tone": "amber"
                 },
-                "Priya Raman",
                 "49d"
               ],
               [
                 "CCR-R-04",
                 "Assumption",
-                "Scenario librar…",
+                "Scenario library stays frozen until qu…",
                 {
                   "text": "Medium",
                   "tone": "neutral"
                 },
-                "Imogen Pemberton",
                 "55d"
               ],
               [
                 "CCR-R-11",
                 "Issue",
-                "Break volumes a…",
+                "Break volumes above the agreed review…",
                 {
                   "text": "Medium",
                   "tone": "neutral"
                 },
-                "Rosalind Mercado",
                 "14d"
               ]
             ],
@@ -1409,7 +1404,7 @@
           }
         }
       ],
-      "notes": "TD-1001 has 3 open RAID items and 1 late or blocked dependency. Age counts days since each item was raised.\n\nRecords: TD-1001, CCR-R-07, CCR-R-04, CCR-R-11, CCR-R-07, CCR-106\n\nShortened on the slide:\n- Stressed market data arrives late from the Singapore data hub\n- Scenario library stays frozen until quarter-end\n- Break volumes above the agreed review capacity for risk users (mitigating)\n- Stressed market-data extract for scenario reconciliation\n- Collateral dispute log feeding exposure adjustments",
+      "notes": "TD-1001 has 3 open RAID items and 1 late or blocked dependency. Age counts days since each item was raised.\n\nRecords: TD-1001, CCR-R-07, CCR-R-04, CCR-R-11, CCR-R-07, CCR-106\n\nOwners:\n- CCR-R-07: Priya Raman\n- CCR-R-04: Imogen Pemberton\n- CCR-R-11: Rosalind Mercado\n\nShortened on the slide:\n- Stressed market data arrives late from the Singapore data hub\n- Scenario library stays frozen until quarter-end\n- Break volumes above the agreed review capacity for risk users (mitigating)\n- Stressed market-data extract for scenario reconciliation\n- Collateral dispute log feeding exposure adjustments",
       "citations": [
         {
           "ref": {
@@ -1487,7 +1482,7 @@
                 "stageId": "ideation-requirements",
                 "name": "Ideation & Requirements",
                 "state": "done",
-                "detail": "Approved by Jordan Ellis, Rhys Sorensen, Anwar Khan · 1 record"
+                "detail": "Approved by Jordan Ellis, Rhys Sorensen, Anwar Khan · 2 records"
               },
               {
                 "stageId": "design-specifications",
@@ -1505,13 +1500,13 @@
                 "stageId": "build-test-validate",
                 "name": "Build, Test & Validate",
                 "state": "current",
-                "detail": "Current · Tech Lead pending (Imogen Pemberton); PM pending (Anwar Khan)"
+                "detail": "Tech Lead pending (Imogen Pemberton); PM pending (Anwar Khan)"
               },
               {
                 "stageId": "delivery-launch",
                 "name": "Delivery & Launch",
                 "state": "not-started",
-                "detail": "Not started"
+                "detail": ""
               }
             ]
           }
@@ -1545,7 +1540,7 @@
                 "Ideation & Requirements",
                 "Approved",
                 "Risk Lead and UX Lead confirmed; gate approved by Anwar Khan",
-                "Requirements sign-off: pass"
+                "Requirements validation: pass; Requirements sign-off: pass"
               ],
               [
                 "Design & Specifications",
@@ -1575,7 +1570,7 @@
           }
         }
       ],
-      "notes": "TD-1001 in Build, Test & Validate; Tech Lead pending. Moving to Delivery & Launch needs the Tech Lead to confirm the technical validation (pending) and the Product Manager to approve the stage gate (pending).\n\nRecords: TD-1001, DOC-1120, DOC-1138, RUN-5521, DOC-118\n\nShortened on the slide:\n- Tech Lead not requested (Imogen Pemberton); PM not requested (Anwar Khan)\n- Business acceptance: pass; Release checklist: missing; Test result: fail",
+      "notes": "TD-1001 in Build, Test & Validate; Tech Lead pending. Moving to Delivery & Launch needs the Tech Lead to confirm the technical validation (pending) and the Product Manager to approve the stage gate (pending).\n\nRecords: TD-1001, RV-2101, DOC-1120, DOC-1138, RUN-5521, DOC-118\n\nShortened on the slide:\n- Tech Lead not requested (Imogen Pemberton); PM not requested (Anwar Khan)\n- Business acceptance: pass; Release checklist: missing; Test result: fail",
       "citations": [
         {
           "ref": {
@@ -1584,6 +1579,14 @@
           },
           "label": "TD-1001",
           "system": "Portfolio system"
+        },
+        {
+          "ref": {
+            "kind": "evidence",
+            "id": "ev-rv-td-1001"
+          },
+          "label": "RV-2101",
+          "system": "Document store"
         },
         {
           "ref": {
@@ -1714,9 +1717,9 @@
                 "value": "2"
               },
               {
-                "label": "Agent share of items",
+                "label": "Agent share",
                 "value": "4%",
-                "caption": "1 of 23 items assigned to agents"
+                "caption": "1 of 23 items"
               }
             ]
           }
@@ -1799,7 +1802,7 @@
           }
         }
       ],
-      "notes": "TD-1001 has its full Core Four, four different people, all in place before work started. Counterparty risk analytics in London delivers TD-1001. Agents carry 1 of 23 items; each agent identity has a named accountable owner.\n\nRecords: TD-1001",
+      "notes": "TD-1001 has its full Core Four, four different people, all in place before work started. TD-1001 runs in Standard governance, set by the Product Manager (Anwar Khan), as the In-Business Risk Lead advised. Counterparty risk analytics in London delivers TD-1001. Agents carry 1 of 23 items; each agent identity has a named accountable owner.\n\nRecords: TD-1001",
       "citations": [
         {
           "ref": {
@@ -2380,7 +2383,7 @@
         "kind": "deliverable",
         "deliverableId": "td-1001"
       },
-      "title": "Records cited: 38",
+      "title": "Records cited: 39",
       "subtitle": "IR-2027-001 › Counterparty Credit Risk Modernisation › TD-1001",
       "layout": "table",
       "blocks": [
@@ -2391,12 +2394,12 @@
             "columns": [
               {
                 "header": "Record",
-                "width": 2.56,
+                "width": 2.54,
                 "maxChars": 30
               },
               {
                 "header": "Type",
-                "width": 2.31
+                "width": 2.41
               },
               {
                 "header": "System",
@@ -2404,7 +2407,7 @@
               },
               {
                 "header": "Title",
-                "width": 5.72,
+                "width": 5.65,
                 "maxChars": 70
               }
             ],
@@ -2474,7 +2477,7 @@
           }
         }
       ],
-      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Stressed exposures reconcile between the risk engine and the reporting layer\n- Stressed exposures agree between the risk engine and the reporting layer within tolerance for all netting sets\n- Differences above tolerance are listed with the netting set and the cause",
+      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RV-2101, RUN-5521\n\nShortened on the slide:\n- Stressed exposures reconcile between the risk engine and the reporting layer\n- Stressed exposures agree between the risk engine and the reporting layer within tolerance for all netting sets\n- Differences above tolerance are listed with the netting set and the cause",
       "citations": [
         {
           "ref": {
@@ -2775,6 +2778,14 @@
         {
           "ref": {
             "kind": "evidence",
+            "id": "ev-rv-td-1001"
+          },
+          "label": "RV-2101",
+          "system": "Document store"
+        },
+        {
+          "ref": {
+            "kind": "evidence",
             "id": "ev-1001-tr"
           },
           "label": "RUN-5521",
@@ -2798,7 +2809,7 @@
         "kind": "deliverable",
         "deliverableId": "td-1001"
       },
-      "title": "Records cited: 38 (continued, 2 of 4)",
+      "title": "Records cited: 39 (continued, 2 of 4)",
       "subtitle": "IR-2027-001 › Counterparty Credit Risk Modernisation › TD-1001",
       "layout": "table",
       "blocks": [
@@ -2809,12 +2820,12 @@
             "columns": [
               {
                 "header": "Record",
-                "width": 2.56,
+                "width": 2.54,
                 "maxChars": 30
               },
               {
                 "header": "Type",
-                "width": 2.31
+                "width": 2.41
               },
               {
                 "header": "System",
@@ -2822,7 +2833,7 @@
               },
               {
                 "header": "Title",
-                "width": 5.72,
+                "width": 5.65,
                 "maxChars": 70
               }
             ],
@@ -2892,7 +2903,7 @@
           }
         }
       ],
-      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Collateral dispute log feeding exposure adjustments (TD-1003 to TD-1001)",
+      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RV-2101, RUN-5521\n\nShortened on the slide:\n- Collateral dispute log feeding exposure adjustments (TD-1003 to TD-1001)",
       "citations": [
         {
           "ref": {
@@ -3193,6 +3204,14 @@
         {
           "ref": {
             "kind": "evidence",
+            "id": "ev-rv-td-1001"
+          },
+          "label": "RV-2101",
+          "system": "Document store"
+        },
+        {
+          "ref": {
+            "kind": "evidence",
             "id": "ev-1001-tr"
           },
           "label": "RUN-5521",
@@ -3216,7 +3235,7 @@
         "kind": "deliverable",
         "deliverableId": "td-1001"
       },
-      "title": "Records cited: 38 (continued, 3 of 4)",
+      "title": "Records cited: 39 (continued, 3 of 4)",
       "subtitle": "IR-2027-001 › Counterparty Credit Risk Modernisation › TD-1001",
       "layout": "table",
       "blocks": [
@@ -3227,12 +3246,12 @@
             "columns": [
               {
                 "header": "Record",
-                "width": 2.56,
+                "width": 2.54,
                 "maxChars": 30
               },
               {
                 "header": "Type",
-                "width": 2.31
+                "width": 2.41
               },
               {
                 "header": "System",
@@ -3240,7 +3259,7 @@
               },
               {
                 "header": "Title",
-                "width": 5.72,
+                "width": 5.65,
                 "maxChars": 70
               }
             ],
@@ -3310,7 +3329,7 @@
           }
         }
       ],
-      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Reconcile stressed potential future exposure between the risk engine and the reporting layer",
+      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RV-2101, RUN-5521\n\nShortened on the slide:\n- Reconcile stressed potential future exposure between the risk engine and the reporting layer",
       "citations": [
         {
           "ref": {
@@ -3611,6 +3630,14 @@
         {
           "ref": {
             "kind": "evidence",
+            "id": "ev-rv-td-1001"
+          },
+          "label": "RV-2101",
+          "system": "Document store"
+        },
+        {
+          "ref": {
+            "kind": "evidence",
             "id": "ev-1001-tr"
           },
           "label": "RUN-5521",
@@ -3634,7 +3661,7 @@
         "kind": "deliverable",
         "deliverableId": "td-1001"
       },
-      "title": "Records cited: 38 (continued, 4 of 4)",
+      "title": "Records cited: 39 (continued, 4 of 4)",
       "subtitle": "IR-2027-001 › Counterparty Credit Risk Modernisation › TD-1001",
       "layout": "table",
       "blocks": [
@@ -3645,12 +3672,12 @@
             "columns": [
               {
                 "header": "Record",
-                "width": 2.56,
+                "width": 2.54,
                 "maxChars": 30
               },
               {
                 "header": "Type",
-                "width": 2.31
+                "width": 2.41
               },
               {
                 "header": "System",
@@ -3658,7 +3685,7 @@
               },
               {
                 "header": "Title",
-                "width": 5.72,
+                "width": 5.65,
                 "maxChars": 70
               }
             ],
@@ -3706,6 +3733,12 @@
                 "Design review of the reconciliation approach"
               ],
               [
+                "RV-2101",
+                "Requirements validation",
+                "Document store",
+                "Requirements validation — Counterparty exposure — stress scenario rec…"
+              ],
+              [
                 "RUN-5521",
                 "Test result",
                 "Test automation",
@@ -3716,7 +3749,7 @@
           }
         }
       ],
-      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RUN-5521\n\nShortened on the slide:\n- Stressed market-data extract for scenario reconciliation (TD-1016 to TD-1001)",
+      "notes": "Every record cited in this deck, by key, with the system it lives in: Portfolio system above the book-of-record boundary, Jira below it.\n\nRecords: OC-1001-1, OC-1001-2, OC-1001-2 acceptance 1, OC-1001-2 acceptance 2, OC-1001-2 acceptance 3, OC-1001-3, OC-1001-3 acceptance 1, OC-1001-3 acceptance 2, OC-1001-4, TD-1001, TD-1001 milestone 19 Mar 2027, TD-1001 milestone 31 Mar 2027, TD-1016, CCR-100, CCR-104, CCR-105, CCR-106, CCR-106, CCR-200, CCR-201, CCR-202, CCR-203, CCR-204, CCR-205, CCR-206, CCR-207, CCR-300, CCR-301, CCR-302, CCR-303, CCR-R-04, CCR-R-07, CCR-R-07, CCR-R-11, DOC-118, DOC-1120, DOC-1138, RV-2101, RUN-5521\n\nShortened on the slide:\n- Stressed market-data extract for scenario reconciliation (TD-1016 to TD-1001)\n- Requirements validation — Counterparty exposure — stress scenario reconci…",
       "citations": [
         {
           "ref": {
@@ -4012,6 +4045,14 @@
             "id": "ev-1001-dr"
           },
           "label": "DOC-1138",
+          "system": "Document store"
+        },
+        {
+          "ref": {
+            "kind": "evidence",
+            "id": "ev-rv-td-1001"
+          },
+          "label": "RV-2101",
           "system": "Document store"
         },
         {

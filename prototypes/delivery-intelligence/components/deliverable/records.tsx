@@ -190,6 +190,7 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
       const items: KeyValueItem[] = [
         { label: 'Kind', value: terms.evidenceKinds[e.kind] },
         { label: 'Result', value: `${terms.evidenceResults[e.result]}${held === 'stale' ? ' (stale)' : ''}` },
+        ...(e.conditions ? [{ label: 'Conditions', value: e.conditions }] : []),
         { label: 'Source', value: `${terms.systems[e.source]}`, hint: e.sourceRef },
         { label: 'Observed', value: age(e.observedAt) },
         { label: 'Recorded by', value: e.recordedById ? <PersonValue person={idx.people.get(e.recordedById)} /> : 'Automated source' },

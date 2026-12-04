@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_STEPS } from '../lib/config/demo-script';
-import { expectClean, open, resetDemo, watch } from './helpers';
+import { expectClean, FLOW, open, resetDemo, watch } from './helpers';
 
 const TOTAL = DEMO_STEPS.length;
 
@@ -29,7 +29,7 @@ async function startDemo(page: Page): Promise<void> {
   await expect(page.getByTestId('demo-overlay')).toBeVisible();
 }
 
-test('guided journey: start, step through all eleven steps by keyboard, exit', async ({ page }) => {
+test('guided journey: start, step through all twelve steps by keyboard, exit', async ({ page }) => {
   const w = watch(page);
   await open(page, '/');
   await expect(page.getByTestId('demo-start')).toHaveText('Start guided demo');
@@ -81,6 +81,26 @@ test('guided demo uses the real reference and title, and screens honour the hash
   await page.getByTestId('demo-list-toggle').click();
   await page.getByTestId('demo-step-list').getByRole('button', { name: /Walk one deliverable through the stages/ }).click();
   await expect(page.getByTestId('demo-point')).toContainText('Limit-monitoring dashboard filters');
+  await expect(page.getByTestId('workflow-screen')).toBeVisible();
+});
+
+test('guided demo: the Core Four step opens the Risk Lead view and hands over to the workflow', async ({ page }) => {
+  await open(page, '/');
+  await startDemo(page);
+  await page.getByTestId('demo-list-toggle').click();
+  await page.getByTestId('demo-step-list').getByRole('button', { name: /Who is waiting on whom/ }).click();
+  const index = DEMO_STEPS.findIndex((s) => s.title === 'Who is waiting on whom');
+  await expectStep(page, index);
+  await expect(page.getByTestId('demo-point')).toContainText('TD-2001');
+  await expect(page.getByTestId('roles-screen')).toHaveAttribute('data-role', 'risk-lead');
+
+  // The deliverable the next step walks through is waiting on the Risk Lead, and a seat gap is listed.
+  const item = page.locator(`[data-testid="role-waiting"] [data-testid="role-item"][data-deliverable="${FLOW}"]`);
+  await expect(item).toHaveCount(1);
+  await expect(page.getByTestId('role-gaps').getByTestId('role-gap')).not.toHaveCount(0);
+
+  await item.getByTestId('open-workflow-as').click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/lifecycle/${FLOW}/`);
   await expect(page.getByTestId('workflow-screen')).toBeVisible();
 });
 

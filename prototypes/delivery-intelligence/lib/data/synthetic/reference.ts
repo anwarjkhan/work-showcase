@@ -8,7 +8,7 @@ import type { AgentId, AgentIdentity, Hub, Person, PersonRole, Pod, Sprint } fro
 import { addDays, SPRINT_COUNT, SPRINT_START, sprintIdForIndex } from './dates';
 import type { Rng } from './random';
 
-export type ProgrammeKey = 'ccr' | 'frtb' | 'ledger' | 'data' | 'stress' | 'limits';
+export type ProgrammeKey = 'ccr' | 'frtb' | 'ledger' | 'data' | 'stress' | 'limits' | 'treasury';
 
 // ---------------------------------------------------------------------------
 // Hubs: 18 delivery hubs on six continents
@@ -301,7 +301,7 @@ export function buildReference(root: Rng): Reference {
 
   const cast: Cast = {
     presenterId: PRESENTER_PERSON_ID,
-    owners: { ccr: 'p-owner-1', frtb: 'p-owner-2', ledger: 'p-owner-3', data: 'p-owner-4', stress: 'p-owner-5', limits: PRESENTER_PERSON_ID },
+    owners: { ccr: 'p-owner-1', frtb: 'p-owner-2', ledger: 'p-owner-3', data: 'p-owner-4', stress: 'p-owner-5', limits: PRESENTER_PERSON_ID, treasury: 'p-owner-3' },
     pools: {
       analysis: ['p-req-1', 'p-req-2', 'p-req-3'],
       ux: ['p-dsg-1', 'p-dsg-2', 'p-dsg-3'],

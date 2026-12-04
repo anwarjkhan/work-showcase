@@ -130,8 +130,9 @@ export function table(columns: Column[], rows: Cell[][], emptyText?: string): Bl
   return emptyText ? { type: 'table', columns, rows, emptyText } : { type: 'table', columns, rows };
 }
 
-export function bullets(items: (string | { text: string; tone?: Tone })[]): Block {
-  return { type: 'bullets', items: items.map((i) => (typeof i === 'string' ? { text: i } : i)) };
+/** A bulleted list, or with `start` a numbered one counting from it. */
+export function bullets(items: (string | { text: string; tone?: Tone })[], options: { start?: number } = {}): Block {
+  return { type: 'bullets', items: items.map((i) => (typeof i === 'string' ? { text: i } : i)), ...(options.start !== undefined ? { start: options.start } : {}) };
 }
 
 export const text = (t: string, emphasis: 'statement' | 'body' | 'caption' = 'body'): Block => ({ type: 'text', text: t, emphasis });

@@ -11,7 +11,7 @@ import { useDemoActions, useActingAs, useAgentRun, useProposals, useLatestDraft,
 
 - `AGENT_CATALOGUE[id]` has `name`, `purpose`, `stages` (empty means cross-cutting), `mode` (`read-only` | `propose-change` | `draft`), `output`, `scopes` and `icon` (a `lucide-react` component name). Order: `AGENT_IDS`.
 - `agentsForStage(stageId)` and `crossCuttingAgents()` give the per-stage and cross-cutting lists.
-- Labels: `terms.agentModes[mode]`, `terms.autonomy[ceilingFor(tier)]`. To get the autonomy ceiling per tier, use `RISK_TIER_POLICIES` (`lib/config/risk-tiers.ts`). `GOVERNANCE_RULES` holds the six rules (G1 to G6) as sentences.
+- Labels: `terms.agentModes[mode]`, `terms.autonomy[ceilingFor(tier)]`. To get the autonomy ceiling per tier, use `RISK_TIER_POLICIES` (`lib/config/risk-tiers.ts`). `GOVERNANCE_RULES` holds the seven rules (G1 to G7) as sentences.
 - Scopes: `{ kind: 'deliverable', deliverableId }`, `{ kind: 'pdlc-stage', deliverableId, stageId }`, `{ kind: 'portfolio' }` and also `{ kind: 'programme', pmNodeId }`. The shared `AgentScope` type has no programme variant, so a programme run's stored `run.scope` reads `{ kind: 'portfolio' }`. Always read a run's scope with `runScopeOf(run)`.
 
 ## 2. Start a run and play its steps
@@ -160,4 +160,4 @@ Stages 1 to 3 stay at 0/18 work, 0/1 outcomes and readiness unknown. Each measur
 
 ## Files
 
-`catalogue.ts` (metadata only), `definitions/*` (the nine agents), `kit.ts` and `facts.ts` (shared wording and facts), `registry.ts` (`runAgent`, scope checks), `governance.ts` (rules G1 to G6, including `checkReviewDecision` for the Core Four), `patches.ts` (the only code that writes proposal changes), `playback.ts`, `provider.ts` (`scriptedProvider`, where an approved model plugs in), `refs.ts`, `workflow.ts`. The store actions are in `lib/store/actions.ts`.
+`catalogue.ts` (metadata only), `definitions/*` (the nine agents), `kit.ts` and `facts.ts` (shared wording and facts), `registry.ts` (`runAgent`, scope checks), `governance.ts` (rules G1 to G7, including `checkReviewDecision` for the Core Four and the G7 governance mode and requirements validation checks), `patches.ts` (the only code that writes proposal changes), `playback.ts`, `provider.ts` (`scriptedProvider`, where an approved model plugs in), `refs.ts`, `workflow.ts`. The store actions are in `lib/store/actions.ts`.

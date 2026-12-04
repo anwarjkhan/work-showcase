@@ -19,6 +19,8 @@ import { AddToSlides } from '@/components/slides/AddToSlides';
 import { EmptyState, SectionHeading, TabPanel, Tabs } from '@/components/ui';
 import { terms } from '@/lib/config/terminology';
 import { useClock, useEngineResult, usePortfolioData } from '@/lib/store';
+import { subscribeHash } from '@/lib/nav/hash';
+import { UnloadedDeliverable } from '@/components/shell/UnloadedDeliverable';
 import { EvidenceTab } from './EvidenceTab';
 import { MilestonesTab } from './MilestonesTab';
 import { OutcomesTab } from './OutcomesTab';
@@ -66,16 +68,16 @@ export function DeliverableScreen({ id }: { id: string }) {
   useEffect(() => {
     if (!present) return;
     const first = window.setTimeout(applyHash, 0);
-    window.addEventListener('hashchange', applyHash);
+    const stop = subscribeHash(applyHash);
     return () => {
       window.clearTimeout(first);
-      window.removeEventListener('hashchange', applyHash);
+      stop();
     };
   }, [present, applyHash, id]);
 
   const d = model?.deliverable;
   if (!model || !d) {
-    return <EmptyState title="Deliverable not found" description={`No deliverable has the id ${id} in the current data.`} />;
+    return <UnloadedDeliverable id={id} fallback={<EmptyState title="Deliverable not found" description={`No deliverable has the id ${id} in the current data.`} />} />;
   }
 
   const tabs = [

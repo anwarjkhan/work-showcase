@@ -99,6 +99,7 @@ export const PORTFOLIO_BY_PROGRAMME: Record<ProgrammeKey, string> = {
   stress: 'pf-mrc',
   data: 'pf-rdp',
   ledger: 'pf-ledger',
+  treasury: 'pf-tlq',
 };
 
 export interface InvestmentRequestSpec {
@@ -158,10 +159,11 @@ export const PROJECT_KEYS: Record<ProgrammeKey, string> = {
   data: 'DAT',
   stress: 'STR',
   limits: 'LIM',
+  treasury: 'TLQ',
 };
 
 /** First issue number the generator hands out per project (hand-written story keys sit below). */
-export const KEY_START: Record<ProgrammeKey, number> = { ccr: 400, frtb: 100, ledger: 100, data: 100, stress: 100, limits: 100 };
+export const KEY_START: Record<ProgrammeKey, number> = { ccr: 400, frtb: 100, ledger: 100, data: 100, stress: 100, limits: 100, treasury: 100 };
 
 // ---------------------------------------------------------------------------
 // The 26 deliverables
@@ -594,6 +596,11 @@ export const THEME_OBJECTS: Record<ThemeKey, string[]> = {
     'market data tolerance bands', 'mark-to-market break ageing', 'desk limit breach views', 'vendor quote comparisons',
     'price testing evidence packs', 'fair value hierarchy tags', 'exception sign-off records', 'limit-type filters',
   ],
+  treasury: [
+    'intraday liquidity buffers', 'nostro account balances', 'settlement system positions', 'funding cost curves', 'collateral eligibility schedules',
+    'liquidity coverage ratio lines', 'net stable funding inputs', 'cash flow forecasts', 'margin call projections', 'counterbalancing capacity',
+    'payment queue priorities', 'liquidity stress scenarios', 'transfer pricing rates',
+  ],
   ledger: [
     'chart-of-accounts mappings', 'journal posting rules', 'intercompany balance matching', 'accrual schedules', 'period-end close checklists',
     'subledger-to-ledger reconciliations', 'FX revaluation runs', 'trial balance snapshots', 'manual journal approvals', 'cost centre hierarchies',
@@ -605,6 +612,115 @@ export const THEME_OBJECTS: Record<ThemeKey, string[]> = {
     'stale feed detection', 'data catalogue entries', 'entitlement groups', 'intraday position deltas', 'curve construction inputs',
   ],
 };
+
+// ---------------------------------------------------------------------------
+// Functions the source can load on request (design section 17, backlog B14)
+// ---------------------------------------------------------------------------
+
+/** The records one function adds to the book. */
+export interface CatalogueSlice {
+  portfolios: DeliveryPortfolio[];
+  investmentRequests: InvestmentRequestSpec[];
+  pmNodes: PmNodeSpec[];
+  deliverables: DeliverableSpec[];
+}
+
+/**
+ * Not in the default book. Loading one of these through the data source adds
+ * its portfolio to the switcher as loaded. Fictional, like everything here.
+ */
+export const LOADABLE_FUNCTIONS: Readonly<Record<string, CatalogueSlice>> = {
+  treasury: {
+    portfolios: [
+      { id: 'pf-tlq', ref: 'PF-TLQ', name: 'Treasury & Liquidity', description: 'Intraday liquidity, funding cost allocation and the liquidity regulatory returns.', functionId: 'treasury' },
+    ],
+    investmentRequests: [
+      { id: 'ir-tlq', ref: 'IR-2027-007', title: 'Liquidity and funding visibility', objective: 'Give treasury one intraday view of liquidity and funding, and produce the liquidity returns from governed data.', programme: 'treasury', activityRisk: 'high', theme: 'Treasury and liquidity', status: 'in-delivery', approvedOn: '2027-01-18' },
+    ],
+    pmNodes: [
+      { id: 'pm-tlq', ref: 'PG-TLQ', title: 'Liquidity and Funding', level: 'programme', parentId: null, programme: 'treasury', rag: 'amber' },
+      { id: 'pm-tlq-intraday', ref: 'PJ-TLQ-01', title: 'Intraday liquidity and funding', level: 'project', parentId: 'pm-tlq', programme: 'treasury' },
+      { id: 'pm-tlq-returns', ref: 'PJ-TLQ-02', title: 'Liquidity returns', level: 'project', parentId: 'pm-tlq', programme: 'treasury' },
+    ],
+    deliverables: [
+      {
+        id: 'td-3001', n: 3001,
+        title: 'Intraday liquidity position monitor',
+        summary: 'Show treasury the firm’s intraday cash and collateral position by currency and settlement system, refreshed every fifteen minutes.',
+        programme: 'treasury', pmNodeId: 'pm-tlq-intraday', tier: 'T3', stage: 'build-test-validate', template: 'advanced',
+        start: '2027-01-11', end: '2027-07-09', forecast: '2027-07-30', hubs: ['hub-dub', 'hub-ldn'], podId: 'pod-ledger-dub',
+        rag: 'amber', commentary: 'Settlement feeds for two currencies arrive late; workaround agreed with operations.', progress: 0.45, accepted: 1,
+        epics: ['Settlement and nostro feeds', 'Intraday position views'],
+        outcomes: [
+          o('Intraday positions visible by currency and settlement system', 'Treasury sees cash and collateral positions refreshed every fifteen minutes.'),
+          o('Large payments flagged before they breach the intraday buffer', 'Payments that would take a currency below its buffer are flagged to the desk.'),
+          o('Position history kept for the liquidity return', 'Each day’s intraday profile is stored and retrievable for reporting.'),
+        ],
+        objects: ['nostro balance feeds', 'intraday buffer thresholds', 'large payment queues'],
+        flags: { noReviewer: 1 },
+      },
+      {
+        id: 'td-3002', n: 3002,
+        title: 'Funding cost allocation to desks',
+        summary: 'Charge each desk its share of funding cost by rule each month, with the calculation open to the desk.',
+        programme: 'treasury', pmNodeId: 'pm-tlq-intraday', tier: 'T2', stage: 'delivery-launch', template: 'rapid',
+        start: '2027-01-04', end: '2027-03-26', forecast: '2027-03-26', hubs: ['hub-dub'], podId: 'pod-ledger-dub',
+        rag: 'green', commentary: 'Desk heads accepted the allocation basis; first live month is March.', progress: 0.95, accepted: 2,
+        epics: ['Allocation rules and monthly run'],
+        outcomes: [
+          o('Funding cost allocated to desks by an agreed rule', 'Each desk receives its share monthly, calculated the same way every time.'),
+          o('Desks can see how their charge was calculated', 'A desk can open the inputs and steps behind its charge.'),
+        ],
+        objects: ['funding cost curves', 'desk allocation keys', 'monthly charge statements'],
+      },
+      {
+        id: 'td-3003', n: 3003,
+        title: 'Liquidity coverage ratio return automation',
+        summary: 'Produce the liquidity coverage ratio return from governed data, with each line traceable to its source.',
+        programme: 'treasury', pmNodeId: 'pm-tlq-returns', tier: 'T4', stage: 'design-specifications', template: 'advanced',
+        start: '2027-02-15', end: '2027-10-29', forecast: '2027-10-29', hubs: ['hub-war', 'hub-dub'], podId: 'pod-ctrl-war',
+        rag: 'amber', commentary: 'Data mapping for high-quality liquid assets is behind; design review moved a week.', progress: 0.12, accepted: 0,
+        epics: ['Return line mapping and lineage', 'Return production and sign-off'],
+        outcomes: [
+          o('Every return line traced to a governed source', 'Each line of the return shows the records and rules behind it.'),
+          o('Return produced without manual adjustments', 'The return is produced from the system with no spreadsheet steps.'),
+          o('Return signed off inside the regulatory deadline', 'Sign-off completes with time to spare before submission.'),
+        ],
+        objects: ['high-quality liquid asset classifications', 'outflow rate tables', 'return line mappings'],
+        flags: { unmapped: 2 },
+      },
+      {
+        id: 'td-3004', n: 3004,
+        title: 'Collateral buffer forecasting',
+        summary: 'Forecast the collateral buffer thirty days ahead under normal and stressed margin calls.',
+        programme: 'treasury', pmNodeId: 'pm-tlq-returns', tier: 'T3', stage: 'ideation-requirements', template: 'advanced',
+        start: '2027-03-01', end: '2027-09-24', forecast: '2027-09-24', hubs: ['hub-war'], podId: 'pod-ctrl-war',
+        rag: 'green', commentary: 'Requirements workshops with treasury complete; outcomes being agreed.', progress: 0.05, accepted: 0,
+        epics: ['Buffer forecast model'],
+        outcomes: [
+          o('Collateral buffer forecast thirty days ahead', 'Treasury sees the forecast buffer by day for the next thirty days.'),
+          o('Stressed margin calls included in the forecast', 'The forecast shows the buffer under the agreed stressed margin scenario.'),
+        ],
+        objects: ['margin call forecasts', 'collateral eligibility schedules', 'buffer forecast runs'],
+      },
+    ],
+  },
+};
+
+/** The catalogue for a book: the default records, then each loaded function's records after them (so the seeded streams of the default records never shift). */
+export function catalogueFor(functions: readonly string[] = []): CatalogueSlice {
+  const extra = functions.map((f) => {
+    const slice = LOADABLE_FUNCTIONS[f];
+    if (!slice) throw new Error(`The synthetic source has no function "${f}" to load.`);
+    return slice;
+  });
+  return {
+    portfolios: [...DELIVERY_PORTFOLIOS, ...extra.flatMap((s) => s.portfolios)],
+    investmentRequests: [...INVESTMENT_REQUESTS, ...extra.flatMap((s) => s.investmentRequests)],
+    pmNodes: [...PM_NODES, ...extra.flatMap((s) => s.pmNodes)],
+    deliverables: [...DELIVERABLES, ...extra.flatMap((s) => s.deliverables)],
+  };
+}
 
 export const STORY_VERBS = [
   'Build', 'Add', 'Expose', 'Automate', 'Migrate', 'Reconcile', 'Validate', 'Publish', 'Backfill', 'Configure',

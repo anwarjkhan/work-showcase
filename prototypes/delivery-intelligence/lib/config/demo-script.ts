@@ -1,5 +1,5 @@
 /**
- * The guided demo script: the eleven steps of DESIGN.md section 3 as typed data.
+ * The guided demo script: the twelve steps of DESIGN.md section 3 as typed data.
  *
  * Text may contain tokens that are filled from the data when it is shown, so the
  * presenter reads the real reference and title of each story deliverable:
@@ -80,11 +80,20 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     screen: 'Lifecycle',
     route: '/lifecycle',
     point: 'The same portfolio sits across five lifecycle stages, with an agent assist at each one and the Core Four confirming before the Product Manager decides the gate.',
-    prompts: ['Run along the five stage columns and the two-way connectors.', 'Point at the agents listed for a stage.', 'Open {flowRef} to walk it through.'],
-    seconds: 35,
+    prompts: ['Run along the five stage columns and the two-way connectors.', 'Point at the agents listed for a stage.', 'Read a card’s "Waiting on" line: the Core Four role it needs next.'],
+    seconds: 30,
   },
   {
     n: 7,
+    title: 'Who is waiting on whom',
+    screen: 'By role',
+    route: '/roles#role=risk-lead',
+    point: 'Each of the Core Four sees what is waiting on them; the Risk Lead has {flowRef} to confirm, and a seat filled late is flagged as plainly as an empty one.',
+    prompts: ['Read the counts waiting on each of the four roles.', 'In the Risk Lead list, find {flowRef} and point at the seat gaps below.', 'Press Open workflow on {flowRef}.'],
+    seconds: 30,
+  },
+  {
+    n: 8,
     title: 'Walk one deliverable through the stages',
     screen: 'PDLC workflow',
     route: `/lifecycle/${WORKFLOW_DELIVERABLE_ID}`,
@@ -93,7 +102,7 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     seconds: 75,
   },
   {
-    n: 8,
+    n: 9,
     title: 'Run an agent, approve its changes',
     screen: 'Agent centre',
     route: '/agents#run-raid-quality',
@@ -102,7 +111,7 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     seconds: 75,
   },
   {
-    n: 9,
+    n: 10,
     title: 'A status report where every sentence is cited',
     screen: 'Deliverable detail',
     route: `/deliverables/${HERO_DELIVERABLE_ID}#status`,
@@ -111,7 +120,7 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     seconds: 30,
   },
   {
-    n: 10,
+    n: 11,
     title: 'We own the templates',
     screen: 'Blueprint',
     route: '/blueprint',
@@ -120,12 +129,12 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     seconds: 25,
   },
   {
-    n: 11,
+    n: 12,
     title: 'What we would measure, and the ask',
     screen: 'Pilot evidence',
     route: '/evidence',
     point: 'We would measure effort, exceptions and draft acceptance against a baseline, and we are asking for authority to run the pilot.',
-    prompts: ['Note every figure is a placeholder until measured.', 'State the ask.'],
+    prompts: ['Point out that each chart is an empty frame until the pilot measures it; nothing is invented.', 'State the ask.'],
     seconds: 40,
   },
 ];

@@ -35,7 +35,9 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
       accessor: (x) => x.evidence.result,
       cell: (x) => (
         <span className="inline-flex flex-wrap items-center gap-1.5">
-          <Badge size="sm" tone={x.evidence.result === 'pass' ? 'green' : x.evidence.result === 'fail' ? 'red' : 'neutral'}>{terms.evidenceResults[x.evidence.result]}</Badge>
+          <Badge size="sm" tone={x.evidence.result === 'pass' ? 'green' : x.evidence.result === 'fail' ? 'red' : x.evidence.result === 'conditional' ? 'amber' : 'neutral'} title={x.evidence.conditions ?? undefined}>
+            {terms.evidenceResults[x.evidence.result]}
+          </Badge>
           {x.stale ? <HeldBadge state="stale" /> : null}
         </span>
       ),

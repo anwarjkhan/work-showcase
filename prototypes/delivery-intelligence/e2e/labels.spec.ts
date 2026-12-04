@@ -145,12 +145,28 @@ test('the guided demo start popover has a Labels on checkbox that sets the same 
   await expect(html(page)).toHaveAttribute('data-labels', 'on');
 });
 
-test('Pilot evidence keeps a visible placeholder notice in both modes', async ({ page }) => {
+test('Pilot evidence keeps a visible not-measured notice in both modes', async ({ page }) => {
   await open(page, '/evidence/');
   const notice = page.getByText('Nothing below the baseline is a measured result yet.');
   await expect(notice).toBeVisible();
-  await expect(page.getByText('Placeholder', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Not measured yet', { exact: true }).first()).toBeVisible();
   await toggle(page).click();
   await expect(notice).toBeVisible();
-  await expect(page.getByText('Placeholder', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Not measured yet', { exact: true }).first()).toBeVisible();
+});
+
+test('Pilot evidence draws empty chart frames, with no invented figure, until the pilot measures', async ({ page }) => {
+  await open(page, '/evidence/');
+  for (const id of ['effort', 'exceptions', 'accepted', 'users']) {
+    await expect(page.getByTestId(`pilot-measure-${id}`)).toHaveAttribute('data-state', 'not-measured');
+  }
+  // The weekly frames keep their week axis but draw no bar.
+  const users = page.getByTestId('pilot-measure-users');
+  await expect(users.locator('svg text', { hasText: 'W8' })).toHaveCount(1);
+  await expect(users.locator('svg path')).toHaveCount(0);
+  // The effort frame says "not measured" rather than showing minutes or a change.
+  const effort = page.getByTestId('pilot-measure-effort');
+  await expect(effort).toContainText('Not measured yet');
+  await expect(effort).not.toContainText(/\d\s*min/);
+  await expect(effort).not.toContainText(/\d\s*%/);
 });

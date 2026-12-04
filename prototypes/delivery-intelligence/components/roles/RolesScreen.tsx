@@ -10,8 +10,10 @@ import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
 import { usePortfolioIndex, useScopedSnapshot } from '@/lib/store';
 import { ScopeBanner } from '@/components/shell/ScopeBanner';
+import { AddToSlides } from '@/components/slides/AddToSlides';
 import type { CoreRole, ReviewState } from '@/lib/types';
-import { buildRoleBoards, forPerson, parseRolesHash, workflowHref, type RoleGapItem, type RoleReviewItem } from './model';
+import { buildRoleBoards, forPerson, seatGapCount, parseRolesHash, workflowHref, type RoleGapItem, type RoleReviewItem } from '@/lib/roles/boards';
+import { subscribeHash } from '@/lib/nav/hash';
 
 const LINK_BUTTON = 'inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium';
 const LINK_PRIMARY = 'border-transparent bg-accent text-on-accent shadow-card hover:bg-accent-strong';
@@ -45,8 +47,7 @@ export function RolesScreen() {
       } else if (h.role) setPerson(null);
     };
     apply();
-    window.addEventListener('hashchange', apply);
-    return () => window.removeEventListener('hashchange', apply);
+    return subscribeHash(apply);
   }, [boards]);
 
   const choose = useCallback((nextRole: CoreRole, nextPerson: string | null) => {
@@ -72,11 +73,12 @@ export function RolesScreen() {
       <ScopeBanner />
       <Section
         title="The Core Four, role by role"
+        actions={<AddToSlides kind="role-queue" scope={{ kind: 'portfolio' }} label="the Core Four queues" />}
         description={`Every deliverable names a ${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}. Pick a role to see what waits on it across ${total} deliverables.`}
       >
         <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Confirmations waiting, by role" data-testid="role-counts">
           {CORE_ROLES.map((r) => (
-            <RoleCount key={r} roleId={r} selected={r === role} onSelect={() => choose(r, null)} waiting={boards[r].waiting.length} comingUp={boards[r].comingUp.length} gaps={boards[r].gaps.length} />
+            <RoleCount key={r} roleId={r} selected={r === role} onSelect={() => choose(r, null)} waiting={boards[r].waiting.length} comingUp={boards[r].comingUp.length} gaps={seatGapCount(boards[r])} />
           ))}
         </ul>
 
@@ -102,7 +104,7 @@ export function RolesScreen() {
           <p className="text-[13px] text-fg-muted" aria-live="polite" data-testid="role-summary">
             {validPerson && personRow ? `${personRow.name} as ${terms.coreRoles[role]}: ` : `${terms.coreRoles[role]}s: `}
             <strong className="font-semibold text-title">{plural(view.waiting.length, role === GATE_ROLE ? 'gate' : 'confirmation')} waiting</strong>
-            {`, ${view.comingUp.length} coming up, ${plural(view.gaps.length, 'seat gap')}.`}
+            {`, ${view.comingUp.length} coming up, ${plural(seatGapCount(view), 'seat gap')}.`}
           </p>
         </div>
       </Section>

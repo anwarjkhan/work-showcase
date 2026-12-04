@@ -203,7 +203,7 @@ describe('referential integrity', () => {
       expect(data.criteria.some((c) => data.outcomes.find((o) => o.id === c.outcomeId)?.deliverableId === d.id)).toBe(true);
     }
     const results = new Set(data.evidence.map((e) => e.result));
-    expect(results).toEqual(new Set(['pass', 'fail', 'pending']));
+    expect(results).toEqual(new Set(['pass', 'conditional', 'fail', 'pending']));
   });
 
   it('spreads deliverables across stages, tiers and the year', () => {

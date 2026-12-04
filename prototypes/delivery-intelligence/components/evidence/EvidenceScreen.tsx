@@ -4,36 +4,90 @@ import { Ban, CalendarCheck, CheckCircle2, ClipboardList, FileLock2, KeyRound, S
 import type { ReactNode } from 'react';
 import { BarChart, DualBar, chartColor } from '@/components/charts';
 import { ProvenanceBadge } from '@/components/shell';
-import { DemoNote, Badge, Card, DataTable, EmptyState, Section, SeverityBadge, StatTile, cx, type Column } from '@/components/ui';
+import { Badge, Card, DataTable, EmptyState, Section, SeverityBadge, StatTile, cx, type Column } from '@/components/ui';
 import { RULE_DESCRIPTIONS, RULE_SEVERITY } from '@/lib/config/thresholds';
 import { terms } from '@/lib/config/terminology';
 import { useEngineResult } from '@/lib/store';
 import type { RuleId, Severity } from '@/lib/types';
-import { PLACEHOLDER_ACCEPTED, PLACEHOLDER_EFFORT, PLACEHOLDER_EXCEPTIONS, PLACEHOLDER_USERS, PLACEHOLDER_WEEKS } from './placeholders';
+import { formatDate } from '@/lib/config/clock';
+import {
+  anythingMeasured,
+  EFFORT_REPORTS,
+  measureState,
+  PILOT_MEASUREMENTS,
+  PILOT_MEASURES,
+  PILOT_WEEKS,
+  pilotWeekPhase,
+  weeklySeries,
+  type MeasureState,
+  type PilotMeasureDefinition,
+} from '@/lib/config/pilot';
 
 const RULES = Object.keys(RULE_DESCRIPTIONS) as RuleId[];
-const weeks = (values: number[]) => values.map((v, i) => ({ label: PLACEHOLDER_WEEKS[i] ?? `W${i + 1}`, value: v, color: chartColor(0) }));
 
-/** Card for a placeholder figure: dashed outline, PLACEHOLDER label and the planned badge. */
-function PlaceholderCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+const STATE_TAG: Record<MeasureState, { text: string; tone: 'neutral' | 'amber' | 'green' }> = {
+  'not-measured': { text: 'Not measured yet', tone: 'neutral' },
+  'partly-measured': { text: 'Partly measured', tone: 'amber' },
+  measured: { text: 'Measured', tone: 'green' },
+};
+
+/**
+ * One pilot measure. Until the pilot measures it, the chart is an empty frame:
+ * the real axes and no values, with a line saying when it fills.
+ */
+function MeasureCard({ def, children }: { def: PilotMeasureDefinition; children: ReactNode }) {
+  const state = measureState(def.id);
+  const tag = STATE_TAG[state];
+  const m = PILOT_MEASUREMENTS;
   return (
     <Card
-      title={title}
-      description={description}
-      className="border-dashed"
-      actions={<Badge size="sm" tone="amber" dashed>Placeholder</Badge>}
+      title={def.title}
+      description={def.description}
+      className={cx(state === 'not-measured' && 'border-dashed')}
+      actions={
+        <Badge size="sm" tone={tag.tone} dashed={state === 'not-measured'}>
+          {tag.text}
+        </Badge>
+      }
       footerLabel
       footer={
-        <>
-          <ProvenanceBadge kind="planned" size="sm" />
-          <DemoNote>Placeholder figures, not measured.</DemoNote>
-        </>
+        state === 'not-measured' ? (
+          <>
+            <ProvenanceBadge kind="planned" size="sm" />
+            <span className="text-xs text-fg-muted">{def.fills}</span>
+          </>
+        ) : (
+          <span className="text-xs text-fg-muted">
+            {`${m.source ?? 'Source not given'}${m.measuredTo ? `, to ${formatDate(m.measuredTo)}` : ''}.`}
+            {state === 'partly-measured' ? ` ${def.fills}` : ''}
+          </span>
+        )
       }
     >
-      {children}
+      <div data-testid={`pilot-measure-${def.id}`} data-state={state}>
+        {children}
+      </div>
     </Card>
   );
 }
+
+function WeeklyChart({ def }: { def: PilotMeasureDefinition & { id: 'exceptions' | 'accepted' | 'users' } }) {
+  const series = weeklySeries(def.id);
+  const percent = def.unit === 'percent';
+  return (
+    <BarChart
+      data={PILOT_WEEKS.map((w, i) => ({ label: w, value: series[i] ?? null, color: chartColor(0) }))}
+      height={200}
+      max={def.max}
+      ticks={def.ticks}
+      format={percent ? (n) => `${n}%` : undefined}
+      emptyText="Not measured yet"
+      ariaLabel={`${def.title}, per pilot week: ${PILOT_WEEKS.map((w, i) => `${w} ${series[i] === null ? 'not measured' : `${series[i]}${percent ? '%' : ''}`}`).join(', ')}`}
+    />
+  );
+}
+
+const isWeekly = (d: PilotMeasureDefinition): d is PilotMeasureDefinition & { id: 'exceptions' | 'accepted' | 'users' } => d.id !== 'effort';
 
 export function EvidenceScreen() {
   const result = useEngineResult();
@@ -69,25 +123,32 @@ export function EvidenceScreen() {
     <div className="flex flex-col gap-8" data-testid="evidence-screen">
       <div className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
-          This is what we will measure, and this is the ask. Nothing below the baseline is a measured result yet.
+          {anythingMeasured()
+            ? 'This is what we measure, and this is the ask. Each chart says how far the pilot has measured it.'
+            : 'This is what we will measure, and this is the ask. Nothing below the baseline is a measured result yet.'}
         </p>
-        <ProvenanceBadge kind="planned" />
+        {anythingMeasured() ? null : <ProvenanceBadge kind="planned" />}
       </div>
 
-      <Section title="What the pilot measures" description="Four measures, each with a chart that shows what the result would look like. Every figure here is a placeholder.">
+      <Section
+        title="What the pilot measures"
+        description="Four measures. Each chart stays an empty frame, with its real axes and no values, until the pilot measures it. No figure here is invented."
+      >
         <div className="grid gap-4 lg:grid-cols-2">
-          <PlaceholderCard title="Minutes per report" description="Baseline against assisted, per weekly status report and per governance pack">
-            <DualBar rows={PLACEHOLDER_EFFORT} scale="row" format={(n) => String(Math.round(n))} />
-          </PlaceholderCard>
-          <PlaceholderCard title="Exception counts over time" description="Open data-quality exceptions per pilot week">
-            <BarChart data={weeks(PLACEHOLDER_EXCEPTIONS)} height={200} ariaLabel="Placeholder: open exceptions per week" />
-          </PlaceholderCard>
-          <PlaceholderCard title="Drafts accepted without edits" description="Share of agent drafts a programme manager accepted unchanged">
-            <BarChart data={weeks(PLACEHOLDER_ACCEPTED)} height={200} max={100} format={(n) => `${n}%`} ariaLabel="Placeholder: share of drafts accepted without edits" />
-          </PlaceholderCard>
-          <PlaceholderCard title="Weekly users" description="Programme managers using the tool each week">
-            <BarChart data={weeks(PLACEHOLDER_USERS)} height={200} max={6} ticks={3} ariaLabel="Placeholder: weekly users" />
-          </PlaceholderCard>
+          {PILOT_MEASURES.map((def) => (
+            <MeasureCard key={def.id} def={def}>
+              {isWeekly(def) ? (
+                <WeeklyChart def={def} />
+              ) : (
+                <DualBar
+                  rows={EFFORT_REPORTS.map((r) => ({ id: r.id, label: r.label, ...PILOT_MEASUREMENTS.effort[r.id], unit: 'min' }))}
+                  scale="row"
+                  format={(n) => String(Math.round(n))}
+                  notMeasuredText="Not measured yet"
+                />
+              )}
+            </MeasureCard>
+          ))}
         </div>
       </Section>
 
@@ -109,7 +170,7 @@ export function EvidenceScreen() {
         )}
       </Section>
 
-      <Section title="How the baseline will be gathered" description="The placeholders above are replaced by measured figures from this routine.">
+      <Section title="How the baseline will be gathered" description="The empty charts above fill with measured figures from this routine.">
         <ol className="grid gap-4 md:grid-cols-3">
           {[
             { icon: UserCheck, title: 'Three or more programme managers', body: 'Volunteers from different programmes, agreed with the sponsor.' },
@@ -133,17 +194,17 @@ export function EvidenceScreen() {
       <Section title="Pilot shape" description="Eight weeks, three to five programme managers, read-only, draft-only." actions={<ProvenanceBadge kind="planned" />}>
         <Card padding="sm">
           <div className="grid grid-cols-8 gap-1.5" role="list" aria-label="Pilot weeks">
-            {PLACEHOLDER_WEEKS.map((w, i) => (
+            {PILOT_WEEKS.map((w, i) => (
               <div
                 key={w}
                 role="listitem"
                 className={cx(
                   'flex flex-col gap-0.5 rounded-md border px-2 py-2 text-xs',
-                  i < 2 ? 'border-line bg-surface-2' : i < 7 ? 'border-accent-line bg-accent-soft' : 'border-line-strong bg-inset',
+                  { connect: 'border-line bg-surface-2', assisted: 'border-accent-line bg-accent-soft', review: 'border-line-strong bg-inset' }[pilotWeekPhase(i)],
                 )}
               >
                 <span className="font-semibold text-fg">{w}</span>
-                <span className="text-fg-muted">{i < 2 ? 'Connect, read-only' : i < 7 ? 'Assisted reporting' : 'Review and decide'}</span>
+                <span className="text-fg-muted">{{ connect: 'Connect, read-only', assisted: 'Assisted reporting', review: 'Review and decide' }[pilotWeekPhase(i)]}</span>
               </div>
             ))}
           </div>

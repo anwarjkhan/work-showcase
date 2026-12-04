@@ -7,7 +7,7 @@
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import type { WorkflowView } from '@/lib/agents/workflow';
 import { formatDate } from '@/lib/config/clock';
-import { GATE_ROLE, PDLC_STAGES, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
+import { GATE_ROLE, isPassing, PDLC_STAGES, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
 import type {
   AcceptanceCriterion,
@@ -172,6 +172,21 @@ export function deriveNextStep(input: NextStepInput): NextStep | null {
   // 5. The next review (the Core Four, in order), with the evidence it reviews in place first.
   const next = cur.reviews.find((r) => r.next);
   if (next) {
+    // Evidence the stage requires before this review, at every tier (the requirements validation before the first gate).
+    const gateKind = stage.evidenceRequiredBefore?.[next.roleId];
+    const gateHeld = gateKind ? latestOf(input.evidence, gateKind) : null;
+    if (gateKind && !(gateHeld && isPassing(gateHeld.result)) && !view.nextReview?.blocked) {
+      const pm = next.personId;
+      return {
+        target: `record:${gateKind}`,
+        label: `Record the ${lower(terms.evidenceKinds[gateKind])}${pm && pm !== input.actingAs ? ` as ${input.personName(pm)}, the ${next.roleLabel}` : ''}`,
+        detail: gateHeld
+          ? `The latest is ${lower(terms.evidenceResults[gateHeld.result])}. The ${next.roleLabel} needs a ${lower(terms.evidenceResults.pass)} or ${lower(terms.evidenceResults.conditional)} before the gate.`
+          : `The ${next.roleLabel} needs it before the gate: ${lower(terms.evidenceResults.pass)}, ${lower(terms.evidenceResults.conditional)} or ${lower(terms.evidenceResults.fail)}.`,
+        tone: 'action',
+        ...(pm && pm !== input.actingAs ? { actAs: pm } : {}),
+      };
+    }
     const before = next.evidenceBefore;
     if (before && stage.evidenceLeft.includes(before) && required.includes(before) && heldState(measures, before) !== 'passing') {
       const step = evidenceStep(before, input, failing);

@@ -1,10 +1,11 @@
 'use client';
 
-import { ArrowUpRight, Columns3, GitBranch, Layers, ShieldHalf, Users } from 'lucide-react';
+import { ArrowUpRight, Columns3, GitBranch, Layers, Scale, ShieldHalf, Users } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-modes';
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
@@ -40,6 +41,14 @@ export function WorkflowHeader({ celebrate, complete }: { celebrate: boolean; co
             {terms.routes[route]}
           </Badge>
           <Badge size="sm" icon={<ShieldHalf />}>{terms.riskTiers[d.riskTier]}</Badge>
+          <Badge
+            size="sm"
+            tone={d.governance && relaxedOnFlaggedTier(d.governance.mode, d.riskTier) ? 'amber' : 'neutral'}
+            icon={<Scale />}
+            title={`${terms.governanceMode.name}${d.governance ? `: ${GOVERNANCE_MODES[d.governance.mode].summary}` : ''}`}
+          >
+            <span data-testid="workflow-governance-mode">{d.governance ? GOVERNANCE_MODES[d.governance.mode].label : terms.governanceMode.notSet}</span>
+          </Badge>
           {pod ? (
             <Badge size="sm" icon={<Users />} title={pod.focus}>
               {pod.name}

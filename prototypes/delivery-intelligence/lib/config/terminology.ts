@@ -162,6 +162,7 @@ export const baseTerminology = {
     low: 'Low',
   } satisfies Record<Severity, string>,
   evidenceKinds: {
+    'requirements-validation': 'Requirements validation',
     'requirements-sign-off': 'Requirements sign-off',
     'design-review': 'Design review',
     'control-assessment': 'Control assessment',
@@ -171,6 +172,7 @@ export const baseTerminology = {
   } satisfies Record<EvidenceKind, string>,
   evidenceResults: {
     pass: 'Pass',
+    conditional: 'Conditional pass',
     fail: 'Fail',
     pending: 'Pending',
   } satisfies Record<EvidenceResult, string>,
@@ -255,6 +257,11 @@ export const baseTerminology = {
     joinedLate: 'Joined late',
     inPlace: 'In place',
   },
+  governanceMode: {
+    name: 'Governance mode',
+    notSet: 'Not set',
+    advice: 'Risk Lead advice',
+  },
   agentModes: {
     'read-only': 'Read only',
     'propose-change': 'Propose change',
@@ -322,6 +329,9 @@ export const baseTerminology = {
       'Every screen reads the combined records, so figures are computed once across portfolios, never averaged from portfolio summaries. Each programme carries its portfolio tag.',
     returnTo: 'Return to',
     connectionPlan: 'View the connection plan',
+    /** On the preview of a function the data source can add on request (backlog B14). */
+    loadSample: 'Load its sample data',
+    loadSampleNote: 'This prototype’s data source holds sample data for it. Loading it adds its portfolios to the switcher as loaded; Reset demo or a reload unloads them.',
   },
   /** Record panel (Epic, story-level item, sub-task, outcome): wording for the view and the prototype edit mode. */
   recordPanel: {

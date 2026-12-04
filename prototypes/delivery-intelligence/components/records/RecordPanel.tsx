@@ -23,6 +23,7 @@ import { terms } from '@/lib/config/terminology';
 import { useActingAs, useDemoActions, useEngineResult, usePortfolioData, usePortfolioIndex } from '@/lib/store';
 import type { PortfolioIndex } from '@/lib/store/indexes';
 import type { Finding, PortfolioData } from '@/lib/types';
+import { subscribeHash } from '@/lib/nav/hash';
 import { diffDraft, findingsFor, refFromHash, resolveRecord, RULE_FIELDS, valuesOf, type FieldChange, type FieldValues, type ResolvedRecord } from './model';
 import { FieldInput, FieldValue, fieldText } from './RecordFields';
 
@@ -53,8 +54,7 @@ export function RecordPanelProvider({ children }: { children: ReactNode }) {
       if (r) setRef(r);
     };
     read();
-    window.addEventListener('hashchange', read);
-    return () => window.removeEventListener('hashchange', read);
+    return subscribeHash(read);
     // Only on mount: later data changes must not reopen a closed panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
