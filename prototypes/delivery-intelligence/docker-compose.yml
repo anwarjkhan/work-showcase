@@ -1,0 +1,22 @@
+# Local PostgreSQL 16 for development, matching the version in the spec.
+# Start it with `npm run db:up`, then `npm run db:migrate`.
+# The password is for this local container only; real credentials come from the
+# platform secret store.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: delivery_intel_dev
+      POSTGRES_USER: di_owner
+      POSTGRES_PASSWORD: localdev
+    ports:
+      - "5432:5432"
+    volumes:
+      - delivery-intel-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U di_owner -d delivery_intel_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  delivery-intel-pgdata:
