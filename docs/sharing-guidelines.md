@@ -3,7 +3,7 @@
 
 ## Before committing
 
-- Use mocks data and independently developed examples, not lightly anonymised internal records.
+- Use mock data and independently developed examples, not lightly anonymised internal records.
 - Check for API keys, passwords, certificates, tokens, customer information and personal data.
 - Review source history as well as the latest files: deleting a secret in a later commit does not remove it from history.
 - Review third-party package and asset licences.
