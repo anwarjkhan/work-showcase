@@ -1,6 +1,6 @@
 # Delivery Intelligence — Jira Cloud Data Model Spec
 
-Nov 26, 2026 · Jira admin
+Draft, 4 December 2026. Source of truth for the schema: `lib/db/schema/`. This file is an export of the working spec; diagrams are redrawn in Mermaid.
 
 ## Summary
 
@@ -101,7 +101,21 @@ Investment Requests stay outside Jira, in the portfolio system. Until the PTS MC
 
 One sync worker is the only code that talks to Jira. Everything above the database is the existing app, with one new data source. The shaded boxes are new.
 
-&#91;embedded content: target architecture · Jira to screens\]
+```mermaid
+flowchart LR
+  JC[Jira Cloud] -->|REST, read-only until phase 6| SW[Sync worker<br/>lib/sync]
+  PTS[PTS CSV extract] --> CL[CSV loader]
+  SW --> RAW[(raw)]
+  CL --> RAW
+  RAW -->|normalize| CORE[(core)]
+  CORE --> DB[DbSource]
+  DB --> PD[PortfolioData]
+  PD --> ENG[Engine and agents]
+  ENG --> UI[Screens]
+  UI -->|approvals, runs, audit| APP[(app)]
+  APP -->|jira_write queue, phase 6| SW
+  SW -->|comments, approved changes| JC
+```
 
 - **Source switch.** `DATA_SOURCE=synthetic|db` picks the source. `DataSource.load()` becomes `Promise<PortfolioData>`, and the store is seeded from a server-loaded prop instead of calling `load()` itself.
 - **Clock.** Synthetic mode keeps the fixed `DEMO_CLOCK` (8 March 2027). Database mode uses today's date, so forecasts and staleness rules run against real time.
@@ -546,7 +560,15 @@ pts-20261126-1730,2026-11-26T17:30:00Z,reported_status.csv,3,<sha256>
 
 Phases 0 to 4 take about 6 weeks and put live, read-only Jira data on every screen. Phases 5 and 6 add persistence and write-back. Each phase ends at a gate that can be tested.
 
-&#91;embedded content: implementation plan · 7 phases, each with a gate\]
+| Phase | Scope (estimate) | Gate to move on |
+| --- | --- | --- |
+| 0 · Jira template (1 wk) | Issue types, fields, workflows in a sandbox; 2 pilot projects | Template signed off by a Jira admin |
+| 1 · Schema and round trip (1 wk) | Drizzle schema, migrations, load synthetic data into Postgres | DbSource equals SyntheticSource and all unit tests pass |
+| 2 · Jira read connector (2 wks) | Field discovery, backfill to raw, normalize to core | Row counts match JQL counts for both pilot projects |
+| 3 · App on the database (1 wk) | Async load, source switch, real clock, build-time snapshot | All 43 browser tests pass on both sources |
+| 4 · Live sync (1 wk) | 15-min poll, webhooks, nightly reconcile, freshness | Under 15 min stale for 2 weeks running |
+| 5 · Server runtime and persistence (2 wks) | Drop static export, OAuth app, writes to the app schema | Approvals and audit trail survive a refresh |
+| 6 · Write-back (2 wks) | Agent-run comments and approved changes to Jira | Separate sign-off and write scope granted |
 
 Phase 1 de-risks the whole plan. It loads the synthetic portfolio into Postgres and reads it back through `DbSource`, and a deep-equality test against `SyntheticSource` proves the schema can hold everything before any Jira call is written. That test stays in CI as the schema's contract test. The durations are estimates for one developer.
 
@@ -577,13 +599,27 @@ Model ids: claude-opus-5-5 and claude-sonnet-5-5, pinned in the orchestrator con
 
 ### Orchestration and handoffs
 
-&#91;embedded content: delivery orchestrator and handoffs · 4 agent roles, 1 human gate\]
+```mermaid
+flowchart TB
+  H[Product owner · Jira admin<br/>approve gate packs, sign off phase 0, grant write scope]
+  O[Delivery Orchestrator · Opus<br/>plans packets, routes work, runs gates]
+  B[Builder · Opus or Sonnet]
+  T[Test Engineer · Sonnet]
+  R[Reviewer · Opus<br/>independent of the builder]
+  O -->|gate pack| H
+  H -->|approve or send back| O
+  O -->|work packet| B
+  B -->|build report| T
+  T -->|test report| R
+  R -->|verdict: pass| O
+  R -->|rework with findings| B
+```
 
-Work moves one packet at a time through build, test and review. Only a passed review reaches the orchestrator's gate pack, and only you open the next phase.
+Work moves one packet at a time through build, test and review. Only a passed review reaches the orchestrator's gate pack, and only the product owner opens the next phase.
 
 ### Handoff contracts
 
-Every handoff is a file in the repository under delivery/, so the orchestrator can stop and resume from the files alone, and you can audit any packet after the fact.
+Every handoff is a file in the repository under delivery/, so the orchestrator can stop and resume from the files alone, and anyone can audit any packet after the fact.
 
 | Handoff | From → To | Must carry |
 | --- | --- | --- |
@@ -591,7 +627,7 @@ Every handoff is a file in the repository under delivery/, so the orchestrator c
 | Build report | Builder → Test Engineer | Branch and diff, what was built, deviations from the spec with reasons, open questions |
 | Test report | Test Engineer → Reviewer | Tests added, full suite result, contract test result, coverage of the packet's acceptance tests |
 | Review verdict | Reviewer → Orchestrator | Pass or rework, findings by severity, spec sections at risk |
-| Gate pack | Orchestrator → the Jira admin | Gate criterion, evidence it is met, decisions needed, next phase's packets |
+| Gate pack | Orchestrator → product owner (or Jira admin) | Gate criterion, evidence it is met, decisions needed, next phase's packets |
 
 Rules:
 
@@ -600,7 +636,7 @@ Rules:
 3. Any change to the schema, auth, the normalizer or write-back is an Opus packet, even if it starts as a Sonnet fix.
 4. Each agent gets only the spec sections and files named in its packet.
 5. Agents never call the production Jira site. Phases 0 to 4 use the sandbox and the two pilot projects; write-back is tested against the sandbox only.
-6. Human gates stay human: the Jira admin signs off phase 0, you approve each gate pack, and phase 6 starts only after the write scope is granted.
+6. Human gates stay human: the Jira admin signs off phase 0, the product owner approves each gate pack, and phase 6 starts only after the write scope is granted.
 
 ## Risks and decisions
 
@@ -622,7 +658,7 @@ All five open decisions are closed. One action is left: the pilot project keys a
 | Hosting | The firm's internal platform | Postgres, the sync worker and the app run inside the network. Production keeps OAuth 2.0 (3LO). Webhooks need an inbound route from Atlassian, so 15-minute polling is the baseline |
 | Investment Requests and Reported RAG | Stay CSV-fed for now. A PTS MCP connector replaces the CSV later | portfolio\_import stays. The importer sits behind a PortfolioFeed interface that a PTS MCP source can implement without schema changes |
 | Acceptance criteria | Sub-tasks under an Outcome | No change. The hierarchy above stands |
-| Pilot projects | The Jira admin picks the 2 projects and supplies their keys and data | Keys go in env vars and terminology.local.ts. The pilot phases start when they arrive |
+| Pilot projects | The product owner picks the 2 projects and supplies their keys and data | Keys go in env vars and terminology.local.ts. The pilot phases start when they arrive |
 | Write-back | Wanted where appropriate. Agent runs write back to the Jira issues they concern | Phase 6 is in scope. See Write-back (phase 6) |
 
-- [ ] Supply the 2 pilot project keys and their data — Jira admin
+- [ ] Supply the 2 pilot project keys and their data — product owner
