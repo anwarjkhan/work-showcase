@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- Design mockup for Delivery Intelligence. Sample data only. See ../README.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings: scope</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f3f5f9}
+a{color:#1450d8}a:hover{color:#0f47d6}
+.card{background:#fff;border:1px solid #e0e6ef;border-radius:12px;box-shadow:0 1px 2px rgba(10,27,61,.04)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid;white-space:nowrap}
+.c-red{background:#fdeeee;color:#9f1d26;border-color:#f3c2c5}.c-amb{background:#fdf5e3;color:#8a5600;border-color:#f1d79c}
+.c-grn{background:#e8f6ef;color:#0b6446;border-color:#b6e2cd}.c-unk{background:#eef1f5;color:#4a5568;border-color:#d3d9e3}
+.c-acc{background:#e9effe;color:#0f47d6;border-color:#b9cdfb}.c-scr{background:#f0ecfd;color:#5236c4;border-color:#d6ccf8}
+.btn{font:600 13px Inter,sans-serif;padding:8px 14px;border-radius:8px;border:1px solid #c9d3e1;background:#fff;color:#0b1a33;cursor:pointer;min-height:36px}
+.btn-p{background:#1a5cff;border-color:#1a5cff;color:#fff}.btn-d{border-color:#f3c2c5;color:#9f1d26}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th{text-align:left;font-weight:600;color:#46577a;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:10px 12px;border-bottom:1px solid #e0e6ef;background:#f8fafd}
+.t td{padding:11px 12px;border-bottom:1px solid #e0e6ef;color:#0b1a33;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px}
+</style>
+<div style="display:flex;flex-wrap:wrap;min-height:1040px;font-family:Inter,sans-serif;color:#0b1a33;background:#f3f5f9">
+<nav aria-label="Main" style="flex:0 0 240px;background:#0a1730;color:#a9b9d4;font-family:Inter,sans-serif;padding:0 0 24px"><div style="height:72px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid rgba(255,255,255,.08)"><span aria-hidden="true" style="width:32px;height:32px;border-radius:8px;background:rgba(58,130,255,.16);border:1px solid rgba(77,141,255,.4);display:grid;place-items:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4d8dff" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg></span><span style="display:flex;flex-direction:column;line-height:1.25"><span style="font-family:'Plus Jakarta Sans',Inter,sans-serif;font-weight:700;font-size:15px;color:#fff">Delivery Intelligence</span><span style="font-size:11px;color:#8fa1c2">Evidence-based delivery</span></span></div><div style="padding:16px 12px 0;display:flex;flex-direction:column;gap:18px"><div style="display:flex;flex-direction:column;gap:2px"><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">Home<span style="margin-left:auto;font-size:10px;font-weight:700;letter-spacing:.04em;color:#0a1730;background:#7fb0ff;border-radius:999px;padding:1px 7px">NEW</span></a></div><div style="display:flex;flex-direction:column;gap:2px"><div style="padding:0 12px 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8fa1c2">Portfolio</div><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">Portfolio</a><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">Hierarchy</a><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">Deliverable detail</a><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">Plan</a><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">Global</a></div><div style="display:flex;flex-direction:column;gap:2px"><div style="padding:0 12px 6px;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8fa1c2">Delivery lifecycle</div><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">Lifecycle</a><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">PDLC workflow</a><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">By role</a><a href="#" style="display:flex;align-items:center;height:36px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;text-decoration:none;color:#a9b9d4">Agent centre</a></div></div></nav>
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+<header style="min-height:72px;display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:10px 32px;background:rgba(255,255,255,.86);border-bottom:1px solid #e0e6ef">
+<div style="flex:1 1 320px;min-width:0"><div style="font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:#46577a">Account menu · Administration · Settings</div>
+<h1 style="margin:2px 0 0;font-family:'Plus Jakarta Sans',Inter,sans-serif;font-size:21px;font-weight:700;color:#0a1b3d">Settings</h1></div>
+<span class="chip c-grn"><span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:#13875f"></span>Jira synced 4 min ago</span>
+<span class="chip c-unk">Sample data</span>
+<button aria-haspopup="menu" aria-expanded="false" style="display:flex;align-items:center;gap:10px;padding:5px 10px 5px 5px;border-radius:999px;border:1px solid;border-color:#e0e6ef;background:#fff;font:12.5px Inter,sans-serif;color:#46577a;cursor:pointer;min-height:44px">
+<span aria-hidden="true" style="width:32px;height:32px;border-radius:50%;background:#e9effe;color:#0f47d6;font-weight:700;display:grid;place-items:center">AM</span>
+<span style="display:flex;flex-direction:column;align-items:flex-start;line-height:1.3"><strong style="color:#0b1a33;font-weight:600">Alex Morgan</strong>Platform admin</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#46577a" stroke-width="2" style=""><path d="M6 9l6 6 6-6"/></svg></button>
+</header>
+<main style="padding:28px 32px 40px;display:flex;flex-direction:column;gap:20px;max-width:1240px;box-sizing:border-box;width:100%">
+
+<div role="tablist" aria-label="Settings sections" style="display:flex;gap:22px;flex-wrap:wrap;border-bottom:1px solid #e0e6ef;margin-top:-8px"><a href="#" style="padding:10px 2px;font-size:13.5px;font-weight:500;color:#46577a;text-decoration:none">Connections</a><a href="#" aria-current="page" style="padding:10px 2px;font-size:13.5px;font-weight:600;color:#1450d8;text-decoration:none;box-shadow:inset 0 -2px 0 #1a5cff">Scope</a><a href="#" style="padding:10px 2px;font-size:13.5px;font-weight:500;color:#46577a;text-decoration:none">Pods</a><a href="#" style="padding:10px 2px;font-size:13.5px;font-weight:500;color:#46577a;text-decoration:none">People and roles</a><a href="#" style="padding:10px 2px;font-size:13.5px;font-weight:500;color:#46577a;text-decoration:none">Data access</a><a href="#" style="padding:10px 2px;font-size:13.5px;font-weight:500;color:#46577a;text-decoration:none">Rules</a><a href="#" style="padding:10px 2px;font-size:13.5px;font-weight:500;color:#46577a;text-decoration:none">Agents</a><a href="#" style="padding:10px 2px;font-size:13.5px;font-weight:500;color:#46577a;text-decoration:none">Terminology</a><a href="#" style="padding:10px 2px;font-size:13.5px;font-weight:500;color:#46577a;text-decoration:none">Bundles</a></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+<p style="margin:0;flex:1 1 420px;font-size:14px;color:#46577a">Which PTS programmes, investment requests, Jira projects, tech deliverables and outcomes Delivery Intelligence reads and reports on.</p>
+<span class="chip c-acc">Most specific setting wins</span><span class="chip c-acc">At the same level, exclude wins</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:12px;font-weight:600;color:#46577a">In scope</span>
+<span style="font-family:'Plus Jakarta Sans',Inter,sans-serif;font-size:28px;font-weight:700;color:#0a1b3d">212</span>
+<span style="font-size:12.5px;color:#46577a">tech deliverables · 37 Jira projects · 4 programmes</span></div>
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:12px;font-weight:600;color:#46577a">Excluded</span>
+<span style="font-family:'Plus Jakarta Sans',Inter,sans-serif;font-size:28px;font-weight:700;color:#0a1b3d">9</span>
+<span style="font-size:12.5px;color:#46577a">Jira projects · 2 programmes</span></div>
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:12px;font-weight:600;color:#46577a">Pending changes</span>
+<span style="font-family:'Plus Jakarta Sans',Inter,sans-serif;font-size:28px;font-weight:700;color:#8a5600">2</span>
+<span style="font-size:12.5px;color:#46577a">Waiting for a second admin</span></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<section class="card" style="flex:999 1 600px;min-width:0;overflow:hidden">
+<div style="display:flex;flex-wrap:wrap;gap:10px;padding:14px 18px;align-items:center">
+<label style="display:flex;flex:1 1 260px;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#46577a">Search<input type="search" value="Exposure" style="font:14px Inter,sans-serif;padding:8px 10px;border:1px solid #c9d3e1;border-radius:8px;color:#0b1a33"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#46577a">Show<select style="font:14px Inter,sans-serif;padding:8px 10px;border:1px solid #c9d3e1;border-radius:8px;color:#0b1a33;background:#fff"><option>All levels</option></select></label>
+<span style="flex:1 1 auto"></span><button class="btn" style="align-self:flex-end">Import from PTS</button><button class="btn btn-p" style="align-self:flex-end">Add a setting</button></div>
+<div style="overflow-x:auto"><table class="t" style="min-width:700px">
+<thead><tr><th scope="col" style="width:34%">Item</th><th scope="col" style="width:11%">ID</th><th scope="col" style="width:12%">Setting</th><th scope="col" style="width:10%">Effective</th><th scope="col" style="width:33%">Why</th></tr></thead>
+<tbody><tr><td><div style="padding-left:0px;display:flex;flex-direction:column"><span style="font-size:11.5px;color:#46577a">Programme</span><span style="font-weight:600">Exposure Platform</span></div></td><td class="mono">PRG-104</td><td><span class="chip c-grn">Include</span></td><td><span class="chip c-grn">In</span></td><td style="color:#46577a">Set by Delivery Excellence</td></tr><tr><td><div style="padding-left:18px;display:flex;flex-direction:column"><span style="font-size:11.5px;color:#46577a">Investment request</span><span style="font-weight:600">Exposure engine uplift</span></div></td><td class="mono">IR-2207</td><td><span class="chip c-unk">Inherit</span></td><td><span class="chip c-grn">In</span></td><td style="color:#46577a">From the programme</td></tr><tr><td><div style="padding-left:36px;display:flex;flex-direction:column"><span style="font-size:11.5px;color:#46577a">Jira project</span><span style="font-weight:600">Counterparty exposure</span></div></td><td class="mono">CCRX</td><td><span class="chip c-grn">Include</span></td><td><span class="chip c-grn">In</span></td><td style="color:#46577a">Conformant in discovery</td></tr><tr><td><div style="padding-left:54px;display:flex;flex-direction:column"><span style="font-size:11.5px;color:#46577a">Tech deliverable</span><span style="font-weight:600">Exposure engine uplift</span></div></td><td class="mono">TD-1042</td><td><span class="chip c-unk">Inherit</span></td><td><span class="chip c-grn">In</span></td><td style="color:#46577a">From the project</td></tr><tr><td><div style="padding-left:54px;display:flex;flex-direction:column"><span style="font-size:11.5px;color:#46577a">Tech deliverable</span><span style="font-weight:600">Legacy feed retirement</span></div></td><td class="mono">TD-0990</td><td><span class="chip c-red">Exclude</span></td><td><span class="chip c-unk">Out</span></td><td style="color:#46577a">Being decommissioned; no further reporting</td></tr><tr><td><div style="padding-left:0px;display:flex;flex-direction:column"><span style="font-size:11.5px;color:#46577a">Programme</span><span style="font-weight:600">Regulatory Reporting Legacy</span></div></td><td class="mono">PRG-088</td><td><span class="chip c-red">Exclude</span></td><td><span class="chip c-unk">Out</span></td><td style="color:#46577a">Closes in Q1</td></tr><tr><td><div style="padding-left:36px;display:flex;flex-direction:column"><span style="font-size:11.5px;color:#46577a">Jira project</span><span style="font-weight:600">Legacy reporting</span></div></td><td class="mono">LRPT</td><td><span class="chip c-unk">Inherit</span></td><td><span class="chip c-unk">Out</span></td><td style="color:#46577a">From the programme</td></tr><tr><td><div style="padding-left:54px;display:flex;flex-direction:column"><span style="font-size:11.5px;color:#46577a">Tech deliverable</span><span style="font-weight:600">Lineage extract</span></div></td><td class="mono">TD-0981</td><td><span class="chip c-grn">Include</span></td><td><span class="chip c-grn">In</span></td><td style="color:#46577a">More specific than the programme exclusion</td></tr></tbody></table></div></section>
+<aside class="card" style="flex:1 1 280px;min-width:260px"><div style="display:flex;align-items:center;gap:12px;padding:16px 18px 12px;flex-wrap:wrap"><h2 style="margin:0;font-family:'Plus Jakarta Sans',Inter,sans-serif;font-size:16px;font-weight:700;color:#0a1b3d">Pending changes</h2><span class="chip c-amb">2</span></div>
+<ul style="list-style:none;margin:0;padding:0"><li style="padding:12px 18px;border-top:1px solid #e0e6ef;display:flex;flex-direction:column;gap:4px"><span class="mono" style="font-weight:600;color:#0b1a33">TD-0990</span><span style="font-size:13px">Inherit → Exclude</span><span style="font-size:12px;color:#46577a">Proposed by you, 10:02</span></li><li style="padding:12px 18px;border-top:1px solid #e0e6ef;display:flex;flex-direction:column;gap:4px"><span class="mono" style="font-weight:600;color:#0b1a33">PRG-088</span><span style="font-size:13px">Include → Exclude</span><span style="font-size:12px;color:#46577a">Proposed by you, 09:47</span></li></ul>
+<div style="padding:14px 18px;border-top:1px solid #e0e6ef;display:flex;flex-direction:column;gap:10px">
+<button class="btn" disabled style="opacity:.6;cursor:not-allowed">Approve (needs another admin)</button>
+<p style="margin:0;font-size:12.5px;color:#46577a">Every change is audited with who proposed and approved it. Projects you can't see in Jira never appear here.</p></div></aside>
+</div>
+</main>
+</div>
+</div>
+</body>
+</html>
