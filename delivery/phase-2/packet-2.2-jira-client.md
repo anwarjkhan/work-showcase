@@ -5,7 +5,7 @@
 | Phase | 2, Read sync and CSV import |
 | Designed by | Opus (orchestrator) |
 | Build model | Part A (client, config, field resolver; tasks 09.2, 09.3, 09.5): Sonnet (`claude-sonnet-5-5`). Part B (sign-in and environment; task 09.4): Opus (`claude-opus-5-5`), after part A |
-| Review | Part A: a fresh Opus instance that did not build it. Part B: Fable (`claude-fable-5-2`) if available, otherwise a fresh Opus instance. The reviewer reads every line that handles a credential |
+| Review | Part A: a fresh Opus instance that did not build it. Part B: a fresh Opus instance that did not build it. The reviewer reads every line that handles a credential |
 | Changed | 19 December 2026 (task 09.1): covers both sign-in options in decision 1 of the platform extensions plan, an API token and OAuth client credentials |
 | App folder | `prototypes/delivery-intelligence` |
 | Depends on | Packet 2.1 (`lib/sync/jira/types.ts` and the fixtures). It does not need the database |

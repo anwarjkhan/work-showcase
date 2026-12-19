@@ -6,8 +6,7 @@
 | Opus | Designs the normaliser's edge cases as test cases (`normaliser-cases.md`), shapes the PortfolioFeed interface, designs the schema change, and reviews every packet |
 | Sonnet | The API client, paging and rate limits; the normaliser built to the cases; the importer; the CSV row checkers; the sample Jira payloads |
 | Opus, as builder | Sign-in to Jira and reading credentials (packet 2.2, part B) |
-| Fable | Reviews what Opus builds, if available; otherwise a fresh Opus instance does |
-| Haiku | Not used |
+| Other models | Not used. A fresh Opus instance reviews what Opus builds |
 
 ## 1. Packets and order
 
@@ -23,7 +22,7 @@ Each packet runs the same way:
 
 1. Sonnet builds it.
 2. I run the checks myself.
-3. A fresh Opus reviewer reviews it, and never the builder. Fable, if available, reviews what Opus builds.
+3. A fresh Opus reviewer reviews it, and never the builder.
 4. A packet that fails review twice goes to Opus.
 
 ## 2. Decisions taken in the design, for the user to see
