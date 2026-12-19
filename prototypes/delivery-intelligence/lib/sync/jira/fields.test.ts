@@ -81,6 +81,37 @@ describe('resolveFieldMap', () => {
     const r = resolveFieldMap(JIRA_CONFIG, without(fields, 'Start date', 'Sprint'));
     expect(r.missing).toEqual([]);
     expect(r.map.startDate).toBeUndefined();
+    expect(r.absent).toEqual(['Start date', 'Sprint']);
+  });
+
+  it('has an empty absent list when the site has every built-in field', () => {
+    expect(resolveFieldMap(JIRA_CONFIG, fields).absent).toEqual([]);
+    expect(resolveFieldMap(JIRA_CONFIG, fieldsSiteB).absent).toEqual([]);
+  });
+
+  it('reports every built-in field the site lacks, by name', () => {
+    const r = resolveFieldMap(JIRA_CONFIG, without(fields, 'Start date', 'Due date', 'Sprint', 'Assignee'));
+    expect(r.absent).toEqual(['Start date', 'Due date', 'Sprint', 'Assignee']);
+    expect(r.missing).toEqual([]);
+  });
+
+  it('finds Due date and Assignee by their built-in ids when the name differs', () => {
+    const renamed = fields.map((f) => (f.id === 'duedate' ? { ...f, name: 'Due Date' } : f.id === 'assignee' ? { ...f, name: 'Owner' } : f));
+    const r = resolveFieldMap(JIRA_CONFIG, renamed);
+    expect(r.map.dueDate).toBe('duedate');
+    expect(r.map.assignee).toBe('assignee');
+    expect(r.absent).toEqual([]);
+  });
+
+  it('does not fail the run for a duplicate of a field the sync never reads', () => {
+    const r = resolveFieldMap(JIRA_CONFIG, [...fields, field('customfield_30003', 'Stage Gate Cleared')]);
+    expect(r.ambiguous).toEqual([]);
+    expect(r.missing).toEqual([]);
+  });
+
+  it('still fails the run for a duplicate of a field the sync reads', () => {
+    const r = resolveFieldMap(JIRA_CONFIG, [...fields, field('customfield_30004', 'Deliverable ID')]);
+    expect(r.ambiguous).toEqual(['Deliverable ID: customfield_10100, customfield_30004']);
   });
 });
 
@@ -101,7 +132,7 @@ describe('JIRA_CONFIG', () => {
     expect(JIRA_CONFIG.pollMinutes).toBe(15);
     expect(JIRA_CONFIG.overlapMinutes).toBe(5);
     expect(JIRA_CONFIG.themeLevel).toBe('programme');
-    expect(JIRA_CONFIG.defaultHubId).toBeTruthy();
+    expect(JIRA_CONFIG.defaultHubId).toBe('hub-ldn');
     expect(JIRA_CONFIG.pdlcStatuses['Ideation & Requirements']).toBe('ideation-requirements');
     expect(Object.keys(JIRA_CONFIG.pdlcStatuses).length).toBe(5);
     expect(JIRA_CONFIG.pdlcClosedStatus).toBe('Closed');

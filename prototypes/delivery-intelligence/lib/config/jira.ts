@@ -41,6 +41,8 @@ export const JIRA_CONFIG = {
   requiredFields: CUSTOM_FIELDS.filter(isRequiredField).map((f) => f.key) as readonly string[],
   /** Built-in fields, read when the site has them. Story points are handled apart (`points`). */
   systemFields: Object.fromEntries(SYSTEM_FIELDS.filter((f) => f.name !== STORY_POINTS_PREFERRED).map((f) => [systemKey(f.name), f.name])) as Readonly<Record<string, string>>,
+  /** Built-in fields with a fixed id on every site: looked up by id first, so a renamed field is still found. */
+  systemFieldIds: { dueDate: 'duedate', assignee: 'assignee' } as Readonly<Record<string, string>>,
   points: { key: STORY_POINTS_KEY, preferred: STORY_POINTS_PREFERRED, fallback: STORY_POINTS_FALLBACK },
   /** Issue type id to Jira issue type name. */
   issueTypes: Object.fromEntries(ISSUE_TYPES.map((t) => [t.id, t.name])) as Readonly<Record<string, string>>,
@@ -53,8 +55,8 @@ export const JIRA_CONFIG = {
   pollMinutes: 15,
   /** Each incremental run reads from the cursor minus this, to absorb clock skew. */
   overlapMinutes: 5,
-  /** Hub for a person the directory does not know. A placeholder: the run replaces it with a real hub id. */
-  defaultHubId: 'hub-london',
+  /** Hub for a person the directory does not know: the app's London hub. The run may replace it. */
+  defaultHubId: 'hub-ldn',
   /** The model has no theme level, so a Theme becomes a programme node (N27). */
   themeLevel: 'programme' as const,
 };

@@ -32,7 +32,7 @@ export class JiraRateLimitError extends JiraError {
   }
 }
 
-/** 503 or a network error. Retried, then thrown with the try count once `maxTries` is reached. */
+/** 502, 503, 504 or a network error (a cut body and a timeout included). Retried, then thrown with the try count once `maxTries` is reached. */
 export class JiraUnavailableError extends JiraError {
   readonly retryAfterMs: number | undefined;
   readonly tries: number | undefined;
