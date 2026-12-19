@@ -10,8 +10,8 @@
 The normaliser is a pure function. It takes what the client fetched (issues, changelogs, sprints, users, statuses) plus the site maps and the directory, and returns database rows, data-quality findings and errors. It never calls Jira or the database. So every case below is a unit test over fixture JSON, with no network and no Postgres.
 
 ```ts
-normaliseJira(input: NormaliserInput): NormaliserOutput
-// NormaliserOutput = { rows: CoreRows; findings: DataQualityFinding[]; errors: SyncError[]; counts: Record<string, number> }
+normaliseJira(input: NormaliserInput): NormaliserOutput   // both types are in lib/sync/jira/normalise/types.ts
+buildStatusMap(statuses: JiraStatus[]): StatusMapEntry[]  // lib/sync/jira/normalise/status-map.ts
 ```
 
 ## Conventions every case relies on
@@ -22,7 +22,28 @@ normaliseJira(input: NormaliserInput): NormaliserOutput
 - **Findings** go to `sync_run.findings`. They are data-quality findings, with a `DQ` code below. They are not engine rules R1 to R17: the engine runs on the loaded data in phase 3.
 - **Provenance** is `reported` on every row the normaliser writes (evidence, and anything else that carries it).
 - **Source** is `jira` on every entity row it writes.
-- **Column ownership.** The normaliser never writes `investment_request_id`, `reported_rag` or `reported_at`; those belong to the portfolio feed (packet 2.4). `reported_commentary` and `reported_forecast_end` come from Jira only when the feed has no status row for the deliverable (N52).
+- **Column ownership.** The normaliser never writes `investment_request_id`, `reported_rag` or `reported_at`; those belong to the portfolio feed (packet 2.4). `reported_commentary` and `reported_forecast_end` are always in the output; the writer leaves both columns alone when the feed has a status row for the deliverable (packet 2.3, section 5).
+
+## Conventions the cases leave open
+
+Settled on 19 December 2026, before the tests were written. Each has one test, named by its id.
+
+| Id | Convention |
+|---|---|
+| C1 | **Which issues become `work_item` rows.** Every issue whose type is in the app's `WorkItemType`: Theme, Initiative, Epic, Tech Deliverable, the story-level types, RAID and Sub-task. Outcome, Acceptance Criterion, PDLC Review, Evidence, Dependency and Milestone issues do not |
+| C2 | **Refs.** `pm_node.ref` and `outcome.ref` are the issue key. `work_item.deliverable_id` is the Deliverable ID as typed, trimmed (the engine matches it to `deliverable.ref`), and `work_item.outcome_id` is the Outcome ID field's issue key (matched to `outcome.ref`). Every other reference to a deliverable, outcome or node is the row id, `jira-…` |
+| C3 | **Owner.** The owner of a node, deliverable, Epic or RAID item, and an Outcome's acceptance owner, is the issue's assignee when that is a person, otherwise null. No error |
+| C4 | **A deliverable's pod and hubs.** `pod_id` is the pod of its first Epic, by key, that has a known pod. Its hubs are the hubs of its Epics' pods in Epic key order, without repeats, the first being the lead hub. With no known pod, `pod_id` is null and the one hub is `defaultHubId` |
+| C5 | **References are followed by Jira id.** A parent or linked issue is found by its `id`, never by the key inside the reference. Rows read back from `raw` may still hold an old key (N40) |
+| C6 | **A value the table cannot do without.** When a NOT NULL column has no usable value and no case gives a fallback (a RAID item with no severity, a Dependency with no Need By, a Milestone with no date), the row is not written. Error `missing-required` on that field, counted under `skipped.<name>`. Its `work_item` row, when it has one, is still written |
+| C7 | **Children of a deliverable that was not written** (its Deliverable ID is bad, missing or a duplicate). Outcomes, RAID items, dependencies, milestones and evidence under it are not written. Error `unresolved-deliverable` on each, counted under `skipped`. The same goes for criteria under an Outcome that was not written |
+| C8 | **Sprints.** Id `jira-sprint-<id>`. `index` counts from 1 within the calendar year of the start date, by start date and then id. A sprint with no start or end date is not written, and items in it take `sprint_id = null`. An issue in several sprints takes the active one, otherwise the one with the highest id |
+| C9 | **PDLC ids and times.** The run's id is the deliverable's row id. A move is `jira-move-<history id>` and a decision `jira-decision-<history id>`. The run starts when the issue was created, in the stage its first status change moved from, or its present stage if it never changed |
+| C10 | **Reviews.** Each stage has one `pdlc_review` row per role it requires (`PDLC_STAGES`), in that order. With no PDLC Review issue the state is `not-requested`. The reviewer is the person in that role's seat, or null |
+| C11 | **Stage evidence.** Evidence with a PDLC Stage is listed on that stage of its deliverable's run, ordered by Jira id. Work products are not in Jira, so none are written |
+| C12 | **A move by a registered agent** (its account is in the agent register) has the actor kind `agent`, with that identity's `agentId` and id |
+| C13 | **Positions.** An entity row's `position` is its index in its sorted array. Rows sort by Jira id; people and sprints by id; work items by key. Issue keys sort by project, then by number, so `DEMO-9` comes before `DEMO-10` |
+| C14 | **Which statuses are checked.** `DQ3` applies only to the workflows in the status map (PDLC, criterion, risk, dependency, milestone, review). Other issues keep the status name and category as Jira sends them, so a team may rename a status safely |
 
 ## Data-quality finding codes
 
@@ -142,6 +163,6 @@ Each case lists what the input holds and what the output must be. "Error `x`" me
 
 ## What the review checks
 
-- There is one test per case, and the test name starts with its id (`N53 …`).
+- There is one test per case and per convention, and the test name starts with its id (`N53 …`, `C4 …`).
 - Each test fails if the code for that case is removed. The reviewer samples five cases and checks this.
 - No case was quietly dropped or changed. If the builder believes a case is wrong, the build report says so, and the case is changed only after Opus agrees.

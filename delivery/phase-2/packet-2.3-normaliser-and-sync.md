@@ -133,7 +133,7 @@ The tables are as in the spec's `raw` table.
 
 1. **Key changes first.** Apply `keyChanges` (N40) by updating `work_item.key` and every column that refers to the old key.
 2. **Entity rows.** Upsert by `jira_id`. Set `synced_at = now` and `deleted_at = null` (an issue can come back).
-3. **Columns.** Write only the columns the normaliser owns. Never write `investment_request_id`, `reported_rag` or `reported_at` (column ownership, in the case file).
+3. **Columns.** Write only the columns the normaliser owns. Never write `investment_request_id`, `reported_rag` or `reported_at` (column ownership, in the case file). Leave `reported_commentary` and `reported_forecast_end` alone when `reported_status` holds a row for the deliverable's ref.
 4. **Child rows of each upserted parent** (`deliverable_epic`, `deliverable_hub`, `deliverable_core_seat`, `milestone_*`, the PDLC child tables) are deleted and re-inserted, as phase 1 does.
 5. **Reconcile only.** Set `deleted_at = now` on every `jira` row of the run's projects whose `jira_id` is not in `inScopeJiraIds`.
 6. **Run record.** Write the `sync_run` row with counts, errors and findings, and in incremental mode advance `sync_cursor`.
@@ -181,7 +181,7 @@ Test it with the fake-`fetch` client from 2.2 serving the 2.1 fixtures, against 
 
 ## 8. Definition of done
 
-- Every case N01 to N82 has a passing test named by its id. The build report lists any case the builder believes is wrong, with the reason. Do not change a case on your own.
+- Every case N01 to N82 and every convention C1 to C14 has a passing test named by its id. The build report lists any case the builder believes is wrong, with the reason. Do not change a case on your own.
 - `npm run db:up && npm run db:migrate && npm run test:db` passes. The phase 1 contract test still passes, with only the one expected value in section 3.4 changed.
 - `npm test`, `typecheck`, `lint` and `build` pass with no database. Running `db:generate` produces no new migration.
 - No file in `app/`, `components/`, `lib/store`, `lib/engine` or `lib/agents` imports `lib/sync` or `lib/db`.
