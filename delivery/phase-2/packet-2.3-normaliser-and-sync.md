@@ -182,7 +182,7 @@ Test it with the fake-`fetch` client from 2.2 serving the 2.1 fixtures, against 
 ## 8. Definition of done
 
 - Every case N01 to N82 has a passing test named by its id. The build report lists any case the builder believes is wrong, with the reason. Do not change a case on your own.
-- `npm run db:up && npm run db:migrate && npm run test:db` passes. The phase 1 contract test is unchanged and still passes.
+- `npm run db:up && npm run db:migrate && npm run test:db` passes. The phase 1 contract test still passes, with only the one expected value in section 3.4 changed.
 - `npm test`, `typecheck`, `lint` and `build` pass with no database. Running `db:generate` produces no new migration.
 - No file in `app/`, `components/`, `lib/store`, `lib/engine` or `lib/agents` imports `lib/sync` or `lib/db`.
 - No network in any test.
