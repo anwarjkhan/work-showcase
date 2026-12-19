@@ -6,6 +6,7 @@
 | Designed by | Opus (orchestrator). Opus shapes the interface the PTS MCP source will implement later (spec, phase plan row 2) |
 | Build model | Sonnet (`claude-sonnet-5-5`) |
 | Review | A fresh Opus instance that did not build it |
+| Tasks | In the platform extensions plan: 09.11 (the parser, `csv.ts` and its tests, which needs only packet 2.1) and 09.12 (everything else; needs 09.6) |
 | App folder | `prototypes/delivery-intelligence` |
 | Depends on | Packet 2.1 (row checkers, sample extracts). Packet 2.3's migration `0001` (`raw.portfolio_import`, `core.investment_request_link`, `core.reported_status`, `person.email`, the `sync_run` columns). Run it after 2.3 is reviewed, or in parallel only if 2.3's schema change is already reviewed |
 

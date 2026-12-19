@@ -4,8 +4,9 @@
 |---|---|
 | Phase | 2, Read sync and CSV import |
 | Designed by | Opus (orchestrator) |
-| Build model | Sonnet (`claude-sonnet-5-5`) |
-| Review | A fresh Opus instance that did not build it. Auth is an Opus-reviewed area: the reviewer reads every line that handles the token |
+| Build model | Part A (client, config, field resolver; tasks 09.2, 09.3, 09.5): Sonnet (`claude-sonnet-5-5`). Part B (sign-in and environment; task 09.4): Opus (`claude-opus-5-5`), after part A |
+| Review | Part A: a fresh Opus instance that did not build it. Part B: Fable (`claude-fable-5-2`) if available, otherwise a fresh Opus instance. The reviewer reads every line that handles a credential |
+| Changed | 19 December 2026 (task 09.1): covers both sign-in options in decision 1 of the platform extensions plan, an API token and OAuth client credentials |
 | App folder | `prototypes/delivery-intelligence` |
 | Depends on | Packet 2.1 (`lib/sync/jira/types.ts` and the fixtures). It does not need the database |
 
@@ -15,15 +16,22 @@ A read-only Jira Cloud client that the sync worker (packet 2.3) uses. Every test
 
 ## 2. Files you may touch
 
-Create:
+Part A creates:
 
-- `lib/config/jira.ts`: the site config from the spec's "Jira Cloud integration" section. Field names come from `CUSTOM_FIELDS` and `SYSTEM_FIELDS` in `lib/jira/template.ts`; do not copy them by hand. It also holds the PDLC status names (from `PDLC_STAGES`), `boards: []`, `pollMinutes: 15`, `overlapMinutes: 5`, `defaultHubId`, and `themeLevel: 'programme'` (see N27). Nothing site-specific is committed: the cloud id, the email, the token, the project keys and the board ids come from the environment
-- `lib/sync/jira/env.ts`: reads `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEYS` (comma-separated) and `JIRA_BOARD_IDS` (comma-separated). It fails with one message listing every missing variable and never prints a value
-- `lib/sync/jira/client.ts`
+- `lib/config/jira.ts`: the site config from the spec's "Jira Cloud integration" section. Field names come from `CUSTOM_FIELDS` and `SYSTEM_FIELDS` in `lib/jira/template.ts`; do not copy them by hand. It also holds the PDLC status names (from `PDLC_STAGES`), `boards: []`, `pollMinutes: 15`, `overlapMinutes: 5`, `defaultHubId`, and `themeLevel: 'programme'` (see N27). Nothing site-specific is committed: the cloud id, the credentials, the project keys and the board ids come from the environment
+- `lib/sync/jira/errors.ts`: the error classes in section 3
+- `lib/sync/jira/client.ts`, which also exports the `JiraAuth` interface
 - `lib/sync/jira/fields.ts`: resolves field names to ids
-- `lib/sync/jira/*.test.ts`
-- `.env.example`: add the five variables with empty values and a comment that they are for the sandbox only. This is the only change to that file
-- `/delivery/phase-2/build-report-2.2.md`
+- `lib/sync/jira/client.test.ts` and `fields.test.ts`
+- `/delivery/phase-2/build-report-2.2a.md`
+
+Part B creates:
+
+- `lib/sync/jira/auth.ts`: the two `JiraAuth` implementations (section 5)
+- `lib/sync/jira/env.ts` (section 6)
+- `lib/sync/jira/auth.test.ts` and `env.test.ts`
+- `.env.example`: add the variables in section 6 with empty values and a comment that they are for the sandbox only. This is the only change to that file
+- `/delivery/phase-2/build-report-2.2b.md`
 
 Do not touch anything else.
 
@@ -31,13 +39,22 @@ Do not touch anything else.
 
 ```ts
 interface JiraClientOptions {
-  cloudId: string; email: string; apiToken: string;
+  cloudId: string;
+  auth: JiraAuth;                  // the client never sees a credential, only a header value
   fetch?: typeof fetch;            // injected in tests
   sleep?: (ms: number) => Promise<void>; // injected in tests
   random?: () => number;           // injected in tests, for jitter
   maxTries?: number;               // default 5
 }
 createJiraClient(options): JiraClient
+
+interface JiraAuth {
+  readonly kind: 'api-token' | 'client-credentials';
+  /** The full Authorization header value. May fetch a new token first. */
+  authorization(): Promise<string>;
+  /** Called after a 401. Drops any cached token; true when one retry with a new header is worth trying. */
+  invalidate(): boolean;
+}
 
 interface JiraClient {
   fields(): Promise<JiraField[]>;
@@ -51,12 +68,14 @@ interface JiraClient {
 }
 ```
 
-- **Base URL.** `https://api.atlassian.com/ex/jira/{cloudId}`. It is built only from the cloud id, never from a site hostname, so the production site cannot be reached through config.
-- **Auth.** Basic auth with `email:apiToken`, in the `Authorization` header only.
-  - The token never appears in an error message, a log line, a thrown error's `cause`, or the result of `JSON.stringify(client)`. A test checks each of these.
+- **Base URL.** `https://api.atlassian.com/ex/jira/{cloudId}`. It is built only from the cloud id, never from a site hostname, so the production site cannot be reached through config. The client refuses a cloud id that is not a UUID. Every request sets `redirect: 'error'`, so the header is never sent on to another host.
+- **Auth.** The client asks `auth.authorization()` for the header value on every try, and puts it in the `Authorization` header only.
+  - **After a `401`.** If `auth.invalidate()` returns true, retry once with a new header. A second `401`, or `false`, throws `JiraAuthError`.
+  - **Failures from `auth`.** A `JiraUnavailableError` or `JiraRateLimitError` thrown by `authorization()` is retried like one from Jira, within the same `maxTries`. A `JiraAuthError` is not retried.
+  - The header value never appears in an error message, a log line, a thrown error's `cause`, or the result of `JSON.stringify(client)`. A test checks each of these, with a fake `auth` whose header holds a marker string.
   - Errors name the method, the path and the status code, never the headers.
 - **Methods.**
-  - **Read only.** The client has no method that sends `PUT` or `DELETE`. It sends `POST` only to `search/jql` and `changelog/bulkfetch`, which are reads.
+  - **Read only.** The client has no method that sends `PUT` or `DELETE`. It sends `POST` only to `search/jql` and `changelog/bulkfetch`, which are reads. The sign-in call in part B is the one other `POST`, and it goes to a different host.
   - **Allowlist.** A test lists every path the client can call and fails if a new one appears.
 - **Paging.**
   - **`searchAll`.** Sends `{ jql, fields, maxResults: 100, nextPageToken }` and keeps paging while a `nextPageToken` comes back. `isLast` is only a cross-check: if it says true while a token is present, or false with no token, log a warning and trust the token. It also stops with an error after 10,000 pages, so a token loop cannot run for ever.
@@ -69,7 +88,7 @@ interface JiraClient {
   - **How long to wait.** Follow `Retry-After` (seconds or an HTTP date) when it is present. Otherwise back off `min(30s, 1s × 2^(try−1))` with full jitter (`random() × that`).
   - **When to stop.** After `maxTries` tries in all, throw `JiraRateLimitError` (or `JiraUnavailableError`) holding the try count. The sync worker turns that into a failed `sync_run` (packet 2.3).
   - **Tests.** Use the injected `sleep` and `random`, so no test waits in real time.
-- **Errors.** `401` and `403` throw `JiraAuthError`, whose message says to check the three environment variables and the account's project permissions. `404` on a board throws `JiraNotFoundError` naming the board id. Every error class extends `JiraError`.
+- **Errors.** `401` (after the retry above) and `403` throw `JiraAuthError`, whose message names the path and says to check the credentials, the scopes given to them, and the account's project permissions. `404` on a board throws `JiraNotFoundError` naming the board id. Every error class extends `JiraError`.
 
 ## 4. Field resolution (`fields.ts`)
 
@@ -81,10 +100,50 @@ interface JiraClient {
 - **Story points.** The map takes `Story point estimate` when it exists, otherwise `Story Points` (N07). A site with neither puts `Story point estimate` in `missing`.
 - **Tests:** against `fields.json` and `fields-site-b.json` from packet 2.1, plus a missing field, the near-miss name `Deliverable Id`, and two fields with the same name.
 
-## 5. Definition of done
+## 5. Sign-in (`auth.ts`, part B)
+
+Two implementations of `JiraAuth`. Both take their secrets as arguments, keep them in closures or private `#` fields, and give away nothing but `kind` when logged, inspected or serialised.
+
+```ts
+apiTokenAuth({ email, apiToken }): JiraAuth
+clientCredentialsAuth({ clientId, clientSecret, fetch?, now? }): JiraAuth
+```
+
+- **API token.** `Basic` with base64 of `email:apiToken` (UTF-8). `invalidate()` returns false: the same token would fail again.
+- **Client credentials.** The service account flow in [Atlassian's documentation](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/), read on 19 December 2026.
+  - **Request.** `POST https://auth.atlassian.com/oauth/token`, `Content-Type: application/x-www-form-urlencoded`, with `grant_type=client_credentials`, `client_id` and `client_secret` in the body. `redirect: 'error'`. The URL is a constant, not a setting.
+  - **Response.** `{ access_token, expires_in, token_type, scope }`, with `expires_in` 3600. There is no documented refresh token: ask for a new token instead. Refuse a response without a non-empty `access_token` and a positive `expires_in`, or with a `token_type` other than `Bearer` (any case).
+  - **Cache.** Keep the token in memory until 5 minutes before it expires, or for half its life when it lasts under 10 minutes. Never write it to disk or the database.
+  - **One fetch at a time.** Calls that arrive while a token is being fetched share that fetch. A failed fetch is not cached.
+  - **`invalidate()`** drops the cached token and returns true.
+  - **Errors.** `400`, `401` and `403` throw `JiraAuthError`. `429` throws `JiraRateLimitError`, carrying `Retry-After` when present. `5xx` and network errors throw `JiraUnavailableError`. The response body is never put in an error, because it can echo what was sent.
+- **Leak tests, for both methods.** With marker secrets, check the secret, the access token and the base64 form are absent from: every error's `message`, `stack` and `cause`; `JSON.stringify` and `util.inspect` (with `showHidden` and `depth: null`) of the auth object and of a client built with it; and anything written to `console`.
+
+## 6. Environment (`env.ts`, part B)
+
+`readJiraEnv(env = process.env)` returns `{ cloudId, projectKeys, boardIds, auth }`, where `auth` is a ready `JiraAuth`. It never returns a raw secret.
+
+| Variable | Needed |
+|---|---|
+| `JIRA_CLOUD_ID` | Always. A UUID |
+| `JIRA_PROJECT_KEYS` | Always. Comma-separated. Each must look like a Jira project key, because the keys go into JQL |
+| `JIRA_BOARD_IDS` | Optional. Comma-separated positive whole numbers; none means no sprints are read |
+| `JIRA_AUTH` | Optional. `api-token` or `client-credentials`. Without it, use the method whose variables are set |
+| `JIRA_EMAIL`, `JIRA_API_TOKEN` | For `api-token` |
+| `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | For `client-credentials` |
+
+- It fails with one message that lists every missing or invalid variable by name, and never prints a value.
+- If variables for both methods are set and `JIRA_AUTH` is not, it fails and says to set `JIRA_AUTH`. It does not guess.
+
+## 7. Not in this packet
+
+- **A points budget.** The platform extensions plan asks for one. Whether client-credentials traffic counts against Atlassian's points quota is still to be confirmed with Atlassian, so it moves to WP12. This client follows `Retry-After` and counts its requests (`requestCount`, Jira calls only).
+- **Scopes.** Atlassian's service account pages name `read:jira-work` for reading Jira and do not mention the boards and sprints endpoints. Packet 2.5 checks what those need in the sandbox.
+
+## 8. Definition of done
 
 - `npm test`, `npm run typecheck` and `npm run lint` pass with no network. Pass `fetch` as a fake in every test, so a test that forgets fails instead of calling out.
 - `npm run build` still passes, and the static export does not include `lib/sync`.
 - No real hostnames, cloud ids, emails, account ids or tokens are in any file. `.env` stays ignored.
-- `/delivery/phase-2/build-report-2.2.md` written, as in 2.1.
+- Each part writes its own build report, as in 2.1.
 - Do not commit or push.

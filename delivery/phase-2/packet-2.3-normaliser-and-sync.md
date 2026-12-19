@@ -6,6 +6,7 @@
 | Designed by | Opus (orchestrator). The schema change and the normaliser are Opus-designed areas: this packet fixes the decisions, and Sonnet builds to them |
 | Build model | Sonnet (`claude-sonnet-5-5`). If it fails review twice, it goes to Opus |
 | Review | A fresh Opus instance that did not build it |
+| Tasks | In the platform extensions plan: 09.6 (section 3, migration and `DbSource`), 09.7 (case tests, written first), 09.8 (the normaliser, by a different instance from 09.7), 09.9 (sections 5 and 6) and 09.10 (section 7) |
 | App folder | `prototypes/delivery-intelligence` |
 | Depends on | Phase 1 passed review (the migration builds on `0000`). Packets 2.1 and 2.2 merged into the working tree |
 

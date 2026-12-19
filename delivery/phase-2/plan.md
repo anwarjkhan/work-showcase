@@ -5,6 +5,8 @@
 | Gate | A sandbox load gives the expected counts and findings |
 | Opus | Designs the normaliser's edge cases as test cases (`normaliser-cases.md`), shapes the PortfolioFeed interface, designs the schema change, and reviews every packet |
 | Sonnet | The API client, paging and rate limits; the normaliser built to the cases; the importer; the CSV row checkers; the sample Jira payloads |
+| Opus, as builder | Sign-in to Jira and reading credentials (packet 2.2, part B) |
+| Fable | Reviews what Opus builds, if available; otherwise a fresh Opus instance does |
 | Haiku | Not used |
 
 ## 1. Packets and order
@@ -21,7 +23,7 @@ Each packet runs the same way:
 
 1. Sonnet builds it.
 2. I run the checks myself.
-3. A fresh Opus reviewer reviews it, and never the builder.
+3. A fresh Opus reviewer reviews it, and never the builder. Fable, if available, reviews what Opus builds.
 4. A packet that fails review twice goes to Opus.
 
 ## 2. Decisions taken in the design, for the user to see
@@ -55,7 +57,7 @@ Each packet runs the same way:
 1. **A Jira Cloud sandbox site** with template version 0.2.0 applied. That version added Governance Mode, Governance Mode Advice, and Evidence Conditions, plus the `requirements-validation` option on Evidence Kind.
 2. **One empty project** in it for the sandbox book, and the board id of its board.
 3. **A service account** with read access to that project, and its credentials set as environment variables on your machine only:
-   - `JIRA_CLOUD_ID`, `JIRA_EMAIL` and `JIRA_API_TOKEN`.
+   - `JIRA_CLOUD_ID`, and either `JIRA_EMAIL` and `JIRA_API_TOKEN`, or `JIRA_CLIENT_ID` and `JIRA_CLIENT_SECRET` (decision 1 in the platform extensions plan; packet 2.2 supports both).
    - `JIRA_PROJECT_KEYS` and `JIRA_BOARD_IDS`.
    - `JIRA_SITE_KIND=sandbox`.
 
