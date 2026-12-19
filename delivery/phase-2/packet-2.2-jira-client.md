@@ -71,21 +71,26 @@ interface JiraClient {
 - **Base URL.** `https://api.atlassian.com/ex/jira/{cloudId}`. It is built only from the cloud id, never from a site hostname, so the production site cannot be reached through config. The client refuses a cloud id that is not a UUID. Every request sets `redirect: 'error'`, so the header is never sent on to another host.
 - **Auth.** The client asks `auth.authorization()` for the header value on every try, and puts it in the `Authorization` header only.
   - **After a `401`.** If `auth.invalidate()` returns true, retry once with a new header. A second `401`, or `false`, throws `JiraAuthError`.
-  - **Failures from `auth`.** A `JiraUnavailableError` or `JiraRateLimitError` thrown by `authorization()` is retried like one from Jira, within the same `maxTries`. A `JiraAuthError` is not retried.
+  - **Failures from `auth`.** A `JiraUnavailableError` or `JiraRateLimitError` thrown by `authorization()` is retried like one from Jira, within the same `maxTries`. A `JiraAuthError` is not retried. Every error from `auth`, including a `JiraAuthError`, is made again with the client's own wording, so nothing it carried reaches the caller. `invalidate()` throwing counts as `false`. A header value that is not a non-empty string of printable ASCII throws `JiraAuthError` before anything is sent.
   - The header value never appears in an error message, a log line, a thrown error's `cause`, or the result of `JSON.stringify(client)`. A test checks each of these, with a fake `auth` whose header holds a marker string.
   - Errors name the method, the path and the status code, never the headers.
 - **Methods.**
+  - **Checked at run time.** Every request is matched against one list of allowed methods and paths before it is sent. One that is not on the list throws.
   - **Read only.** The client has no method that sends `PUT` or `DELETE`. It sends `POST` only to `search/jql` and `changelog/bulkfetch`, which are reads. The sign-in call in part B is the one other `POST`, and it goes to a different host.
   - **Allowlist.** A test lists every path the client can call and fails if a new one appears.
 - **Paging.**
-  - **`searchAll`.** Sends `{ jql, fields, maxResults: 100, nextPageToken }` and keeps paging while a `nextPageToken` comes back. `isLast` is only a cross-check: if it says true while a token is present, or false with no token, log a warning and trust the token. It also stops with an error after 10,000 pages, so a token loop cannot run for ever.
+  - **`searchAll`.** Sends `{ jql, fields, maxResults: 100, nextPageToken }` and keeps paging while a `nextPageToken` comes back. `isLast` is only a cross-check. If it says true while a token is present, log a warning and read on. If it says false with no token, Jira has said the list is incomplete: throw a `JiraError`. A token equal to the one just sent also throws. It stops with an error after 10,000 pages.
   - **`changelogs`.** Sends up to 1000 issue ids per request and follows `nextPageToken`. It joins one issue's histories across pages, in the order Jira returns them.
   - **`sprints`.** Pages with `startAt` and `isLast`.
   - **`users`.** Sends up to 50 account ids per request (`accountId` repeated) and pages with `startAt`.
+- **A short list is never returned as a complete one** (added 19 December 2026, after the review). Reconcile soft-deletes whatever is missing from the list, so this is the client's most important rule.
+  - The client checks the shape of every `200` before using it: each list is an array, each issue has a non-empty string `id`, each changelog entry has an `issueId` and a `changeHistories` array, and a page token is a string, null or absent. Anything else throws a `JiraError` naming the method and path.
+  - `sprints` and `users` throw on an empty page marked `isLast: false`, and drop repeated ids.
+  - `changelogs` has an entry only for the issues Jira returned.
 - **One request at a time.** Every method goes through one queue per client, so two awaits started together still send one request after the other. A test starts three calls at once and checks the fake `fetch` never sees two requests in flight.
 - **Rate limits and retries.**
-  - **When to retry.** On `429`, `502`, `503`, `504` and network errors. Never on `500` or other `4xx`.
-  - **How long to wait.** Follow `Retry-After` (seconds or an HTTP date) when it is present. Otherwise back off `min(30s, 1s × 2^(try−1))` with full jitter (`random() × that`).
+  - **When to retry.** On `429`, `502`, `503`, `504` and network errors, including a connection cut part-way through a response body and a request that takes longer than `timeoutMs` (an option, default 60 seconds). Never on `500` or other `4xx`.
+  - **How long to wait.** Back off `min(30s, 1s × 2^(try−1))` with full jitter (`random() × that`), or wait for `Retry-After` when that is longer. `Retry-After` is whole seconds or an HTTP date ending in `GMT`; anything else counts as absent. The parser is exported, so part B uses the same one.
   - **A long wait.** When `Retry-After` asks for more than `maxRetryAfterMs` (an option, default 5 minutes), do not sleep: throw the same error at once, carrying the wait. The run fails, the last good data stays, and the next scheduled run tries again.
   - **When to stop.** After `maxTries` tries in all, throw `JiraRateLimitError` (or `JiraUnavailableError`) holding the try count. The sync worker turns that into a failed `sync_run` (packet 2.3).
   - **Tests.** Use the injected `sleep` and `random`, so no test waits in real time.
@@ -93,10 +98,11 @@ interface JiraClient {
 
 ## 4. Field resolution (`fields.ts`)
 
-`resolveFieldMap(config, fields: JiraField[]): { map: Record<string, string>; missing: string[]; ambiguous: string[] }`
+`resolveFieldMap(config, fields: JiraField[]): { map: Record<string, string>; missing: string[]; absent: string[]; ambiguous: string[] }`
 
 - **Matching** is on the exact field name, case-sensitive.
-- **Two fields with one name** go in `ambiguous` with both ids. The run then fails: a guess here would read the wrong data silently.
+- **Built-in fields the site lacks** (`Start date`, `Due date`, `Sprint`, `Assignee`) go in `absent`, by name. The run goes on, and packet 2.3 records them, so nobody wonders why every planned date is empty.
+- **Two fields with one name** go in `ambiguous` with both ids, unless the sync never reads the field (`Stage Gate Cleared`). The run then fails: a guess here would read the wrong data silently.
 - **A required name** missing from the site goes in `missing`. A required name is every custom field in `CUSTOM_FIELDS`, except those whose `writer` is `automation` and that are `Not read` in `mapsTo`.
 - **Story points.** The map takes `Story point estimate` when it exists, otherwise `Story Points` (N07). A site with neither puts `Story point estimate` in `missing`.
 - **Tests:** against `fields.json` and `fields-site-b.json` from packet 2.1, plus a missing field, the near-miss name `Deliverable Id`, and two fields with the same name.
