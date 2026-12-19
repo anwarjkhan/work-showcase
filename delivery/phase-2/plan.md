@@ -37,7 +37,7 @@ Each packet runs the same way:
 3. **Invalid values become null and are logged, as the spec says.** That means some `core` columns phase 1 made `NOT NULL` become nullable. The app's types still require them, so `DbSource` refuses a database holding such nulls, with a clear error, until phase 3 decides how screens show missing data.
 4. **`work_item.deliverable_id` keeps the Deliverable ID field as Jira has it** (normally set only on Epics and Tech Deliverables), as `lib/types.ts` defines it. The resolved deliverable is still used for the outcome, evidence and RAID joins. The spec's rule says the column itself is resolved through the parent chain; the domain type wins, because engine rule R14 needs the raw value.
 5. **Themes map to the `programme` node level**, because the model has no theme level. This is a config value, so it is easy to change.
-6. **Work products are not read from Jira in phase 2.** No Jira issue type holds them, so every stage's work products load as `missing`. That makes readiness show "not ready" on real data. **Open question for you:** should work products become an issue type, a field, or something recorded in the app?
+6. **Work products are not read from Jira in phase 2.** No Jira issue type holds them, so every stage's work products load as `missing`. That makes readiness show "not ready" on real data. **Decided on 19 December 2026:** work products get their own issue type, in template 0.3.0. Reading them is task 11.5 of the platform extensions plan, after this phase's normaliser.
 7. **Webhooks are left out of phase 2.** They need a public endpoint (platform work, phase 5). Backfill, incremental and nightly reconcile are in.
 8. **Data-quality findings DQ1 to DQ8 are separate from engine rules R1 to R17.** The engine runs on loaded data from phase 3.
 9. **One optional CSV column is added: `theme` on `investment_requests.csv`.** `InvestmentRequest.theme` has no other source. To confirm with the PTS owner.
@@ -68,4 +68,4 @@ Each packet runs the same way:
    - Whether PTS can export the request-to-Jira links.
    - Whether people's emails are in the extract, and whether Jira shows them. Matching people by email needs both.
    - The reporting cadence.
-6. **Your answer to decision 6** (work products).
+6. Decision 6 (work products): answered on 19 December 2026.

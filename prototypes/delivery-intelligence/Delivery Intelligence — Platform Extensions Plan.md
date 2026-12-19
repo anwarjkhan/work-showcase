@@ -37,7 +37,7 @@ Phases 1 and 3 are built, and their gates were approved on 19 December 2026, so 
 
 ### Open items carried from the delivery records
 
-- **Work products (phase 2, decision 6 there):** no Jira issue type holds them, so every stage’s work products load as missing and readiness shows “not ready” for every real deliverable. Now decision 14.
+- **Work products (phase 2, decision 6 there):** no Jira issue type holds them, so every stage’s work products load as missing and readiness shows “not ready” for every real deliverable. Settled by decision 14: a Work Product issue type, built in stage 2.
 - **Missing values (phase 3):** DbSource refuses a database holding nulls until screens can show missing data honestly. Now WP11.
 - **PTS answers:** the route and status values, whether request-to-Jira links can be exported, whether emails are in the extract, the reporting cadence, and the optional theme column.
 - **Concurrent loads (phase 1):** the writer is unsafe if two loads run at once, so scheduled sync needs a run lock (WP12).
@@ -71,7 +71,7 @@ The work runs as a mobilisation stage and three releases: 32 work packages and a
 | WP08 | Estate discovery scanner and pilot selection (section 6) | R1 | Must | 3 | WP05, and the Jira client from WP09 | Agent delivery team |
 | WP09 | Phase 2 completion: Jira client, normaliser and sync, CSV importer, sandbox gate (packets 2.2 to 2.5) | R1 | Must | 2.5 | None for packets 2.2 to 2.4; WP05 and WP10 for the sandbox gate (2.5) | Agent delivery team |
 | WP10 | PTS onboarding: the owner’s answers, a first real extract, the importer run on it | R1 | Must | 0.5 | The PTS owner | Product owner |
-| WP11 | Missing values and work products: screens show missing data honestly; work products sourced as decision 14 sets | R1 | Must | 1 | Decision 14 | Agent delivery team |
+| WP11 | Missing values and work products: screens show missing data honestly; work products read from their own Jira issue type (decision 14) | R1 | Must | 1 | WP09 | Agent delivery team |
 | WP12 | Live sync (phase 4) with a run lock and scheduled refresh | R1 | Must | 1 | WP09 | Agent delivery team |
 | WP13 | Pilot access controls: a named pilot group only; issues with a security level excluded | R1 | Must | 0.5 | WP02 | Engineering lead |
 | WP14 | Pilot hosting: the server version on approved internal hosting | R1 | Must | 1 | WP02, WP03, WP16 | Platform engineer |
@@ -127,7 +127,7 @@ Decided by the product owner on 19 December 2026. There is no access to the firm
 | Stage | What gets built | Tasks | Tested with |
 | --- | --- | --- | --- |
 | 1 | Jira and portfolio import | 09.1 to 09.12 | Sample Jira replies and portfolio files |
-| 2 | Pilot features, and drafts for later approval | 01.1, 03.1, 03.2, 04.1, 06.1, 08.1 to 08.10, 09.13, 11.1 to 11.4, 12.1 to 12.3, 13.1, 15.1, 15.2, 32.1 to 32.3 | The sample book and a made-up Jira estate |
+| 2 | Pilot features, work products, and drafts for later approval | 01.1, 03.1, 03.2, 04.1, 05.1, 05.2, 06.1, 08.1 to 08.10, 09.13, 11.1 to 11.5, 12.1 to 12.3, 13.1, 15.1, 15.2, 32.1 to 32.3 | The sample book and a made-up Jira estate |
 | 3 | Server, sign-in, app database and automated checks | 02.1, 16.1 to 16.5, 17.1 to 17.4, 23.1, 23.2 | A local test sign-in service that follows the OIDC standard |
 | 4 | Settings, and section switches for platform admins | 02.2, 18.1 to 18.10, 32.4 to 32.7 | Made-up functions, portfolios and roles |
 | 5 | Data access, editable rules, front door and scale | 19.1 to 19.4, 20.1 to 20.7, 21.1 to 21.3, 24.1 to 24.5 | Made-up users and permission schemes |
@@ -138,7 +138,7 @@ Decided by the product owner on 19 December 2026. There is no access to the firm
 | Step | What happens | Tasks and packages |
 | --- | --- | --- |
 | A | Code home, platform, accounts and approvals | WP01 to WP06; 01.2 |
-| B | Template update, then the sandbox gate and a first real portfolio file | 05.1, 05.2, 11.5; WP05, WP10, packet 2.5 |
+| B | Template 0.3.0 set up in the sandbox and signed off by the Jira admin, then the sandbox gate and a first real portfolio file | WP05, WP10, packet 2.5 |
 | C | Hosting on the firm’s platform, its own sign-in, and the pilot | 14.1; WP13 to WP15 |
 | D | Security sign-off, then rollout in waves | 30.2, 31.1; WP22, WP30, WP31 |
 | E | Write-back against real Jira, and the agent platform | 07.1, 28.1 to 28.5; WP25, WP28 |
@@ -161,7 +161,7 @@ Decided by the product owner on 19 December 2026. There is no access to the firm
 
 - **No firm data** in this repository or in any test until step A is done. Agree who owns the code written before then (decision 12).
 - **No hard-coded firm values.** Task 02.2 lists every setting, and the app refuses to start with a message naming any that are missing.
-- **Undecided choices** (decisions 4, 5, 7, 10 and 13) are built to this plan’s recommendation, behind an interface, and confirmed before firm use. Decision 14 is the exception: work products wait for it, or move into stage 2 if it is taken sooner.
+- **Undecided choices** (decisions 4, 5, 7, 10 and 13) are built to this plan’s recommendation, behind an interface, and confirmed before firm use.
 - **"Done" here means done on sample data.** Where a task’s finishing check needs a person or system at the firm, it is checked on a stand-in now and checked again in steps A to E. Real Jira and PTS data may still need code changes, not only settings.
 - **Optional early check:** the product owner can run the import against a personal Jira Cloud trial site holding made-up data. No agent calls it.
 
@@ -850,8 +850,8 @@ Most of R0 is done by people. Agents prepare drafts and evidence; they do not ap
 | 03.1 | Draft threat model and data-flow description for InfoSec | Fable | None | InfoSec accepts it as the basis for review |
 | 03.2 | A list of open-source components and licences, generated from the lockfile | Sonnet | None | The component count matches the lockfile and no licence is blank |
 | 04.1 | An inventory of the rules, data-quality checks and agents for model risk, each linked to its code | Sonnet | None | It lists R1 to R17, DQ1 to DQ8 and all nine agents |
-| 05.1 | Template 0.3.0 with the Work Product issue type | Opus | Decision 14 | Template tests pass and the Jira admin agrees the change |
-| 05.2 | Template tests, labels and build guide updated for 0.3.0 | Sonnet | 05.1 | The guide regenerates and the verifier passes on the sandbox export |
+| 05.1 | Template 0.3.0 with the Work Product issue type | Opus | None | Template tests pass; the Jira admin agrees the change in step B |
+| 05.2 | Template tests, labels and build guide updated for 0.3.0 | Sonnet | 05.1 | The guide regenerates and the verifier passes on a sample export now, and on the sandbox export in step B |
 | 06.1 | Templates for the decision log, the responsibilities table and the baseline timing sheet | Sonnet | None | The product owner can fill them in without asking what a field means |
 | 07.1 | Agent platform spike: one throwaway call and a note on the interface, data limits and cost | Opus | The platform team’s contact | Decision 11 can be taken from the note |
 
@@ -1030,7 +1030,7 @@ Seventeen decisions shape the work, each needed by the point shown; four are nee
 | 11 | Agent platform integration | Delivery Intelligence calls the agent platform; the agent platform calls Delivery Intelligence through MCP tools; both | Both directions, read-only tools first, proposals only through the approval queue | Spike in R0 (WP07); build in R3 (WP28) |
 | 12 | Code home and accountable engineering | Keep building in the personal repository and port later; move now to the firm’s source control and pipeline, with a named engineer approving merges | Move now, before any firm data touches the code, after agreeing ownership of the code written so far | Now (WP01) |
 | 13 | Data access model | One pilot group cleared for everything; groups mirrored from Jira permission schemes with row-level security; a live check against Jira on every request | Pilot group for R1; mirrored groups with row-level security from R2; live checks only as a nightly sample | R1 (WP13); R2 (WP19) |
-| 14 | Where work products come from (phase 2’s open decision 6) | A Work Product issue type under the Tech Deliverable; a field on the Tech Deliverable; records kept in the app | An issue type at story level under the Tech Deliverable, like Evidence, added as template 0.3.0 before the sandbox build and linking to the document where it lives. A field cannot hold an owner and status per product, and app records would wait for the server in R2 | Now, before the sandbox build (WP05) |
+| 14 | Where work products come from (phase 2’s open decision 6) | A Work Product issue type under the Tech Deliverable; a field on the Tech Deliverable; records kept in the app | **Decided by the product owner on 19 December 2026:** an issue type at story level under the Tech Deliverable, like Evidence, added as template 0.3.0 and linking to the document where it lives. A field cannot hold an owner and status per product | Decided |
 | 15 | Server runtime timing | Static build refreshed on a schedule for the pilot, server in R2; bring the server into R1 | **Decided by the product owner on 19 December 2026:** the pilot uses the server version from the start. The static build goes in task 16.2; from then on the demo runs on the same server with sample data | Decided |
 | 16 | Which models build and review | Sonnet and Opus only; add Haiku for fully specified tasks; add Fable for the highest-stakes work | **Decided by the product owner on 19 December 2026:** Sonnet, Opus, and Fable where it is available. No Haiku | Decided. Still open: InfoSec’s agreement to Fable’s 30-day data retention, before it sees the firm’s code |
 | 17 | How section switches combine (WP32) | A portfolio can turn on what is off globally; or Off everywhere always wins | Off everywhere always wins, so there is one reliable off switch. This differs on purpose from decision 5, where the most specific setting wins | R1 (32.1) |
@@ -1042,7 +1042,7 @@ Seventeen decisions shape the work, each needed by the point shown; four are nee
 | Approvals (platform onboarding, InfoSec, privacy, open source, model risk) take longer than the build | High | Releases slip week for week | Start every approval in R0 (WP02 to WP04); pilot only on components already approved; each new component (ZEN, Neo4j) has a fallback that needs none; lead times tracked at steering |
 | Ownership and home of code built in a personal repository are unclear | High | It cannot be deployed in the firm, or ownership is disputed later | Decision 12 now: agree ownership, then move the code into the firm’s source control before any firm data touches it |
 | Permission leakage through a roll-up, a graph edge or an agent fact pack | High | Data exposure; approvals withdrawn | Pilot limited to a cleared group; security-level issues excluded; mirrored access with row-level security (WP19); restricted nodes in the graph; fact-pack allow-lists |
-| Real deliverables show “not ready” because work products are missing and missing values are refused | High | Pilot users dismiss the numbers | Decision 14 and WP11 before R1 exit; acceptance checks with pilot users (WP15) |
+| Real deliverables show “not ready” because work products are missing and missing values are refused | High | Pilot users dismiss the numbers | WP11, including work products from Jira (11.5), before R1 exit; acceptance checks with pilot users (WP15) |
 | Template variants are wider than expected | High | More remediation than planned | Discovery first; size by distinct configurations; the mappable class absorbs near-misses without Jira changes |
 | Poor source data, such as Epics without Deliverable IDs | High | Thin Jira side even after integration | Pick pilot projects that discovery classes as conformant or mappable; show data-quality findings from day one |
 | The build-time, in-browser engine does not stretch from one function to the estate | Medium; High at rollout | Slow pages, long builds, a failed rollout | Server-side engine with stored results and per-scope loading (WP24); a performance test before the first wave |
@@ -1069,7 +1069,7 @@ Seventeen decisions shape the work, each needed by the point shown; four are nee
 - Met: the database schema (phase 1) and the app reading from Postgres (phase 3), both approved on 19 December 2026.
 - Decision 12: the code’s permanent home and a named accountable engineer (R0).
 - Platform onboarding: app registration, environments, Postgres, CI/CD and the secret store on the internal platform (R0, WP02).
-- A Jira sandbox with the template built and signed off by a Jira admin (0.2.0, or 0.3.0 if decision 14 adds the Work Product type), and one empty project with its board id for the phase 2 gate (R0, WP05).
+- A Jira sandbox with the template built and signed off by a Jira admin (0.3.0, with the Work Product type), and one empty project with its board id for the phase 2 gate (R0, WP05).
 - Service accounts: a sync account with read scopes on the pilot projects, and a separate read-only discovery account with admin-level read scopes (R0).
 - The PTS owner’s answers and a first real extract (R1, WP10).
 - Pilot project keys and data from the product owner, informed by discovery (R1).
