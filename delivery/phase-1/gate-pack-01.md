@@ -6,7 +6,7 @@
 | Packet | `packet-01-schema-and-dbsource.md` |
 | Built by | Sonnet; build report `build-report-01.md` |
 | Reviewed by | A fresh Opus instance; verdict in `review-01.md`: **PASS WITH NOTES** |
-| Decision | Yours: approve, or send back with reasons |
+| Decision | **Approved** by the product owner, 19 December 2026 |
 
 ## What the gate asked, and the evidence
 

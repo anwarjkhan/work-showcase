@@ -7,7 +7,7 @@
 | Built by | Sonnet; build report `build-report-3.1.md` |
 | Reviewed by | A fresh Opus instance; verdict in `review-3.1.md`: **PASS WITH NOTES** |
 | Committed | `eacba28` (the build before review). The review fixes are in the working tree, not committed |
-| Decision | Yours: approve, or send back with reasons |
+| Decision | **Approved** by the product owner, 19 December 2026 |
 
 ## The gate, and the evidence
 
