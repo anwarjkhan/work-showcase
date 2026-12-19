@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseCsv, type CsvColumns, type CsvParseResult } from './csv';
+import { PTS_COLUMNS, parseCsv, type CsvColumns, type CsvParseResult, type PtsFile } from './csv';
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 const ABC: CsvColumns = { required: ['a', 'b', 'c'] };
@@ -67,6 +67,18 @@ describe('parseCsv: well-formed input', () => {
     expect(rowsOf('a,b,c\n  x ,2,3\n').rows[0]!.a).toBe('  x ');
   });
 
+  it('keeps a whitespace-only cell as sent, not null', () => {
+    expect(rowsOf('a,b,c\n  ,2,3\n').rows[0]!.a).toBe('  ');
+  });
+
+  it('keeps a bare carriage return inside quotes', () => {
+    expect(rowsOf('a,b,c\n"x\ry",2,3\n').rows[0]!.a).toBe('x\ry');
+  });
+
+  it('counts a quoted CRLF as one line break', () => {
+    expect(rowsOf('a,b,c\r\n"x\r\ny",2,3\r\n4,5,6\r\n').lines).toEqual([2, 4]);
+  });
+
   it('lets column order differ from the expected order', () => {
     expect(rowsOf('c,a,b\n3,1,2\n').rows[0]).toEqual({ a: '1', b: '2', c: '3' });
   });
@@ -104,7 +116,23 @@ describe('parseCsv: structure errors', () => {
 
   it('rejects invalid UTF-8', () => {
     const bytes = new Uint8Array([...enc('a,b,c\n1,2,'), 0xff, 0xfe, 0x0a]);
-    expect(errorOf(parseCsv(bytes, ABC)).message).toMatch(/not valid UTF-8/);
+    const e = errorOf(parseCsv(bytes, ABC));
+    expect(e.message).toMatch(/not valid UTF-8/);
+    expect(e.line).toBe(2);
+  });
+
+  it('reports the first line that is not valid UTF-8, not line 1', () => {
+    // Latin-1 e-acute on line 4, as a Windows-1252 export would send it.
+    const bytes = new Uint8Array([...enc('a,b,c\n1,2,3\n4,5,6\ncaf'), 0xe9, ...enc(',8,9\n')]);
+    expect(errorOf(parseCsv(bytes, ABC))).toEqual({ line: 4, message: 'file is not valid UTF-8' });
+  });
+
+  it('rejects a NUL character outside quotes, naming its line', () => {
+    expect(errorOf(parse('a,b,c\n1,2,3\n4,5\u0000,6\n'))).toEqual({ line: 3, message: expect.stringMatching(/NUL/) });
+  });
+
+  it('rejects a NUL character inside quotes, naming the line it is on', () => {
+    expect(errorOf(parse('a,b,c\n"x\ny\u0000z",2,3\n'))).toEqual({ line: 3, message: expect.stringMatching(/NUL/) });
   });
 
   it('rejects an empty file', () => {
@@ -130,8 +158,10 @@ describe('parseCsv: structure errors', () => {
     expect(e.message).toMatch(/after the closing quote/);
   });
 
-  it('rejects a quote straight after a closing quote that is not doubled', () => {
-    expect(errorOf(parse('a,b,c\n"x" "y",2,3\n')).line).toBe(2);
+  it('rejects a space between a closing quote and the next quote', () => {
+    const e = errorOf(parse('a,b,c\n"x" "y",2,3\n'));
+    expect(e.line).toBe(2);
+    expect(e.message).toMatch(/after the closing quote/);
   });
 
   it('rejects a bare carriage return', () => {
@@ -160,6 +190,30 @@ describe('parseCsv: structure errors', () => {
     expect(errorOf(parse('a,b,c\n"x\ny",2\n')).line).toBe(2);
   });
 
+  it('reports a short row after a quoted CRLF at its physical line', () => {
+    expect(errorOf(parse('a,b,c\r\n"x\r\ny",2,3\r\n4,5\r\n')).line).toBe(4);
+  });
+
+  it('reports a stray quote at the line it is on, not where the row starts', () => {
+    expect(errorOf(parse('a,b,c\n"x\ny",2 "q",3\n')).line).toBe(3);
+  });
+
+  it('says so when the field that went wrong opened on an earlier line', () => {
+    const e = errorOf(parse('a,b,c\n"open,2,3\n1,"x, y",3\n'));
+    expect(e.line).toBe(3);
+    expect(e.message).toBe('text after the closing quote of a field (the field opened on line 2)');
+  });
+
+  it('does not add that note when the field opened on the same line', () => {
+    expect(errorOf(parse('a,b,c\n"x"y,2,3\n')).message).toBe('text after the closing quote of a field');
+  });
+
+  it('rejects an empty header name, giving its column position', () => {
+    expect(errorOf(parse('a,b,c,\n1,2,3,4\n'))).toEqual({ line: 1, message: 'empty header name at column 4' });
+    expect(errorOf(parse('a,b,c,,\n1,2,3,4,5\n'))).toEqual({ line: 1, message: 'empty header name at column 4' });
+    expect(errorOf(parse(',a,b,c\n1,2,3,4\n')).message).toBe('empty header name at column 1');
+  });
+
   it('rejects a missing required header, naming it', () => {
     const e = errorOf(parse('a,c\n1,3\n'));
     expect(e).toEqual({ line: 1, message: 'missing required header: b' });
@@ -184,32 +238,47 @@ describe('parseCsv: structure errors', () => {
   });
 });
 
+describe('PTS_COLUMNS', () => {
+  const files = Object.keys(PTS_COLUMNS) as PtsFile[];
+
+  it('covers the four data files and the manifest, and only theme is optional', () => {
+    expect([...files].sort()).toEqual(['investment_request_links.csv', 'investment_requests.csv', 'manifest.csv', 'portfolio_nodes.csv', 'reported_status.csv']);
+    const optional = files.flatMap((f) => (PTS_COLUMNS[f].optional ?? []).map((c) => `${f}:${c}`));
+    expect(optional).toEqual(['investment_requests.csv:theme']);
+  });
+
+  const cases = files.flatMap((f) => PTS_COLUMNS[f].required.map((c) => [f, c] as const));
+  it.each(cases)('%s without %s is a structure error naming it', (file, column) => {
+    const header = PTS_COLUMNS[file].required.filter((c) => c !== column);
+    const text = `${header.join(',')}\n${header.map(() => 'x').join(',')}\n`;
+    expect(errorOf(parseCsv(enc(text), PTS_COLUMNS[file]))).toEqual({ line: 1, message: `missing required header: ${column}` });
+  });
+
+  it('a file without forecast_end or parent_ref is not read as a column of nulls', () => {
+    const noForecast = 'target_type,target_ref,period_end,rag,commentary,reported_by_email,reported_at\nx,x,x,x,x,x,x\n';
+    expect(errorOf(parse(noForecast, PTS_COLUMNS['reported_status.csv'])).message).toBe('missing required header: forecast_end');
+    const noParent = 'node_ref,level,name,owner_email,planned_start,planned_end\nx,x,x,x,x,x\n';
+    expect(errorOf(parse(noParent, PTS_COLUMNS['portfolio_nodes.csv'])).message).toBe('missing required header: parent_ref');
+  });
+
+  it('accepts investment_requests.csv without the optional theme column', () => {
+    const header = PTS_COLUMNS['investment_requests.csv'].required;
+    expect(parse(`${header.join(',')}\n${header.map(() => 'x').join(',')}\n`, PTS_COLUMNS['investment_requests.csv']).ok).toBe(true);
+  });
+});
+
 describe('parseCsv: sample extracts', () => {
   const FIXTURES = path.join(__dirname, 'fixtures');
-  const COLUMNS: Record<string, CsvColumns> = {
-    'investment_requests.csv': {
-      required: ['ir_ref', 'title', 'owner_email', 'activity_risk', 'route', 'status', 'approved_on', 'pts_updated_at'],
-      optional: ['objective', 'theme'],
-    },
-    'investment_request_links.csv': { required: ['ir_ref', 'target_type', 'target_ref'] },
-    'reported_status.csv': {
-      required: ['target_type', 'target_ref', 'period_end', 'rag', 'reported_by_email', 'reported_at'],
-      optional: ['commentary', 'forecast_end'],
-    },
-    'portfolio_nodes.csv': { required: ['node_ref', 'level', 'name', 'owner_email'], optional: ['parent_ref', 'planned_start', 'planned_end'] },
-    'manifest.csv': { required: ['extract_id', 'as_of', 'file', 'row_count', 'sha256'] },
-  };
-
-  const parseFile = (id: string, file: string) => parseCsv(fs.readFileSync(path.join(FIXTURES, id, file)), COLUMNS[file]!);
+  const parseFile = (id: string, file: PtsFile) => parseCsv(fs.readFileSync(path.join(FIXTURES, id, file)), PTS_COLUMNS[file]);
   const filesIn = (id: string) => fs.readdirSync(path.join(FIXTURES, id)).filter((f) => f.endsWith('.csv'));
 
   it.each(['pts-20261126-1730', 'pts-20261127-0900', 'pts-older', 'pts-mass-delete', 'pts-bad-manifest', 'pts-bad-rows'])(
     '%s: every file parses, with no unknown column, and the row counts match the manifest',
     (id) => {
-      const manifest = rowsOf(fs.readFileSync(path.join(FIXTURES, id, 'manifest.csv'), 'utf8'), COLUMNS['manifest.csv']);
+      const manifest = rowsOf(fs.readFileSync(path.join(FIXTURES, id, 'manifest.csv'), 'utf8'), PTS_COLUMNS['manifest.csv']);
       expect(manifest.rows.length).toBe(filesIn(id).length - 1);
       for (const m of manifest.rows) {
-        const r = parseFile(id, m.file!);
+        const r = parseFile(id, m.file as PtsFile);
         expect(r.ok).toBe(true);
         if (!r.ok) continue;
         expect(r.unknownColumns).toEqual([]);

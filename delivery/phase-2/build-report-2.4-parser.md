@@ -30,7 +30,7 @@ Task 03.2:
 2. **A bare CR outside quotes is a structure error.** Line breaks are CRLF or LF only. CRLF inside quotes is kept as sent.
 3. **A blank line is a row with one empty cell**, so it fails as "too few cells" (unless the file has one column). Only the final line break is optional. Safest reading: a blank line in the middle of an extract is a sign of damage, not something to skip.
 4. **Headers match exactly** (no trimming, case-sensitive), as the spec says "exact snake_case names".
-5. **Expected columns are `required` plus `optional`.** The packet says "required headers present" and "unknown columns logged", and the spec has optional columns (`objective`, `commentary`, `forecast_end`, `theme`, node columns), so the parser needs to know both. The importer owns the per-file lists; the test file holds a copy.
+5. **Expected columns are `required` plus `optional`, and every column in the spec's tables is required.** (Corrected in round 2; the first version treated the spec's "Required: No" columns as optional headers, which was wrong.) The spec's "Required" column is about values, not headers: a missing header must not load as a column of nulls. Only `theme` is optional. The lists are exported once as `PTS_COLUMNS` in `csv.ts`; the tests import it.
 6. **Whether the manifest and each extract's files should be parsed with the same column lists is left to 09.12.** The test lists are my reading of the spec tables; `theme` is optional (see 2.1 report, open question 2).
 
 ## Tests
@@ -80,3 +80,39 @@ Run from `prototypes/delivery-intelligence`.
 `--check` was also tried against a hand-edited summary line and a file with a row removed: both exit 1.
 
 `npx tsc --noEmit --erasableSyntaxOnly` (per the orchestrator note): no errors in my files. It reports 4 existing errors outside this task (`lib/data/synthetic/random.ts`, `lib/db/source.ts`, `lib/slides/compose/canvas.ts` x2), not touched.
+
+## Round 2: fixes after the Opus review
+
+Review: `review-2.4-parser.md` (PASS WITH NOTES). Files touched: `csv.ts`, `csv.test.ts`, `scripts/licences.mjs`, `docs/third-party-components.md`, this report. Each fix had its test written first and seen failing for the stated reason (the F1 tests failed first because `PTS_COLUMNS` did not exist).
+
+| Finding | What changed |
+|---|---|
+| F1 | `PTS_COLUMNS` (and type `PtsFile`) exported from `csv.ts`, keyed by the four data files and `manifest.csv`. Every column in the spec tables is required; only `theme` (investment_requests.csv) is optional. The sample-extract tests import it. New tests: for every file and every column, a header without it is a structure error naming the column (including `forecast_end`, `parent_ref`); `theme` may be absent. |
+| F2 | "ships" and "development only" replaced by "production dependency", "development dependency" and "development, or optional in production" (`devOptional`). A component listed more than once with different flags is shown once under the widest use (production, then development or optional in production, then development); the document says so, and adds "This is how npm installs the package. It does not say whether its code is in the built files." Summary lines renamed to match (108 / 8 / 548). Document regenerated. |
+| F3 | Invalid UTF-8 is reported at the first bad physical line (bytes split on 0x0A, each line decoded strictly; only on the error path). Test: Latin-1 e-acute on line 4 gives line 4; the old test now asserts line 2. |
+| F4 | A NUL character is a structure error naming its line, inside and outside quotes (tests for both, the quoted one after a line break). |
+| F5 | `licences.mjs` compares `realpathSync(process.argv[1])` with the real path of the module. Shown with a junction made in a temporary folder outside the repository: before the fix `--check` on a stale document exited 0 through the junction and 1 by real path; after the fix both exit 1, and after regenerating both exit 0. The junction was removed with `rmdir` (the link only; the app folder and its files were untouched). |
+| F6 | Added the three review assertions (short row after quoted CRLF at line 4; stray quote at line 3; `lines` [2, 4] after quoted CRLF), plus whitespace-only cell stays as sent and bare CR inside quotes is kept. |
+| F7 | Cells are now cut with `text.slice` (quoted cells: slice, then `replaceAll('""', '"')` only if the cell had a doubled quote). No string is built a character at a time. This was simple and made the code shorter. I did not measure memory again and added no size limit: the 20 MB limit belongs to task 09.12 (`maxFileBytes`). |
+| F8 | An empty header name is a structure error on line 1: `empty header name at column N` (first empty one). |
+| F9 | "text after the closing quote of a field" gets " (the field opened on line N)" when the field opened on an earlier line. |
+| F10 | The unreachable "quote after the closing quote" branch and the `quoted` flag are removed; the test is renamed "rejects a space between a closing quote and the next quote" and asserts the message. |
+
+Not fixed: nothing. The review's three notes for packet 2.4 (interface has no place for `lines` or `unknownColumns`, `rowNumber`, file name in errors) are not parser defects and the packet's "Decided on 19 December 2026" block already covers them.
+
+Check: I compared the new parser with the previous one on all 195,312 inputs up to 7 characters over `a , " CR LF` (two header shapes): same accept or reject and same error line on every one (messages differ only where F9 and F10 changed them).
+
+### Round 2 results
+
+Run from `prototypes/delivery-intelligence`, without DATABASE_URL.
+
+| Command | Result |
+|---|---|
+| `npx vitest run lib/sync` | 2 files, 207 tests passed (118 existing, 89 in csv.test.ts) |
+| `npm test` | 49 files passed, 2 skipped; 847 tests passed, 19 skipped (866) |
+| `npm run typecheck` | passed |
+| `npm run lint` | passed |
+| `npm run build` | passed |
+| `node scripts/licences.mjs --check` | exit 0, up to date (664 components) |
+
+Failures seen on the way, all mine and fixed before the final runs: the first lint run rejected two function names starting with `use` (react-hooks rule), renamed to `countOf` and `lockfileUse`; the first typecheck run rejected `PTS_COLUMNS` declared with `satisfies` (property `optional` missing on some members), now typed as `Record<PtsFile, CsvColumns>`.
