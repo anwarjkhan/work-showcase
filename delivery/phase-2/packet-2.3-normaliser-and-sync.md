@@ -85,7 +85,7 @@ The tables are as in the spec's `raw` table.
   - A `running` row is written when a run starts, so `finished_at` becomes nullable, with a check that only a `running` row may leave it null. `record_count` and `position` default to 0. (Added 19 December 2026, after the 09.6 build.)
 - **`sync.sync_cursor`:** `project_key` primary key, `last_updated timestamptz`.
 - **`sync.field_map`:** `(site, logical_name)` primary key, `field_id`, `field_name`, `resolved_at`. `site` is the cloud id.
-- **`sync.status_map`:** `(site, status_id)` primary key, `status_name`, `workflow`, `maps_to`, `resolved_at`.
+- **`sync.status_map`:** `(site, workflow, status_id)` primary key, `status_name`, `maps_to`, `resolved_at`. The workflow is part of the key because workflows share statuses: one Jira status, `Closed`, ends a PDLC run, a RAID item and a defect, and means something different in each. (Corrected 19 December 2026.)
 
 ### 3.3 `core` changes
 
