@@ -17,7 +17,7 @@ buildStatusMap(statuses: JiraStatus[]): StatusMapEntry[]  // lib/sync/jira/norma
 ## Conventions every case relies on
 
 - **Ids.** A Jira-sourced entity row has `id = 'jira-' + jiraId` and `jira_id = jiraId`. That makes the id stable when an issue moves project and its key changes. A `work_item` row is still keyed by `key`, as phase 1 decided; case N40 covers the key change.
-- **People.** An account id resolves to the `person` whose `account_id` matches. Otherwise the normaliser adds a `person` row with `id = 'acct-' + accountId`, the display name from `/user/bulk`, `roles = []`, `title = ''`, `pod_id = null` and `hub_id = config.defaultHubId`, and logs nothing: a new person is normal. An agent account is the exception (N24).
+- **People.** An account id resolves to the `person` whose `account_id` matches. Otherwise the normaliser adds a `person` row with `id = 'acct-' + accountId`, the display name from `/user/bulk`, `roles = []`, `title = ''`, `pod_id = null`, `hub_id = directory.defaultHubId`, `account_id = accountId`, `email = null` and `initials` from the first letters of the first and last words of the name, in capitals (`FU` for Former user, one letter for a one-word name). It logs nothing: a new person is normal. An `app` account is the exception: it never becomes a person, whether or not the agent register knows it (N34).
 - **Errors** go to `sync_run.errors`. Each has the shape `{ code, issueKey, field, value, message }`, and `value` is the raw value as Jira sent it, cut to 200 characters. An error never stops the run.
 - **Findings** go to `sync_run.findings`. They are data-quality findings, with a `DQ` code below. They are not engine rules R1 to R17: the engine runs on the loaded data in phase 3.
 - **Provenance** is `reported` on every row the normaliser writes (evidence, and anything else that carries it).
@@ -36,14 +36,14 @@ Settled on 19 December 2026, before the tests were written. Each has one test, n
 | C4 | **A deliverable's pod and hubs.** `pod_id` is the pod of its first Epic, by key, that has a known pod. Its hubs are the hubs of its Epics' pods in Epic key order, without repeats, the first being the lead hub. With no known pod, `pod_id` is null and the one hub is `defaultHubId` |
 | C5 | **References are followed by Jira id.** A parent or linked issue is found by its `id`, never by the key inside the reference. Rows read back from `raw` may still hold an old key (N40) |
 | C6 | **A value the table cannot do without.** When a NOT NULL column has no usable value and no case gives a fallback (a Milestone with no date, an Evidence item with no Observed At), the row is not written. Error `missing-required` on that field, counted under `skipped.<name>`. Its `work_item` row, when it has one, is still written |
-| C7 | **Children of a deliverable that was not written** (its Deliverable ID is bad, missing or a duplicate). Outcomes, RAID items, dependencies, milestones and evidence under it are not written. Error `unresolved-deliverable` on each, counted under `skipped`. The same goes for criteria under an Outcome that was not written |
+| C7 | **Children of a deliverable that was not written** (its Deliverable ID is bad, missing or a duplicate). Outcomes, RAID items, dependencies, milestones and evidence under it are not written. Error `unresolved-deliverable` on each, on the field `deliverableId`, counted under `skipped`. The same goes for criteria under an Outcome that was not written |
 | C8 | **Sprints.** Id `jira-sprint-<id>`. `index` counts from 1 within the calendar year of the start date, by start date and then id. A sprint with no start or end date is not written, and items in it take `sprint_id = null`. An issue in several sprints takes the active one, otherwise the one with the highest id |
 | C9 | **PDLC ids and times.** The run's id is the deliverable's row id. A move is `jira-move-<history id>` and a decision `jira-decision-<history id>`. The run starts when the issue was created, in the stage its first status change moved from, or its present stage if it never changed |
 | C10 | **Reviews.** Each stage has one `pdlc_review` row per role it requires (`PDLC_STAGES`), in that order. With no PDLC Review issue the state is `not-requested`. The reviewer is the person in that role's seat, or null |
 | C11 | **Stage evidence.** Evidence with a PDLC Stage is listed on that stage of its deliverable's run, ordered by Jira id. Work products are not written yet: their issue type arrives with template 0.3.0, and task 11.5 adds their cases. Until then a Work Product issue is skipped: no rows and no error |
 | C12 | **A move by a registered agent** (its account is in the agent register) has the actor kind `agent`, with that identity's `agentId` and id |
-| C13 | **Positions.** An entity row's `position` is its index in its sorted array. Rows sort by Jira id; people and sprints by id; work items by key. Issue keys sort by project, then by number, so `DEMO-9` comes before `DEMO-10` |
-| C14 | **Which statuses are checked.** `DQ3` applies only to the workflows in the status map (PDLC, criterion, risk, dependency, milestone, review). Other issues keep the status name and category as Jira sends them, so a team may rename a status safely |
+| C13 | **Positions.** An entity row's `position` is its index in its sorted array. Rows sort by Jira id; people by id; sprints by their number in Jira, so 2 comes before 10; work items by key. Issue keys sort by project, then by number, so `DEMO-9` comes before `DEMO-10` |
+| C14 | **Which statuses are checked.** `DQ3` applies only to the workflows in the status map (PDLC, criterion, risk, dependency, milestone, review). Other issues keep the status name and category as Jira sends them, so a team may rename a status safely. A row whose status is not mapped is still written, with the meaning of its workflow's first status (RAID `open`, dependency `by-date`, milestone `planned`, criterion `open`, review `pending`) and the `DQ3` finding. PDLC is the exception: see N55 and C22 |
 | C15 | **A risk or request that is not filled in yet still shows.** A RAID item with no Severity has `severity = null`, and a Dependency with no Need By has `need_by = null` and, under `by-date`, status `on-track`. No error: both are normal in their first status |
 | C16 | **Governance advice needs a person and a mode.** When the advice field is set but its changelog names no person, or Governance Mode is empty, the three advice columns are null. Error `missing-required` on `governanceModeAdvice` |
 | C17 | **Accepted or rejected with the proof missing.** A criterion accepted with no changelog entry for the move, or rejected with no reason or by an `app` account, is written as `open`. Error `missing-required` on `acceptedBy` or `rejectionReason`, or `agent-cannot-accept` for the `app` account |
@@ -74,26 +74,26 @@ Each case lists what the input holds and what the output must be. "Error `x`" me
 | Id | Given | Expect |
 |---|---|---|
 | N01 | Tech Deliverable with Deliverable ID `" TD-1001 "` (spaces) | `deliverable.ref = 'TD-1001'`, no error |
-| N02 | Tech Deliverable with Deliverable ID `td-1001` (lower case) | No `deliverable` row. Error `invalid-pattern` on `deliverableId`. Counted under `skipped.deliverable` |
+| N02 | Tech Deliverable with Deliverable ID `td-1001` (lower case) | No `deliverable` row. Error `invalid-pattern` on `deliverableId`. Counted under `skipped.deliverable`. Its `work_item.deliverable_id` keeps the value as typed (C2), which matches no deliverable |
 | N03 | Tech Deliverable with no Deliverable ID | No `deliverable` row. Error `missing-required` on `deliverableId`. Its `work_item` row (type `tech-deliverable`) is still written, with `deliverable_id = null` |
 | N04 | Risk Tier option whose value is `Tier 4` (an option renamed in the site) | `risk_tier = null`, error `unknown-option` on `riskTier` naming the value |
 | N05 | Select field sent as `{ value: 'T3', id: '10021' }` (Jira's normal shape) and, on another issue, as `null` | `'T3'` on the first; `null` on the second with no error, because an empty field is not invalid |
 | N06 | Pod option `Pod Zeta` with no pod in the directory | `pod_id = null`, `hub_id = null`, error `unknown-pod` |
 | N07 | Story Points under the field name `Story Points` on one site and `Story point estimate` on another (two runs, two field maps) | `points` read from whichever field the map resolved; a site that has both takes `Story point estimate` |
 | N08 | Points `0`, points `2.5`, points `-1` | `0` and `2.5` kept. `-1` becomes `null` with error `out-of-range` |
-| N09 | Agent ID `Code-Bot` (fails `^[a-z][a-z0-9-]{2,63}$`) | Treated as absent (see N23). Error `invalid-pattern` on `agentId` |
+| N09 | Agent ID `Code-Bot` (fails `^[a-z][a-z0-9-]{2,63}$`) | Treated as absent, so a registered `app` assignee then decides (N31), and an unregistered one is N34. Error `invalid-pattern` on `agentId` |
 | N10 | Due date `2026-02-30` (Jira will not store it, but a bad import can) | `due = null`, error `invalid-date` |
 | N11 | Date-time field `Observed At` as `2026-11-03T10:00:00.000+0100` | `observed_at` is `2026-11-03T09:00:00.000Z`, so stored in UTC |
 | N12 | Summary of 300 characters with an emoji and a line break | Stored unchanged; nothing is trimmed except leading and trailing whitespace |
 | N13 | Labels `['b', 'a', 'a']` | `labels = ['b', 'a']`: duplicates are dropped and order is kept |
-| N14 | Paragraph field (RAG Commentary) sent as Atlassian Document Format with two paragraphs and a bullet list | Plain text: paragraphs joined by a blank line, list items as `- ` lines. No markup survives |
+| N14 | Paragraph field (RAG Commentary) sent as Atlassian Document Format with two paragraphs and a bullet list | Plain text: blocks (paragraphs and lists) joined by one blank line, list items as `- ` lines with no blank line between them. No markup survives |
 
 ### B. Hierarchy and joins
 
 | Id | Given | Expect |
 |---|---|---|
 | N20 | Tech Deliverable TD-1001; Epics E1 and E2 carry Deliverable ID `TD-1001` | Two `deliverable_epic` rows, ordered by Epic key, `position` 0 and 1 |
-| N21 | Epic E3 carries Deliverable ID `TD-1001`, and a second Tech Deliverable also carries `TD-1001` | Only the first Tech Deliverable by `jira_id` becomes a `deliverable`. The second gets error `duplicate-ref`. Finding `DQ1` names both issue keys |
+| N21 | Epic E3 carries Deliverable ID `TD-1001`, and a second Tech Deliverable also carries `TD-1001` | Only the first Tech Deliverable by `jira_id` becomes a `deliverable`. The second gets error `duplicate-ref`. Finding `DQ1` names the two Tech Deliverables' keys and no others |
 | N22 | Epic E4 carries `TD-9999` and no Tech Deliverable has it | No `deliverable_epic` row. E4's `work_item.deliverable_id = 'TD-9999'` (kept so engine rule R14 can report the dangling ID). No error: R14 owns it |
 | N23 | Sub-task S under story T under Epic E1 (TD-1001) | `S.epic_key = E1`, `S.parent_key = T`, `T.parent_key = E1`, and both resolve their deliverable through E1. On story-level items and sub-tasks, `work_item.deliverable_id` stays as the Deliverable ID field had it (normally null); the resolved deliverable is used for the outcome, evidence and RAID joins |
 | N24 | Story whose parent is an Epic not in scope (another project) | `epic_key` = that Epic's key; the deliverable is unresolved; no finding (out of scope is not an orphan) |
@@ -109,8 +109,8 @@ Each case lists what the input holds and what the output must be. "Error `x`" me
 | N30 | Assignee Type `agent`, Agent ID `code-assist`, matching an agent identity | `assignee_type = 'agent'`, `assignee_id` = that identity's id |
 | N31 | Assignee Type empty, assignee account with `accountType: 'app'` whose account id matches an agent identity | `assignee_type = 'agent'`, `assignee_id` = that identity (the spec's fallback) |
 | N32 | Assignee Type empty, assignee `accountType: 'atlassian'` | `assignee_type = 'human'`, `assignee_id` = the person |
-| N33 | Assignee Type `human` but assignee `accountType: 'app'` | The field wins: `human`. Error `assignee-type-conflict`, because a person-only rule could then pass for a bot |
-| N34 | Assignee Type `agent`, Agent ID absent, assignee is an `app` account not in the register | `assignee_type = 'agent'`, `assignee_id = null`, error `unknown-agent` |
+| N33 | Assignee Type `human` but assignee `accountType: 'app'` | The field wins: `human`. Error `assignee-type-conflict` on `assigneeType`, because a person-only rule could then pass for a bot |
+| N34 | Assignee Type `agent`, Agent ID absent, assignee is an `app` account not in the register | `assignee_type = 'agent'`, `assignee_id = null`, error `unknown-agent` on `agentId` |
 | N35 | Agent-assigned story with no Human Reviewer | `reviewer_id = null`, finding `DQ6` |
 | N36 | Unassigned story | `assignee_type = 'human'`, `assignee_id = null`. No error |
 | N37 | Accepted By on a criterion is an `app` account | The criterion is written as `open` with `accepted_by_id = null`, and error `agent-cannot-accept`, because database check 1 refuses an accepted criterion with no accepter (as N63). (Corrected 19 December 2026) |
@@ -136,7 +136,7 @@ Each case lists what the input holds and what the output must be. "Error `x`" me
 | N52 | A back move with no Return Reason in that history | Move kept with `reason = ''`. Error `missing-required` on `returnReason`. The database's check 3 needs a non-empty reason, so the empty string is replaced by `'(no reason recorded in Jira)'`. That text is a constant, and the test checks it |
 | N53 | Ideation & Requirements straight to Risk & control | One `forward` move, finding `DQ2` naming both stages, and Design stays `not-started` |
 | N54 | A move by an automation (author `accountType: 'app'` not in the agent register) | Actor `{ kind: 'system' }` |
-| N55 | A move to a status that is not in `status_map` | Move dropped, finding `DQ3` with the status id and name. `current_stage` comes from the last mapped status |
+| N55 | A move to a status that is not in `status_map` | Move dropped, finding `DQ3` with the status id and name. `current_stage` comes from the last mapped status, and the changelog decides it whenever it holds a mapped move. The next move to a mapped status starts from that last mapped stage, so Risk to Parked to Build is one move, Risk to Build; coming back to the same stage is no move |
 | N56 | Status change to `Closed` | No move (Closed is not a stage). The run's `updated_at` is the close time. Every stage up to the last stays as it was |
 | N57 | Changelog over the bulk-fetch page limit (more than 1000 histories) | All histories used. The client pages them (packet 2.2); the normaliser test feeds the joined list and checks the move count |
 | N58 | Two status changes with the same `created` timestamp | Ordered by history id, so the result is the same on every run |
@@ -149,12 +149,12 @@ Each case lists what the input holds and what the output must be. "Error `x`" me
 |---|---|---|
 | N61 | Acceptance Criterion moved Open, then Accepted | `state 'accepted'`, `accepted_by_id` from Accepted By, `accepted_at` = the transition time from the changelog |
 | N62 | Criterion Rejected with Rejection Reason | `state 'rejected'`, `rejected_by_id` = transition author, `rejection_reason` set |
-| N63 | Criterion Accepted but Accepted By empty | `accepted_by_id` = transition author when that author is a person (not an `app` account). Otherwise the criterion is written as `open`, with error `missing-required`, so database check 1 holds |
+| N63 | Criterion Accepted but Accepted By empty | `accepted_by_id` = transition author when that author is a person (not an `app` account). Otherwise the criterion is written as `open`, with error `missing-required`, so database check 1 holds. No error when the author is used |
 | N64 | PDLC Review sub-task: Review Role Tech Lead, PDLC Stage Design, moved Pending, Returned, Pending, Approved | Two decisions in time order: `returned` with its Return Reason, then `approved`. Review state `approved` |
 | N65 | PDLC Review whose Review Role names the Product Manager, decided before the Tech Lead review of the same stage | Decisions kept as recorded. Finding `DQ7` |
 | N66 | Evidence with Evidence Result `conditional` and no Evidence Conditions | `result 'pending'`, error `missing-required` on `evidenceConditions`. A conditional pass without conditions is not a pass (database check 6) |
 | N67 | Evidence linked by `Evidences` to a story and an Outcome | `work_item_key` and `outcome_id` both set. Deliverable resolved through the story's Epic |
-| N68 | Evidence with no `Evidences` link and no deliverable to resolve | Not written. Error `unresolved-deliverable` |
+| N68 | Evidence with no `Evidences` link and no deliverable to resolve | Not written. Error `unresolved-deliverable` on `deliverableId` |
 | N69 | RAID with RAID Kind `dependency` | `raid_item` row with kind `dependency`. No `dependency` row is invented from it |
 | N70 | Dependency issue with `Provides` from TD-1001 and `Needs` from TD-1002 | `from_deliverable_id` TD-1001, `to_deliverable_id` TD-1002, hubs from each deliverable's lead hub, `origin 'reported'`. Status from the workflow: `Blocked` is `blocked`, `Delivered` is `delivered`, and any other status is worked out from Need By, Committed and the run date (`late` when the run date is past Need By, `at-risk` when Committed is after Need By, otherwise `on-track`) |
 | N71 | Dependency with a `Provides` link but no `Needs` link | Not written. Error `missing-link` naming `Needs` |
