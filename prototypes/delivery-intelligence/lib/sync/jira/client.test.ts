@@ -447,8 +447,61 @@ describe('retries and rate limits', () => {
     expect(sleeps).toEqual([]);
   });
 
+  it('retries 502 and 504 like 503', async () => {
+    for (const status of [502, 504]) {
+      const { client, f } = setup([() => json({}, status), () => json([])]);
+      expect(await client.fields()).toEqual([]);
+      expect(f.calls.length).toBe(2);
+    }
+  });
+
+  it('waits for a Retry-After exactly at the cap', async () => {
+    const { client, sleeps } = setup([() => json({}, 429, { 'retry-after': '300' }), () => json([])]);
+    await client.fields();
+    expect(sleeps).toEqual([300000]);
+  });
+
+  it('throws at once, without sleeping, when Retry-After is over the cap', async () => {
+    const { client, sleeps, f } = setup([() => json({}, 429, { 'retry-after': '301' }), () => json([])]);
+    const err = (await caught(client.fields())) as JiraRateLimitError;
+    expect(err).toBeInstanceOf(JiraRateLimitError);
+    expect(err.retryAfterMs).toBe(301000);
+    expect(err.tries).toBe(1);
+    expect(sleeps).toEqual([]);
+    expect(f.calls.length).toBe(1);
+  });
+
+  it('applies the cap to an HTTP date and to 503, and honours maxRetryAfterMs', async () => {
+    const now = Date.parse('2026-12-01T10:00:00Z');
+    const a = setup([() => json({}, 503, { 'retry-after': 'Tue, 01 Dec 2026 10:10:00 GMT' })], { now: () => now });
+    const e1 = (await caught(a.client.fields())) as JiraUnavailableError;
+    expect(e1).toBeInstanceOf(JiraUnavailableError);
+    expect(e1.retryAfterMs).toBe(600000);
+    expect(a.sleeps).toEqual([]);
+    const f = fakeFetch([() => json({}, 429, { 'retry-after': '3' })]);
+    const sleeps: number[] = [];
+    const client = createJiraClient({ cloudId: CLOUD_ID, auth: fakeAuth().auth, fetch: f.fn, sleep: async (ms) => void sleeps.push(ms), maxRetryAfterMs: 2000 });
+    expect(await caught(client.fields())).toBeInstanceOf(JiraRateLimitError);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('applies the cap to a long wait thrown by auth', async () => {
+    const rate = fakeAuth({ authorization: async () => { throw new JiraRateLimitError('slow', { retryAfterMs: 400000 }); } });
+    const a = setup([() => json([])], { auth: rate.auth });
+    const e1 = (await caught(a.client.fields())) as JiraRateLimitError;
+    expect(e1).toBeInstanceOf(JiraRateLimitError);
+    expect(e1.retryAfterMs).toBe(400000);
+    expect(a.sleeps).toEqual([]);
+    const down = fakeAuth({ authorization: async () => { throw new JiraUnavailableError('down', { retryAfterMs: 400000 }); } });
+    const b = setup([() => json([])], { auth: down.auth });
+    const e2 = (await caught(b.client.fields())) as JiraUnavailableError;
+    expect(e2).toBeInstanceOf(JiraUnavailableError);
+    expect(e2.retryAfterMs).toBe(400000);
+    expect(b.sleeps).toEqual([]);
+  });
+
   it('never retries other 4xx or an unexpected status', async () => {
-    for (const status of [400, 404, 405, 409, 410, 422, 500, 502]) {
+    for (const status of [400, 404, 405, 409, 410, 422, 500]) {
       const { client, f } = setup([() => json({}, status)]);
       const err = await caught(client.fields());
       expect(err).toBeInstanceOf(JiraError);

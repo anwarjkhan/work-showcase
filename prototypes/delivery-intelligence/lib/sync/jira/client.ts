@@ -46,6 +46,8 @@ export interface JiraClientOptions {
   warn?: (message: string) => void;
   /** Tries in all, the first included. Default 5. */
   maxTries?: number;
+  /** A Retry-After longer than this is not waited for: the error is thrown at once. Default 5 minutes. */
+  maxRetryAfterMs?: number;
 }
 
 export interface JiraClient {
@@ -70,6 +72,7 @@ export const SPRINT_PAGE_SIZE = 50;
 export const USER_BATCH_SIZE = 50;
 /** A token loop cannot run for ever. */
 export const MAX_PAGES = 10_000;
+export const DEFAULT_MAX_RETRY_AFTER_MS = 5 * 60 * 1000;
 const MAX_BACKOFF_MS = 30_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -107,6 +110,7 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
   }
   const maxTries = options.maxTries ?? DEFAULT_MAX_TRIES;
   if (!Number.isInteger(maxTries) || maxTries < 1) throw new JiraError('maxTries must be a whole number of at least 1.');
+  const maxRetryAfterMs = options.maxRetryAfterMs ?? DEFAULT_MAX_RETRY_AFTER_MS;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const random = options.random ?? Math.random;
   const now = options.now ?? Date.now;
@@ -135,9 +139,9 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
         header = await auth.authorization();
       } catch (err) {
         if (err instanceof JiraRateLimitError) {
-          retry = { error: new JiraRateLimitError(`${label}: sign-in was rate limited`, { tries }), waitMs: err.retryAfterMs };
+          retry = { error: new JiraRateLimitError(`${label}: sign-in was rate limited`, { tries, retryAfterMs: err.retryAfterMs }), waitMs: err.retryAfterMs };
         } else if (err instanceof JiraUnavailableError) {
-          retry = { error: new JiraUnavailableError(`${label}: sign-in was unavailable`, { tries }) };
+          retry = { error: new JiraUnavailableError(`${label}: sign-in was unavailable`, { tries, retryAfterMs: err.retryAfterMs }), waitMs: err.retryAfterMs };
         } else if (err instanceof JiraAuthError) {
           throw err;
         } else {
@@ -194,9 +198,9 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
           if (status === 429) {
             const waitMs = parseRetryAfter(res.headers.get('retry-after'), now());
             retry = { error: new JiraRateLimitError(`${label}: rate limited (429)`, { tries, retryAfterMs: waitMs }), waitMs };
-          } else if (status === 503) {
+          } else if (status === 503 || status === 502 || status === 504) {
             const waitMs = parseRetryAfter(res.headers.get('retry-after'), now());
-            retry = { error: new JiraUnavailableError(`${label}: unavailable (503)`, { tries, retryAfterMs: waitMs }), waitMs };
+            retry = { error: new JiraUnavailableError(`${label}: unavailable (${status})`, { tries, retryAfterMs: waitMs }), waitMs };
           } else {
             throw new JiraError(`${label}: unexpected status ${status}`);
           }
@@ -204,9 +208,10 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
       }
 
       if (!retry) throw new JiraError(`${label}: request failed`);
-      if (tries >= maxTries) {
+      const tooLong = retry.waitMs !== undefined && retry.waitMs > maxRetryAfterMs;
+      if (tries >= maxTries || tooLong) {
         const e = retry.error;
-        const suffix = ` after ${tries} ${tries === 1 ? 'try' : 'tries'}`;
+        const suffix = tooLong ? ` (asked to wait longer than ${maxRetryAfterMs} ms, after ${tries} ${tries === 1 ? 'try' : 'tries'})` : ` after ${tries} ${tries === 1 ? 'try' : 'tries'}`;
         if (e instanceof JiraRateLimitError) throw new JiraRateLimitError(`${e.message}${suffix}`, { tries, retryAfterMs: e.retryAfterMs });
         throw new JiraUnavailableError(`${e.message}${suffix}`, { tries, retryAfterMs: e.retryAfterMs });
       }

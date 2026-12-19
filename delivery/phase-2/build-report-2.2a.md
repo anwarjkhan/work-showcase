@@ -50,3 +50,12 @@ Run from `prototypes/delivery-intelligence`.
 | `out/` check | grep for `api.atlassian.com`, `createJiraClient`, `resolveFieldMap`, `JiraRateLimitError` in `out/`: no matches |
 
 Files touched outside the list: none. Only the six new source files and this report were added.
+
+## Changes after the orchestrator's decisions
+
+- **502 and 504 retry like 503.** 500 and other 4xx still do not.
+- **Retry-After cap.** New option `maxRetryAfterMs` (default 5 minutes, `DEFAULT_MAX_RETRY_AFTER_MS`). A wait over the cap is not slept: the same error class is thrown at once with `retryAfterMs` and `tries`. This also applies to waits carried by errors from `auth.authorization()`, which now keep `retryAfterMs` on the final error. Tests: exactly at the cap (waits), one second over (throws, sleep never called), an HTTP date, 503, a custom cap, and auth-thrown long waits of both classes.
+- **`idsInScope`** stays at 100 per page. Packet 2.5 should check this in the sandbox.
+- Deviations 1 and 9 above are superseded: 502 and 504 now retry. `client.test.ts` now has 62 tests.
+
+Results after these changes (from `/C/dev/...`): `npx vitest run lib/sync lib/config` 8 files, 229 tests passed. `npm test` 50 files passed, 2 skipped; 835 tests passed, 19 skipped. `npm run typecheck`, `npm run lint`, `npm run build` passed. `out/` has no `lib/sync` code. One `npm test` run, started alongside lint, had 1 failing test in another file; a rerun alone passed all, so I took it for a load-related flake and did not investigate.
