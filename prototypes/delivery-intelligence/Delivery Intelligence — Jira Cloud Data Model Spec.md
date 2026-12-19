@@ -119,7 +119,7 @@ flowchart LR
 
 - **Source switch.** `DATA_SOURCE=synthetic|db` picks the source. `DataSource.load()` becomes `Promise<PortfolioData>`, and the store is seeded from a server-loaded prop instead of calling `load()` itself.
 - **Clock.** Synthetic mode keeps the fixed `DEMO_CLOCK` (8 March 2027). Database mode uses today's date, so forecasts and staleness rules run against real time.
-- **Rendering, phases 3 and 4.** Keep the static export. `next build` reads the database, and the sync worker triggers a rebuild after each successful run. No server is needed yet.
+- **Rendering, phase 3.** Keep the static export; `next build` reads the database. The rebuild after each sync, planned for phase 4, is dropped: the pilot uses the phase 5 server from the start (decided 19 December 2026, extensions plan decision 15).
 - **Rendering, phase 5.** Drop `output: 'export'`. Server components load `PortfolioData` per request with a 60-second cache, and store actions call route handlers that write to the `app` schema, so approvals and the audit trail survive a refresh.
 
 ## Database model
