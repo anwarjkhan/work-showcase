@@ -360,7 +360,7 @@ Both repos share the Delivery Intelligence stack (Next.js 16, React 19, Tailwind
 | --- | --- | --- | --- |
 | Encrypted credential storage (AES-256-GCM, versioned format, bound to a purpose) | pt-scheduler src/lib/video-secrets.ts | Jira credentials in Connections | Port almost as is; change the purpose label and key name |
 | Provider settings with a default and retained credential versions | pt-scheduler trainer/settings video settings | Several Jira sites and auth methods | Port the pattern |
-| Settings tab shell, server-rendered panels, remembered tab | pt-scheduler trainer/settings/settings-tabs.tsx | The eight settings sections | Port the pattern |
+| Settings tab shell, server-rendered panels, remembered tab | pt-scheduler trainer/settings/settings-tabs.tsx | The settings sections | Port the pattern |
 | Role-grouped account menu with badges, defined as content | pt-scheduler USER\_MENU in src/content/site.ts | The user menu, with an approvals badge | Port the pattern |
 | Sign-in gate in proxy.ts, with roles checked against the database rather than trusted from the token | pt-scheduler src/proxy.ts | Route protection for /settings and personal views | Port the pattern; swap Google sign-in for the firm’s identity provider |
 | In-app guide pages (getting started, handbook, what’s new) | pt-scheduler trainer/guide | The guide | Port the structure |
