@@ -1,8 +1,9 @@
 // Loads the app's TypeScript sources in plain Node, without a new dependency.
 //
 // The app's TS sources are loaded through Node's own type stripping
-// (`module.stripTypeScriptTypes`, in "transform" mode so constructor parameter
-// properties work), wired in with synchronous module hooks
+// (`module.stripTypeScriptTypes`, in "strip" mode: Node 26 removed "transform",
+// so tsconfig sets `erasableSyntaxOnly` to keep enums and constructor parameter
+// properties out of the code), wired in with synchronous module hooks
 // (`module.registerHooks`) that also resolve the `@/` and `@local/terminology`
 // aliases and extensionless imports the same way tsconfig and vitest.config do.
 // Both APIs are built into Node >= 22.15 (package.json requires >= 22.12; the
@@ -59,7 +60,7 @@ export function registerTsLoader(rootDir, fail) {
     load(url, context, nextLoad) {
       if (!isAppTs(url)) return nextLoad(url, context);
       const loaded = nextLoad(url, { ...context, format: 'module' });
-      const source = module.stripTypeScriptTypes(String(loaded.source), { mode: 'transform', sourceUrl: url });
+      const source = module.stripTypeScriptTypes(String(loaded.source), { mode: 'strip', sourceUrl: url });
       return { format: 'module', source, shortCircuit: true };
     },
   });
