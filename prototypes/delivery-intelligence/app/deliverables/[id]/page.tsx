@@ -1,5 +1,5 @@
 import { routeMetadata } from '@/components/shell/metadata';
-import { deliverableStaticParams } from '@/lib/data/source';
+import { deliverableStaticParams } from '@/lib/data/bundle';
 import { DeliverableScreen } from '@/components/deliverable/DeliverableScreen';
 
 export const metadata = routeMetadata('deliverable');

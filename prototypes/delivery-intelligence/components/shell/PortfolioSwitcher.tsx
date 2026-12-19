@@ -16,7 +16,7 @@ import { Button, IconButton } from '@/components/ui';
 import { DemoNote } from '@/components/ui/DemoNote';
 import { cx, FOCUS_RING } from '@/components/ui/cx';
 import { CONNECTION_PLAN_HREF, isSelectable, scopeDepth, scopeParent, type ScopeEntry } from '@/lib/config/portfolios';
-import { useDemoActions, useScope } from '@/lib/store';
+import { useDemoActions, useDemoStore, useScope } from '@/lib/store';
 import { terms } from '@/lib/config/terminology';
 import { ProvenanceBadge } from './ProvenanceBadge';
 
@@ -29,6 +29,7 @@ export function PortfolioSwitcher() {
   const [preview, setPreview] = useState<ScopeEntry | null>(null);
   const scope = useScope();
   const actions = useDemoActions();
+  const store = useDemoStore();
   const tree = scope.tree;
   const currentParent = scopeParent(tree, scope.entry);
   const [query, setQuery] = useState('');
@@ -307,13 +308,23 @@ export function PortfolioSwitcher() {
             setPreview(null);
             triggerRef.current?.focus();
           }}
+          onLoad={
+            store.canLoadFunction(preview.id)
+              ? () => {
+                  const r = actions.loadFunction(preview.id);
+                  setPreview(null);
+                  triggerRef.current?.focus();
+                  return r.ok;
+                }
+              : undefined
+          }
         />
       )}
     </div>
   );
 }
 
-function PreviewPanel({ portfolio, parent, currentName, onClose }: { portfolio: ScopeEntry; parent: ScopeEntry | undefined; currentName: string; onClose: () => void }) {
+function PreviewPanel({ portfolio, parent, currentName, onClose, onLoad }: { portfolio: ScopeEntry; parent: ScopeEntry | undefined; currentName: string; onClose: () => void; onLoad?: () => boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const loadedName = currentName;
@@ -419,6 +430,11 @@ function PreviewPanel({ portfolio, parent, currentName, onClose }: { portfolio: 
           <DemoNote as="p" className="rounded-md border border-line bg-accent-soft px-3 py-2 text-[12.5px] text-fg-muted" data-testid="portfolio-preview-note">
             {t.note}
           </DemoNote>
+          {onLoad && (
+            <p className="text-[12.5px] text-fg-muted" data-testid="portfolio-preview-load-note">
+              {t.loadSampleNote}
+            </p>
+          )}
         </div>
 
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2 px-6 py-3">
@@ -433,6 +449,11 @@ function PreviewPanel({ portfolio, parent, currentName, onClose }: { portfolio: 
           >
             {t.connectionPlan}
           </Link>
+          {onLoad && (
+            <Button variant="secondary" data-testid="portfolio-preview-load" onClick={onLoad}>
+              {t.loadSample}
+            </Button>
+          )}
           <Button variant="primary" data-autofocus data-testid="portfolio-preview-return" onClick={onClose}>
             {`${t.returnTo} ${loadedName}`}
           </Button>

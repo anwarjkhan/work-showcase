@@ -1,0 +1,8 @@
+ir_ref,title,objective,owner_email,activity_risk,route,status,approved_on,pts_updated_at
+IR-1042,FRTB SA capital uplift,"Move SA calculation to the strategic engine, retiring the tactical spreadsheet",j.smith@example.com,high,formal,approved,2026-09-15,2026-11-24T09:12:00Z
+IR-1077,Lineage for CCR exposures,,a.patel@example.com,moderate,formal,proposed,,2026-11-20T16:40:00Z
+IR-1101,Reference data clean-up,,r.jones@example.com,low,standalone,in-delivery,2026-08-03,2026-11-12T10:00:00Z
+IR-1102,Settlement reporting refresh,,m.khan@example.com,moderate,formal,approved,2026-10-01,2026-11-18T14:20:00Z
+IR-1103,Collateral dashboard,,r.jones@example.com,low,standalone,proposed,,2026-11-05T09:00:00Z
+IR-1104,Limit monitoring uplift,Replace overnight limit checks with intraday monitoring,m.khan@example.com,high,formal,in-delivery,2026-07-21,2026-11-19T11:45:00Z
+IR-1105,Trade capture archive,,a.patel@example.com,moderate,formal,closed,2026-03-02,2026-10-30T16:00:00Z

@@ -25,7 +25,7 @@ export const RULE_THRESHOLDS = {
 
 /**
  * R15 severity by gap. The rule's base severity (RULE_SEVERITY.R15) applies to any
- * missing core role and to one person holding two; a missing role listed here is
+ * missing core role; a missing role listed here is
  * raised to the given severity on the listed risk tiers.
  */
 export const CORE_TEAM_SEVERITY: { role: CoreRole; tiers: RiskTier[]; severity: Severity }[] = [
@@ -51,6 +51,7 @@ export const RULE_SEVERITY: Record<RuleId, Severity> = {
   /** Base severity; raised by CORE_TEAM_SEVERITY (a missing In-Business Risk Lead on T3/T4 is high). */
   R15: 'medium',
   R16: 'medium',
+  R17: 'high',
 };
 
 /** One-line description of each rule, for tooltips and the About page. */
@@ -69,9 +70,20 @@ export const RULE_DESCRIPTIONS: Record<RuleId, string> = {
   R12: 'Evidence older than the latest change to the work it covers',
   R13: 'A required test result is failing',
   R14: 'Epic with no Deliverable ID, or a Deliverable ID that does not exist',
-  R15: 'Core Four incomplete: a core role has no named person, or one person holds two core roles',
+  R15: 'Core Four incomplete: a core role has no named person (one person may hold two roles)',
   R16: 'Work started before the Core Four was complete',
+  R17: 'A T3 or T4 deliverable uses a relaxed governance mode',
 };
+
+/**
+ * Weighted roll-up status for a parent (shown beside the worst-child status).
+ * Each deliverable scores Green 0, Amber 1, Red 2, weighted by total story points;
+ * a score below `amberFrom` is Green, below `redFrom` Amber, otherwise Red.
+ */
+export const WEIGHTED_RAG = {
+  amberFrom: 0.5,
+  redFrom: 1.5,
+} as const;
 
 /** Evidence-based RAG rules (design section 5). */
 export const RAG_RULES = {

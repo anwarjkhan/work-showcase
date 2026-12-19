@@ -4,6 +4,8 @@
  * outcome, PM node and the portfolio, and every spec satisfies the contract.
  */
 import { describe, expect, it } from 'vitest';
+import { CORE_ROLES } from '@/lib/config/pdlc';
+import { buildRoleBoards } from '@/lib/roles/boards';
 import { CATALOGUE_LIST, PACKS } from '../catalogue';
 import { scopeKey } from '../extract';
 import type { PackId, PackOptions, SlideScope, SlideSpec } from '../types';
@@ -173,6 +175,7 @@ describe('packs', () => {
     { includeAgentNarrative: false },
     { includeAgentNarrative: true },
     { includeOutcomeSummaries: true },
+    { includeRoleQueue: true },
     { appendVerdicts: 'none' },
     { appendVerdicts: 'disagreeing' },
     { appendVerdicts: 'all' },
@@ -213,6 +216,36 @@ describe('packs', () => {
     expect(withSummaries.findIndex((s) => s.kind === 'outcome-summary')).toBe(withSummaries.findIndex((s) => s.kind === 'td-outcomes') + 1);
   });
 
+  it('adds the role-queue slide to the portfolio pack only when asked, after the lifecycle slide', () => {
+    const portfolio = { kind: 'portfolio' } as const;
+    expect(buildPack('portfolio', portfolio, {}, ctx).map((s) => s.kind)).not.toContain('role-queue');
+    const kinds = buildPack('portfolio', portfolio, { includeRoleQueue: true }, ctx).map((s) => s.kind);
+    expect(kinds.filter((k) => k === 'role-queue')).toHaveLength(1);
+    expect(kinds[kinds.indexOf('role-queue') - 1]).toBe('portfolio-stages');
+  });
+
+  it('shows on the role-queue slide the same queues as the By role screen', () => {
+    const [slide, ...more] = buildSlides({ kind: 'portfolio' }, ['role-queue'], ctx);
+    expect(more).toEqual([]);
+    const boards = buildRoleBoards(data, ctx.result);
+    const kpis = slide!.blocks.find((b) => b.block.type === 'kpis')!.block as { items: { value: string }[] };
+    expect(kpis.items.map((i) => Number(i.value))).toEqual(CORE_ROLES.map((r) => boards[r].waiting.length));
+    const total = CORE_ROLES.reduce((n, r) => n + boards[r].waiting.length, 0);
+    expect(slide!.title).toMatch(new RegExp(`^${total} confirmations waiting`));
+    // Every deliverable waiting on a role is cited, so the record index can list it.
+    const waitingRefs = new Set(CORE_ROLES.flatMap((r) => boards[r].waiting.map((i) => i.ref)));
+    for (const ref of waitingRefs) expect(slide!.citations.map((c) => c.label).join(' ')).toContain(ref);
+    // Seat gaps are named in the notes.
+    for (const g of CORE_ROLES.flatMap((r) => boards[r].gaps)) expect(slide!.notes).toContain(g.text);
+    // An empty seat also trips the late-joiner rule; the table counts it once, as empty.
+    const table = slide!.blocks.find((x) => x.block.type === 'table')!.block as { rows: ({ text: string } | string)[][] };
+    const gapText = (row: number) => { const c = table.rows[row]![4]!; return typeof c === 'string' ? c : c.text; };
+    const risk = CORE_ROLES.indexOf('risk-lead');
+    const emptyRisk = boards['risk-lead'].gaps.filter((g) => g.kind === 'not-named').map((g) => g.ref);
+    expect(emptyRisk.length).toBeGreaterThan(0);
+    for (const ref of emptyRisk) expect(gapText(risk).split(ref)).toHaveLength(2);
+  });
+
   it('applies appended verdicts for project and programme packs', () => {
     const pg = { kind: 'pm-node', pmNodeId: 'pm-ccr' } as const;
     const count = (o: PackOptions) => buildPack('programme', pg, o, ctx).filter((s) => s.kind === 'td-verdict').length;
@@ -241,8 +274,11 @@ describe('packs', () => {
     const slides = buildPack('deliverable', { kind: 'deliverable', deliverableId: 'td-1001' }, {}, ctx);
     const contents = slides.find((s) => s.kind === 'contents');
     const items = contents?.blocks.flatMap((b) => (b.block.type === 'bullets' ? b.block.items.map((i) => i.text) : [])) ?? [];
-    expect(items[0]).toBe('1. Verdict');
-    expect(items.at(-1)).toBe('13. Records cited');
+    // Numbered by the list, not typed into the text: one marker per line in PowerPoint and the preview.
+    expect(items[0]).toBe('Verdict');
+    expect(items.at(-1)).toBe('Records cited');
+    const starts = contents?.blocks.flatMap((b) => (b.block.type === 'bullets' ? [b.block.start] : []));
+    expect(starts).toEqual([1, 8]);
     const key = (r: { kind: string; id: string }) => `${r.kind}:${r.id}`;
     const indexed = new Set(slides.filter((s) => s.kind === 'record-index').flatMap((s) => s.citations.map((c) => key(c.ref))));
     const cited = new Set(slides.filter((s) => s.kind !== 'record-index').flatMap((s) => s.citations.map((c) => key(c.ref))));

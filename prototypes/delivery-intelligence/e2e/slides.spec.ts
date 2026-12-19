@@ -226,3 +226,32 @@ test('hierarchy and outcome rows offer slide and pack buttons that work by keybo
   expect(deck.slides.length).toBeGreaterThanOrEqual(6);
   expectClean(w);
 });
+
+test('By role: the Core Four queues go to slides as one role-queue slide, and the portfolio pack offers it', async ({ page }) => {
+  const w = watch(page);
+  await open(page, '/roles/');
+  const add = page.getByTestId('add-to-slides').and(page.locator('[data-slide-kind="role-queue"]'));
+  await add.click();
+  await expect(add).toHaveAttribute('data-added', 'true');
+  await expect(page.getByTestId('basket-live')).toHaveText('Added to slides (1)');
+
+  await page.getByTestId('basket-button').click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer.getByTestId('basket-item')).toHaveCount(1);
+  await expect(drawer.getByTestId('basket-item')).toHaveAttribute('data-kind', 'role-queue');
+  await drawer.getByTestId('basket-item').screenshot({ path: test.info().outputPath('role-queue-preview.png') });
+  const deck = await exportAndRead(page, () => drawer.getByTestId('basket-export').click());
+  expect(deck.slides).toHaveLength(1);
+  const runs = deck.slides[0]!.join(' ');
+  expect(runs).toMatch(/\d+ confirmations waiting; the Tech Lead has most/);
+  expect(runs).toContain('Not named: TD-1014');
+  await page.keyboard.press('Escape');
+
+  // The portfolio pack leaves it out unless asked.
+  await open(page, '/slides/#scope=portfolio');
+  const option = page.getByTestId('opt-role-queue');
+  await expect(option).not.toBeChecked();
+  await option.check();
+  await expect(option).toBeChecked();
+  expectClean(w);
+});

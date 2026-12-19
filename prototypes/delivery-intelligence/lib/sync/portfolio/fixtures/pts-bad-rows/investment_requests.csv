@@ -1,0 +1,8 @@
+ir_ref,title,objective,owner_email,activity_risk,route,status,approved_on,pts_updated_at
+IR-2001,Payments screening upgrade,,j.smith@example.com,high,formal,approved,2026-09-01,2026-11-20T10:00:00Z
+IR-2002,Cash forecasting tool,,ben.sample.example.com,moderate,formal,proposed,,2026-11-20T10:00:00Z
+IR-2003,Credit data mart,,a.patel@example.com,high,standalone,proposed,,2026-11-20T10:00:00Z
+IR-2004,Model inventory,,a.patel@example.com,moderate,formal,approved,,2026-11-20T10:00:00Z
+IR-2005,Desk tooling fixes,,r.jones@example.com,low,standalone,proposed,,2026-11-20T10:00:00Z
+IR-2006,Archive migration,,m.khan@example.com,moderate,formal,closed,2026-02-10,2026-11-20T10:00:00Z
+IR-2007,Exposure aggregation,,m.khan@example.com,moderate,formal,proposed,,2026-11-20T10:00:00Z

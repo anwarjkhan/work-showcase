@@ -473,15 +473,11 @@ describe('R15 Core Four incomplete', () => {
     expect(f!.message).toBe('TD-1 has no Tech Lead and UX Design Lead named in its Core Four.');
   });
 
-  it('hits medium: one person holding two core roles, as its own finding', () => {
+  it('misses: one person holding two core roles is allowed', () => {
     const data = change(baseline(), (d) => {
       d.deliverables[0]!.coreTeam['ux-lead'] = { personId: 'p-owner', joinedAt: '2026-12-01' };
     });
-    const fs = findings(data, 'R15');
-    expect(fs).toHaveLength(1);
-    expect(fs[0]).toMatchObject({ severity: 'medium', id: 'f-R15-deliverable-td-1-shared-p-owner' });
-    expect(fs[0]!.message).toBe('Olive Owner holds both the Tech Lead and UX Design Lead roles on TD-1; each core role needs a different person.');
-    expect(fs[0]!.evidence).toContainEqual({ kind: 'person', id: 'p-owner' });
+    expect(findings(data, 'R15')).toEqual([]);
   });
 
   it('misses: four different people in the four seats', () => {

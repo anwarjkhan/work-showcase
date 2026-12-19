@@ -1,6 +1,6 @@
 import { routeMetadata } from '@/components/shell/metadata';
 import { WorkflowScreen } from '@/components/workflow/WorkflowScreen';
-import { deliverableStaticParams } from '@/lib/data/source';
+import { deliverableStaticParams } from '@/lib/data/bundle';
 
 export const metadata = routeMetadata('workflow');
 

@@ -373,7 +373,7 @@ export function auditCategory(action: AuditAction): AuditCategory {
   if (action.startsWith('agent-run.') || action === 'finding.raised' || action === 'draft.created') return 'runs';
   if (action === 'proposal.created' || action === 'proposal.auto-applied') return 'proposals';
   if (action === 'proposal.approved' || action === 'proposal.rejected') return 'decisions';
-  if (action === 'governance.blocked') return 'governance';
+  if (action.startsWith('governance.')) return 'governance';
   if (action.startsWith('pdlc.') || action.startsWith('evidence.') || action.startsWith('criterion.')) return 'workflow';
   return 'other';
 }
@@ -398,6 +398,8 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   'criterion.accepted': 'Acceptance accepted',
   'criterion.rejected': 'Acceptance rejected',
   'governance.blocked': 'Governance refusal',
+  'governance.mode-advised': 'Governance mode advised',
+  'governance.mode-set': 'Governance mode set',
   'demo.reset': 'Demo reset',
 };
 

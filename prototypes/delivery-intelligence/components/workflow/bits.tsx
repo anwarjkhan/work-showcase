@@ -10,6 +10,7 @@ export function ResultBadge({ result }: { result: EvidenceResult | 'missing' }) 
   if (result === 'missing') return <Badge size="sm" tone="unknown" icon={<CircleDashed />}>{terms.evidenceHeld.missing}</Badge>;
   if (result === 'pass') return <Badge size="sm" tone="green" icon={<CheckCircle2 />}>{terms.evidenceResults.pass}</Badge>;
   if (result === 'fail') return <Badge size="sm" tone="red" icon={<XCircle />}>{terms.evidenceResults.fail}</Badge>;
+  if (result === 'conditional') return <Badge size="sm" tone="amber" icon={<CheckCircle2 />}>{terms.evidenceResults.conditional}</Badge>;
   return <Badge size="sm" tone="amber" icon={<Hourglass />}>{terms.evidenceResults.pending}</Badge>;
 }
 

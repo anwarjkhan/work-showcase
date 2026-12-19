@@ -54,7 +54,9 @@ export type PortfolioSlideKind =
   | 'portfolio-findings'
   | 'portfolio-quarter'
   | 'portfolio-hubs'
-  | 'portfolio-brief';
+  | 'portfolio-brief'
+  /** The By role view: what waits on each of the Core Four. Optional in the portfolio pack. */
+  | 'role-queue';
 
 export type NodeSlideKind = 'node-overview' | 'node-deliverables' | 'node-plan' | 'node-risks' | 'node-disagreements';
 
@@ -161,7 +163,7 @@ export interface StageView {
   stageId: PdlcStageId;
   name: string;           // "Build, Test & Validate"
   state: 'done' | 'current' | 'not-started';
-  detail: string;         // "Approved by Anwar Khan · 1 record" | "Current · 1 review open"
+  detail: string;         // "Approved by Anwar Khan · 1 record" | "Tech Lead pending (…)" | "" (not started: the card already says so)
   movedBackFrom?: string; // stage name, when the last move into this stage was a move back
 }
 
@@ -278,7 +280,8 @@ export type Block =
   | { type: 'bar' | 'stacked-bar'; categories: string[]; series: Series[]; unit?: string; horizontal?: boolean }
   | { type: 'stage-rail'; stages: StageView[] }
   | { type: 'timeline'; window: { start: IsoDate; end: IsoDate }; today: IsoDate; rows: TimelineRow[] }
-  | { type: 'bullets'; items: { text: string; tone?: Tone }[] }
+  /** With `start`, a numbered list counting from it (PowerPoint's own numbering), not bullets. */
+  | { type: 'bullets'; items: { text: string; tone?: Tone }[]; start?: number }
   | { type: 'text'; text: string; emphasis: 'statement' | 'body' | 'caption' }
   | { type: 'callout'; tone: Tone; title?: string; text: string }
   | { type: 'document'; sections: DocumentSection[]; label: string }
@@ -344,6 +347,8 @@ export interface PackOptions {
   includeOutcomeSummaries?: boolean;
   /** Deliverable and portfolio packs: include the scripted-agent narrative slide. Default true. */
   includeAgentNarrative?: boolean;
+  /** Portfolio pack: include the role-queue slide (the By role view). Default false. */
+  includeRoleQueue?: boolean;
   /** Project and programme packs: append td-verdict slides. */
   appendVerdicts?: 'none' | 'disagreeing' | 'all';
   /** Cap table rows across the pack (before pagination). */

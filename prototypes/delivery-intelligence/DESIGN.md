@@ -88,11 +88,12 @@ Guided demo steps:
 | 4 | Global | The late dependency crosses hubs; where the work physically sits |
 | 5 | Plan | The knock-on effect on the quarter's commitments |
 | 6 | Lifecycle | The same portfolio through the five PDLC stages; where agents assist |
-| 7 | PDLC workflow | Walk one deliverable through the stages: agent drafts, human reviews, a failed test sends it back, acceptance and readiness are recorded |
-| 8 | Agent centre | Run an agent across the portfolio; review and approve its proposed changes; the evidence view updates |
-| 9 | Deliverable detail | The drafted status report, every sentence cited |
-| 10 | Blueprint | We own the templates; this is the target template that makes it repeatable |
-| 11 | Pilot evidence | What we would measure, and the ask |
+| 7 | By role | Who is waiting on whom: the Risk Lead view lists what waits on that role, including the walk-through deliverable, and seat gaps |
+| 8 | PDLC workflow | Walk one deliverable through the stages: agent drafts, human reviews, a failed test sends it back, acceptance and readiness are recorded |
+| 9 | Agent centre | Run an agent across the portfolio; review and approve its proposed changes; the evidence view updates |
+| 10 | Deliverable detail | The drafted status report, every sentence cited |
+| 11 | Blueprint | We own the templates; this is the target template that makes it repeatable |
+| 12 | Pilot evidence | What we would measure, and the ask |
 
 ---
 
@@ -109,7 +110,7 @@ Guided demo steps:
 | `/agents` | Agent centre | Catalogue of agents with stage, mode and autonomy ceiling. Live run with visible steps. Approval queue with before and after. Audit trail |
 | `/deliverables/[id]` | Deliverable detail | The three measures side by side. Epics, outcomes with acceptances, work grouped by outcome, evidence register, RAID, dependencies, findings, pod, and the drafted status with citations |
 | `/blueprint` | Template blueprint | Current rapid and advanced templates beside the target template. Issue types mapped to the hierarchy. New fields. Rollout across the project estate |
-| `/evidence` | Pilot evidence | Baseline against assisted effort, exception counts, draft acceptance. All figures marked as placeholders until measured. The pilot ask |
+| `/evidence` | Pilot evidence | Baseline against assisted effort, exception counts, draft acceptance, weekly users. Each chart is an empty frame until measured; nothing is invented. The pilot ask |
 | `/about` | About this build | What is computed, scripted, sample or planned. How to plug in real data and a model |
 | `/slides` | Slide builder | *Added after the first build (section 11).* Pick a scope and a pack or individual slides, preview them and export editable PowerPoint |
 | `/roles` | By role | *Added after the first build (section 13).* For each Core Four role: reviews waiting on that role, reviews coming up, and seat gaps |
@@ -215,8 +216,9 @@ Checks (each produces `Finding` records; thresholds live in config):
 | R12 | Evidence older than the latest change to the work it covers |
 | R13 | A required test result is failing |
 | R14 | Epic with no Deliverable ID, or a Deliverable ID that does not exist |
-| R15 | *Added (section 13).* Core Four incomplete: a role not named, or one person holding two core roles. High when the In-Business Risk Lead is missing on a T3 or T4 deliverable, otherwise medium |
+| R15 | *Added (section 13).* Core Four incomplete: a role not named. High when the In-Business Risk Lead is missing on a T3 or T4 deliverable, otherwise medium. One person holding two core roles is allowed and raises nothing (owner decision, 4 Dec 2026) |
 | R16 | *Added (section 13).* Work started before the Core Four was complete. Medium |
+| R17 | *Added (B1).* A T3 or T4 deliverable runs in a relaxed governance mode (Light-touch). High. The message names who set the mode and, when it differs, the Risk Lead's advice |
 
 Evidence-based RAG: Red if any critical finding or a missed committed date; Amber if any high finding or stale data; Green otherwise; Unknown if there is too little data. It is always shown beside the reported RAG and never replaces it.
 
@@ -242,6 +244,7 @@ Governance rules enforced in code and tested:
 - Autonomy ceiling by risk tier: T1 may auto-apply specifically allowed changes; T2 and T3 propose only; T4 is advisory only, with no proposed changes.
 - Every run, proposal, approval and rejection appends to the audit trail.
 - Reported RAG in the portfolio system can never be changed by an agent or an approval.
+- *Added (B1):* only the Product Manager sets a deliverable's governance mode, and only the In-Business Risk Lead advises on it. The Product Manager cannot approve the Ideation & Requirements gate until a requirements validation is recorded as Pass or Conditional pass (G7).
 
 ---
 
@@ -354,7 +357,7 @@ Each deliverable is built by one subagent. "Model" is the cheapest that should d
   - Shows the five stages with the current one marked, and per stage: work products, agent assist, review state, evidence required and held.
   - The presenter can run the stage agent and see its steps and draft; approve or return the review; simulate evidence arriving; accept acceptances as the named owner; move forward or back.
   - Forward is disabled with the reason shown until the review is approved.
-  - A failing test result blocks readiness and offers the move back; a passing rerun clears it.
+  - A failing test result blocks readiness. At Delivery & Launch (the pre-launch rerun) it offers the move back to Build, Test & Validate; at Build it is fixed in place. A passing rerun clears it (owner decision, 4 Dec 2026).
   - The three measures update live as actions are taken and match the Deliverable detail screen.
   - The workflow-story deliverable can be walked from the first stage to `ready` in under two minutes.
   - Simulated evidence and scripted agent output are labelled as such.
@@ -364,8 +367,8 @@ Each deliverable is built by one subagent. "Model" is the cheapest that should d
 **D14 — Guided demo, browser tests, documentation** · Model: sonnet
 - Files: `components/demo/*`, `lib/config/demo-script.ts`, `e2e/*`, `README.md`, `/prototypes/README.md`, `/README.md` (one table row)
 - Acceptance:
-  - Guided mode walks the eleven steps in section 3 with a prompt per step, forward and back, by keyboard.
-  - Browser tests: every route loads with no console errors; the guided journey completes; approving a change in the Agent centre changes the hero deliverable's evidence view; the workflow-story deliverable is walked from the first stage to `ready`, including the failed test and the move back; reset restores everything.
+  - Guided mode walks the twelve steps in section 3 with a prompt per step, forward and back, by keyboard.
+  - Browser tests: every route loads with no console errors; the guided journey completes; approving a change in the Agent centre changes the hero deliverable's evidence view; the workflow-story deliverable is walked from the first stage to `ready`, including the test failing before launch and the move back to Build; reset restores everything.
   - `README.md` follows the repository's project documentation standard: problem, approach, demonstration, running locally, limitations, sharing status.
 
 **D15 — Review and release** · Done by the lead, not a subagent
@@ -392,7 +395,7 @@ Each deliverable is built by one subagent. "Model" is the cheapest that should d
 3. Set the real estate numbers in `lib/config`.
 4. Implement `JiraSource` against the Jira API, read-only first.
 5. Implement a `ModelProvider` against the approved agent platform.
-6. Replace the Pilot evidence placeholders with the measured baseline.
+6. Fill the measured baseline into `lib/config/pilot.ts` (`PILOT_MEASUREMENTS`) as the pilot records it; the Pilot evidence charts fill in, week by week.
 
 Section 16 expands this into a working checklist.
 
@@ -403,7 +406,7 @@ Section 16 expands this into a working checklist.
 - **Forecasts are gated.** A throughput forecast is shown only when the deliverable started at least 28 days ago, is at least 25% complete and closed at least five items in the last 42 days. Otherwise the planned end is shown with the reason. A projected slip over 120 days is flagged as at risk without a date.
 - **A "simulate work closed" step was added** to the Build, Test & Validate stage, so the walk-through ends with all three measures complete. It is labelled as simulated.
 - **Required evidence per risk tier is illustrative:** T1 needs requirements sign-off, test result, business acceptance and release checklist; T2 adds design review; T3 and T4 need all six kinds. Set in `lib/config/risk-tiers.ts`.
-- **Evidence-based status for a parent** (project, programme, initiative, investment request) is its worst child's.
+- **Evidence-based status for a parent** (project, programme, initiative, investment request) is its worst child's. Beside it, a **weighted** status scores each deliverable Green 0, Amber 1, Red 2, weighted by its total story points; under 0.5 is Green, under 1.5 Amber, otherwise Red. Unknown and unestimated deliverables are left out and counted. Thresholds in `WEIGHTED_RAG` (`lib/config/thresholds.ts`); code in `weightedRag` (`lib/engine/rag.ts`). Shown on the Hierarchy explorer, the Plan rows (a small W glyph), the agent centre's record panel and the programme overview slide (owner decision, 4 Dec 2026: both views).
 - **Any open critical incoming dependency makes a deliverable not ready**, even when it is on track.
 - **Synthetic volumes:** 855 work items and 301 evidence records, against about 900 and about 300 in section 5.
 - **A sixth provenance label, "Simulated evidence"**, was added to those in section 4.
@@ -424,6 +427,7 @@ Section 16 expands this into a working checklist.
 | 24 Nov 2026 | Sample presenter renamed by the owner |
 | 27 Nov 2026 | Core Four pod roles adopted across model, rules, workflow, screens and template blueprint (section 13) |
 | 27 Nov 2026 | Portfolio switcher added as a visual stub: one real portfolio, others shown as not-loaded previews (section 17) |
+| 4 Dec 2026 | Owner answers to the open questions (section 15): a failing test surfaces at Delivery & Launch and moves back to Build; weighted parent status beside the worst-child status; one person may hold two core roles. `scripts/next.mjs` now flattens the static export's prefetch files on Windows (Next.js wrote them as folders there, so every prefetch returned 404) |
 
 ---
 
@@ -462,7 +466,7 @@ The full plan, and where the build differs from it, is in `docs/SLIDES_PLAN.md`.
   - section descriptions;
   - the "Prototype" marker that replaces the top bar's labels;
   - the sidebar line "Synthetic data for demonstration only";
-  - the Pilot evidence placeholder tags and intro line;
+  - the Pilot evidence "Not measured yet" tags and intro line;
   - the guided demo bar;
   - exported slides.
 - **Guarding it:**
@@ -479,7 +483,7 @@ The full plan, and where the build differs from it, is in `docs/SLIDES_PLAN.md`.
 ### Owner decisions
 1. Only the Core Four are modelled. Business Analyst, QA and architecture approvers are not.
 2. The Product Manager approves the gate at all five stages, always last, after that stage's specialist confirmations.
-3. Changes 1 to 4 of the proposal are built (roles and checks, gates, the By role screen, template fields). Change 5, governance mode and requirements validation as evidence, is in the backlog (B1).
+3. Changes 1 to 4 of the proposal are built (roles and checks, gates, the By role screen, template fields). Change 5, governance mode and requirements validation as evidence, is built too (B1, 4 Dec 2026; see "Governance mode and requirements validation" below).
 
 ### Roles
 | Role | Short label | Owns |
@@ -492,7 +496,7 @@ The full plan, and where the build differs from it, is in `docs/SLIDES_PLAN.md`.
 ### Gates (`lib/config/pdlc.ts`)
 | Stage | Confirms first, in order | Decides |
 |---|---|---|
-| Ideation & Requirements | Risk Lead (obligations named), UX Lead (user context) | Product Manager |
+| Ideation & Requirements | Risk Lead (obligations named), UX Lead (user context) | Product Manager (after the requirements validation: Pass or Conditional pass) |
 | Design & Specifications | Tech Lead (architecture validated), UX Lead (prototype reviewed) | Product Manager |
 | Risk, Control & Compliance Reviews | Risk Lead (risk and controls confirmed for the second line) | Product Manager |
 | Build, Test & Validate | Tech Lead (technical validation; needs a passing test result) | Product Manager |
@@ -509,8 +513,18 @@ The full plan, and where the build differs from it, is in `docs/SLIDES_PLAN.md`.
 
   Every refusal is audited as `governance.blocked`.
 - **Workflow read model:** `describeWorkflow(data, results, id, actingAs?)` returns each review with its holder, what they confirm and whether the acting person may decide it. It also returns `nextReview`, so the next-step control can switch persona and act in one click.
-- **Rules:** R15 and R16 are in `lib/engine/rules-team.ts`, with helpers in `lib/engine/core-team.ts`. Duplicate holders are reported under R15, not a separate R17.
-- **Rule counts on the default seed:** R1 3, R2 3, R3 22, R4 11, R5 2, R6 5, R7 3, R8 4, R9 12, R10 6, R11 7, R12 4, R13 2, R14 4, R15 4, R16 5.
+- **Rules:** R15 and R16 are in `lib/engine/rules-team.ts`, with helpers in `lib/engine/core-team.ts`. One person may hold two seats (owner decision, 4 Dec 2026): no rule, no refusal; the screens show it for information.
+- **Rule counts on the default seed:** R1 3, R2 3, R3 22, R4 11, R5 2, R6 5, R7 3, R8 4, R9 12, R10 6, R11 7, R12 4, R13 2, R14 4, R15 3, R16 5, R17 1.
+
+### Governance mode and requirements validation (B1, built 4 Dec 2026)
+- **Model:** `TechDeliverable.governance?: { mode; setById; setOn; advice: { personId; mode; on } | null }`. Absent means the source does not carry it: shown as "Not set" and never flagged. `EvidenceKind` gains `requirements-validation`; `EvidenceResult` gains `conditional` (a pass with conditions, kept in `Evidence.conditions`).
+- **Modes (`lib/config/governance-modes.ts`):** Standard, and Light-touch (relaxed). The default is Light-touch for T1 and Standard otherwise. In this build the mode is recorded, shown and checked by R17; it does not yet change which reviews or evidence a stage needs. Which reviews a relaxed mode may skip is a question for the central PDLC team, alongside B6.
+- **Requirements validation:** Ideation & Requirements lists it first in `evidenceLeft` and in `evidenceRequiredBefore` for the Product Manager's gate, at every risk tier. It is not part of readiness. A Fail blocks the stage's reviews, like any failing record, until a new validation passes. Only kinds in `CONDITIONAL_PASS_KINDS` (just the requirements validation) may be recorded as Conditional pass, and that needs its conditions. Readiness and gates treat a Conditional pass as passing.
+- **Governance (G7):** `checkGovernanceModeChange` and `checkEvidenceBeforeReview` in `lib/agents/governance.ts`. Store actions `setGovernanceMode` and `adviseGovernanceMode` are audited as `governance.mode-set` and `governance.mode-advised`; refusals as `governance.blocked`.
+- **Synthetic data (`lib/data/synthetic/governance.ts`):** draws no random numbers, so every other record is unchanged. Each deliverable gets its tier default, set by its Product Manager when its run started, with the Risk Lead's matching advice (none on TD-1014, which has no Risk Lead). Each deliverable past the first stage gets a requirements validation, recorded by its Product Manager half an hour before the gate decision. Deliberate cases: TD-1008 (T4, already Red) runs Light-touch against the Risk Lead's advice of Standard, raising R17; TD-1010 (T3) passed its validation with conditions. The headline figures did not move.
+- **Screens:** the workflow page has a governance mode panel in the Core Four review (advise as the Risk Lead, set as the Product Manager, as the acting person) and a mode badge in the header. The Ideation & Requirements evidence offers Pass, Conditional pass (with a conditions box) and Fail. The gate row says it needs the validation. The guided next step records the validation as the Product Manager just before the first gate, so the TD-2001 walk-through is 36 clicks. The Pod tab shows the mode, who set it, the advice and any R17 flag. Evidence records show their conditions.
+- **Slides:** the stage slide lists the requirements validation; the pod slide's notes state the mode and the advice; the decisions slide has an action for R17.
+- **Jira template (version 0.2.0):** adds Governance Mode and Governance Mode Advice (select fields on the Tech Deliverable), Evidence Conditions (paragraph, on Evidence), the `requirements-validation` evidence kind and the `conditional` evidence result. Regenerate the build guide with `npm run jira:template -- guide`.
 
 ### Synthetic data (`lib/data/synthetic/core-team.ts`)
 Every deliverable has four distinct people, except these deliberate gaps:
@@ -520,15 +534,15 @@ Every deliverable has four distinct people, except these deliberate gaps:
 | TD-1014 (T3) | No In-Business Risk Lead | R15 high, R16 |
 | TD-1019 (T2) | No UX Design Lead | R15, R16 |
 | TD-1007 (T4) | No UX Design Lead | R15, R16 |
-| TD-1005 (T2) | One person holds the Tech Lead and UX Design Lead seats | R15 |
+| TD-1005 (T2) | One person holds the Tech Lead and UX Design Lead seats (allowed) | none |
 | TD-1009 (T3) | Risk Lead joined after work started | R16 |
 | TD-2005 (T2) | UX Lead joined after work started | R16 |
 
 The gaps sit on deliverables that were already Amber, or are medium severity, so the headline figures did not move. These are: the evidence-based RAG mix (14 Green, 6 Amber, 4 Red, 2 Unknown), readiness (8 ready, 3 not ready, 15 unknown), the six status disagreements, and TD-1001's facts. The sample presenter is Product Manager on TD-2001 (the walk-through) and TD-1001.
 
 ### Screens
-- **Workflow page:** "The Core Four review" shows one row per confirmation and a distinct "Gate · Product Manager" row. The "Acting as" list shows the Core Four first. The next-step control acts as the right person in one click. The TD-2001 walk-through is 34 clicks.
-- **Pod tab:** a Core Four panel with each seat In place, Not named, Holds two roles or Joined late.
+- **Workflow page:** "The Core Four review" shows one row per confirmation and a distinct "Gate · Product Manager" row. The "Acting as" list shows the Core Four first. The next-step control acts as the right person in one click. The TD-2001 walk-through is 36 clicks (the requirements validation added one; B1).
+- **Pod tab:** a Core Four panel with each seat In place, Not named or Joined late, plus a neutral Holds two roles marker (allowed, not a gap).
 - **Lifecycle board:** stage headers list the confirming roles. Cards say who they are waiting on and flag gaps.
 - **By role (`/roles`):** count cards per role, then three lists: waiting on you, coming up, and seat gaps. Each "Open workflow as …" link opens the workflow with that person selected. Supports the hashes `#role=`, `#person=` and, on the workflow page, `#act-as=`.
 - **Blueprint:** the target template adds the four role pickers, governance mode, the requirements validation result (Pass, Conditional pass or Fail) and the risk sign-off reference. It also adds a capability row, and an automation rule that blocks moving past Ideation & Requirements until all four seats are filled.
@@ -539,15 +553,15 @@ The gaps sit on deliverables that were already Amber, or are medium severity, so
 
 **Routes (13):** portfolio, hierarchy, deliverable detail, plan, global, slides, lifecycle, PDLC workflow, by role, agent centre, blueprint, pilot evidence, about.
 
-**Checks at the last update (27 Nov 2026)**, all passing:
+**Checks at the last update (4 Dec 2026, on Windows)**, all passing:
 
 | Command | Result |
 |---|---|
 | `npm run typecheck` | clean |
 | `npm run lint` | clean |
-| `npm test` | 467 tests in 33 files |
+| `npm test` | 577 tests in 44 files |
 | `npm run build` | static export |
-| `npm run e2e` | 163 tests, run once with labels on and once with labels off (about 3 minutes) |
+| `npm run e2e` | 210 tests, run once with labels on and once with labels off (about 2.5 minutes) |
 
 **Requirements:** Node 22 (22.22 or later) or 24 (24.15 or later). `npm run slides` needs Node 22.15 or later. Works on Windows, macOS and Linux.
 
@@ -576,28 +590,30 @@ Ordered by value for the next MD conversation. "Model" is a suggestion for an AI
 
 | # | Item | Acceptance | Main files | Model |
 |---|---|---|---|---|
-| B1 | **Governance mode and requirements validation as evidence** (proposal change 5) | Deliverable carries a governance mode chosen by the PM, advised by the Risk Lead. Evidence gains a `conditional` result. Ideation & Requirements needs a requirements validation record (Pass, Conditional pass or Fail) before the PM gate. A finding fires when a T3 or T4 deliverable uses a relaxed mode. Screens, slides and tests updated | `lib/types.ts`, `lib/config/pdlc.ts`, `lib/engine/*`, `lib/agents/governance.ts`, workflow and Pod screens | Opus |
+| B1 | **Governance mode and requirements validation as evidence** (proposal change 5; built 4 Dec 2026, see section 13. Open: what a relaxed mode may skip) | Deliverable carries a governance mode chosen by the PM, advised by the Risk Lead. Evidence gains a `conditional` result. Ideation & Requirements needs a requirements validation record (Pass, Conditional pass or Fail) before the PM gate. A finding fires when a T3 or T4 deliverable uses a relaxed mode. Screens, slides and tests updated | `lib/types.ts`, `lib/config/pdlc.ts`, `lib/engine/*`, `lib/agents/governance.ts`, workflow and Pod screens | Opus |
 | B2 | **Requirements workspace adapter** | A `DataSource` addition that reads team membership, gate decisions and validation results from the requirements workspace export, mapped to `coreTeam`, reviews and evidence. Mock adapter first, with fixtures | `lib/data/*` | Opus |
 | B3 | **Read-only Jira source** (design section 8) | `JiraSource` implements `DataSource` for an allowlisted set of projects. Mapping documented. Synthetic remains the default | `lib/data/*` | Opus |
 | B4 | **Portfolio system source** | As B3, for deliverables, outcomes and reported status | `lib/data/*` | Opus |
 | B5 | **Approved model provider** | A `ModelProvider` behind the scripted agents for drafting only. Every draft still labelled and cited; governance unchanged | `lib/agents/provider.ts` | Opus |
 | B6 | **Confirm the Core Four mapping with the central PDLC team** | Gate table in section 13 confirmed or corrected in `lib/config/pdlc.ts`. Tests updated | `lib/config/pdlc.ts` | Sonnet |
-| B7 | **Guided demo: a Core Four step** | A step on the By role screen (for example the Risk Lead view) between the lifecycle board and the workflow. Script wording, README table and journey test updated | `lib/config/demo-script.ts`, `e2e/journey.spec.ts` | Sonnet |
-| B8 | **Slides for the By role view** | A `role-queue` slide kind and an optional slide in the portfolio pack | `lib/slides/*` | Sonnet |
-| B9 | **Pilot evidence placeholders** | Replace placeholder savings figures with empty chart frames until a baseline is measured, then wire in the measured baseline | `components/evidence/*` | Sonnet |
+| B7 | **Guided demo: a Core Four step** (built 4 Dec 2026) | A step on the By role screen (for example the Risk Lead view) between the lifecycle board and the workflow. Script wording, README table and journey test updated | `lib/config/demo-script.ts`, `e2e/journey.spec.ts` | Sonnet |
+| B8 | **Slides for the By role view** (built 4 Dec 2026) | A `role-queue` slide kind and an optional slide in the portfolio pack | `lib/slides/*` | Sonnet |
+| B9 | **Pilot evidence placeholders** (built 4 Dec 2026: empty frames; fill `lib/config/pilot.ts` when measured) | Replace placeholder savings figures with empty chart frames until a baseline is measured, then wire in the measured baseline | `components/evidence/*` | Sonnet |
 | B10 | **Corporate slide template** | A template-based renderer (for example python-pptx) that fills the official master; see `docs/SLIDES_PLAN.md` section 7 | new service | Opus |
-| B11 | **Open in PowerPoint** | Deliverable, programme and portfolio packs opened in PowerPoint and checked slide by slide; fixes logged | `lib/slides/render/*` | Sonnet |
-| B12 | **Persona hash on the same page** | Changing `#act-as=` while already on a workflow page switches the persona (today only arrival by navigation does) | `components/workflow/WorkflowScreen.tsx` | Sonnet |
-| B13 | **Same-page hash links** | Screens that listen only to `hashchange` also respond to router pushes on the same path | screens with hash support | Sonnet |
+| B11 | **Open in PowerPoint** (built 4 Dec 2026: four packs checked slide by slide, fixes logged in `docs/SLIDES_PLAN.md` section 10) | Deliverable, programme and portfolio packs opened in PowerPoint and checked slide by slide; fixes logged | `lib/slides/render/*` | Sonnet |
+| B12 | **Persona hash on the same page** (built 4 Dec 2026, with B13) | Changing `#act-as=` while already on a workflow page switches the persona (today only arrival by navigation does) | `components/workflow/WorkflowScreen.tsx` | Sonnet |
+| B13 | **Same-page hash links** (built 4 Dec 2026: every hash-aware screen subscribes through `lib/nav/hash.ts`) | Screens that listen only to `hashchange` also respond to router pushes on the same path | screens with hash support | Sonnet |
 | B15 | **Record write path** (section 18) | Replace the "Not sent" step with a real write: Jira for Epics and items, the portfolio system for outcomes. Route each change through the proposal and approval flow so it is audited, re-check `canEditRecord` on the server side, and map the placeholder field ids in `lib/config/record-fields.ts` | `lib/data/*`, `lib/store/actions.ts`, `components/records/*`, `lib/config/record-fields.ts` | Opus |
-| B14 | **Another function's data** (section 17) | Scope, portfolios and the All portfolios roll-up are built. Load a not-loaded function's portfolios through `DataSource` (for example Treasury & Liquidity under Finance Technology); its switcher entry then filters instead of opening a preview | `lib/data/*`, `lib/store/*`, `lib/config/portfolios.ts`, `components/shell/PortfolioSwitcher.tsx` | Opus |
+| B14 | **Another function's data** (section 17; built 4 Dec 2026) | Scope, portfolios and the All portfolios roll-up are built. Load a not-loaded function's portfolios through `DataSource` (for example Treasury & Liquidity under Finance Technology); its switcher entry then filters instead of opening a preview | `lib/data/*`, `lib/store/*`, `lib/config/portfolios.ts`, `components/shell/PortfolioSwitcher.tsx` | Opus |
 
-### Open questions for the owner
-1. **Moving back from Build:** a failing test at Build, Test & Validate moves the deliverable back one stage, to Risk, Control & Compliance Reviews. Should a failure instead surface at Delivery & Launch and move back to Build?
-2. **Parent status:** a programme's evidence-based status is its worst deliverable's. Is a weighted view wanted?
-3. **Records-cited appendix:** it is 4 slides in the TD-1001 pack. Should it be capped, or moved into the speaker notes?
-4. **Repository visibility:** the root `README.md` still describes the repository as private. It is public.
-5. **R17:** should a person holding two seats become its own rule? It would need a second example in the data.
+### Owner answers (4 Dec 2026)
+1. **Where a failing test sends the deliverable:** it surfaces at Delivery & Launch, which reruns the tests before launch (`evidenceRechecked` in `lib/config/pdlc.ts`), and the move back goes to Build, Test & Validate. A failure at Build is fixed there and rerun; no move back is offered. Built.
+2. **Parent status:** show both. The worst-child status stays, with a size-weighted status beside it (section 9). Built.
+3. **Records-cited appendix:** leave it where it is (4 slides in the TD-1001 pack).
+4. **Repository visibility:** no change.
+5. **Two seats:** one person may hold two core roles. No R17; R15 no longer flags it and reviews are no longer refused. Built.
+
+No open questions remain.
 
 ---
 
@@ -621,7 +637,7 @@ Ordered by value for the next MD conversation. "Model" is a suggestion for an AI
 A function can hold several portfolios. The synthetic book is grouped into four delivery portfolios, and the portfolio switcher sets the scope every list screen follows.
 
 - **Organisation:** Markets Technology › Risk and Capital Technology › three portfolios: Counterparty & Credit Risk (PF-CCR: counterparty credit risk, price risk controls; 9 deliverables), Market Risk & Capital (PF-MRC: FRTB, stress testing; 8) and Risk Data Platforms (PF-RDP: shared data platform; 5). The Finance Ledger portfolio (PF-LED; 4 deliverables) sits under Finance Technology, next to Treasury & Liquidity Technology, which is not loaded. Owner decisions, 29 Nov 2026: portfolios sit above investment requests; ledger moves to Finance Technology; real filtering; no portfolio lead role; the app opens on Risk and Capital Technology.
-- **Model:** `DeliveryPortfolio` (id, ref, name, description, `functionId`) in `PortfolioData.portfolios`, and `InvestmentRequest.portfolioId`. Nothing below the investment request changed. Functions and sub-functions are configuration in `lib/config/portfolios.ts` (`ORG_NODES`), each `loaded`, `partial` or `not-loaded`; `buildScopeTree` inserts the data portfolios under their `functionId`. Not-loaded nodes carry only round placeholder estate figures (unit-tested).
+- **Model:** `DeliveryPortfolio` (id, ref, name, description, `functionId`) in `PortfolioData.portfolios`, and `InvestmentRequest.portfolioId`. Nothing below the investment request changed. Functions and sub-functions are configuration in `lib/config/portfolios.ts` (`ORG_NODES`); `buildScopeTree` inserts the data portfolios under their `functionId` and works out each node's state (`loaded`, `partial` or `not-loaded`) and its partly-loaded note from the data, never from configuration (B14). A node with work the tree does not model (`others`, e.g. Markets Technology's trading portfolios) is partly loaded at most. Not-loaded nodes carry only round placeholder estate figures (unit-tested).
 - **Scope:** `DemoState.scopeId`, set with `actions.setScope` (loaded or partial nodes only). View state: never audited, a full reload or Reset demo returns to Risk and Capital Technology. `useScope()` gives the entry, its path and its deliverable ids; `useScopedSnapshot()` gives data and results narrowed to it (`lib/engine/scope.ts`).
 - **Rule: a deliverable's own results never change with the view.** The engine still runs over the whole book. Scope narrows lists and recomputes totals from the records in scope (never averaged); findings are narrowed to the scope; a dependency stays in scope if either end is in it; Plan forecasts and knock-on still count late inputs from other portfolios. Lookups by id (deliverable pages, workflow pages, record panel, links) resolve any record whatever the scope.
 - **Figures by scope (default seed):** Risk and Capital Technology 22 deliverables, 5 status disagreements (the landing headline reads "5 of 22"); PF-CCR 9 / 2, PF-MRC 8 / 3, PF-RDP 5 / 0; Finance Technology 4 / 1; All portfolios 26 / 6 (identical to the whole-book summary, unit-tested). Markets Technology shows the same work as Risk and Capital, with a note that its other portfolios are not loaded.
@@ -629,7 +645,8 @@ A function can hold several portfolios. The synthetic book is grouped into four 
 - **Switcher:** the menu is the organisation tree with Loaded, Partly loaded and Not loaded markers. Choosing a loaded or partly loaded node filters the app; a not-loaded node opens the preview (placeholder estate, sources, "Return to …", connection plan). Search keeps a match's parents.
 - **Not changed:** the Agent centre and the workflow pages act on the whole book (an agent run's scope is set in the run console); Pilot evidence and About are not scoped.
 - **Tests:** `lib/config/portfolios.test.ts`, `lib/engine/scope.test.ts`, `e2e/portfolio-switcher.spec.ts`; `e2e/roles.spec.ts` and `e2e/screens.spec.ts` updated.
-- **Next step:** backlog B14.
+- **Loading another function (B14, built 4 Dec 2026):** `DataSource` gains optional `loadable` (node ids it can add on request) and `loadFunction(id)`, which returns only the records `load()` does not have; `mergePortfolio` (`lib/data/merge.ts`) appends them, so loaded records, demo changes included, stay as they are. The synthetic source offers Treasury & Liquidity Technology: one portfolio (PF-TLQ), one investment request, a programme with two projects and four deliverables (TD-3001 to TD-3004), using existing people and pods. It is generated by the same pipeline after the default records, and every default record is identical with or without it (unit-tested), as are the default deliverables' own results. The store's `loadFunction` merges the slice; the action `loadFunction(scopeId)` then shows it. The preview of a node the source can supply has "Load its sample data"; afterwards Treasury and Finance Technology are loaded, All portfolios covers 30 deliverables, and Reset demo or a reload unloads it. Deliverable and workflow pages are built for loadable deliverables too; opened before their function is loaded, they offer to load it. Tests: `lib/data/load-function.test.ts`, `lib/config/portfolios.test.ts`, `e2e/portfolio-switcher.spec.ts`.
+- **Next step:** for a real source, implement `loadable` and `loadFunction` in the Jira source (B3) for each function's allowlisted projects.
 
 ---
 

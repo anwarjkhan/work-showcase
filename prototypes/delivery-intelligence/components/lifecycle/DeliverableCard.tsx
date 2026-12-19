@@ -29,9 +29,8 @@ function ReviewBadge({ state, progress }: { state: StageReviewSummary; progress:
 function GapMarker({ gap }: { gap: NonNullable<CardModel['coreGap']> }) {
   const parts: string[] = [];
   if (gap.missing.length > 0) parts.push(`${gap.missing.map((r) => terms.coreRoles[r]).join(' and ')} not named`);
-  if (gap.shared.length > 0) parts.push('one person holds two roles');
   if (gap.lateJoin) parts.push('a seat was filled after work started');
-  const short = gap.missing.length > 0 ? `${terms.coreTeam.name} gap` : gap.shared.length > 0 ? `${terms.coreTeam.name}: two roles` : `${terms.coreTeam.name} joined late`;
+  const short = gap.missing.length > 0 ? `${terms.coreTeam.name} gap` : `${terms.coreTeam.name} joined late`;
   return (
     <Badge size="sm" tone="amber" icon={<UserRoundX />} title={`${terms.coreTeam.name}: ${parts.join('; ')}`} data-testid="core-gap">
       {short}

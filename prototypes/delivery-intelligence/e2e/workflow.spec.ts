@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { expectClean, FLOW, open, resetDemo, watch } from './helpers';
+import { expectClean, FLOW, hydrated, open, resetDemo, watch } from './helpers';
 
-test('workflow walk-through: the Core Four take a deliverable from the first stage to Ready, with the failing test and the move back; reset returns to the start', async ({ page }) => {
+test('workflow walk-through: the Core Four take a deliverable from the first stage to Ready, with the test failing before launch and the move back to Build; reset returns to the start', async ({ page }) => {
   const w = watch(page);
   // The final approvals ask for confirmation; the presenter says yes.
   page.on('dialog', (dialog) => void dialog.accept());
@@ -95,11 +95,15 @@ test('workflow walk-through: the Core Four take a deliverable from the first sta
     }
     if (target === 'simulate:test-result:fail') {
       sawFailure = true;
+      // The failure surfaces at Delivery & Launch, and the offer is to go back to Build, Test & Validate.
+      expect(stage).toBe('delivery-launch');
       await expect(measures).toContainText('Not ready');
       await expect(page.getByTestId('move-back-offer')).toBeVisible();
+      await expect(page.getByTestId('move-back-offer')).toContainText('Move back to Build & test');
     }
+    if (target === 'move-back-offer') await expect(screen).toHaveAttribute('data-stage', 'build-test-validate');
     if (target === 'simulate:test-result:pass') {
-      sawRecovery = true;
+      if (sawFailure) sawRecovery = true;
       await expect(measures).not.toContainText('Not ready');
       await expect(page.getByTestId('move-back-offer')).toHaveCount(0);
     }
@@ -113,8 +117,9 @@ test('workflow walk-through: the Core Four take a deliverable from the first sta
   // Specialists first, the Product Manager's gate last, at every stage.
   expect(roleOrder.get('ideation-requirements')).toEqual(['risk-lead', 'ux-lead', 'product-manager']);
   expect(roleOrder.get('design-specifications')).toEqual(['tech-lead', 'ux-lead', 'product-manager']);
-  expect(roleOrder.get('risk-control-compliance')?.slice(0, 2)).toEqual(['risk-lead', 'product-manager']);
-  expect(roleOrder.get('build-test-validate')).toEqual(['tech-lead', 'product-manager']);
+  expect(roleOrder.get('risk-control-compliance')).toEqual(['risk-lead', 'product-manager']);
+  // Build twice: the move back from Delivery & Launch returns there.
+  expect(roleOrder.get('build-test-validate')).toEqual(['tech-lead', 'product-manager', 'tech-lead', 'product-manager']);
   expect(roleOrder.get('delivery-launch')).toEqual(['tech-lead', 'product-manager']);
   await expect(next).toHaveAttribute('data-next-target', 'ready');
   await expect(measures).toContainText(/100\s*%/);
@@ -161,5 +166,89 @@ test('the persona can be preselected from a link and still be changed by hand', 
   const pmId = (await coreOptions.filter({ hasText: 'PM' }).getAttribute('value')) as string;
   await actingAs.selectOption(pmId);
   await expect(actingAs).toHaveValue(pmId);
+  expectClean(w);
+});
+
+test('a persona link on the same workflow page switches the persona at once (B12)', async ({ page }) => {
+  const w = watch(page);
+  await open(page, `/lifecycle/${FLOW}/`);
+  const actingAs = page.getByTestId('acting-as');
+  const coreOptions = actingAs.locator('optgroup').first().locator('option');
+  const riskId = (await coreOptions.filter({ hasText: 'Risk Lead' }).getAttribute('value')) as string;
+  const pmId = (await coreOptions.filter({ hasText: 'PM' }).getAttribute('value')) as string;
+  await hydrated(page);
+  // What the Next router does for a same-path link: history.pushState, with no hashchange event.
+  await page.evaluate((id) => window.history.pushState(null, '', `#act-as=${id}`), riskId);
+  await expect(actingAs).toHaveValue(riskId);
+  // A persona chosen by hand afterwards holds when the router rewrites the URL without changing the hash.
+  await actingAs.selectOption(pmId);
+  await page.evaluate(() => window.history.replaceState(window.history.state, '', window.location.href));
+  await expect(actingAs).toHaveValue(pmId);
+  expectClean(w);
+});
+
+test('governance mode (B1): TD-1008 runs Light-touch against the advice; only its Product Manager can change it', async ({ page }) => {
+  const w = watch(page);
+  await open(page, '/lifecycle/td-1008/');
+  const panel = page.getByTestId('governance-mode');
+  await expect(page.getByTestId('governance-mode-value')).toHaveText('Light-touch');
+  await expect(page.getByTestId('workflow-governance-mode')).toHaveText('Light-touch');
+  await expect(page.getByTestId('governance-mode-advice')).toContainText('Standard');
+  await expect(page.getByTestId('governance-mode-advice')).toContainText('not followed');
+  await expect(page.getByTestId('governance-mode-flag')).toContainText('R17');
+
+  // Acting as the Risk Lead, setting the mode is refused with a sentence naming the Product Manager.
+  const actingAs = page.getByTestId('acting-as');
+  const coreOptions = actingAs.locator('optgroup').first().locator('option');
+  await actingAs.selectOption((await coreOptions.filter({ hasText: 'Risk Lead' }).getAttribute('value')) as string);
+  await panel.getByTestId('governance-mode-select').selectOption('standard');
+  await panel.getByTestId('governance-mode-set').click();
+  await expect(page.getByTestId('workflow-notice')).toContainText(/Only the Product Manager of TD-1008, .+, can set a governance mode/);
+  await expect(page.getByTestId('governance-mode-value')).toHaveText('Light-touch');
+
+  // As the Product Manager it is set, and the R17 flag goes.
+  await actingAs.selectOption((await coreOptions.filter({ hasText: 'PM' }).getAttribute('value')) as string);
+  await panel.getByTestId('governance-mode-set').click();
+  await expect(page.getByTestId('governance-mode-value')).toHaveText('Standard');
+  await expect(page.getByTestId('workflow-governance-mode')).toHaveText('Standard');
+  await expect(page.getByTestId('governance-mode-flag')).toHaveCount(0);
+  await expect(page.getByTestId('governance-mode-set-by')).toContainText('8 Mar 2027');
+
+  // The Pod tab shows the same (reached in the app, so the session's change is kept), and reset puts the seeded mode back.
+  await page.getByTestId('workflow-screen').getByRole('link', { name: 'Deliverable detail' }).click();
+  await page.getByRole('tab', { name: /Pod/ }).click();
+  await expect(page.getByTestId('pod-governance-mode')).toContainText(/Set by .+ on 8 Mar 2027/);
+  await expect(page.getByTestId('pod-governance-mode')).not.toContainText('R17');
+  await resetDemo(page);
+  await expect(page.getByTestId('pod-governance-mode')).toContainText('raises rule R17');
+  expectClean(w);
+});
+
+test('requirements validation (B1): the first gate waits for it, and a Conditional pass needs its conditions', async ({ page }) => {
+  const w = watch(page);
+  await open(page, `/lifecycle/${FLOW}/`);
+  const next = page.getByTestId('next-step');
+  const gate = page.getByTestId('review-product-manager');
+  await expect(page.getByTestId('review-needs-product-manager')).toContainText('requirements validation');
+  // Follow the highlighted control until the validation is the step.
+  for (let guard = 0; guard < 12 && (await next.getAttribute('data-next-target')) !== 'record:requirements-validation'; guard++) {
+    await page.locator('[data-next="true"]').first().click({ timeout: 3000 }).catch(() => undefined);
+    await page.waitForTimeout(150);
+  }
+  await expect(next).toHaveAttribute('data-next-target', 'record:requirements-validation');
+  await expect(next).toContainText('Record the requirements validation as');
+  await expect(gate.getByRole('button', { name: /Approve the gate/ })).toHaveAttribute('aria-disabled', 'true');
+
+  const row = page.getByTestId('evidence-requirements-validation');
+  await expect(row).toContainText('Needed before the Product Manager');
+  await row.getByTestId('evidence-conditional-requirements-validation').click();
+  await expect(row.getByRole('button', { name: 'Record conditional pass' })).toHaveAttribute('aria-disabled', 'true');
+  await row.getByTestId('evidence-conditions-input-requirements-validation').fill('Name the desk owner for each saved filter.');
+  await row.getByRole('button', { name: 'Record conditional pass' }).click();
+  await expect(row).toContainText('Conditional pass');
+  await expect(page.getByTestId('evidence-conditions-requirements-validation')).toContainText('Name the desk owner');
+  await expect(next).toHaveAttribute('data-next-target', 'approve-review:product-manager');
+  await page.locator('[data-next="true"]').first().click();
+  await expect(gate).toHaveAttribute('data-state', 'approved');
   expectClean(w);
 });

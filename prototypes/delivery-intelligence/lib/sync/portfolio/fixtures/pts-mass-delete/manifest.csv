@@ -1,0 +1,4 @@
+extract_id,as_of,file,row_count,sha256
+pts-mass-delete,2026-11-28T09:00:00Z,investment_requests.csv,7,60dc67f68569a07635b2f45e9fd6a9fb43610f2ed4db9a057e81fa3436fa0b1f
+pts-mass-delete,2026-11-28T09:00:00Z,investment_request_links.csv,3,8869a13aafe886c3b71ce6d384044314d42b641a7a32a1302d0e5423022fa8a5
+pts-mass-delete,2026-11-28T09:00:00Z,reported_status.csv,3,3e6ad6dd4390d016676f0702a04872ff2f696d96204d203ce5cfa9e7efb5aeda

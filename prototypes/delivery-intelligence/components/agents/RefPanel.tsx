@@ -9,7 +9,7 @@ import { ArrowUpRight, FileSearch } from 'lucide-react';
 import Link from 'next/link';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
-import { Badge, Drawer, KeyValue, RagPair, ReadinessPill, SeverityBadge, cx, type KeyValueItem } from '@/components/ui';
+import { Badge, Drawer, KeyValue, RagPair, ReadinessPill, SeverityBadge, WeightedRagPill, cx, type KeyValueItem } from '@/components/ui';
 import { resolveRef } from '@/lib/agents';
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
@@ -201,12 +201,13 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
     }
     case 'evidence': {
       const e = record as Evidence;
-      const tone = e.result === 'pass' ? 'green' : e.result === 'fail' ? 'red' : 'unknown';
+      const tone = e.result === 'pass' ? 'green' : e.result === 'fail' ? 'red' : e.result === 'conditional' ? 'amber' : 'unknown';
       return {
         title: e.title,
         status: <Badge size="sm" tone={tone}>{terms.evidenceResults[e.result]}</Badge>,
         items: [
           { label: 'Kind', value: terms.evidenceKinds[e.kind] },
+          ...(e.conditions ? [{ label: 'Conditions', value: e.conditions }] : []),
           { label: 'Source', value: `${terms.systems[e.source]} · ${e.sourceRef}` },
           { label: 'Observed', value: date(e.observedAt) },
           { label: 'Recorded by', value: personName(state, e.recordedById) },
@@ -270,7 +271,11 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
       return {
         title: n.title,
         status: rag ? <RagPair reported={rag.reported} evidence={rag.evidence} size="sm" /> : undefined,
-        items: [{ label: 'Level', value: terms.pmNodeLevels[n.level] }, { label: 'Owner', value: personName(state, n.ownerId) }],
+        items: [
+          { label: 'Level', value: terms.pmNodeLevels[n.level] },
+          { label: 'Owner', value: personName(state, n.ownerId) },
+          ...(rag?.weighted ? [{ label: `${terms.ragKinds.weighted} status`, value: <WeightedRagPill weighted={rag.weighted} /> }] : []),
+        ],
       };
     }
     case 'finding': {

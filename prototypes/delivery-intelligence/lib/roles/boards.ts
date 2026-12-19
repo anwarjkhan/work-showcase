@@ -1,5 +1,5 @@
 /**
- * Pure derivation for the By role screen: for each of the Core Four, what is
+ * Pure derivation for the By role screen and the role-queue slide: for each of the Core Four, what is
  * waiting on that role, what is coming up, and where a seat is empty or held
  * twice. Everything comes from `describeWorkflow` per deliverable and the
  * engine's findings; nothing is hard-coded, so it follows the data.
@@ -33,7 +33,7 @@ export interface RoleGapItem {
   deliverableId: string;
   ref: string;
   title: string;
-  kind: 'not-named' | 'two-roles' | 'late';
+  kind: 'not-named' | 'late';
   /** One plain sentence. */
   text: string;
   /** The person involved (for the person filter), if any. */
@@ -68,20 +68,10 @@ export function buildRoleBoards(data: PortfolioData, results: EngineResult): Rec
         roster.set(k, row);
       }
     }
-    // Seat gaps.
+    // Seat gaps. One person holding two roles is allowed and is not a gap.
     for (const seat of view.coreTeam) {
       if (!seat.personId) {
         boards[seat.roleId].gaps.push({ deliverableId: d.id, ref: d.ref, title: d.title, kind: 'not-named', personId: null, text: `${d.ref} has no ${terms.coreRoles[seat.roleId]} named, so nobody can decide that role's reviews.` });
-      } else if (seat.shared) {
-        const other = view.coreTeam.filter((s) => s.personId === seat.personId && s.roleId !== seat.roleId).map((s) => terms.coreRoles[s.roleId]);
-        boards[seat.roleId].gaps.push({
-          deliverableId: d.id,
-          ref: d.ref,
-          title: d.title,
-          kind: 'two-roles',
-          personId: seat.personId,
-          text: `${seat.personName} holds the ${terms.coreRoles[seat.roleId]} and the ${other.join(' and ')} roles on ${d.ref}; one person may not hold two, so neither review can be decided until a seat is given to someone else.`,
-        });
       }
     }
     // R16: work started before the Core Four was complete. The finding names the seats that joined late (as person records) and the ones still unfilled.
@@ -131,6 +121,25 @@ export function buildRoleBoards(data: PortfolioData, results: EngineResult): Rec
       .sort((a, b) => b.waiting - a.waiting || a.name.localeCompare(b.name, 'en'));
   }
   return boards;
+}
+
+const refsOf = (items: readonly { ref: string }[]) => [...new Set(items.map((i) => i.ref))];
+
+/**
+ * Seats with a gap, once per deliverable. An empty seat also raises the
+ * late-joiner rule (work started before the Core Four was complete), so the
+ * board can list one seat twice; an empty seat counts only as empty.
+ */
+export function seatGaps(board: RoleBoard): { empty: string[]; late: string[] } {
+  const empty = refsOf(board.gaps.filter((g) => g.kind === 'not-named'));
+  const late = refsOf(board.gaps.filter((g) => g.kind === 'late')).filter((ref) => !empty.includes(ref));
+  return { empty, late };
+}
+
+/** How many seats have a gap: each deliverable once, however many findings it raised. The screen and the slide both count this way. */
+export function seatGapCount(board: RoleBoard): number {
+  const { empty, late } = seatGaps(board);
+  return empty.length + late.length;
 }
 
 /** Narrows a board to one person in the role (items for that person, and gaps that involve them or an empty seat). */

@@ -14,8 +14,8 @@ const tokens: DemoTokens = {
 };
 
 describe('demo script', () => {
-  it('has the eleven steps of the design, numbered in order', () => {
-    expect(DEMO_STEPS.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  it('has the twelve steps of the design, numbered in order', () => {
+    expect(DEMO_STEPS.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it('runs for about eight minutes', () => {
@@ -40,7 +40,16 @@ describe('demo script', () => {
       expect(text).not.toMatch(/[{}]/);
     }
     expect(resolveDemoStep(DEMO_STEPS[2]!, tokens).point).toContain(tokens.heroTitle);
-    expect(resolveDemoStep(DEMO_STEPS[6]!, tokens).point).toContain(tokens.flowRef);
+    expect(resolveDemoStep(DEMO_STEPS[7]!, tokens).point).toContain(tokens.flowRef);
+  });
+
+  it('puts the Core Four step on the Risk Lead view between the lifecycle board and the workflow', () => {
+    const i = DEMO_STEPS.findIndex((s) => s.screen === 'By role');
+    expect(DEMO_STEPS[i - 1]!.screen).toBe('Lifecycle');
+    expect(DEMO_STEPS[i + 1]!.screen).toBe('PDLC workflow');
+    expect(DEMO_STEPS[i]!.route).toBe('/roles#role=risk-lead');
+    // It hands over to the workflow step: the same deliverable, named from the data.
+    expect(resolveDemoStep(DEMO_STEPS[i]!, tokens).point).toContain(tokens.flowRef);
   });
 
   it('keeps hashes and adds the trailing slash the static export serves', () => {

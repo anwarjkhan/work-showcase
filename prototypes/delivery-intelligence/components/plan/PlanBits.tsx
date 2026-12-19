@@ -32,8 +32,8 @@ export const planText = {
 };
 
 /** Reported / evidence-based RAG as two status shapes, outlined when they disagree. */
-export function MiniRag({ reported, evidence, disagrees }: { reported: RagStatus; evidence: EvidenceRagStatus; disagrees: boolean }) {
-  const label = `${terms.ragKinds.reported} ${terms.rag[reported]}, ${terms.ragKinds.evidence} ${terms.rag[evidence]}${disagrees ? ' (disagreement)' : ''}`;
+export function MiniRag({ reported, evidence, disagrees, weighted }: { reported: RagStatus; evidence: EvidenceRagStatus; disagrees: boolean; weighted?: EvidenceRagStatus }) {
+  const label = `${terms.ragKinds.reported} ${terms.rag[reported]}, ${terms.ragKinds.evidence} ${terms.rag[evidence]}${weighted ? `, ${terms.ragKinds.weighted.toLowerCase()} by size ${terms.rag[weighted]}` : ''}${disagrees ? ' (disagreement)' : ''}`;
   return (
     <span
       title={label}
@@ -46,6 +46,12 @@ export function MiniRag({ reported, evidence, disagrees }: { reported: RagStatus
       <StatusGlyph status={reported} className="size-3.5" />
       <span aria-hidden className="text-[10px] text-fg-subtle">/</span>
       <StatusGlyph status={evidence} className="size-3.5" />
+      {weighted ? (
+        <>
+          <span aria-hidden className="ml-0.5 text-[9px] font-semibold text-fg-subtle">W</span>
+          <StatusGlyph status={weighted} className="size-3" />
+        </>
+      ) : null}
     </span>
   );
 }

@@ -5,8 +5,8 @@
  * the pack's row cap, paginate and fit text, then build the record index from
  * the citations of everything else. Packs apply their options here: outcome
  * summaries and the agent narrative for the deliverable pack, appended
- * verdicts for project and programme packs, the agent brief for the portfolio
- * pack, and `topN` for all.
+ * verdicts for project and programme packs, the agent brief and the optional
+ * role-queue slide for the portfolio pack, and `topN` for all.
  */
 import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
@@ -104,6 +104,7 @@ export function planPack(packId: PackId, scope: SlideScope, options: PackOptions
   const planned: PlannedSlide[] = [];
   for (const kind of PACKS[packId].kinds) {
     if (!narrative && (kind === 'td-status' || kind === 'portfolio-brief')) continue;
+    if (kind === 'role-queue' && !options.includeRoleQueue) continue;
     if (kind === 'decisions' && scope.kind === 'pm-node' && options.appendVerdicts && options.appendVerdicts !== 'none') {
       const rollup = env.rollups.pmNodes[scope.pmNodeId];
       const under = new Set(rollup?.deliverableIds ?? []);

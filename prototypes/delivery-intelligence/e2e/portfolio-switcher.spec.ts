@@ -199,3 +199,65 @@ test('no horizontal overflow at 1366 with the menu or the preview open', async (
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   expectClean(w);
 });
+
+test('B14: Treasury & Liquidity loads through the data source, then filters like any loaded function', async ({ page }) => {
+  const w = watch(page);
+  await open(page, '/');
+  const before = await headline(page).innerText();
+
+  // A function the source cannot supply offers no load.
+  await choose(page, 'services');
+  await expect(page.getByTestId('portfolio-preview-load')).toHaveCount(0);
+  await page.getByTestId('portfolio-preview-return').click();
+
+  // Treasury can be loaded from its preview.
+  await choose(page, 'treasury', ['finance']);
+  const dialog = page.getByRole('dialog', { name: 'Treasury & Liquidity Technology' });
+  await expect(dialog.getByTestId('portfolio-preview-load-note')).toBeVisible();
+  await dialog.getByTestId('portfolio-preview-load').click();
+  await expect(preview(page)).toHaveCount(0);
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Treasury & Liquidity Technology');
+  await expect(page.getByTestId('scope-banner-count')).toHaveText('4 deliverables');
+  await expect(page.getByTestId('scope-banner-partial')).toHaveCount(0);
+  await expect(headline(page)).not.toHaveText(before);
+
+  // Its node and Finance Technology above it are now loaded; choosing it filters instead of opening a preview.
+  await switcher(page).click();
+  await expect(page.getByTestId('portfolio-option-treasury')).toHaveAttribute('data-status', 'loaded');
+  await expect(page.getByTestId('portfolio-option-finance')).toHaveAttribute('data-status', 'loaded');
+  await page.getByTestId('portfolio-option-all').click();
+  await expect(page.getByTestId('scope-banner-count')).toHaveText('30 deliverables');
+  await expect(page.getByTestId('portfolio-comparison-row')).toHaveCount(5);
+  await expect(page.getByTestId('scope-banner-partial')).toContainText('Risk and Capital Technology and Finance Technology');
+
+  // The other screens follow: Hierarchy lists the new portfolio.
+  await choose(page, 'treasury', ['finance']);
+  await expect(preview(page)).toHaveCount(0);
+  await page.getByRole('link', { name: 'Hierarchy' }).first().click();
+  await expect(page.getByTestId('scope-banner-name')).toHaveText('Treasury & Liquidity Technology');
+  await expect(page.locator('[data-portfolio-row]')).toHaveCount(1);
+
+  // Reset demo unloads it again.
+  await resetDemo(page);
+  await expect(page.getByTestId('portfolio-switcher-name')).toHaveText('Risk and Capital Technology');
+  await switcher(page).click();
+  await expect(page.getByTestId('portfolio-option-finance')).toHaveAttribute('data-status', 'partial');
+  expectClean(w);
+});
+
+test('B14: a Treasury deliverable opened before Treasury is loaded offers to load it', async ({ page }) => {
+  const w = watch(page);
+  const loaded = {
+    '/deliverables/td-3003/': page.getByTestId('page-title'),
+    '/lifecycle/td-3003/': page.getByTestId('workflow-screen'),
+  };
+  for (const [path, screen] of Object.entries(loaded)) {
+    await page.goto(path);
+    const state = page.getByTestId('unloaded-deliverable');
+    await expect(state).toContainText('TD-3003 is in Treasury & Liquidity Technology, which is not loaded');
+    await state.getByTestId('unloaded-deliverable-load').click();
+    await expect(state).toHaveCount(0);
+    await expect(screen).toContainText('Liquidity coverage ratio return automation');
+  }
+  expectClean(w);
+});

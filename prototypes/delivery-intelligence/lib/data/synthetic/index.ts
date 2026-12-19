@@ -24,31 +24,48 @@ import { HERO_DELIVERABLE_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story
 import type { PortfolioData } from '@/lib/types';
 import { settleCoreTeamDates } from './core-team';
 import { buildEvidence } from './evidence';
-import { DELIVERY_PORTFOLIOS } from './catalogue';
+import { catalogueFor, LOADABLE_FUNCTIONS } from './catalogue';
 import { buildHierarchy } from './hierarchy';
 import { buildOutcomes, finalizeAcceptance } from './outcomes';
 import { buildRaidAndDependencies } from './raid';
 import { Rng } from './random';
 import { buildReference } from './reference';
+import { applyGovernance } from './governance';
 import { buildPdlcRuns } from './runs';
 import { buildStoryRecords } from './story';
 import { buildWorkItems } from './workitems';
 
 export const DEFAULT_SEED = 20270308;
 
-export function createSyntheticPortfolio(seed: number = DEFAULT_SEED): PortfolioData {
+/** Functions the synthetic source can add to the default book on request (design section 17). */
+export const SYNTHETIC_LOADABLE_FUNCTIONS: readonly string[] = Object.keys(LOADABLE_FUNCTIONS);
+
+export interface SyntheticOptions {
+  /**
+   * Node ids of functions to include beyond the default book, e.g. `['treasury']`.
+   * Their records come after the default ones and draw from their own seeded
+   * streams, so every default record is identical with or without them (tested).
+   */
+  functions?: readonly string[];
+}
+
+export function createSyntheticPortfolio(seed: number = DEFAULT_SEED, options: SyntheticOptions = {}): PortfolioData {
+  const catalogue = catalogueFor(options.functions);
   const root = new Rng(seed);
   const ref = buildReference(root);
-  const hierarchy = buildHierarchy(root, ref);
+  const hierarchy = buildHierarchy(root, ref, catalogue);
   const outcomePlan = buildOutcomes(root, hierarchy);
   const story = buildStoryRecords(ref);
   const generated = buildWorkItems(root, hierarchy, ref, outcomePlan);
   const acceptance = finalizeAcceptance(root, outcomePlan, hierarchy, generated.items);
   const workItems = [...story.workItems, ...generated.items];
   settleCoreTeamDates(hierarchy.deliverables, workItems);
-  const evidence = [...story.evidence, ...buildEvidence(root, hierarchy, outcomePlan, acceptance, generated.items)];
+  const builtEvidence = [...story.evidence, ...buildEvidence(root, hierarchy, outcomePlan, acceptance, generated.items)];
   const raidPlan = buildRaidAndDependencies(root, hierarchy, ref, outcomePlan, workItems);
   const raid = [...story.raid, ...raidPlan.raid];
+  const pdlcRuns = buildPdlcRuns(hierarchy, builtEvidence);
+  // Draws no random numbers, so it changes nothing above.
+  const evidence = [...builtEvidence, ...applyGovernance(hierarchy.deliverables, pdlcRuns)];
 
   return {
     meta: {
@@ -68,7 +85,7 @@ export function createSyntheticPortfolio(seed: number = DEFAULT_SEED): Portfolio
       heroDeliverableId: HERO_DELIVERABLE_ID,
       workflowDeliverableId: WORKFLOW_DELIVERABLE_ID,
     },
-    portfolios: DELIVERY_PORTFOLIOS.map((p) => ({ ...p })),
+    portfolios: catalogue.portfolios.map((p) => ({ ...p })),
     investmentRequests: hierarchy.investmentRequests,
     pmNodes: hierarchy.pmNodes,
     deliverables: hierarchy.deliverables,
@@ -84,6 +101,6 @@ export function createSyntheticPortfolio(seed: number = DEFAULT_SEED): Portfolio
     people: ref.people,
     agentIdentities: ref.agentIdentities,
     sprints: ref.sprints,
-    pdlcRuns: buildPdlcRuns(hierarchy, evidence),
+    pdlcRuns,
   };
 }

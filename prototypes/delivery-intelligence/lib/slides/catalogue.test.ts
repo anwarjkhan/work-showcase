@@ -8,7 +8,7 @@ import type { SlideKind } from './types';
 
 const ALL_KINDS: SlideKind[] = [
   'cover', 'contents', 'how-to-read', 'decisions', 'record-index',
-  'portfolio-headline', 'portfolio-rag', 'portfolio-disagreements', 'portfolio-programmes', 'portfolio-stages', 'portfolio-findings', 'portfolio-quarter', 'portfolio-hubs', 'portfolio-brief',
+  'portfolio-headline', 'portfolio-rag', 'portfolio-disagreements', 'portfolio-programmes', 'portfolio-stages', 'portfolio-findings', 'portfolio-quarter', 'portfolio-hubs', 'portfolio-brief', 'role-queue',
   'node-overview', 'node-deliverables', 'node-plan', 'node-risks', 'node-disagreements',
   'td-verdict', 'td-readiness', 'td-outcomes', 'td-findings', 'td-plan', 'td-raid', 'td-pdlc', 'td-pod', 'td-jira-map', 'td-status',
   'outcome-summary', 'outcome-criteria', 'outcome-work', 'outcome-evidence',
@@ -42,7 +42,9 @@ describe('catalogue', () => {
       for (const k of p.kinds) expect(p.scopes.some((s) => CATALOGUE[k].scopes.includes(s))).toBe(true);
     }
     expect(PACKS.deliverable.kinds.length).toBe(15);
-    expect(PACKS.portfolio.kinds.length).toBe(14);
+    // 14 always, plus role-queue, which planPack includes only with includeRoleQueue.
+    expect(PACKS.portfolio.kinds.length).toBe(15);
+    expect(PACKS.portfolio.kinds).toContain('role-queue');
     expect(PACKS.project.kinds).toEqual(PACKS.programme.kinds);
     expect(PACKS.blueprint.kinds).toEqual(['cover', 'contents', ...kindsForScopeKind('blueprint').filter((k) => k.startsWith('blueprint-'))]);
   });

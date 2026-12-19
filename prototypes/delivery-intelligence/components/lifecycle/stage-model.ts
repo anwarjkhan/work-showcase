@@ -5,7 +5,7 @@
  */
 import { GATE_ROLE, PDLC_STAGES } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
-import { missingCoreRoles, sharedCoreSeats } from '@/lib/engine/core-team';
+import { missingCoreRoles } from '@/lib/engine/core-team';
 import type { PortfolioIndex } from '@/lib/store/indexes';
 import type {
   CoreRole,
@@ -32,7 +32,8 @@ export interface CardModel {
   /** Which review decides next in this stage (first not approved), and how many are done. */
   reviewProgress: { waitingOn: CoreRole | null; done: number; total: number; text: string };
   /** Core Four gaps on the deliverable: empty seats, people in two seats, or a late join (R16). */
-  coreGap: { missing: CoreRole[]; shared: { personId: string; roles: CoreRole[] }[]; lateJoin: boolean } | null;
+  /** Core Four gaps (a role not named, or a seat filled after work started). Holding two roles is allowed and not a gap. */
+  coreGap: { missing: CoreRole[]; lateJoin: boolean } | null;
   /** Set when the deliverable's latest move was back into this stage. */
   movedBack: { reason: string; fromStage: PdlcStageId } | null;
 }
@@ -91,7 +92,6 @@ export function buildLifecycleView(data: PortfolioData, index: PortfolioIndex, r
   const lateJoin = new Set(results.findings.filter((f) => f.ruleId === 'R16').map((f) => f.deliverableId));
   for (const d of data.deliverables) {
     const missing = missingCoreRoles(d);
-    const shared = sharedCoreSeats(d);
     const late = lateJoin.has(d.id);
     const run = index.pdlcRunsByDeliverable.get(d.id);
     const stage = run?.currentStage ?? d.pdlcStage;
@@ -109,7 +109,7 @@ export function buildLifecycleView(data: PortfolioData, index: PortfolioIndex, r
       programmeId: node?.id ?? null,
       review: summariseReviews(run, stage),
       reviewProgress: progressOf(run, stage),
-      coreGap: missing.length > 0 || shared.length > 0 || late ? { missing, shared, lateJoin: late } : null,
+      coreGap: missing.length > 0 || late ? { missing, lateJoin: late } : null,
       movedBack,
     });
   }

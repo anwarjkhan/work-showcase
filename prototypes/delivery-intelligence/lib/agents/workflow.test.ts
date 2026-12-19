@@ -45,7 +45,11 @@ function setup() {
   };
   /** Approves every review of the current stage by its holder, in order. */
   const approveStage = (stage: PdlcStageId) => {
-    for (const role of stageDefinition(stage).reviews) must(a.approveReview(TD, stage, role, holder(role)));
+    for (const role of stageDefinition(stage).reviews) {
+      const needed = stageDefinition(stage).evidenceRequiredBefore?.[role];
+      if (needed) must(a.recordEvidence({ deliverableId: TD, kind: needed, result: 'pass', title: 'Requirements validated', recordedById: holder(role), simulated: false }));
+      must(a.approveReview(TD, stage, role, holder(role)));
+    }
   };
   return { store, a, s, holder, nameOf, view, decideNext, approveStage };
 }
@@ -127,6 +131,21 @@ describe('PDLC workflow: the workflow-story deliverable from first stage to read
     expect(s().actingAsPersonId).toBe(RL);
     decideNext(`Confirm as ${as('UX Design Lead', UX)}`);
     expect(a.moveStage(TD, 'forward', PM).ok).toBe(false); // the gate is not approved yet
+    // G7: the gate needs the requirements validated first (Pass or Conditional pass).
+    expect(a.approveReview(TD, 'ideation-requirements', 'product-manager', PM)).toEqual({
+      ok: false,
+      reason: 'The Product Manager cannot approve the Ideation & Requirements gate: no requirements validation is recorded. It needs a Pass or Conditional pass first.',
+    });
+    expect(s().audit.at(-1)?.details.code).toBe('evidence-required');
+    const rvFailed = must(a.recordEvidence({ deliverableId: TD, kind: 'requirements-validation', result: 'fail', title: 'Requirements validation', recordedById: PM, simulated: false })).evidenceId;
+    const afterFail = a.approveReview(TD, 'ideation-requirements', 'product-manager', PM);
+    expect(afterFail.ok).toBe(false);
+    if (!afterFail.ok) expect(afterFail.reason).toMatch(/the latest requirements validation \(.+\) is fail\. It needs a Pass or Conditional pass first\.$/);
+    expect(s().data.evidence.find((e) => e.id === rvFailed)?.stageId).toBe('ideation-requirements');
+    expect(a.recordEvidence({ deliverableId: TD, kind: 'requirements-validation', result: 'conditional', title: 'Requirements validation', recordedById: PM, simulated: false })).toEqual({ ok: false, reason: 'A conditional pass needs its conditions.' });
+    expect(a.recordEvidence({ deliverableId: TD, kind: 'design-review', result: 'conditional', title: 'Design review', conditions: 'x', recordedById: PM, simulated: false }).ok).toBe(false);
+    const cond = must(a.recordEvidence({ deliverableId: TD, kind: 'requirements-validation', result: 'conditional', title: 'Requirements validation', conditions: 'Name the desk owner for each filter.', recordedById: PM, simulated: false })).evidenceId;
+    expect(s().data.evidence.find((e) => e.id === cond)).toMatchObject({ result: 'conditional', conditions: 'Name the desk owner for each filter.' });
     decideNext(`Approve the gate as ${as('Product Manager', PM)}`);
     expect(s().actingAsPersonId).toBe(PM);
     expect(view().nextReview).toBeNull();
@@ -177,30 +196,41 @@ describe('PDLC workflow: the workflow-story deliverable from first stage to read
     expect(nothingLeft.ok).toBe(false);
     if (!nothingLeft.ok) expect(nothingLeft.reason).toMatch(/already closed/);
     expect(view().stages.find((x) => x.current)!.reviews[0]!.evidenceBefore).toBe('test-result');
-    const failId = must(a.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'fail', title: 'Filter regression suite', recordedById: TL, simulated: true })).evidenceId;
-    expect(s().data.evidence.find((e) => e.id === failId)?.provenance).toBe('simulated');
+    // A failure at Build is fixed in place: the confirmation is refused, but no move back is offered.
+    const buildFail = must(a.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'fail', title: 'Filter unit tests', recordedById: TL, simulated: true })).evidenceId;
+    expect(s().data.evidence.find((e) => e.id === buildFail)?.provenance).toBe('simulated');
     expect(measures(s())).toEqual({ work: `${T}/${T}`, accepted: '0/1', readiness: 'not-ready' });
     const validationRefused = a.approveReview(TD, 'build-test-validate', 'tech-lead', TL);
     expect(validationRefused.ok).toBe(false);
     if (!validationRefused.ok) expect(validationRefused.reason).toMatch(/failing/);
-    const failed = view();
-    expect(failed.backSuggestion.offer).toBe(true);
-    expect(failed.backSuggestion.to).toBe('risk-control-compliance');
-    expect(a.moveStage(TD, 'back', TL).ok).toBe(false); // a reason is required
-    must(a.moveStage(TD, 'back', TL, 'Filter regression suite failed; control mapping must cover the saved-default behaviour.'));
-    expectStage('risk-control-compliance');
-    expect(s().data.pdlcRuns.find((r) => r.deliverableId === TD)!.moves.at(-1)).toMatchObject({ direction: 'back', reason: expect.stringMatching(/failed/), by: { kind: 'human', personId: TL } });
-    expect(measures(s()).readiness).toBe('not-ready');
-
-    // Rework: the risk lead confirms again, then the PM approves the gate, then forward.
-    expect(a.moveStage(TD, 'forward', PM).ok).toBe(false);
-    decideNext(`Confirm as ${as('In-Business Risk Lead', RL)}`);
+    expect(view().backSuggestion.offer).toBe(false);
+    must(a.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'pass', title: 'Filter unit tests (fixed)', recordedById: TL, simulated: true }));
+    expect(measures(s())).toEqual({ work: `${T}/${T}`, accepted: '0/1', readiness: 'unknown' });
+    decideNext(`Confirm as ${as('Tech Lead', TL)}`);
     decideNext(`Approve the gate as ${as('Product Manager', PM)}`);
     must(a.moveStage(TD, 'forward', PM));
-    expectStage('build-test-validate');
-    expect(measures(s())).toEqual({ work: `${T}/${T}`, accepted: '0/1', readiness: 'not-ready' });
+    expectStage('delivery-launch');
 
-    // Passing rerun clears the failure; readiness is still unknown (acceptance and checklist missing).
+    // --- 5. Delivery & Launch reruns the tests before launch; the rerun fails, so it goes back to Build.
+    must(a.runStageAgent(TD, undefined, PM));
+    expect(view().stages.find((x) => x.current)!.evidence.map((e) => e.kind)).toContain('test-result');
+    const failId = must(a.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'fail', title: 'Filter regression suite', recordedById: TL, simulated: true })).evidenceId;
+    expect(s().data.evidence.find((e) => e.id === failId)?.stageId).toBe('delivery-launch');
+    expect(measures(s())).toEqual({ work: `${T}/${T}`, accepted: '0/1', readiness: 'not-ready' });
+    const launchRefused = a.approveReview(TD, 'delivery-launch', 'tech-lead', TL);
+    expect(launchRefused.ok).toBe(false);
+    if (!launchRefused.ok) expect(launchRefused.reason).toMatch(/failing/);
+    const failed = view();
+    expect(failed.backSuggestion.offer).toBe(true);
+    expect(failed.backSuggestion.to).toBe('build-test-validate');
+    expect(a.moveStage(TD, 'back', TL).ok).toBe(false); // a reason is required
+    must(a.moveStage(TD, 'back', TL, 'Filter regression suite failed before launch; the saved-default behaviour needs a fix.'));
+    expectStage('build-test-validate');
+    expect(s().data.pdlcRuns.find((r) => r.deliverableId === TD)!.moves.at(-1)).toMatchObject({ direction: 'back', to: 'build-test-validate', reason: expect.stringMatching(/failed/), by: { kind: 'human', personId: TL } });
+    expect(measures(s()).readiness).toBe('not-ready');
+
+    // Rework at Build: a passing rerun clears the failure, the Tech Lead confirms again, then the PM approves the gate.
+    expect(a.moveStage(TD, 'forward', PM).ok).toBe(false);
     must(a.recordEvidence({ deliverableId: TD, kind: 'test-result', result: 'pass', title: 'Filter regression suite (rerun)', recordedById: TL, simulated: true }));
     expect(measures(s())).toEqual({ work: `${T}/${T}`, accepted: '0/1', readiness: 'unknown' });
     expect(view().backSuggestion.offer).toBe(false);
@@ -210,8 +240,7 @@ describe('PDLC workflow: the workflow-story deliverable from first stage to read
     expectStage('delivery-launch');
     expect(measures(s())).toEqual({ work: `${T}/${T}`, accepted: '0/1', readiness: 'unknown' });
 
-    // --- 5. Delivery & Launch: business acceptance by the PM, the release checklist, then the reviews.
-    must(a.runStageAgent(TD, undefined, PM));
+    // Business acceptance by the PM, the release checklist, then the reviews.
     const tooSoon = a.recordEvidence({ deliverableId: TD, kind: 'business-acceptance', result: 'pass', title: 'Desk heads accept the filters', outcomeId: 'oc-2001-1', recordedById: PM, simulated: false });
     expect(tooSoon.ok).toBe(false); // criteria first
     expect(a.acceptCriterion('ac-oc-2001-1-1', TL).ok).toBe(false); // business acceptance is the PM's

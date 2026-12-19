@@ -33,6 +33,7 @@ export const CATALOGUE_LIST: readonly CatalogueEntry[] = [
   entry('portfolio-quarter', 'This quarter’s commitments', 'Due this quarter, forecast to slip, regulatory milestones at risk and knock-on.', ['portfolio']),
   entry('portfolio-hubs', 'Where the work sits', 'Work and health per region, and late cross-hub dependencies.', ['portfolio']),
   entry('portfolio-brief', 'Executive brief', 'The executive-briefing agent’s latest draft, labelled as scripted.', ['portfolio']),
+  entry('role-queue', 'Waiting on the Core Four', 'Confirmations waiting on each Core Four role, what is coming up, and seat gaps (the By role view).', ['portfolio']),
   // Programme, project or initiative
   entry('node-overview', 'Overview', 'Path, child counts, rolled-up status pair and measures, and the route.', ['pm-node']),
   entry('node-deliverables', 'Deliverables', 'Every deliverable beneath it: status pair, three measures, stage and forecast end.', ['pm-node']),
@@ -91,7 +92,7 @@ const NODE_PACK_KINDS: SlideKind[] = [
   'record-index',
 ];
 
-/** The five packs of section 5, slides in order. Options are applied in compose/packs.ts. */
+/** The five packs of section 5, slides in order. Options are applied in compose/packs.ts (`role-queue` only with `includeRoleQueue`). */
 export const PACKS: Readonly<Record<PackId, PackDefinition>> = {
   outcome: {
     id: 'outcome',
@@ -136,6 +137,7 @@ export const PACKS: Readonly<Record<PackId, PackDefinition>> = {
       'portfolio-programmes',
       'portfolio-quarter',
       'portfolio-stages',
+      'role-queue',
       'portfolio-hubs',
       'portfolio-findings',
       'portfolio-brief',

@@ -381,7 +381,7 @@ const NameCell = memo(function NameCell({ row, state, onToggle }: { row: PlanRow
               <span className={cx('block truncate leading-tight', isIr ? 'text-[13px] font-semibold text-title' : 'text-[12.5px] font-semibold text-fg')}>{title}</span>
             </span>
           </Toggle>
-          {roll ? <MiniRag reported={roll.rag.reported} evidence={roll.rag.evidence} disagrees={roll.rag.disagrees} /> : null}
+          {roll ? <MiniRag reported={roll.rag.reported} evidence={roll.rag.evidence} disagrees={roll.rag.disagrees} weighted={roll.rag.weighted?.status} /> : null}
           <ProgressFigure value={roll?.workCompletion} />
         </>
       );

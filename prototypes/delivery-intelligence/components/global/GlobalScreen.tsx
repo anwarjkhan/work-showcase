@@ -8,6 +8,7 @@ import { terms } from '@/lib/config/terminology';
 import { useClock, useScopedSnapshot } from '@/lib/store';
 import { ScopeBanner } from '@/components/shell/ScopeBanner';
 import type { EvidenceRagStatus } from '@/lib/types';
+import { subscribeHash } from '@/lib/nav/hash';
 import { GlobalList } from './GlobalList';
 import { DeliverableRow, GlobalOverview, HeroCallout, HubDetail } from './HubPanel';
 import { RegionStrip } from './RegionStrip';
@@ -57,8 +58,7 @@ export function GlobalScreen() {
       }
     };
     sync();
-    window.addEventListener('hashchange', sync);
-    return () => window.removeEventListener('hashchange', sync);
+    return subscribeHash(sync);
   }, []);
 
   const showHero = useCallback(() => {

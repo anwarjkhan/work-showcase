@@ -18,6 +18,8 @@ import {
   useProposals,
 } from '@/lib/store';
 import type { ActionResult } from '@/lib/types';
+import { subscribeHash } from '@/lib/nav/hash';
+import { UnloadedDeliverable } from '@/components/shell/UnloadedDeliverable';
 import { WorkflowContext, type Notice, type WorkflowContextValue } from './context';
 import { HistorySection } from './HistorySection';
 import { buildHistory, deriveNextStep } from './model';
@@ -60,8 +62,7 @@ function useActAsHash(): void {
       if (pid && store.getState().data.people.some((p) => p.id === pid)) actions.setActingAs(pid);
     };
     apply();
-    window.addEventListener('hashchange', apply);
-    return () => window.removeEventListener('hashchange', apply);
+    return subscribeHash(apply);
   }, [actions, store]);
 }
 
@@ -180,13 +181,14 @@ function WorkflowBody({ id }: { id: string }) {
   );
 
   if (!deliverable || !ctx) {
-    return (
+    const missing = (
       <EmptyState
         variant="boxed"
         title={deliverable ? 'No PDLC workflow for this deliverable' : 'Deliverable not found'}
         description={`${terms.hierarchy.deliverableShort} ${id} has no workflow in the current data.`}
       />
     );
+    return deliverable ? missing : <UnloadedDeliverable id={id} fallback={missing} />;
   }
 
   return (

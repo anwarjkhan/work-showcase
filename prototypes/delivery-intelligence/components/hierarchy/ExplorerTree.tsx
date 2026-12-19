@@ -6,7 +6,7 @@ import { Fragment, useCallback, useMemo, useState, type KeyboardEvent, type Reac
 import { RecordKey } from '@/components/records/RecordPanel';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import { ExportPack } from '@/components/slides/ExportPack';
-import { DemoNote, Avatar, Badge, Button, EmptyState, RagPair, ReadinessPill, Tabs, Tree, TreeRow, cx } from '@/components/ui';
+import { DemoNote, Avatar, Badge, Button, EmptyState, RagPair, ReadinessPill, Tabs, Tree, TreeRow, WeightedRagPill, cx } from '@/components/ui';
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
 import { hrefs } from '@/lib/config/routes';
@@ -487,6 +487,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
             <>
               <span className="text-[11px] text-fg-muted tabular-nums">{pmCount.get(p.id) ?? 0} {pmCount.get(p.id) === 1 ? 'deliverable' : 'deliverables'}</span>
               {rag ? <RagPair reported={rag.reported} evidence={rag.evidence} disagrees={rag.disagrees} size="sm" /> : null}
+              {rag?.weighted ? <WeightedRagPill weighted={rag.weighted} /> : null}
               <AddToSlides kind="node-overview" scope={{ kind: 'pm-node', pmNodeId: p.id }} label={`the overview slide for ${p.ref}`} />
               <ExportPack scope={{ kind: 'pm-node', pmNodeId: p.id }} label={`${p.ref} pack`} />
             </>

@@ -5,7 +5,7 @@ import { HERO_DELIVERABLE_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story
 import { createSyntheticPortfolio } from '@/lib/data/synthetic';
 import { computeAll } from '@/lib/engine';
 import { baseline, CLOCK, change, evidence } from '@/lib/engine/test-fixtures';
-import type { AgentId, AgentRunOutput, PortfolioData } from '@/lib/types';
+import type { AgentId, AgentRunOutput, DemoClock, PortfolioData } from '@/lib/types';
 import { AGENT_CATALOGUE, AGENT_IDS, agentsForStage, crossCuttingAgents } from './catalogue';
 import { playbackAt, playbackDuration } from './playback';
 import { scriptedProvider } from './provider';
@@ -16,7 +16,7 @@ import type { AgentRunScope } from './types';
 const portfolio = createSyntheticPortfolio();
 const withResults = { data: portfolio, results: computeAll(portfolio, DEMO_CLOCK) };
 
-function run(agentId: AgentId, scope: AgentRunScope, data: PortfolioData = portfolio, clock = DEMO_CLOCK): AgentRunOutput {
+function run(agentId: AgentId, scope: AgentRunScope, data: PortfolioData = portfolio, clock: DemoClock = DEMO_CLOCK): AgentRunOutput {
   const r = runAgent(agentId, scope, { data, results: computeAll(data, clock), clock });
   if (!r.ok) throw new Error(r.reason);
   return r.output;

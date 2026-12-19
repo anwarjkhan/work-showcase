@@ -5,7 +5,7 @@
  */
 import { addDays, daysBetween } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
-import type { EntityRef, Severity } from '@/lib/types';
+import type { EntityRef, Severity, WeightedRag } from '@/lib/types';
 import { date, nodeFacts, plural, ragMix, verdictSentence, type NodeDeliverableLine, type NodeFacts } from '../../extract';
 import type { Cell, TimelineRow, Tone } from '../../types';
 import { at, callout, col, makeSlide, table, toned, type BuildInput, type SlideBuilder, TIMELINE_ROWS_PER_SLIDE } from '../kit';
@@ -20,6 +20,12 @@ const nRef = (f: NodeFacts): EntityRef => ({ kind: 'pm-node', id: f.node.id });
 const dRefs = (lines: NodeDeliverableLine[]): EntityRef[] => lines.map((l) => ({ kind: 'deliverable', id: l.deliverable.id }));
 const SEV_RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
 
+/** ", and weighted by size it is Amber (score 0.80 of 2)" for the speaker notes, or nothing. */
+function weightedSay(w: WeightedRag | undefined): string {
+  if (!w || w.score === null) return '';
+  return `; weighted by size it is ${terms.rag[w.status]} (score ${w.score.toFixed(2)} of 2, Green 0, Amber 1, Red 2, by story points)`;
+}
+
 export const nodeOverview: SlideBuilder = (input) => {
   const f = factsOf(input);
   const level = terms.pmNodeLevels[f.node.level];
@@ -29,11 +35,12 @@ export const nodeOverview: SlideBuilder = (input) => {
   const main =
     children.length > 0
       ? table(
-          [col(terms.pmNodeLevels[children[0]?.node.level ?? 'project'], 5, { maxChars: 40 }), col(terms.ragKinds.reported, 2), col(terms.ragKinds.evidence, 2), col('Deliverables', 1, { align: 'right' }), col(terms.measures.workCompletion, 2, { align: 'right' }), col(terms.measures.acceptedOutcomes, 2), col(terms.measures.readiness, 2)],
+          [col(terms.pmNodeLevels[children[0]?.node.level ?? 'project'], 5, { maxChars: 40 }), col(terms.ragKinds.reported, 2), col(terms.ragKinds.evidence, 2), col(terms.ragKinds.weighted, 2), col('Deliverables', 1, { align: 'right' }), col(terms.measures.workCompletion, 2, { align: 'right' }), col(terms.measures.acceptedOutcomes, 2), col(terms.measures.readiness, 2)],
           children.map((c) => [
             `${c.node.ref} ${c.node.title}`,
             ragCell(c.node.reportedRag),
             ragCell(c.rollup?.rag.evidence ?? 'unknown'),
+            ragCell(c.rollup?.rag.weighted?.status ?? 'unknown'),
             String(c.rollup?.deliverableIds.length ?? 0),
             c.views.work.value,
             c.views.accepted.value,
@@ -59,7 +66,7 @@ export const nodeOverview: SlideBuilder = (input) => {
       title: verdict,
       layout: 'kpis-over-table',
       blocks: [at('top', ragPairOf(f.rollup.rag)), at('top', measures(f.views)), at('main', main)],
-      say: `${level} ${f.node.ref} ${f.node.title}, on the ${route.toLowerCase()}: ${childText}${plural(f.deliverables.length, 'deliverable')} and ${plural(f.outcomeCount, 'outcome')}. ${verdict}; its evidence status is the worst of its deliverables.`,
+      say: `${level} ${f.node.ref} ${f.node.title}, on the ${route.toLowerCase()}: ${childText}${plural(f.deliverables.length, 'deliverable')} and ${plural(f.outcomeCount, 'outcome')}. ${verdict}; its evidence status is the worst of its deliverables${weightedSay(f.rollup.rag.weighted)}.`,
       refs: [nRef(f), ...(f.request ? [{ kind: 'investment-request' as const, id: f.request.id }] : []), ...children.map((c) => ({ kind: 'pm-node' as const, id: c.node.id })), ...f.rollup.rag.reasons.flatMap((r) => r.refs)],
       provenance: ['computed', 'reported'],
     }),

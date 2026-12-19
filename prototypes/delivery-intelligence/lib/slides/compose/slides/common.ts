@@ -70,12 +70,12 @@ function defaultSections(scope: SlideScope): string[] {
 
 export const contents: SlideBuilder = (input) => {
   const sections = input.pack?.sections ?? defaultSections(input.scope);
-  const numbered = sections.map((s, i) => `${i + 1}. ${s}`);
-  const half = Math.ceil(numbered.length / 2);
+  // Numbered by the list itself (PowerPoint numbering, an ordered list in the preview), never typed into the text.
+  const half = Math.ceil(sections.length / 2);
   const blocks =
-    numbered.length <= 16
-      ? [at('left', bullets(numbered.slice(0, half))), at('right', bullets(numbered.slice(half)))]
-      : [at('left', bullets(numbered))];
+    sections.length <= 16
+      ? [at('left', bullets(sections.slice(0, half), { start: 1 })), at('right', bullets(sections.slice(half), { start: half + 1 }))]
+      : [at('left', bullets(sections, { start: 1 }))];
   return [
     makeSlide(input, {
       kind: 'contents',
@@ -160,6 +160,7 @@ function actionFor(env: SlideEnv, f: Finding): string | null {
     R12: `Refresh the stale evidence ${subject} for ${deliverable}`,
     R13: `Decide whether to fix and repeat ${subject} on ${deliverable} before release`,
     R14: `Set a valid ${terms.hierarchy.deliverableIdField} on ${subject}`,
+    R17: `Ask the ${terms.coreRoles['product-manager']} of ${deliverable} to confirm its governance mode with the ${terms.coreRoles['risk-lead']}`,
   };
   return actions[f.ruleId] ?? null;
 }

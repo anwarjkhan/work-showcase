@@ -91,8 +91,12 @@ describe('guided next step', () => {
     const order = (re: RegExp) => labels.findIndex((l) => re.test(l));
     expect(order(/^Run the requirements structuring/)).toBe(0);
     expect(order(/^Approve the proposed stories/)).toBe(1);
-    expect(order(/work closed: the first half/)).toBeLessThan(order(/test result: fail/));
-    expect(order(/test result: fail/)).toBeLessThan(order(/^Move back to Risk/));
+    // The tests pass at Build, then fail at the pre-launch rerun, which sends the deliverable back to Build.
+    expect(order(/work closed: the first half/)).toBeLessThan(order(/test result: pass/));
+    expect(order(/test result: pass/)).toBeLessThan(order(/^Move forward to Delivery/));
+    expect(order(/^Move forward to Delivery/)).toBeLessThan(order(/pre-launch test rerun: fail/));
+    expect(order(/pre-launch test rerun: fail/)).toBeLessThan(order(/^Move back to Build, Test & Validate/));
+    expect(order(/^Move back to Risk/)).toBe(-1);
     expect(order(/^Move back/)).toBeLessThan(order(/rerun: pass/));
     expect(order(/rerun: pass/)).toBeLessThan(order(/acceptances/));
     expect(order(/Record business acceptance/)).toBeGreaterThan(order(/^Record the release checklist/));
@@ -101,13 +105,16 @@ describe('guided next step', () => {
     expect(m.acceptedOutcomes.computable && m.acceptedOutcomes.value.percent).toBe(100);
     expect(m.readiness.state).toBe('ready');
     expect(labels.length).toBeLessThan(60);
-    // The Product Manager's gate closes every stage (stage 3 twice: the move back returns there), and the persona switched by itself.
+    // The Product Manager's gate closes every stage (stage 4 twice: the move back returns there), and the persona switched by itself.
     expect(new Set(gates).size).toBe(5);
     expect(switches).toBeGreaterThan(5);
     // Specialist confirmations always come before the gate in the same stage.
     const firstGate = labels.findIndex((l) => l.startsWith('Approve the gate as'));
     expect(labels.slice(0, firstGate).filter((l) => l.startsWith('Confirm as')).length).toBe(2);
     expect(labels[firstGate]).toBe(`Approve the gate as ${terms.coreRoles['product-manager']} (Anwar Khan)`);
+    // The requirements validation is recorded, as the Product Manager, just before the first gate (G7).
+    expect(labels[firstGate - 1]).toBe(`Record the requirements validation as Anwar Khan, the ${terms.coreRoles['product-manager']}`);
+    expect(labels.filter((l) => l.startsWith('Record the requirements validation'))).toHaveLength(1);
 
     const history = buildHistory({ data: s().data, deliverableId: TD, run: s().data.pdlcRuns.find((x) => x.deliverableId === TD), audit: s().audit, proposals: s().proposals });
     expect(history.some((h) => h.kind === 'move-back' && h.detail)).toBe(true);

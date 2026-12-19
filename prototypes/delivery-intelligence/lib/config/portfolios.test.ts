@@ -57,14 +57,44 @@ describe('organisation tree and scope', () => {
   });
 
   it('gives not-loaded nodes only round placeholder estate figures, never status', () => {
-    const notLoaded = ORG_NODES.filter((n) => n.status === 'not-loaded');
-    expect(notLoaded.length).toBeGreaterThanOrEqual(4);
+    const notLoaded = tree.filter((n) => n.status === 'not-loaded');
+    expect(notLoaded.map((n) => n.id)).toEqual(['services', 'banking', 'treasury', 'enterprise', 'infrastructure', 'shared-data']);
     for (const n of notLoaded) {
       const allowed = ['id', 'name', 'description', 'kind', 'parentId', 'status', 'estate'];
       expect(Object.keys(n).filter((k) => !allowed.includes(k))).toEqual([]);
       expect(n.estate!.projects % 10).toBe(0);
       expect(n.estate!.activeEpics % 100).toBe(0);
     }
-    for (const n of ORG_NODES.filter((x) => x.status === 'partial')) expect(n.partialNote).toBeTruthy();
+    for (const n of tree.filter((x) => x.status !== 'not-loaded')) expect(n.estate, n.id).toBeUndefined();
+    for (const n of tree.filter((x) => x.status === 'partial')) expect(n.partialNote).toBeTruthy();
+  });
+
+  it('works the load states and notes out from the data, not from configuration', () => {
+    expect(ORG_NODES.some((n) => 'status' in n || 'partialNote' in n)).toBe(false);
+    expect(Object.fromEntries(tree.filter((e) => e.kind !== 'portfolio').map((e) => [e.id, e.status]))).toEqual({
+      markets: 'partial', 'risk-capital': 'loaded', services: 'not-loaded', banking: 'not-loaded', finance: 'partial', treasury: 'not-loaded',
+      enterprise: 'not-loaded', infrastructure: 'not-loaded', 'shared-data': 'not-loaded', all: 'partial',
+    });
+    expect(entry('markets').partialNote).toBe('Only Risk and Capital Technology is loaded in this prototype; trading, pricing and market-data portfolios are not.');
+    expect(entry('finance').partialNote).toBe('Only the Finance Ledger portfolio is loaded in this prototype; Treasury & Liquidity Technology is not.');
+    expect(entry('all').partialNote).toBe('Covers every loaded portfolio: Risk and Capital Technology and Finance Ledger. The other functions are not loaded in this prototype.');
+  });
+
+  it('marks Treasury & Liquidity, and Finance Technology above it, as loaded once its portfolio is in the data (B14)', () => {
+    const extended = createSyntheticPortfolio(undefined, { functions: ['treasury'] });
+    const t = buildScopeTree(extended.portfolios);
+    const e = (id: string) => t.find((x) => x.id === id)!;
+    expect(e('treasury').status).toBe('loaded');
+    expect(e('treasury').estate).toBeUndefined();
+    expect(isSelectable(e('treasury'))).toBe(true);
+    expect(e('pf-tlq').parentId).toBe('treasury');
+    expect(e('finance').status).toBe('loaded');
+    expect(e('finance').partialNote).toBeUndefined();
+    expect(e('markets').status).toBe('partial');
+    expect(e('all').partialNote).toBe('Covers every loaded portfolio: Risk and Capital Technology and Finance Technology. The other functions are not loaded in this prototype.');
+    expect(deliverablesInScope(extended, 'treasury').size).toBe(4);
+    expect(deliverablesInScope(extended, 'finance').size).toBe(8);
+    expect(deliverablesInScope(extended, 'all').size).toBe(30);
+    expect(deliverablesInScope(extended, 'risk-capital').size).toBe(22);
   });
 });

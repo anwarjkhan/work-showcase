@@ -7,7 +7,7 @@
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import type { WorkflowView } from '@/lib/agents/workflow';
 import { formatDate } from '@/lib/config/clock';
-import { GATE_ROLE, PDLC_STAGES, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
+import { GATE_ROLE, isPassing, PDLC_STAGES, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
 import type {
   AcceptanceCriterion,
@@ -75,7 +75,7 @@ export interface NextStepInput {
   evidence: Evidence[];
   actingAs: string;
   personName: (id: string) => string;
-  /** True for the workflow-story deliverable: the walk-through includes a deliberate failed test. */
+  /** True for the workflow-story deliverable: the walk-through includes a deliberate failed test at the pre-launch rerun. */
   walkthrough: boolean;
   /** An agent run is playing on screen. */
   playing: boolean;
@@ -126,7 +126,7 @@ export function deriveNextStep(input: NextStepInput): NextStep | null {
   const required = measures.readiness.requiredEvidence;
   const lastStage = stage.order === PDLC_STAGES.length;
 
-  // 0. A Core Four gap (an empty seat, or one person in two seats) stops the next review whoever acts, so say so first.
+  // 0. A Core Four gap (an empty seat) stops the next review whoever acts, so say so first.
   const gap = view.nextReview?.blocked ? view.nextReview : null;
   if (gap?.blocked) return { target: 'core-four-gap', label: `The ${gap.roleLabel} review is blocked`, detail: gap.blocked, tone: 'warn' };
 
@@ -154,6 +154,12 @@ export function deriveNextStep(input: NextStepInput): NextStep | null {
     return { target: 'move-back-offer', label: `Move back to ${stageDefinition(view.backSuggestion.to).name}`, detail: view.backSuggestion.reason, tone: 'warn' };
   }
 
+  // 3b. Delivery & Launch reruns the tests before launch. In the walk-through the rerun fails once,
+  //     so the presenter sees the failure surface here and the move back to Build, Test & Validate.
+  if (input.walkthrough && stage.evidenceRechecked?.includes('test-result') && !input.evidence.some((e) => e.kind === 'test-result' && e.result === 'fail')) {
+    return { target: 'simulate:test-result:fail', label: 'Simulate the pre-launch test rerun: fail', detail: 'A deliberate failure before launch: watch readiness turn Not ready and the move back to Build, Test & Validate being offered.', tone: 'warn' };
+  }
+
   // 4. Build, Test & Validate: close the work (simulated) before any test evidence arrives.
   const sim = cur.simulatedSteps.find((s) => s.enabled);
   if (sim && heldState(measures, 'test-result') === 'missing' && !latestOf(input.evidence, 'test-result')) {
@@ -166,6 +172,21 @@ export function deriveNextStep(input: NextStepInput): NextStep | null {
   // 5. The next review (the Core Four, in order), with the evidence it reviews in place first.
   const next = cur.reviews.find((r) => r.next);
   if (next) {
+    // Evidence the stage requires before this review, at every tier (the requirements validation before the first gate).
+    const gateKind = stage.evidenceRequiredBefore?.[next.roleId];
+    const gateHeld = gateKind ? latestOf(input.evidence, gateKind) : null;
+    if (gateKind && !(gateHeld && isPassing(gateHeld.result)) && !view.nextReview?.blocked) {
+      const pm = next.personId;
+      return {
+        target: `record:${gateKind}`,
+        label: `Record the ${lower(terms.evidenceKinds[gateKind])}${pm && pm !== input.actingAs ? ` as ${input.personName(pm)}, the ${next.roleLabel}` : ''}`,
+        detail: gateHeld
+          ? `The latest is ${lower(terms.evidenceResults[gateHeld.result])}. The ${next.roleLabel} needs a ${lower(terms.evidenceResults.pass)} or ${lower(terms.evidenceResults.conditional)} before the gate.`
+          : `The ${next.roleLabel} needs it before the gate: ${lower(terms.evidenceResults.pass)}, ${lower(terms.evidenceResults.conditional)} or ${lower(terms.evidenceResults.fail)}.`,
+        tone: 'action',
+        ...(pm && pm !== input.actingAs ? { actAs: pm } : {}),
+      };
+    }
     const before = next.evidenceBefore;
     if (before && stage.evidenceLeft.includes(before) && required.includes(before) && heldState(measures, before) !== 'passing') {
       const step = evidenceStep(before, input, failing);
@@ -205,12 +226,8 @@ function evidenceStep(kind: EvidenceKind, input: NextStepInput, failing: Evidenc
   const state = heldState(measures, kind);
   if (kind === 'test-result') {
     if (state === 'failing') {
-      return failureReworked(input.view.run, failing)
-        ? { target: 'simulate:test-result:pass', label: 'Simulate the rerun: pass', detail: 'A passing rerun clears the failure; readiness no longer reads Not ready.', tone: 'action' }
-        : null;
-    }
-    if (state === 'missing' && input.walkthrough && !latestOf(input.evidence, 'test-result')) {
-      return { target: 'simulate:test-result:fail', label: 'Simulate the test result: fail', detail: 'A deliberate failure: watch readiness turn Not ready and the move back being offered.', tone: 'warn' };
+      // Fixed in the stage that produces the tests (after the move back from Delivery & Launch, or in place).
+      return { target: 'simulate:test-result:pass', label: 'Simulate the rerun: pass', detail: failureReworked(input.view.run, failing) ? 'Fixed after the move back: a passing rerun clears the failure; readiness no longer reads Not ready.' : 'A passing rerun clears the failure; readiness no longer reads Not ready.', tone: 'action' };
     }
     return { target: 'simulate:test-result:pass', label: state === 'missing' ? 'Simulate the test result: pass' : 'Simulate a fresh test result: pass', detail: `The held test result is ${lower(terms.evidenceHeld[state])}.`, tone: 'action' };
   }

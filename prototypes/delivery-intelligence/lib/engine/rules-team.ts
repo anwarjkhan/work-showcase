@@ -2,18 +2,22 @@
  * Core Four rules (the pod roles every deliverable needs before work starts).
  *   R15  Core Four incomplete. One finding per deliverable for missing roles
  *        (severity from CORE_TEAM_SEVERITY: a missing In-Business Risk Lead on a
- *        T3 or T4 deliverable is high, anything else the base medium), and one
- *        per person holding two or more core roles on the same deliverable (base
- *        severity). Every deliverable is at or beyond the first stage, so all are checked.
+ *        T3 or T4 deliverable is high, anything else the base medium). One person
+ *        holding two core roles is allowed (owner decision, 4 Dec 2026) and raises
+ *        nothing. Every deliverable is at or beyond the first stage, so all are checked.
  *   R16  Work started before the Core Four was complete: the start of work (see
  *        `workStartedAt`: the earliest moment a story-level item provably left "to do")
  *        is before the latest `joinedAt` among the filled seats, beyond the configured
  *        tolerance, or a core role is still unfilled once work has started.
+ *   R17  Relaxed governance on high-risk work (proposal change 5): a T3 or T4
+ *        deliverable whose governance mode is relaxed (lib/config/governance-modes.ts).
+ *        The message names who set the mode and, when it differs, the Risk Lead's advice.
  */
+import { GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-modes';
 import { CORE_TEAM_SEVERITY, RULE_SEVERITY, RULE_THRESHOLDS } from '@/lib/config/thresholds';
 import { terms } from '@/lib/config/terminology';
 import type { CoreRole, EntityRef, Finding, Severity, TechDeliverable } from '@/lib/types';
-import { coreTeamSeats, missingCoreRoles, sharedCoreSeats, workStartedAt } from './core-team';
+import { coreTeamSeats, missingCoreRoles, workStartedAt } from './core-team';
 import { date, listPhrases } from './messages';
 import { finding, ref, type Rule } from './rule-kit';
 import { dayDiff, SEVERITY_RANK } from './util';
@@ -48,20 +52,6 @@ export const ruleR15: Rule = ({ ctx }) => {
         ),
       );
     }
-    for (const shared of sharedCoreSeats(d)) {
-      const name = ctx.idx.people.get(shared.personId)?.name ?? shared.personId;
-      out.push(
-        finding(
-          ctx,
-          'R15',
-          dRef,
-          d.id,
-          `${name} holds both the ${listPhrases(shared.roles.map(role))} roles on ${d.ref}; each core role needs a different person.`,
-          [ref.person(shared.personId)],
-          `shared-${shared.personId}`,
-        ),
-      );
-    }
   }
   return out;
 };
@@ -91,6 +81,24 @@ export const ruleR16: Rule = ({ ctx }) => {
         evidence,
       ),
     );
+  }
+  return out;
+};
+
+export const ruleR17: Rule = ({ ctx }) => {
+  const out: Finding[] = [];
+  for (const d of ctx.data.deliverables) {
+    const g = d.governance;
+    if (!g || !relaxedOnFlaggedTier(g.mode, d.riskTier)) continue;
+    const name = (id: string) => ctx.idx.people.get(id)?.name ?? id;
+    const label = (m: typeof g.mode) => GOVERNANCE_MODES[m].label;
+    let message = `${d.ref} is ${terms.riskTiers[d.riskTier]} work but runs in ${label(g.mode)} governance`;
+    if (g.setById) message += `, set by the ${role('product-manager')} (${name(g.setById)})${g.setOn ? ` on ${date(g.setOn)}` : ''}`;
+    if (g.advice && g.advice.mode !== g.mode) message += `; the ${role('risk-lead')} (${name(g.advice.personId)}) advised ${label(g.advice.mode)}`;
+    else if (!g.advice) message += `; no ${role('risk-lead')} advice is recorded`;
+    message += '.';
+    const evidence: EntityRef[] = [g.setById, g.advice?.personId].filter((x): x is string => !!x).map((id) => ref.person(id));
+    out.push(finding(ctx, 'R17', ref.deliverable(d.id), d.id, message, evidence));
   }
   return out;
 };

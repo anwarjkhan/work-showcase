@@ -10,7 +10,7 @@
  * are scaled down to fit and a warning is returned.
  */
 import type { Block, LayoutId, PlacedBlock, RegionId, SlideSpec } from '@/lib/slides/types';
-import { LAYOUT_REGIONS, STACK_GAP, type Rect } from './theme';
+import { LAYOUT_REGIONS, STACK_GAP, statusBesideLabel, toneLabel, type Rect } from './theme';
 
 export interface BlockBox {
   block: Block;
@@ -22,6 +22,12 @@ export interface SlidePlacement {
   boxes: BlockBox[];
   warnings: string[];
 }
+
+/** KPI tiles: gap between tiles, inner padding, caption line height and the most caption lines a tile grows to (inches). */
+export const KPI_GAP = 0.2;
+export const KPI_PAD = 0.18;
+export const KPI_CAPTION_LINE = 0.2;
+export const KPI_CAPTION_LINES = 2;
 
 /** Rough line count for wrapped text at a given size in a given width (Arial averages ~0.5 em per character). */
 export function estimateLines(text: string, widthIn: number, fontPt: number): number {
@@ -40,8 +46,15 @@ export const measuresStacked = (width: number): boolean => width < 7.5;
 /** Natural height in inches for fixed-height blocks; null for blocks that flex to fill. */
 export function naturalHeight(block: Block, width: number): number | null {
   switch (block.type) {
-    case 'kpis':
-      return block.items.some((i) => i.caption) ? 1.2 : 1.0;
+    case 'kpis': {
+      // Room for each tile's caption, up to two lines (checked in PowerPoint, B11). A status word that
+      // fits beside neither the label nor the value leads the caption, so it counts toward its length.
+      const n = Math.max(1, block.items.length);
+      const inner = (width - KPI_GAP * (n - 1)) / n - 2 * KPI_PAD;
+      const lead = (label: string, status: string) => (status && !statusBesideLabel(label, status, inner) ? `${status} · ` : '');
+      const lines = Math.max(0, ...block.items.map((i) => (i.caption ? Math.min(KPI_CAPTION_LINES, estimateLines(`${lead(i.label, toneLabel(i.tone))}${i.caption}`, inner, 12)) : 0)));
+      return lines === 0 ? 1.0 : 1.0 + lines * KPI_CAPTION_LINE;
+    }
     case 'rag-pair': {
       // Wide regions put the disagreement text beside the chips; narrow ones stack it below.
       const chipW = ragChipWidth(width);

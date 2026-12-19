@@ -7,12 +7,13 @@
  * Ids and timestamps are deterministic (counters), so a demo replays the same
  * way every time and `reset()` restores the seeded state exactly.
  */
-import { DEMO_CLOCK } from '@/lib/config/clock';
+import { clockMode, DEMO_CLOCK, realClock, type AppClock, type ClockMode } from '@/lib/config/clock';
 import { DEFAULT_SCOPE_ID } from '@/lib/config/portfolios';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
-import { getDataSource, type DataSource } from '@/lib/data/source';
+import { mergePortfolio } from '@/lib/data/merge';
+import { getBundle, type PortfolioBundle } from '@/lib/data/bundle';
 import { computeAll } from '@/lib/engine';
-import type { AuditEvent, DemoClock, DemoState, IsoDateTime, PortfolioData } from '@/lib/types';
+import type { AuditEvent, DemoState, IsoDateTime, PortfolioData } from '@/lib/types';
 
 export type AuditInput = Omit<AuditEvent, 'id' | 'seq' | 'at'> & { at?: IsoDateTime };
 
@@ -30,13 +31,26 @@ export interface DemoStoreApi {
   appendAudit(input: AuditInput): AuditEvent;
   /** Deterministic id: `${prefix}-${n}` with a per-session counter. */
   nextId(prefix: string): string;
-  /** Deterministic "now": the demo clock's start plus one minute per call. */
+  /** Time stamp for the next event. Demo clock: its start plus one minute per call (deterministic). Real clock: the real time at the call. */
   now(): IsoDateTime;
-  /** Restores the seeded state exactly (data, results, runs, proposals, audit, counters). */
+  /** Which clock this store started on. */
+  readonly clockMode: ClockMode;
+  /**
+   * Moves the clock (engine re-runs). Not a user action, so it is not audited.
+   * A no-op when `clock.now` is the current one.
+   */
+  setClock(clock: AppClock): void;
+  /** Restores the seeded state exactly (data, results, runs, proposals, audit, counters). Unloads any function loaded since. */
   reset(): void;
+  /** True when the bundle can add this function's portfolios and they are not loaded yet. */
+  canLoadFunction(functionId: string): boolean;
+  /** Adds a function's portfolios from the bundle to `data` (engine re-runs). False when the bundle cannot. */
+  loadFunction(functionId: string): boolean;
+  /** For a deliverable that is not in `data` but that a loadable function holds: that function and the deliverable's reference. */
+  unloadedFunctionOf(deliverableId: string): { functionId: string; ref: string } | null;
 }
 
-function initialState(seed: PortfolioData, clock: DemoClock): DemoState {
+function initialState(seed: PortfolioData, clock: AppClock): DemoState {
   return {
     seed,
     data: seed,
@@ -53,8 +67,15 @@ function initialState(seed: PortfolioData, clock: DemoClock): DemoState {
   };
 }
 
-export function createDemoStore(source: DataSource = getDataSource(), clock: DemoClock = DEMO_CLOCK): DemoStoreApi {
-  const seed = source.load();
+/**
+ * @param clock Defaults by `APP_CLOCK`: the fixed demo clock, or a real clock at
+ * the bundle's `generatedAt` (the same on the server and in the browser; the
+ * provider moves it to the present after mount).
+ */
+export function createDemoStore(bundle: PortfolioBundle = getBundle(), clock?: AppClock): DemoStoreApi {
+  const seed = bundle.data;
+  clock ??= clockMode() === 'real' ? realClock(new Date(seed.meta.generatedAt)) : DEMO_CLOCK;
+  const mode = clock.mode;
   const pristine = initialState(seed, clock);
   let state = pristine;
   let idCounter = 0;
@@ -93,7 +114,13 @@ export function createDemoStore(source: DataSource = getDataSource(), clock: Dem
       idCounter += 1;
       return `${prefix}-${idCounter}`;
     },
+    clockMode: mode,
+    setClock(next) {
+      if (next.now === state.clock.now) return;
+      api.setState((s) => ({ ...s, clock: next }));
+    },
     now() {
+      if (mode === 'real') return new Date(Date.now()).toISOString(); // real time stamps in real mode
       minuteCounter += 1;
       return new Date(Date.parse(state.clock.now) + minuteCounter * 60_000).toISOString();
     },
@@ -102,8 +129,29 @@ export function createDemoStore(source: DataSource = getDataSource(), clock: Dem
       minuteCounter = 0;
       auditSeq = 0;
       // Same seeded objects, fresh revision so every subscriber re-renders.
+      // A real clock keeps its present value: only the demo clock is part of the seeded state.
+      const clockNow = state.clock;
       state = { ...pristine, revision: state.revision + 1 };
+      if (clockNow !== pristine.clock) state = { ...state, clock: clockNow, results: computeAll(pristine.data, clockNow) };
       emit();
+    },
+    canLoadFunction(functionId) {
+      return !!bundle.loadFunction && bundle.loadable.includes(functionId) && !state.data.portfolios.some((p) => p.functionId === functionId);
+    },
+    loadFunction(functionId) {
+      if (!api.canLoadFunction(functionId)) return false;
+      const extra = bundle.loadFunction!(functionId);
+      api.updateData((d) => mergePortfolio(d, extra));
+      return true;
+    },
+    unloadedFunctionOf(deliverableId) {
+      if (state.data.deliverables.some((d) => d.id === deliverableId)) return null;
+      for (const functionId of bundle.loadable) {
+        if (!api.canLoadFunction(functionId)) continue;
+        const d = bundle.loadFunction!(functionId).deliverables.find((x) => x.id === deliverableId);
+        if (d) return { functionId, ref: d.ref };
+      }
+      return null;
     },
   };
   return api;

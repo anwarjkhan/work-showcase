@@ -1,0 +1,2 @@
+target_type,target_ref,period_end,rag,commentary,forecast_end,reported_by_email,reported_at
+deliverable,TD-1001,2026-10-31,green,,2027-03-31,j.smith@example.com,2026-11-03T10:00:00Z

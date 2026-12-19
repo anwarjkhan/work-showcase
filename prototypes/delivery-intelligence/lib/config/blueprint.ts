@@ -100,7 +100,7 @@ export const CAPABILITIES: CapabilityRow[] = [
   {
     id: 'core-four',
     label: 'Core Four named on every deliverable',
-    detail: `${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}, each a different person with a joined date.`,
+    detail: `${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}, each named with a joined date (one person may hold two).`,
     support: { rapid: 'no', advanced: 'partial', target: 'yes' },
   },
   {
@@ -256,7 +256,7 @@ export const NEW_FIELDS: NewField[] = [
             : 'Confirms the user context and reviews the prototype.',
     fieldType: 'User picker, with the date they joined',
     carriedBy: ['Epic', 'Tech Deliverable'],
-    maintainedBy: `${terms.coreRoles['product-manager']}; a different person in each seat`,
+    maintainedBy: `${terms.coreRoles['product-manager']}; one person may hold two seats`,
   })),
   {
     id: 'governance-mode',
@@ -334,7 +334,7 @@ export const AUTOMATION_RULES: AutomationRule[] = [
   { id: 'invalidate-evidence', when: 'Code or scope changes after evidence was recorded', then: 'Mark the readiness evidence as stale until it is refreshed.' },
   { id: 'reviewer-required', when: 'Assignee type is set to agent', then: 'Require a named human reviewer and an agent identifier.' },
   { id: 'outcome-required', when: 'A story-level item moves to In progress', then: `Require an ${terms.hierarchy.outcomeIdField}, or raise a data-quality flag.` },
-  { id: 'core-four-gate', when: `A deliverable is moved past ${PDLC_STAGES[0]!.name}`, then: `Block the move until all four ${terms.coreTeam.name} seats are filled, each by a different person.` },
+  { id: 'core-four-gate', when: `A deliverable is moved past ${PDLC_STAGES[0]!.name}`, then: `Block the move until all four ${terms.coreTeam.name} seats are filled (one person may hold two).` },
   { id: 'tier-ceiling', when: 'An item has a risk tier', then: 'Apply the agent autonomy ceiling for that tier; at T4 agents may advise only.' },
 ];
 

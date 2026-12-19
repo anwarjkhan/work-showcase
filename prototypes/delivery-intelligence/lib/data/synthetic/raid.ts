@@ -6,7 +6,7 @@
  */
 import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
 import type { Dependency, DependencyStatus, Milestone, RaidItem, RaidKind, Severity, WorkItem } from '@/lib/types';
-import { PROJECT_KEYS, type DeliverableSpec } from './catalogue';
+import { LOADABLE_FUNCTIONS, PROJECT_KEYS, type DeliverableSpec } from './catalogue';
 import { addDays, dateAtFraction, stampOn, TODAY } from './dates';
 import type { Hierarchy } from './hierarchy';
 import type { OutcomePlan } from './outcomes';
@@ -124,7 +124,7 @@ function fill(template: string, obj: string): string {
 export function buildRaidAndDependencies(root: Rng, hierarchy: Hierarchy, ref: Reference, plan: OutcomePlan, items: WorkItem[]): RaidPlan {
   const rng = root.fork('raid');
   const raid: RaidItem[] = [];
-  const raidCounters: Record<string, number> = { CCR: 12, FRT: 1, LED: 1, DAT: 1, STR: 1, LIM: 2 };
+  const raidCounters: Record<string, number> = { CCR: 12, FRT: 1, LED: 1, DAT: 1, STR: 1, LIM: 2, TLQ: 1 };
   const nextRaidKey = (spec: DeliverableSpec): string => {
     const prefix = PROJECT_KEYS[spec.programme];
     const n = raidCounters[prefix] as number;
@@ -176,9 +176,10 @@ export function buildRaidAndDependencies(root: Rng, hierarchy: Hierarchy, ref: R
   };
 
   // ---- General RAID items ---------------------------------------------------
-  for (const d of hierarchy.deliverables) {
-    const spec = specOf(d.id);
-    if (spec.pinned) continue;
+  // A function loaded on request gets its general items after the dependency items below: those draw
+  // their streams from the running RAID count, which must not move when another function is loaded.
+  const loadable = new Set(Object.values(LOADABLE_FUNCTIONS).flatMap((f) => f.deliverables.map((d) => d.id)));
+  const generalRaid = (spec: DeliverableSpec): void => {
     const dr = rng.fork(`general-${spec.id}`);
     const object = spec.objects[0] ?? 'the data';
     const flagged = { ownerless: NO_OWNER.has(spec.id), noDate: NO_MITIGATION_DATE.has(spec.id), stale: STALE_UPDATE.has(spec.id) };
@@ -197,6 +198,10 @@ export function buildRaidAndDependencies(root: Rng, hierarchy: Hierarchy, ref: R
       const second = dr.pick([...RISKS, ...ASSUMPTIONS]);
       addRaid(spec, RISKS.includes(second) ? 'risk' : 'assumption', fill(second, spec.objects[1] ?? object), { closed: healthyLaunch });
     }
+  };
+  for (const d of hierarchy.deliverables) {
+    const spec = specOf(d.id);
+    if (!spec.pinned && !loadable.has(spec.id)) generalRaid(spec);
   }
 
   // ---- Dependencies ---------------------------------------------------------
@@ -238,6 +243,11 @@ export function buildRaidAndDependencies(root: Rng, hierarchy: Hierarchy, ref: R
     };
   });
 
+  for (const d of hierarchy.deliverables) {
+    const spec = specOf(d.id);
+    if (!spec.pinned && loadable.has(spec.id)) generalRaid(spec);
+  }
+
   // ---- Milestones -----------------------------------------------------------
   const MILESTONE_TITLES: Record<string, [string, string, string]> = {
     ccr: ['Design authority approval', 'Credit risk user acceptance start', 'Production release'],
@@ -246,6 +256,7 @@ export function buildRaidAndDependencies(root: Rng, hierarchy: Hierarchy, ref: R
     data: ['Design authority approval', 'Consumer onboarding complete', 'Platform release'],
     stress: ['Design sign-off', 'User acceptance testing exit', 'Release to analysts'],
     limits: ['Requirements sign-off', 'User acceptance testing exit', 'Release to desk heads'],
+    treasury: ['Design authority approval', 'Treasury user acceptance start', 'Production release'],
   };
   const R1_TITLES: Record<string, { title: string; regulatory: boolean }> = {
     'td-1005': { title: 'Hedging desk user acceptance start', regulatory: false },

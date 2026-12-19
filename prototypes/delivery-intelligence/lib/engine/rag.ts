@@ -6,15 +6,16 @@
  *   Green    otherwise
  * A known problem is never hidden behind Unknown: Red and Amber take precedence.
  * Roll-ups take the worst child, ordering Red > Amber > Unknown > Green, so a
- * parent is only Green when every deliverable under it is Green.
+ * parent is only Green when every deliverable under it is Green. Beside it, a
+ * weighted view scores each deliverable by size (see `weightedRag`).
  */
 import { terms } from '@/lib/config/terminology';
-import type { EntityRef, EvidenceRag, EvidenceRagStatus, Finding, Milestone, RagStatus, Reason, RuleId, TechDeliverable } from '@/lib/types';
+import type { EntityRef, EvidenceRag, EvidenceRagStatus, Finding, Milestone, RagStatus, Reason, RuleId, TechDeliverable, WeightedRag } from '@/lib/types';
 import { RAG_RULES, RULE_THRESHOLDS } from './constants';
 import type { EngineContext } from './context';
 import type { MeasuresResult } from './measures';
 import { date, days, listPhrases, lowerFirst, plural, portfolioSystem, quote } from './messages';
-import { RULE_DESCRIPTIONS } from '@/lib/config/thresholds';
+import { RULE_DESCRIPTIONS, WEIGHTED_RAG } from '@/lib/config/thresholds';
 import { compareIds, dayDiff, RAG_RANK, SEVERITY_RANK } from './util';
 
 /** Milestones that are missed, or planned with their date already passed. */
@@ -131,13 +132,48 @@ export function worstRag(statuses: EvidenceRagStatus[]): EvidenceRagStatus {
   return statuses.reduce((worst, s) => (RAG_RANK[s] > RAG_RANK[worst] ? s : worst), 'green' as EvidenceRagStatus);
 }
 
-/** Roll-up RAG for a set of deliverables (programme, project, initiative, investment request). */
+const WEIGHT_SCORE: Partial<Record<EvidenceRagStatus, number>> = { green: 0, amber: 1, red: 2 };
+
+/**
+ * Evidence-based status weighted by size: Green 0, Amber 1, Red 2, each weighted by
+ * the deliverable's total story points (`points`). Unknown deliverables, and those
+ * with no points, are left out. Thresholds from `WEIGHTED_RAG`.
+ */
+export function weightedRag(deliverableIds: string[], rags: Record<string, EvidenceRag>, points: Readonly<Record<string, number>>): WeightedRag {
+  let total = 0;
+  let sum = 0;
+  const weighedIds: string[] = [];
+  const excludedIds: string[] = [];
+  for (const id of deliverableIds) {
+    const rag = rags[id];
+    if (!rag) continue;
+    const score = WEIGHT_SCORE[rag.evidence];
+    const weight = points[id] ?? 0;
+    if (score === undefined || weight <= 0) {
+      excludedIds.push(id);
+      continue;
+    }
+    total += weight;
+    sum += score * weight;
+    weighedIds.push(id);
+  }
+  if (total === 0) return { status: 'unknown', score: null, weighedPoints: 0, weighedIds, excludedIds };
+  const score = sum / total;
+  const status: EvidenceRagStatus = score >= WEIGHTED_RAG.redFrom ? 'red' : score >= WEIGHTED_RAG.amberFrom ? 'amber' : 'green';
+  return { status, score: Math.round(score * 100) / 100, weighedPoints: total, weighedIds, excludedIds };
+}
+
+/**
+ * Roll-up RAG for a set of deliverables (programme, project, initiative, investment request):
+ * the worst child in `evidence`, and the size-weighted view in `weighted`.
+ */
 export function rollupRag(
   entity: EntityRef,
   reported: RagStatus,
   deliverableIds: string[],
   rags: Record<string, EvidenceRag>,
   deliverables: ReadonlyMap<string, TechDeliverable>,
+  points: Readonly<Record<string, number>> = {},
 ): EvidenceRag {
   const children = deliverableIds.map((id) => rags[id]).filter((r): r is EvidenceRag => r !== undefined);
   const status = worstRag(children.map((r) => r.evidence));
@@ -157,7 +193,7 @@ export function rollupRag(
       });
     }
   }
-  return withDisagreement(entity, reported, status, reasons);
+  return { ...withDisagreement(entity, reported, status, reasons), weighted: weightedRag(deliverableIds, rags, points) };
 }
 
 const REPORTED_RANK: Record<RagStatus, number> = { red: 2, amber: 1, green: 0 };

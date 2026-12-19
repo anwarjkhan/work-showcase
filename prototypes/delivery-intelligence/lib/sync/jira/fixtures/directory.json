@@ -1,0 +1,79 @@
+{
+  "defaultHubId": "hub-london",
+  "hubs": [
+    {
+      "id": "hub-london",
+      "name": "London"
+    },
+    {
+      "id": "hub-pune",
+      "name": "Pune"
+    }
+  ],
+  "people": [
+    {
+      "id": "person-ada",
+      "name": "Ada Example",
+      "accountId": "5b10ac8d82e05b22cc7d4e01",
+      "hubId": "hub-london",
+      "podId": "pod-alpha"
+    },
+    {
+      "id": "person-ben",
+      "name": "Ben Sample",
+      "accountId": "5b10ac8d82e05b22cc7d4e02",
+      "hubId": "hub-london",
+      "podId": "pod-alpha"
+    },
+    {
+      "id": "person-cleo",
+      "name": "Cleo Test",
+      "accountId": "5b10ac8d82e05b22cc7d4e03",
+      "hubId": "hub-london",
+      "podId": null
+    },
+    {
+      "id": "person-dev",
+      "name": "Dev Placeholder",
+      "accountId": "5b10ac8d82e05b22cc7d4e04",
+      "hubId": "hub-pune",
+      "podId": "pod-beta"
+    },
+    {
+      "id": "person-eli",
+      "name": "Eli Fixture",
+      "accountId": "5b10ac8d82e05b22cc7d4e05",
+      "hubId": "hub-london",
+      "podId": "pod-alpha"
+    },
+    {
+      "id": "person-fay",
+      "name": "Fay Mock",
+      "accountId": "5b10ac8d82e05b22cc7d4e06",
+      "hubId": "hub-pune",
+      "podId": "pod-beta"
+    }
+  ],
+  "pods": [
+    {
+      "jiraOption": "Pod Alpha",
+      "podId": "pod-alpha",
+      "hubId": "hub-london"
+    },
+    {
+      "jiraOption": "Pod Beta",
+      "podId": "pod-beta",
+      "hubId": "hub-pune"
+    }
+  ],
+  "agentIdentities": [
+    {
+      "id": "agent-code-assist-01",
+      "handle": "code-assist",
+      "accountId": "5b10ac8d82e05b22cc7d4ea1",
+      "podId": "pod-alpha",
+      "hubId": "hub-london",
+      "accountableOwnerId": "person-ben"
+    }
+  ]
+}

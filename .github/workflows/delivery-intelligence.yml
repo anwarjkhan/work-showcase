@@ -1,0 +1,47 @@
+name: delivery-intelligence
+
+on:
+  push:
+    paths:
+      - 'prototypes/delivery-intelligence/**'
+      - '.github/workflows/delivery-intelligence.yml'
+  pull_request:
+    paths:
+      - 'prototypes/delivery-intelligence/**'
+      - '.github/workflows/delivery-intelligence.yml'
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prototypes/delivery-intelligence
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: delivery_intel_ci
+          POSTGRES_USER: di
+          POSTGRES_PASSWORD: di
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U di -d delivery_intel_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Throwaway database of the service container above; not a secret.
+      DATABASE_URL: postgres://di:di@localhost:5432/delivery_intel_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototypes/delivery-intelligence/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run db:migrate
+      - run: npm test

@@ -3,8 +3,9 @@ import { describeWorkflow } from '../lib/agents/workflow';
 import { CORE_ROLES } from '../lib/config/pdlc';
 import { DEFAULT_SCOPE_ID, deliverablesInScope } from '../lib/config/portfolios';
 import { terms } from '../lib/config/terminology';
+import { buildRoleBoards, seatGapCount } from '../lib/roles/boards';
 import { createDemoStore } from '../lib/store/store';
-import { expectClean, FLOW, HERO, open, watch } from './helpers';
+import { expectClean, FLOW, HERO, hydrated, open, watch } from './helpers';
 
 // Expectations come from the same logic the screen uses (describeWorkflow over the seeded data), not from the screen.
 // The screen opens on the default scope (Risk and Capital Technology), so the lists cover its deliverables.
@@ -119,7 +120,7 @@ test('By role: hashes select the role and the person', async ({ page }) => {
   expectClean(w);
 });
 
-test('By role: seat gaps list the empty and the doubled seats', async ({ page }) => {
+test('By role: seat gaps list the empty seats, not a doubled seat (allowed)', async ({ page }) => {
   const w = watch(page);
   // TD-1014 (no In-Business Risk Lead) sits in the Finance Ledger portfolio, so look across All portfolios.
   const missing = allViews.filter(({ view }) => view.coreTeam.some((s) => s.roleId === 'risk-lead' && !s.personId)).map(({ d }) => d.id);
@@ -134,6 +135,34 @@ test('By role: seat gaps list the empty and the doubled seats', async ({ page })
   expect(shared.length, 'the sample data has a person holding two roles').toBeGreaterThan(0);
   const roleOfShared = CORE_ROLES.find((r) => allViews.some(({ view }) => view.coreTeam.some((s) => s.roleId === r && s.shared)))!;
   await page.getByRole('tab', { name: new RegExp(terms.coreRoles[roleOfShared]) }).click();
-  await expect(page.getByTestId('role-gaps').locator('[data-kind="two-roles"]').first()).toBeVisible();
+  await expect(page.getByTestId('role-gaps').locator('[data-kind="two-roles"]')).toHaveCount(0);
+  expectClean(w);
+});
+
+test('By role: a same-page router push to another role switches the tab (B13)', async ({ page }) => {
+  const w = watch(page);
+  await open(page, '/roles/#role=risk-lead');
+  const screen = page.getByTestId('roles-screen');
+  await expect(screen).toHaveAttribute('data-role', 'risk-lead');
+  await hydrated(page);
+  // What the Next router does for a same-path link: history.pushState, with no hashchange event.
+  await page.evaluate(() => window.history.pushState(null, '', '#role=tech-lead'));
+  await expect(screen).toHaveAttribute('data-role', 'tech-lead');
+  expectClean(w);
+});
+
+test('By role: the summary and the role card count each seat gap once', async ({ page }) => {
+  const w = watch(page);
+  // Across All portfolios, an empty In-Business Risk Lead seat also raises the late-joiner finding: two rows, one gap.
+  const boards = buildRoleBoards(state.data, state.results);
+  const gaps = seatGapCount(boards['risk-lead']);
+  expect(gaps, 'the count folds the doubled seat').toBeLessThan(boards['risk-lead'].gaps.length);
+  const phrase = `${gaps} seat gap${gaps === 1 ? '' : 's'}`;
+  await open(page, '/roles/#role=risk-lead');
+  await page.getByTestId('portfolio-switcher').click();
+  await page.getByTestId('portfolio-option-all').click();
+  await expect(page.getByTestId('scope-banner-name')).toHaveText('All portfolios');
+  await expect(page.getByTestId('role-summary')).toContainText(phrase);
+  await expect(page.getByTestId('role-count-risk-lead')).toContainText(phrase);
   expectClean(w);
 });
