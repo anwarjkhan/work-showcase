@@ -93,11 +93,13 @@ const CHIP_PAD = 0.08;
 /** Collects canvas items; `block()` returns the finished canvas block. */
 export class Canvas {
   readonly items: CanvasItem[] = [];
+  readonly width: number;
+  readonly height: number;
 
-  constructor(
-    readonly width: number,
-    readonly height: number,
-  ) {}
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
 
   box(item: Omit<Extract<CanvasItem, { kind: 'box' }>, 'kind'>): void {
     this.items.push({ kind: 'box', ...item });

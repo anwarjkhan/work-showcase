@@ -10,14 +10,14 @@ Run the work as a short mobilisation and three releases: a read-only pilot on li
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Jira REST integration | Build, read-first | It is the point of the product; phases 2, 4 and 6 already cover it, and packet 2.1 is built | R1 read; R3 write-back | About 5.5 weeks (WP09, WP12, WP25) | Template built in a sandbox and signed off; service account; PTS answers; decision 1 |
 | 2 | Rules engine | Build in two layers | Thresholds and rule scope need changing without a release; detection rules and governance controls stay in code | R2 layer 1; R3 layer 2 | About 6 weeks (WP20, WP27) | Server runtime, settings, decision 4 |
-| 3 | Settings and administration | Build with 1 and 2 | Today every setting is a hand-edited TypeScript file; real use needs audited, role-gated changes and access mirrored from Jira | R2 | About 6 weeks with the app schema and data access (WP17 to WP19) | Server runtime, single sign-on |
+| 3 | Settings and administration | Build with 1 and 2 | Today every setting is a hand-edited TypeScript file; real use needs audited, role-gated changes, access mirrored from Jira, and a way to switch sections on in stages | R2; section switches start in R1 | About 7.5 weeks with the app schema, data access and section switches (WP17 to WP19, WP32) | Server runtime, single sign-on |
 | 4 | Landing front door | Build thin, inside the same app | Different audiences need different starting points; a separate website adds a deployable and a second sign-in for no gain | R2 | About 1.5 weeks (WP21) | Server runtime, sign-in |
 | 5 | Delivery knowledge graph | Graph view now; Neo4j when triggered | The data is already a graph in Postgres; a graph view covers the first questions; a Neo4j projection waits for evidence it is needed | R3 | About 1.5 weeks for the view and API (WP29) | Live Jira data |
 | 6 | Jira estate discovery and gap analysis | Build first | Thousands of projects on template variants; the template and its verifier already exist as code; results choose pilots and drive remediation | R1, starting in R0 if its account is ready | About 3 weeks (WP08) | A read-only discovery account with admin-level read (decision 9); the Jira client (packet 2.2) |
 | 7 | Agent flavours | Build on the rules engine | Most agents are rule-shaped; decision models give business-owned, explainable logic; reasoning through the firm’s agent platform only for free text and wording | R0 spike; R3 | About 6 weeks (WP07, WP26, WP28) | Rules engine layer 1, decisions 10 and 11, model risk route |
 | 8 | Foundations, production readiness and adoption (added in review) | Plan and fund as work packages | Approvals, the server runtime, access, operations, scale-out and adoption decide whether a pilot can become a service | R0 to R3 | About 20 weeks across 16 packages, plus rollout waves | Code home (decision 12), platform onboarding, approvals |
 
-End to end that is about 24 weeks from mobilisation to the end of release 3, against 16 to 18 in the first draft. The difference is work the first draft left out (mobilisation, approvals, access, operations, scale-out and adoption), not slower building. The building is split into 113 tasks, each given to the cheapest model that can do it safely ([Build breakdown and model handoffs](#build-breakdown-and-model-handoffs)). Sixteen decisions are listed under Risks, dependencies and decisions; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication).
+End to end that is about 24 weeks from mobilisation to the end of release 3, against 16 to 18 in the first draft. The difference is work the first draft left out (mobilisation, approvals, access, operations, scale-out and adoption), not slower building. The building is split into 120 tasks, each given to the cheapest model that can do it safely ([Build breakdown and model handoffs](#build-breakdown-and-model-handoffs)). Seventeen decisions are listed under Risks, dependencies and decisions; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication).
 
 ## Starting point
 
@@ -45,7 +45,7 @@ Phases 1 and 3 are built, and their gates were approved on 19 December 2026, so 
 
 ## Book of work
 
-The work runs as a mobilisation stage and three releases: 31 work packages and about 50 weeks of effort. Spread across up to three parallel streams, that is roughly 17 weeks of work; approvals, gates and pilot feedback stretch it to about 24 weeks to the end of release 3. Week 1 is assumed to start on 4 January 2027. Every package can be loaded into Jira as a Tech Deliverable on the PM Simplification template, so Delivery Intelligence reports on its own delivery.
+The work runs as a mobilisation stage and three releases: 32 work packages and about 52 weeks of effort. Spread across up to three parallel streams, that is roughly 17 weeks of work; approvals, gates and pilot feedback stretch it to about 24 weeks to the end of release 3. Week 1 is assumed to start on 4 January 2027. Every package can be loaded into Jira as a Tech Deliverable on the PM Simplification template, so Delivery Intelligence reports on its own delivery.
 
 ### Releases
 
@@ -92,6 +92,7 @@ The work runs as a mobilisation stage and three releases: 31 work packages and a
 | WP29 | Graph view and graph API (section 5) | R3 | Could | 1.5 | WP12 | Agent delivery team |
 | WP30 | Adoption and the data-quality loop | R1 to R3 | Must | 2, spread across releases | WP08 | Product owner |
 | WP31 | Rollout waves to further functions | From R2 | Should | About 1 per wave | WP19, WP24 | Product owner |
+| WP32 | Sections and features: switch any part of the app on or off, everywhere or by portfolio (section 3) | R1 file-based; R2 in Settings | Must | 1.5 | None for R1; WP18 for R2 | Agent delivery team |
 
 Priorities are for the 24-week horizon: Must packages make the pilot safe and credible, Should packages make it a platform, and Could packages wait for evidence. The Neo4j projection stays outside the horizon until a section 5 trigger is met. Four decisions are needed now: 12 (code home), 9 (discovery account), 14 (work products) and 1 (Jira authentication, before real projects are read).
 
@@ -127,7 +128,7 @@ Releases set the order: mobilise and discover first, live read-only data for two
 | Discovery · 6 | Verifier in code | Starts if its account is ready | Estate scan, gap reports, pilots chosen | Fix backlog by scheme, rescans | Waves tracked, conformance trend |
 | Jira and PTS · 1 | Packet 2.1 | Template signed off in a sandbox | **Phase 2 complete; live sync; pilot on live data** | First full function loaded | Write-back, dry run first |
 | Platform | Phases 1 and 3 | Environments, Postgres, CI/CD, secret store | Pilot hosting, whole-site access | Phase 5 server, sign-in, operations, scale-out | Service in run, rollout waves |
-| Admin · 3, 4 | | | | Settings, data access mirroring, front door | Agent settings, settings bundles |
+| Admin · 3, 4 | | | Section switches, set in a file | Settings, data access mirroring, front door, section switches by portfolio | Agent settings, settings bundles |
 | Rules · 2 | R1 to R17 in code | Owners named; engine approval requested | | Layer 1 and registry, with preview and approval | Layer 2 decision tables |
 | Agents · 7 | Nine scripted agents | Agent platform interface spike; model risk triage | | | Decision models, agent platform gateway, evaluation sets |
 | Graph · 5 | | | | | Graph view and API; Neo4j only on a trigger |
@@ -238,7 +239,7 @@ Effort: layer 1 (parameters, scope and on or off, with versioning and approval) 
 
 ## 3. Settings and administration
 
-One admin area, server-side, with nine sections. Every change is role-gated, validated, versioned with a reason, and written to the audit trail. Settings replace the TypeScript config files; defaults stay in code so a fresh install works with nothing configured.
+One admin area, server-side, with ten sections. Every change is role-gated, validated, versioned with a reason, and written to the audit trail. Settings replace the TypeScript config files; defaults stay in code so a fresh install works with nothing configured.
 
 | Section | What is managed | Replaces today | Edited by |
 | --- | --- | --- | --- |
@@ -250,6 +251,7 @@ One admin area, server-side, with nine sections. Every change is role-gated, val
 | Data access | Which identity-provider groups see which Jira projects and PTS programmes, mirrored from Jira permission schemes and refreshed nightly; exceptions with a reason and an expiry; a who-can-see-what report | Nothing: the prototype shows everything to everyone | Platform admin, approved by the data owner |
 | Business rules | Rule parameters, decision tables, scope and on or off, with the draft, preview and approve flow from section 2 | lib/config/thresholds.ts, risk-tiers.ts, pdlc.ts | Rule owner and rule approver |
 | Agents | Each agent on or off, its schedule, the autonomy ceiling per tier (below the code maximum) | lib/agents/registry.ts, risk-tiers.ts | Platform admin |
+| Sections and features | Which parts of the app are on, for everyone or for chosen portfolios, so new features can go live in stages (see below) | Nothing: every screen is always shown | Platform admin only |
 | Terminology and display | Internal names for systems, levels, statuses and roles; labels; theme | terminology.local.ts, theme.css | Portfolio admin |
 
 Two read-only views sit alongside: the audit trail, and data health (last sync per project, rejected rows, field-map drift, credential expiry).
@@ -266,12 +268,51 @@ Eligibility can be set at any PTS level, so the rules for combining them have to
 
 The first rule is a proposal; decision 5 confirms it.
 
+### Sections and features: going live in stages
+
+A platform admin can hide any section of the app, everywhere or for chosen portfolios, without a release. For example, the world map can be switched off for every portfolio, or for one portfolio while the others keep it. Only platform admins see this tab or can change it.
+
+**What can be switched.** Every part of the app has an entry in one list in the code, so nothing is missed:
+
+| Level | Examples |
+| --- | --- |
+| A whole screen | Hierarchy, Plan, Global, Lifecycle, By role, Agent centre, Slides, Blueprint, Pilot evidence, estate discovery, the write-back queue |
+| A part of a screen | The world map on the Global screen, the dependencies on the Plan, one slide type, one home page panel |
+| A single agent | Already in the Agents section; both switches must be on for it to run |
+| A settings section | Business rules or Data access, until that feature is ready |
+
+**The choices for each entry.**
+
+| Setting | Who sees it |
+| --- | --- |
+| Off everywhere | Nobody. This always wins, whatever a portfolio’s own setting says, so it also works as an emergency off switch |
+| Preview | Platform admins and named testers only, marked “Preview” on screen |
+| On for chosen portfolios | People working in the portfolios on the list |
+| On everywhere | Everyone, except in portfolios listed as exceptions |
+
+**How it behaves.**
+
+1. New sections start as Off everywhere in production. Going live is a setting, not a release.
+2. Hiding a screen hides its parts. A part can be hidden while its screen stays.
+3. A hidden section is gone everywhere: the navigation, links from other screens, the home page, search, slides and exports, the guide, and the tools offered to the agent platform. Opening its address directly shows “Not available for this portfolio”, and the server refuses its requests.
+4. In the All portfolios view, a section appears if it is on for at least one portfolio the person can see. It counts only those portfolios, and says which are left out.
+5. Before saving, the admin sees which portfolios and how many people are affected, what else depends on the section, and any approvals or reviews waiting in it.
+6. Every change needs a reason and is written to the audit trail, with one-click undo. One platform admin can make it alone, so that a faulty feature can be switched off at once.
+
+**What hiding does not do.**
+
+- **It is not access control.** It decides what is offered, not who may see the data. Data access (WP19) still decides that.
+- **It never relaxes a control.** Rules, required evidence, approvals, sync and the audit trail carry on when the screen that shows them is hidden. If approvals are waiting in a section, they must stay reachable from the home page or the section cannot be hidden.
+- **Some things cannot be hidden:** sign-in, Home, the audit trail, data health, and this tab.
+
+**Before the server runtime.** The pilot is a static build, so in R1 the same list is read from a configuration file, and a change takes effect at the next build. The Settings tab, with changes that take effect at the next page load, arrives in R2 (WP32).
+
 ### App roles
 
 | Role | Can | Cannot |
 | --- | --- | --- |
-| Platform admin | Manage connections, credentials, agents, app roles | See a credential after it is saved; approve rule changes |
-| Portfolio admin | Manage scope, organisation, pods, people, terminology | Change connections or rules |
+| Platform admin | Manage connections, credentials, agents, app roles, and which sections and features are on | See a credential after it is saved; approve rule changes |
+| Portfolio admin | Manage scope, organisation, pods, people, terminology | Change connections or rules; show or hide sections |
 | Rule owner | Draft rule changes for their area | Approve their own change |
 | Rule approver | Approve or reject rule drafts | Draft the change they approve |
 | Delivery user | Use the platform; take the actions governance allows them | Open settings |
@@ -286,7 +327,7 @@ These app roles are separate from the Core Four and the governance rules, which 
 - Settings export and import as a signed JSON bundle, so dev, test and production can be promoted like code, with a drift report between environments.
 - Sign-in through the firm’s identity provider (OIDC or SAML); app roles come from identity-provider groups where possible, so joiners and leavers are handled there.
 
-Effort: about 3.5 weeks after the server runtime (WP18), with connections and scope first because the Jira connector needs them. The app schema comes first (WP17, about 1 week), and data access mirroring runs alongside (WP19, about 1.5 weeks).
+Effort: about 3.5 weeks after the server runtime (WP18), with connections and scope first because the Jira connector needs them. The app schema comes first (WP17, about 1 week), and data access mirroring runs alongside (WP19, about 1.5 weeks). Sections and features is about 1.5 weeks (WP32): half a week in R1 for the list and the file-based switches, and a week in R2 for the Settings tab. That is a rough size, set by comparison with the front door.
 
 ## 4. Landing front door
 
@@ -319,7 +360,7 @@ Both repos share the Delivery Intelligence stack (Next.js 16, React 19, Tailwind
 | --- | --- | --- | --- |
 | Encrypted credential storage (AES-256-GCM, versioned format, bound to a purpose) | pt-scheduler src/lib/video-secrets.ts | Jira credentials in Connections | Port almost as is; change the purpose label and key name |
 | Provider settings with a default and retained credential versions | pt-scheduler trainer/settings video settings | Several Jira sites and auth methods | Port the pattern |
-| Settings tab shell, server-rendered panels, remembered tab | pt-scheduler trainer/settings/settings-tabs.tsx | The eight settings sections | Port the pattern |
+| Settings tab shell, server-rendered panels, remembered tab | pt-scheduler trainer/settings/settings-tabs.tsx | The settings sections | Port the pattern |
 | Role-grouped account menu with badges, defined as content | pt-scheduler USER\_MENU in src/content/site.ts | The user menu, with an approvals badge | Port the pattern |
 | Sign-in gate in proxy.ts, with roles checked against the database rather than trusted from the token | pt-scheduler src/proxy.ts | Route protection for /settings and personal views | Port the pattern; swap Google sign-in for the firm’s identity provider |
 | In-app guide pages (getting started, handbook, what’s new) | pt-scheduler trainer/guide | The guide | Port the structure |
@@ -658,6 +699,7 @@ A pilot proves the numbers are right; adoption proves they are worth having. Mea
 - **The data-quality loop:** findings go back to project leads as a worklist, not a score. Steering sees trends by function, never league tables of people.
 - **Message discipline:** evidence-based RAG is a cross-check that prompts a conversation. The reported RAG in the PTS stays the book of record, and the app never changes it (G4).
 - **Rollout waves (WP31):** chosen from discovery, conformant and mappable projects first, so each wave starts with credible data.
+- **Features in stages (WP32):** each new section opens first as a preview, then for one or two portfolios, then for everyone. A portfolio that is not ready for a section keeps it off without holding the others back.
 
 ### Who decides what
 
@@ -677,7 +719,7 @@ Steering meets fortnightly. Decisions are logged in the repository’s delivery 
 
 ## Build breakdown and model handoffs
 
-Each work package with a build in it is split below into tasks small enough for one agent, and each task goes to the cheapest model that can do it safely. Sonnet 5.5 builds most of the product. Opus 5.5 runs the delivery, reviews, and builds the parts where a mistake is costly or hard to spot. Fable 5.2 takes the few designs that everything after them rests on. There are 113 tasks: 5 for Fable, 20 for Opus and 88 for Sonnet.
+Each work package with a build in it is split below into tasks small enough for one agent, and each task goes to the cheapest model that can do it safely. Sonnet 5.5 builds most of the product. Opus 5.5 runs the delivery, reviews, and builds the parts where a mistake is costly or hard to spot. Fable 5.2 takes the few designs that everything after them rests on. There are 120 tasks: 5 for Fable, 21 for Opus and 94 for Sonnet.
 
 Haiku is not used, as the [data model spec](Delivery%20Intelligence%20%E2%80%94%20Jira%20Cloud%20Data%20Model%20Spec.md) and the phase 2 plan already say. Fable is new, and is used only where it is available (decision 16).
 
@@ -804,6 +846,10 @@ Most of R0 is done by people. Agents prepare drafts and evidence; they do not ap
 | 14.1 | Scheduled build and publish, which keeps the last good build on failure | Sonnet | 02.1, 12.2 | A forced failure leaves the previous build live and raises an alert |
 | 15.1 | A script comparing counts and sampled fields with Jira and the PTS | Sonnet | 09.9, 09.12 | It finds every difference planted in the sample data |
 | 15.2 | The acceptance sheet for pilot users, filled from that script’s output | Sonnet | 15.1 | The sheet’s figures match the script’s output exactly |
+| **WP32** | **Sections and features, part 1** | | | |
+| 32.1 | Design: the list of sections and parts, the four settings, what each depends on, and what can never be hidden | Opus | None | Every screen and every example in section 3 has an entry and a test case |
+| 32.2 | The list, the rule that works out what is on, and switches read from a file | Sonnet, to Opus cases | 32.1 | A test fails if a screen has no entry; Off everywhere always wins |
+| 32.3 | Navigation, links, screens, slides and the guided demo follow the switches | Sonnet | 32.2 | With each section hidden in turn, no link to it remains and no page breaks |
 
 ### R2 Managed platform: tasks
 
@@ -861,6 +907,11 @@ Most of R0 is done by people. Agents prepare drafts and evidence; they do not ap
 | 24.3 | Loading by function, programme and project, with paging | Sonnet | 24.2, 19.1 | No page loads the whole portfolio |
 | 24.4 | A synthetic data generator at target volume | Sonnet | 24.1 | The same seed gives the same data, at the volumes discovery found |
 | 24.5 | Performance tests against the service targets | Sonnet | 24.3, 24.4 | Page times meet the proposed targets |
+| **WP32** | **Sections and features, part 2** | | | |
+| 32.4 | A mockup of the Sections and features tab, in the style of mockup 03 | Sonnet | 32.1 | The product owner approves it |
+| 32.5 | Switches stored in settings and enforced on the server, for pages, actions and exports | Sonnet, to an Opus design | 18.1, 16.4, 32.2 | A hidden section’s address and actions are refused when called directly |
+| 32.6 | The Sections and features tab, with the effect shown before saving, and undo | Sonnet | 18.4, 32.4, 32.5 | Only a platform admin can open it or save, and every change is audited |
+| 32.7 | Tests for each section in each setting, for one portfolio, several and all | Sonnet | 32.5 | The suite covers every entry in the list by itself, so a new section is tested without extra work |
 
 ### R3 Governed automation: tasks
 
@@ -907,7 +958,7 @@ People do the substance of WP04 (model risk), WP05 (building and signing off the
 
 ## Risks, dependencies and decisions
 
-Sixteen decisions shape the work, each needed by the point shown; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication). The highest-rated risks are approval lead times, code ownership, permission leakage, pilot credibility on real data, and how widely the templates vary. Ratings combine likelihood and impact: High needs action now, Medium is reviewed at each steering meeting, and Low is accepted with its mitigation.
+Seventeen decisions shape the work, each needed by the point shown; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication). The highest-rated risks are approval lead times, code ownership, permission leakage, pilot credibility on real data, and how widely the templates vary. Ratings combine likelihood and impact: High needs action now, Medium is reviewed at each steering meeting, and Low is accepted with its mitigation.
 
 ### Decisions needed
 
@@ -929,6 +980,7 @@ Sixteen decisions shape the work, each needed by the point shown; four are neede
 | 14 | Where work products come from (phase 2’s open decision 6) | A Work Product issue type under the Tech Deliverable; a field on the Tech Deliverable; records kept in the app | An issue type at story level under the Tech Deliverable, like Evidence, added as template 0.3.0 before the sandbox build and linking to the document where it lives. A field cannot hold an owner and status per product, and app records would wait for the server in R2 | Now, before the sandbox build (WP05) |
 | 15 | Server runtime timing | Static build refreshed on a schedule for the pilot, server in R2; bring the server into R1 | Static build for the pilot only, behind whole-site access for the pilot group. Bring the server forward if the platform can host it by week 6, and skip the scheduled rebuilds | R1 (WP14) |
 | 16 | Which models build and review | Sonnet and Opus only; add Haiku for fully specified tasks; add Fable for the highest-stakes work | **Decided by the product owner on 19 December 2026:** Sonnet, Opus, and Fable where it is available. No Haiku | Decided. Still open: InfoSec’s agreement to Fable’s 30-day data retention, before it sees the firm’s code |
+| 17 | How section switches combine (WP32) | A portfolio can turn on what is off globally; or Off everywhere always wins | Off everywhere always wins, so there is one reliable off switch. This differs on purpose from decision 5, where the most specific setting wins | R1 (32.1) |
 
 ### Risks
 
@@ -956,6 +1008,7 @@ Sixteen decisions shape the work, each needed by the point shown; four are neede
 | Settings sprawl makes the product hard to run | Low | Misconfiguration; slow onboarding | Defaults in code, only settings with a named owner, settings bundles promoted between environments |
 | The corporate decision platform uses a different format from JDM | Low | Conversion work | Small tabular models with test cases, behind the DecisionService interface |
 | A control is made configurable by mistake | Low | Control weakness raised by audit | Governance G2 to G6 stay in code; a test fails if a governance rule appears in settings |
+| Hiding a section is taken for access control, or hides work that someone must act on | Medium | Data assumed to be protected when it is not; approvals missed | Data access is enforced separately (WP19); waiting approvals stay reachable or the section cannot be hidden; controls carry on when their screen is hidden |
 | Running costs grow (agent platform calls, a Neo4j licence, hosting) | Low | Budget pressure | Cost per call measured in the spike; reasoning only where it earns its place; a graph engine only on a trigger |
 
 ### Dependencies
@@ -987,6 +1040,7 @@ Reviewed on 19 December 2026 against the repository’s main branch at commit 1d
 | Sections 1 to 7 | Jira: run lock, remaining effort. Rules: R17, change classes, precedence. Settings: a data access section, secrets wording. Graph: restricted nodes. Discovery: reuses the verifier, reads team-managed projects one by one, 3 weeks. Agents: data boundary, evaluation harness, agent platform spike, model risk classification | The detail behind the rows above |
 | Timeline | About 16 to 18 weeks became about 24 | Work the first draft left out, not slower building |
 | Build breakdown (added after the review) | 113 build tasks with a model, dependencies and a finishing check for each; handoff rules; Fable added and Haiku ruled out (decision 16). WP08 and WP09 dependencies corrected: packets 2.2 to 2.4 do not need the sandbox, and discovery needs the Jira client | To give each task to the cheapest model that can do it safely, and to show what can start now |
+| Sections and features (added after the review) | WP32: a platform admin can hide any section, everywhere or by portfolio, to release features in stages. 7 tasks, decision 17 and one risk added | Requested by the product owner. Adds about 1.5 weeks of effort. Release dates are unchanged for now, but R2 is fuller, so check it at the R1 gate |
 | Still open | The spec’s database section still describes the closed PR #2 schema; WP17 re-baselines it to main | Outside this plan; flagged so it is not missed |
 
 ## Sources
