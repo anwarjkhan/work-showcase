@@ -823,7 +823,7 @@ Most of R0 is done by people. Agents prepare drafts and evidence; they do not ap
 | 09.3 | The Jira client: paging, one request at a time, retries, rate limits and errors | Sonnet | 09.1 | Every behaviour in packet 2.2 has a passing test with no network |
 | 09.4 | Sign-in to Jira: reading credentials, fetching and refreshing tokens | Opus | 09.1, 09.3 | No token appears in any error, log line or serialised object |
 | 09.5 | Field resolver: Jira field names to field ids | Sonnet | 09.2 | Passes on both sample sites, and on missing, near-miss and duplicate names |
-| 09.6 | Migration 0001 and the matching changes to `DbSource` | Sonnet | Packet 2.3 | The phase 1 contract test passes unchanged |
+| 09.6 | Migration 0001 and the matching changes to `DbSource` | Sonnet | Packet 2.3 | The phase 1 contract test passes, with only the expected value named in packet 2.3 changed |
 | 09.7 | Tests for every normaliser case, N01 to N82, written before the normaliser | Sonnet | Packet 2.3 | Each case has a test named by its id, and each fails for the right reason |
 | 09.8 | The normaliser, built by a different Sonnet instance from 09.7 | Sonnet | 09.6, 09.7 | Every case passes; two returned reviews send it to Opus |
 | 09.9 | The database writer and the sync run | Sonnet | 09.4, 09.5, 09.8 | Running it twice changes nothing, and a failed run leaves the last good data |

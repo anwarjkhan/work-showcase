@@ -85,7 +85,7 @@ The tables are as in the spec's `raw` table.
   - A `running` row is written when a run starts, so `finished_at` becomes nullable, with a check that only a `running` row may leave it null. `record_count` and `position` default to 0. (Added 19 December 2026, after the 09.6 build.)
 - **`sync.sync_cursor`:** `project_key` primary key, `last_updated timestamptz`.
 - **`sync.field_map`:** `(site, logical_name)` primary key, `field_id`, `field_name`, `resolved_at`. `site` is the cloud id.
-- **`sync.status_map`:** `(site, status_id)` primary key, `status_name`, `workflow`, `maps_to`, `resolved_at`.
+- **`sync.status_map`:** `(site, workflow, status_id)` primary key, `status_name`, `maps_to`, `resolved_at`. The workflow is part of the key because workflows share statuses: one Jira status, `Closed`, ends a PDLC run, a RAID item and a defect, and means something different in each. (Corrected 19 December 2026.)
 
 ### 3.3 `core` changes
 
@@ -133,9 +133,12 @@ The tables are as in the spec's `raw` table.
 
 1. **Key changes first.** Apply `keyChanges` (N40) by updating `work_item.key` and every column that refers to the old key.
 2. **Entity rows.** Upsert by `jira_id`. Set `synced_at = now` and `deleted_at = null` (an issue can come back).
-3. **Columns.** Write only the columns the normaliser owns. Never write `investment_request_id`, `reported_rag` or `reported_at` (column ownership, in the case file).
+3. **Columns.** Write only the columns the normaliser owns. Never write `investment_request_id`, `reported_rag` or `reported_at` (column ownership, in the case file). Leave `reported_commentary` and `reported_forecast_end` alone when `reported_status` holds a row for the deliverable's ref.
 4. **Child rows of each upserted parent** (`deliverable_epic`, `deliverable_hub`, `deliverable_core_seat`, `milestone_*`, the PDLC child tables) are deleted and re-inserted, as phase 1 does.
-5. **Reconcile only.** Set `deleted_at = now` on every `jira` row of the run's projects whose `jira_id` is not in `inScopeJiraIds`.
+5. **Reconcile only.** Set `deleted_at = now` on every `jira` row of the run's projects whose `jira_id` is not in `inScopeJiraIds`. **Guard first** (added 19 December 2026): a permission taken away from the sync account looks exactly like deletion, and the client cannot tell them apart.
+   - An empty list fails the run.
+   - When a project would lose more than 5 issues and more than 10% of its live ones (`maxDeletionShare` in `lib/config/jira.ts`), the run is `paused`: it lists the keys per project and writes nothing to core.
+   - `--confirm-deletions <run id>` runs reconcile again and allows only the deletions that paused run listed.
 6. **Run record.** Write the `sync_run` row with counts, errors and findings, and in incremental mode advance `sync_cursor`.
 
 Tests, against Postgres (they skip without `DATABASE_URL`, as in phase 1):
@@ -143,14 +146,16 @@ Tests, against Postgres (they skip without `DATABASE_URL`, as in phase 1):
 - Upserting the same output twice changes nothing: same row counts and `synced_at` moves.
 - The N40 key change.
 - Reconcile soft-deletes a missing issue and its child rows disappear from reads, and the issue coming back clears `deleted_at`.
+- The reconcile guard: an empty list fails; a project losing 6 of 20 issues pauses and changes nothing; confirming that run deletes exactly those six; 5 of 20 goes through.
+- One issue id twice in a run's input gives one row and no Postgres error.
 - A synthetic row (`source 'synthetic'`) is never touched by a Jira upsert or reconcile.
 
 ## 6. The run (`lib/sync/jira/run.ts`)
 
 `runJiraSync({ db, client, config, mode, projectKeys, boardIds, now })`:
 
-1. **Start.** Insert a `sync_run` with status `running`.
-2. **Field map.** Call `fields()` and resolve the field map. Missing or ambiguous fields fail the run: status `failed`, and the errors list every field.
+1. **Start.** Take a Postgres advisory lock for the Jira sync, so two runs never overlap (one request can wait longer than the 15-minute poll). If it is taken, stop and say so; write nothing. With the lock held, any earlier Jira run still marked `running` was interrupted: mark it `failed`. Then insert a `sync_run` with status `running`.
+2. **Field map.** Call `fields()` and resolve the field map. Missing or ambiguous fields fail the run: status `failed`, and the errors list every field. Absent built-in fields are recorded in `findings` with code `field-absent`, and the run goes on.
 3. **Status map.** Call `statuses()` and build it.
 4. **Search.**
    - **The query.** `project in (<keys>)`, then:
@@ -164,13 +169,15 @@ Tests, against Postgres (they skip without `DATABASE_URL`, as in phase 1):
 7. **Normalise.** Normalise the raw rows of the run's projects (all of them, not only this page) and upsert core. In incremental mode, normalise the issues fetched plus their parents and children, which are read back from `raw`.
 8. **Finish.**
    - On success, `sync_run` gets status `succeeded`, with counts, errors and findings.
-   - A `JiraError` from the client gives status `failed`, with the error class and message, and core is not touched. The last good data stays.
+   - Any error gives status `failed` and leaves core untouched, so the last good data stays. A `JiraError` is recorded with its class and message. Anything else is a bug: record its class and "unexpected error" only, then throw it again.
+   - The cursor moves only here, after everything is written.
 
 Test it with the fake-`fetch` client from 2.2 serving the 2.1 fixtures, against Postgres:
 
 - A backfill gives the counts in the fixture README.
 - An incremental run after changing one fixture issue writes one changed raw row.
-- A 429 five times gives a `failed` run and leaves core unchanged.
+- A 429 five times gives a `failed` run and leaves core unchanged. So does a `200` without an `issues` array on page 2.
+- A second run started while one holds the lock writes nothing, and a run left `running` by a crash is marked `failed` by the next.
 
 ## 7. The command line (`scripts/jira-sync.mjs`)
 
@@ -181,8 +188,8 @@ Test it with the fake-`fetch` client from 2.2 serving the 2.1 fixtures, against 
 
 ## 8. Definition of done
 
-- Every case N01 to N82 has a passing test named by its id. The build report lists any case the builder believes is wrong, with the reason. Do not change a case on your own.
-- `npm run db:up && npm run db:migrate && npm run test:db` passes. The phase 1 contract test is unchanged and still passes.
+- Every case N01 to N82 and every convention C1 to C14 has a passing test named by its id. The build report lists any case the builder believes is wrong, with the reason. Do not change a case on your own.
+- `npm run db:up && npm run db:migrate && npm run test:db` passes. The phase 1 contract test still passes, with only the one expected value in section 3.4 changed.
 - `npm test`, `typecheck`, `lint` and `build` pass with no database. Running `db:generate` produces no new migration.
 - No file in `app/`, `components/`, `lib/store`, `lib/engine` or `lib/agents` imports `lib/sync` or `lib/db`.
 - No network in any test.

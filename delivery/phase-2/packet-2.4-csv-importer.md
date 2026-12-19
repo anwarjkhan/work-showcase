@@ -20,11 +20,20 @@ Load one PTS extract into the database, following steps 1 to 8 of the spec's "Lo
 // lib/sync/portfolio/feed.ts
 export type PortfolioFile = 'investment_requests' | 'investment_request_links' | 'reported_status' | 'portfolio_nodes';
 
+export interface PortfolioRows {
+  /** Strings as sent, empty cells as null. */
+  rows: RawRow[];
+  /** rowNumbers[i] says where rows[i] is in its source: the line it starts on for a CSV file, the 1-based record number for any other transport. */
+  rowNumbers: number[];
+}
+
 export interface PortfolioExtract {
   extractId: string;
   asOf: string;                                    // ISO 8601 UTC
-  /** Raw rows per file, strings as sent, empty cells as null. portfolio_nodes is absent when not sent. */
-  files: Partial<Record<PortfolioFile, RawRow[]>> & Pick<Record<PortfolioFile, RawRow[]>, 'investment_requests' | 'investment_request_links' | 'reported_status'>;
+  /** portfolio_nodes is absent when not sent. */
+  files: Partial<Record<PortfolioFile, PortfolioRows>> & Pick<Record<PortfolioFile, PortfolioRows>, 'investment_requests' | 'investment_request_links' | 'reported_status'>;
+  /** Things worth logging that do not stop the load, such as an unknown column. Each names its file. */
+  notes: string[];
 }
 
 export type FeedResult =
@@ -38,6 +47,14 @@ export interface PortfolioFeed {
 }
 ```
 
+Decided on 19 December 2026, after the parser review:
+
+- **Row numbers.** `rowNumber` in `raw.portfolio_import` and in `sync_run.errors` is the value from `rowNumbers`. For a CSV it is the line in the file, so a person can go straight to it even after a multi-line commentary.
+- **Notes.** `importExtract` writes `notes` to `sync_run.findings` with code `unknown-column`.
+- **File names.** The parser does not know the file's name. The feed puts it in front of every structure error, as `reported_status.csv, line 4: …`.
+- **Headers.** Every column in the spec's tables must be in the header row; only `theme` may be missing. The spec's "Required" column is about values. A missing column must never load as a column of nulls, because that would blank every forecast or flatten the node hierarchy. The lists are exported once, as `PTS_COLUMNS` in `csv.ts`.
+- **File size.** The feed refuses a file over `maxFileBytes` in `lib/config/portfolio-feed.ts` (default 20 MB) with code `structure`, before parsing it.
+
 Why the interface takes raw strings rather than typed records: steps 5 to 8 must stay identical when the transport changes (spec). So the MCP connector hands over the same text the CSV would hold, and the same row checkers run on both. The CSV feed is `CsvFolderFeed(folderPath)`. The MCP feed is not built in this phase.
 
 ## 3. Files you may touch
@@ -50,12 +67,12 @@ Create:
   - Enforces UTF-8 without a BOM: a BOM is a structure error.
   - Handles quoted commas, quotes and line breaks.
   - Turns empty cells into null.
-  - Logs unknown columns.
+  - Returns unknown columns, which the feed turns into notes.
 - `lib/sync/portfolio/csv-folder-feed.ts`. Checks:
   - Manifest: every file present; `extract_id` matches the folder; one `as_of`; row counts and sha256 match.
-  - Structure: required headers present; the file parses.
+  - Structure: every header in `PTS_COLUMNS` present; the file parses; the size limit.
 - `lib/sync/portfolio/import.ts`: `importExtract(db, feed, { now, confirmDeletions? })`.
-- `lib/config/portfolio-feed.ts`: `defaultPortfolioId` and the 10% pause threshold.
+- `lib/config/portfolio-feed.ts`: `defaultPortfolioId`, the 10% pause threshold and `maxFileBytes`.
 - `lib/sync/portfolio/*.test.ts`.
 - `scripts/portfolio-import.mjs`.
 - `/delivery/phase-2/build-report-2.4.md`.
