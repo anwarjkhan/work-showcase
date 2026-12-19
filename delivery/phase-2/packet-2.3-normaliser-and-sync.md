@@ -105,11 +105,19 @@ The tables are as in the spec's `raw` table.
    - `pm_node`: `investment_request_id`, `reported_rag`, `reported_at`, `owner_id`, `planned_start`, `planned_end`.
    - `investment_request`: `owner_id`, `theme`.
    - `outcome`: `due_date`, `acceptance_owner_id`.
+   - `raid_item`: `severity`. `dependency`: `need_by`. A newly raised risk or request has neither yet, and leaving it out of the app would hide it. (Added 19 December 2026.)
 
    Every check constraint stays as it is. If the builder finds another column the cases need relaxed, it stops and asks in the build report rather than relaxing it.
 5. **`deliverable.summary` and `reported_commentary`** default to `''` (Jira descriptions are often empty).
 6. **`position` on entity tables is no longer unique.** Phase 1 put a non-deferrable `UNIQUE(position)` on every entity table (for example `core.ts:442`). Jira rows written next to synthetic rows would collide on it. Drop those unique constraints on entity tables. Child tables keep their `(parent, position)` keys. The normaliser sets an entity row's `position` from its index in the output's sorted order (N80), and `DbSource` orders by `(position, id)` so equal positions still read in a fixed order.
 7. **Where the directory comes from** (review of 2.1, F5). The normaliser's directory maps Jira values to app records, but phase 1 has nowhere to keep two of them. Add `pod.jira_option` (text, unique where not null: the Pod select option's value) and `agent_identity.account_id` (text, unique where not null: the Jira app account). The run builds the directory from `person.account_id`, these two columns, and `defaultHubId` from config. Packet 2.1's `directory.json` uses the same names (`accountId`, `jiraOption`).
+
+8. **Added after the review of 09.6** (19 December 2026):
+   - `deliverable.ref` is unique among live rows only, so a Deliverable ID can be used again after its first issue is deleted.
+   - `raw.jira_changelog` keeps `author_account_type` (nullable), so a removed bot is never taken for a person.
+   - Check constraints: the allowed `target_type` values on both feed tables, and commentary on every red or amber `reported_status`.
+   - `sync_run` is indexed on `(source, finished_at DESC)` for succeeded runs, and `DbSource` reads only the newest run per source and only the columns it needs.
+   - The full-replace writer also clears `sync_cursor`, `field_map` and `status_map`.
 
 ### 3.4 What the change must not break, and the `DbSource` changes it needs
 
@@ -131,6 +139,12 @@ The tables are as in the spec's `raw` table.
 
 `upsertJiraRows(db, output, { runId, mode, now })`, in one transaction per run:
 
+**Order** (corrected 19 December 2026). Soft-deletes (step 5) run before the upserts, so a Deliverable ID or Epic that moves to another row is free when the new row arrives.
+
+**Rows the normaliser stops writing.** Every run normalises all raw rows of its projects, so a live `jira` row in those projects whose id is not in the output is soft-deleted too (a milestone whose date was cleared, a deliverable whose ID became a duplicate). A soft-deleted deliverable takes its outcomes, criteria, RAID items, dependencies, milestones, evidence and PDLC run with it, and its child rows are deleted. People and sprints are never deleted this way. `deliverable_epic` rows are deleted by `epic_key` before the insert. The reconcile guard below counts issues missing from Jira, not these.
+
+**Reference data.** Before the first person is written, the run upserts hubs, pods and portfolios from config, so a database without the sample book works. `person.email` comes from `raw.jira_user.email`, in lower case; when two accounts share one email, neither gets it, and the run records finding `email-shared`.
+
 1. **Key changes first.** Apply `keyChanges` (N40) by updating `work_item.key` and every column that refers to the old key.
 2. **Entity rows.** Upsert by `jira_id`. Set `synced_at = now` and `deleted_at = null` (an issue can come back).
 3. **Columns.** Write only the columns the normaliser owns. Never write `investment_request_id`, `reported_rag` or `reported_at` (column ownership, in the case file). Leave `reported_commentary` and `reported_forecast_end` alone when `reported_status` holds a row for the deliverable's ref.
@@ -148,7 +162,8 @@ Tests, against Postgres (they skip without `DATABASE_URL`, as in phase 1):
 - Reconcile soft-deletes a missing issue and its child rows disappear from reads, and the issue coming back clears `deleted_at`.
 - The reconcile guard: an empty list fails; a project losing 6 of 20 issues pauses and changes nothing; confirming that run deletes exactly those six; 5 of 20 goes through.
 - One issue id twice in a run's input gives one row and no Postgres error.
-- A synthetic row (`source 'synthetic'`) is never touched by a Jira upsert or reconcile.
+- A synthetic row (`source 'synthetic'`) is never touched by a Jira upsert or reconcile. Use synthetic refs other than TD-1001, TD-1002 and TD-1005, which the fixtures use.
+- A Deliverable ID reused after a delete, two deliverables swapping IDs, an Epic moving to another deliverable, a milestone that loses its date, and a first run on a database with no sample book.
 
 ## 6. The run (`lib/sync/jira/run.ts`)
 
@@ -166,7 +181,7 @@ Tests, against Postgres (they skip without `DATABASE_URL`, as in phase 1):
    - **Raw rows.** Upsert `raw.jira_issue` page by page, by `jira_id`. When the `payload_hash` is unchanged, update only `fetched_at`.
 5. **Changelogs.** For every Tech Deliverable, Outcome, Acceptance Criterion and PDLC Review in this run's issues, fetch changelogs, then upsert `raw.jira_changelog`.
 6. **Sprints and users.** Fetch sprints for each board, then users for every account id seen. Upsert the `raw` tables.
-7. **Normalise.** Normalise the raw rows of the run's projects (all of them, not only this page) and upsert core. In incremental mode, normalise the issues fetched plus their parents and children, which are read back from `raw`.
+7. **Normalise.** Normalise the raw rows of the run's projects (all of them, not only this page) and upsert core. This holds in incremental mode too: an Epic joins its deliverable by Deliverable ID, not by parent, so a smaller set would miss joins and duplicates.
 8. **Finish.**
    - On success, `sync_run` gets status `succeeded`, with counts, errors and findings.
    - Any error gives status `failed` and leaves core untouched, so the last good data stays. A `JiraError` is recorded with its class and message. Anything else is a bug: record its class and "unexpected error" only, then throw it again.
@@ -188,7 +203,7 @@ Test it with the fake-`fetch` client from 2.2 serving the 2.1 fixtures, against 
 
 ## 8. Definition of done
 
-- Every case N01 to N82 and every convention C1 to C14 has a passing test named by its id. The build report lists any case the builder believes is wrong, with the reason. Do not change a case on your own.
+- Every case N01 to N82 and every convention C1 to C22 has a passing test named by its id. The build report lists any case the builder believes is wrong, with the reason. Do not change a case on your own.
 - `npm run db:up && npm run db:migrate && npm run test:db` passes. The phase 1 contract test still passes, with only the one expected value in section 3.4 changed.
 - `npm test`, `typecheck`, `lint` and `build` pass with no database. Running `db:generate` produces no new migration.
 - No file in `app/`, `components/`, `lib/store`, `lib/engine` or `lib/agents` imports `lib/sync` or `lib/db`.

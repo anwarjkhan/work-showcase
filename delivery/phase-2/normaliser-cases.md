@@ -35,7 +35,7 @@ Settled on 19 December 2026, before the tests were written. Each has one test, n
 | C3 | **Owner.** The owner of a node, deliverable, Epic or RAID item, and an Outcome's acceptance owner, is the issue's assignee when that is a person, otherwise null. No error |
 | C4 | **A deliverable's pod and hubs.** `pod_id` is the pod of its first Epic, by key, that has a known pod. Its hubs are the hubs of its Epics' pods in Epic key order, without repeats, the first being the lead hub. With no known pod, `pod_id` is null and the one hub is `defaultHubId` |
 | C5 | **References are followed by Jira id.** A parent or linked issue is found by its `id`, never by the key inside the reference. Rows read back from `raw` may still hold an old key (N40) |
-| C6 | **A value the table cannot do without.** When a NOT NULL column has no usable value and no case gives a fallback (a RAID item with no severity, a Dependency with no Need By, a Milestone with no date), the row is not written. Error `missing-required` on that field, counted under `skipped.<name>`. Its `work_item` row, when it has one, is still written |
+| C6 | **A value the table cannot do without.** When a NOT NULL column has no usable value and no case gives a fallback (a Milestone with no date, an Evidence item with no Observed At), the row is not written. Error `missing-required` on that field, counted under `skipped.<name>`. Its `work_item` row, when it has one, is still written |
 | C7 | **Children of a deliverable that was not written** (its Deliverable ID is bad, missing or a duplicate). Outcomes, RAID items, dependencies, milestones and evidence under it are not written. Error `unresolved-deliverable` on each, counted under `skipped`. The same goes for criteria under an Outcome that was not written |
 | C8 | **Sprints.** Id `jira-sprint-<id>`. `index` counts from 1 within the calendar year of the start date, by start date and then id. A sprint with no start or end date is not written, and items in it take `sprint_id = null`. An issue in several sprints takes the active one, otherwise the one with the highest id |
 | C9 | **PDLC ids and times.** The run's id is the deliverable's row id. A move is `jira-move-<history id>` and a decision `jira-decision-<history id>`. The run starts when the issue was created, in the stage its first status change moved from, or its present stage if it never changed |
@@ -44,6 +44,14 @@ Settled on 19 December 2026, before the tests were written. Each has one test, n
 | C12 | **A move by a registered agent** (its account is in the agent register) has the actor kind `agent`, with that identity's `agentId` and id |
 | C13 | **Positions.** An entity row's `position` is its index in its sorted array. Rows sort by Jira id; people and sprints by id; work items by key. Issue keys sort by project, then by number, so `DEMO-9` comes before `DEMO-10` |
 | C14 | **Which statuses are checked.** `DQ3` applies only to the workflows in the status map (PDLC, criterion, risk, dependency, milestone, review). Other issues keep the status name and category as Jira sends them, so a team may rename a status safely |
+| C15 | **A risk or request that is not filled in yet still shows.** A RAID item with no Severity has `severity = null`, and a Dependency with no Need By has `need_by = null` and, under `by-date`, status `on-track`. No error: both are normal in their first status |
+| C16 | **Governance advice needs a person and a mode.** When the advice field is set but its changelog names no person, or Governance Mode is empty, the three advice columns are null. Error `missing-required` on `governanceModeAdvice` |
+| C17 | **Accepted or rejected with the proof missing.** A criterion accepted with no changelog entry for the move, or rejected with no reason or by an `app` account, is written as `open`. Error `missing-required` on `acceptedBy` or `rejectionReason`, or `agent-cannot-accept` for the `app` account |
+| C18 | **A review returned with no reason** takes N52's constant as its reason. Error `missing-required` on `returnReason` |
+| C19 | **Evidence conditions** are kept only when the result is `conditional`; left-over text on a pass is dropped with no error |
+| C20 | **Reviews that do not fit.** A PDLC Review for a role its stage does not require is not written: error `unknown-option` on `reviewRole`, counted under `skipped.pdlcReview`. Several Review issues for one stage and role (one opens each time a stage is re-entered) become one review: all decisions in time order, the state from the newest issue |
+| C21 | **Links to rows that were not written** (an Outcome left out by C7) are left out of `milestone_outcome` with no further error |
+| C22 | **A Tech Deliverable that is Closed with no history** takes the last stage. One whose present status has no mapping and that has no mapped history has no stage, so C6 applies, with `DQ3` |
 
 ## Data-quality finding codes
 
@@ -105,7 +113,7 @@ Each case lists what the input holds and what the output must be. "Error `x`" me
 | N34 | Assignee Type `agent`, Agent ID absent, assignee is an `app` account not in the register | `assignee_type = 'agent'`, `assignee_id = null`, error `unknown-agent` |
 | N35 | Agent-assigned story with no Human Reviewer | `reviewer_id = null`, finding `DQ6` |
 | N36 | Unassigned story | `assignee_type = 'human'`, `assignee_id = null`. No error |
-| N37 | Accepted By on a criterion is an `app` account | `accepted_by_id = null`, error `agent-cannot-accept`. The criterion state still follows its status (N61) |
+| N37 | Accepted By on a criterion is an `app` account | The criterion is written as `open` with `accepted_by_id = null`, and error `agent-cannot-accept`, because database check 1 refuses an accepted criterion with no accepter (as N63). (Corrected 19 December 2026) |
 | N38 | An account `/user/bulk` does not return (deleted user) | Person row added with `name = 'Former user'` and a stable id. No error |
 | N39 | A person already in the directory whose display name in Jira differs | The directory row is not changed: names come from the directory |
 
