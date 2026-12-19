@@ -65,7 +65,7 @@ The work runs as a mobilisation stage and three releases: 32 work packages and a
 | WP02 | Platform onboarding: app registration; dev, test, UAT and production; Postgres; CI/CD; secret store | R0 | Must | 2 | WP01 | Platform engineer |
 | WP03 | Security and data protection: data classification, threat model, privacy assessment, open-source approvals, penetration test booked | R0 | Must | 1, plus review lead time | WP01 | InfoSec and data protection |
 | WP04 | AI and model risk triage: classify the rules, decision models, evidence-based RAG and reasoning agents; agree validation and use of the agent platform | R0 | Must | 0.5, plus review lead time | None | Model risk |
-| WP05 | Jira sandbox, service accounts and phase 0 sign-off: template 0.2.0 built in a sandbox, verifier passes, Jira admin signs; sync and discovery accounts issued | R0 | Must | 1 | None | Jira admin |
+| WP05 | Jira sandbox, service accounts and phase 0 sign-off: template 0.3.0 built in a sandbox, verifier passes, Jira admin signs; sync and discovery accounts issued | R0 | Must | 1 | None | Jira admin |
 | WP06 | Governance and baseline: sponsor, steering, RACI, decision log, rule owners named; baseline measures taken | R0 | Must | 1.5 | None | Product owner |
 | WP07 | Agent platform interface spike: interface, data classification limits, cost model | R0 | Should | 0.5 | An agent platform contact | Opus orchestrator |
 | WP08 | Estate discovery scanner and pilot selection (section 6) | R1 | Must | 3 | WP05, and the Jira client from WP09 | Agent delivery team |
