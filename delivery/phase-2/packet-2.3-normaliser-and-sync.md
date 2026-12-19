@@ -81,7 +81,8 @@ The tables are as in the spec's `raw` table.
   - `extract_id` (nullable).
   - `snapshot_id` becomes nullable: Jira and CSV runs have no synthetic snapshot.
   - Two new `sync_status` values: `paused` and `rejected`.
-  - Existing rows take `mode 'seed'`, so phase 1's writer and the contract test do not change.
+  - Existing rows take `mode 'seed'`, so phase 1's writer does not change.
+  - A `running` row is written when a run starts, so `finished_at` becomes nullable, with a check that only a `running` row may leave it null. `record_count` and `position` default to 0. (Added 19 December 2026, after the 09.6 build.)
 - **`sync.sync_cursor`:** `project_key` primary key, `last_updated timestamptz`.
 - **`sync.field_map`:** `(site, logical_name)` primary key, `field_id`, `field_name`, `resolved_at`. `site` is the cloud id.
 - **`sync.status_map`:** `(site, status_id)` primary key, `status_name`, `workflow`, `maps_to`, `resolved_at`.
@@ -112,10 +113,10 @@ The tables are as in the spec's `raw` table.
 
 ### 3.4 What the change must not break, and the `DbSource` changes it needs
 
-- The phase 1 contract test still passes unchanged: the synthetic book has every value.
+- The phase 1 contract test still passes: the synthetic book has every value. One expected value changes, in "does not return soft-deleted rows": it soft-deletes evidence that a stage lists, and item 3 below now drops that id from the stage. Nothing else in that file changes. (Corrected 19 December 2026.)
 - `DbSource` changes in three ways only (phase 1 review, findings M2 and M3):
   1. **Nulls.** It refuses a row that holds null in a column the app's type does not allow. The error names the table, the column and the row id, and no partial snapshot is returned. Today such nulls pass through silently. Test it with one Jira-shaped row.
-  2. **No snapshot row.** A database loaded only by Jira and CSV runs has no `sync.snapshot` row. `DbSource` then builds `meta` from the latest succeeded `sync_run` per source: `sourceKind 'jira'`, `generatedAt` and `asOf` from that run, and freshness from every source's latest succeeded run. The hero and workflow deliverable ids are null, or the first deliverable by ref if the type needs a value; say which in the build report. Test both paths.
+  2. **No snapshot row.** A database loaded only by Jira and CSV runs has no `sync.snapshot` row. `DbSource` then builds `meta` from the latest succeeded `sync_run` per source: `sourceKind 'jira'`, `generatedAt` and `asOf` from that run, and freshness from every source's latest succeeded run. The hero and workflow deliverable ids are the first deliverable by ref, or an empty string when there are none (the type needs a string). Test both paths.
   3. **References to soft-deleted rows.** Where a column has an FK, a reference to a soft-deleted row is dropped: a stage's `evidenceIds`, a pod's `memberIds`, a milestone's `outcomeIds`. References without an FK stay as they are, because rules such as R14 report them. Test it with one soft-deleted evidence record listed on a stage.
 
 ## 4. The normaliser

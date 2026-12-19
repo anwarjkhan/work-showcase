@@ -84,8 +84,9 @@ interface JiraClient {
   - **`users`.** Sends up to 50 account ids per request (`accountId` repeated) and pages with `startAt`.
 - **One request at a time.** Every method goes through one queue per client, so two awaits started together still send one request after the other. A test starts three calls at once and checks the fake `fetch` never sees two requests in flight.
 - **Rate limits and retries.**
-  - **When to retry.** On `429`, `503`, and network errors. Never on other `4xx`.
+  - **When to retry.** On `429`, `502`, `503`, `504` and network errors. Never on `500` or other `4xx`.
   - **How long to wait.** Follow `Retry-After` (seconds or an HTTP date) when it is present. Otherwise back off `min(30s, 1s × 2^(try−1))` with full jitter (`random() × that`).
+  - **A long wait.** When `Retry-After` asks for more than `maxRetryAfterMs` (an option, default 5 minutes), do not sleep: throw the same error at once, carrying the wait. The run fails, the last good data stays, and the next scheduled run tries again.
   - **When to stop.** After `maxTries` tries in all, throw `JiraRateLimitError` (or `JiraUnavailableError`) holding the try count. The sync worker turns that into a failed `sync_run` (packet 2.3).
   - **Tests.** Use the injected `sleep` and `random`, so no test waits in real time.
 - **Errors.** `401` (after the retry above) and `403` throw `JiraAuthError`, whose message names the path and says to check the credentials, the scopes given to them, and the account's project permissions. `404` on a board throws `JiraNotFoundError` naming the board id. Every error class extends `JiraError`.
