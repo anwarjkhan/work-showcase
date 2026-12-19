@@ -4,7 +4,7 @@ Draft, 19 December 2026. This file is an export of the working plan; diagrams ar
 
 ## Recommendations at a glance
 
-Run the work as a short mobilisation and three releases: a read-only pilot on live data, then the managed platform, then governed automation. Mobilise first (the code’s permanent home, accounts, approvals and a baseline), because approvals, not building, set the pace. Start the estate discovery scanner as soon as its read-only account exists: it extends the template verifier already in the repository, and its results pick the pilots. Build the Jira integration, settings and rules engine in that order, because each needs the one before it. Layer the agent flavours on the rules engine, keeping reasoning models for free text and wording. Add the landing page as a thin signed-in front door inside the same app. Hold the knowledge graph: expose the graph already in Postgres first, and project it into Neo4j only when a stated trigger is met. Plan production readiness (access mirrored from Jira, engineering controls, operations and scale) as work packages in their own right, not a closing checklist. None of the extensions is built yet; sizes are planning estimates, not commitments.
+Run the work as a short mobilisation and three releases: a read-only pilot on live data, then the managed platform, then governed automation. Mobilise first (the code’s permanent home, accounts, approvals and a baseline), because approvals, not building, set the pace. Start the estate discovery scanner as soon as its read-only account and the Jira client exist: it extends the template verifier already in the repository, and its results pick the pilots. Build the Jira integration, settings and rules engine in that order, because each needs the one before it. Layer the agent flavours on the rules engine, keeping reasoning models for free text and wording. Add the landing page as a thin signed-in front door inside the same app. Hold the knowledge graph: expose the graph already in Postgres first, and project it into Neo4j only when a stated trigger is met. Plan production readiness (access mirrored from Jira, engineering controls, operations and scale) as work packages in their own right, not a closing checklist. None of the extensions is built yet; sizes are planning estimates, not commitments.
 
 | # | Extension | Verdict | Why | Release | Rough size | Depends on |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -13,11 +13,11 @@ Run the work as a short mobilisation and three releases: a read-only pilot on li
 | 3 | Settings and administration | Build with 1 and 2 | Today every setting is a hand-edited TypeScript file; real use needs audited, role-gated changes and access mirrored from Jira | R2 | About 6 weeks with the app schema and data access (WP17 to WP19) | Server runtime, single sign-on |
 | 4 | Landing front door | Build thin, inside the same app | Different audiences need different starting points; a separate website adds a deployable and a second sign-in for no gain | R2 | About 1.5 weeks (WP21) | Server runtime, sign-in |
 | 5 | Delivery knowledge graph | Graph view now; Neo4j when triggered | The data is already a graph in Postgres; a graph view covers the first questions; a Neo4j projection waits for evidence it is needed | R3 | About 1.5 weeks for the view and API (WP29) | Live Jira data |
-| 6 | Jira estate discovery and gap analysis | Build first | Thousands of projects on template variants; the template and its verifier already exist as code; results choose pilots and drive remediation | R1, starting in R0 if its account is ready | About 3 weeks (WP08) | A read-only discovery account with admin-level read (decision 9) |
+| 6 | Jira estate discovery and gap analysis | Build first | Thousands of projects on template variants; the template and its verifier already exist as code; results choose pilots and drive remediation | R1, starting in R0 if its account is ready | About 3 weeks (WP08) | A read-only discovery account with admin-level read (decision 9); the Jira client (packet 2.2) |
 | 7 | Agent flavours | Build on the rules engine | Most agents are rule-shaped; decision models give business-owned, explainable logic; reasoning through the firm’s agent platform only for free text and wording | R0 spike; R3 | About 6 weeks (WP07, WP26, WP28) | Rules engine layer 1, decisions 10 and 11, model risk route |
 | 8 | Foundations, production readiness and adoption (added in review) | Plan and fund as work packages | Approvals, the server runtime, access, operations, scale-out and adoption decide whether a pilot can become a service | R0 to R3 | About 20 weeks across 16 packages, plus rollout waves | Code home (decision 12), platform onboarding, approvals |
 
-End to end that is about 24 weeks from mobilisation to the end of release 3, against 16 to 18 in the first draft. The difference is work the first draft left out (mobilisation, approvals, access, operations, scale-out and adoption), not slower building. Fifteen decisions are listed under Risks, dependencies and decisions; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication).
+End to end that is about 24 weeks from mobilisation to the end of release 3, against 16 to 18 in the first draft. The difference is work the first draft left out (mobilisation, approvals, access, operations, scale-out and adoption), not slower building. The building is split into 113 tasks, each given to the cheapest model that can do it safely ([Build breakdown and model handoffs](#build-breakdown-and-model-handoffs)). Sixteen decisions are listed under Risks, dependencies and decisions; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication).
 
 ## Starting point
 
@@ -27,7 +27,7 @@ Phases 1 and 3 are built, and their gates were approved on 19 December 2026, so 
 | --- | --- | --- | --- |
 | Phase 0: Jira template | PM Simplification 0.2.0 as code, with a generated admin build guide and a verifier that checks a sandbox’s exported configuration against it. Not yet built in a sandbox or signed off | lib/jira/ | The target manifest for discovery already exists, and the verifier is the comparison core to extend |
 | Phase 1: schema and DbSource | Built, reviewed and approved: core and sync schemas; synthetic data round-trips identically in CI | lib/db/ | PR #2 was closed in its favour. The raw schema arrives with packet 2.3; the app schema (approvals, audit, write queue, credentials, settings) is not built |
-| Phase 2: read sync and CSV import | Packet 2.1 built and reviewed (Jira fixtures, CSV row checkers). Packets 2.2 to 2.5 designed, waiting on a Jira sandbox, a service account and answers from the PTS owner | delivery/phase-2/, lib/sync/ | The critical path to live data |
+| Phase 2: read sync and CSV import | Packet 2.1 built and reviewed (Jira fixtures, CSV row checkers). Packets 2.2 to 2.5 designed. 2.2 to 2.4 can be built now on synthetic data; 2.5, the sandbox gate, waits on a Jira sandbox, a service account and answers from the PTS owner | delivery/phase-2/, lib/sync/ | The critical path to live data |
 | Phase 3: app reads the database | Built, reviewed and approved: the app builds from a Postgres snapshot; fresh data needs a new build | lib/data/, lib/db/source.ts | 15-minute freshness needs scheduled rebuilds or the server runtime (decision 15) |
 | Engine and rules | Rules R1 to R17 (R17 flags a relaxed governance mode on T3 and T4) with parameters in one file; the sync design adds data-quality checks DQ1 to DQ8 | lib/engine/, lib/config/thresholds.ts | Rules engine layer 1 starts from this file |
 | Governance | Controls G1 to G6 in code | lib/agents/governance.ts, lib/config/risk-tiers.ts | G2 to G6 stay in code; only G1’s ceiling becomes a setting |
@@ -68,8 +68,8 @@ The work runs as a mobilisation stage and three releases: 31 work packages and a
 | WP05 | Jira sandbox, service accounts and phase 0 sign-off: template 0.2.0 built in a sandbox, verifier passes, Jira admin signs; sync and discovery accounts issued | R0 | Must | 1 | None | Jira admin |
 | WP06 | Governance and baseline: sponsor, steering, RACI, decision log, rule owners named; baseline measures taken | R0 | Must | 1.5 | None | Product owner |
 | WP07 | Agent platform interface spike: interface, data classification limits, cost model | R0 | Should | 0.5 | An agent platform contact | Opus orchestrator |
-| WP08 | Estate discovery scanner and pilot selection (section 6) | R1 | Must | 3 | WP05 | Opus design, Sonnet build |
-| WP09 | Phase 2 completion: Jira client, normaliser and sync, CSV importer, sandbox gate (packets 2.2 to 2.5) | R1 | Must | 2.5 | WP05, WP10 | Agent delivery team |
+| WP08 | Estate discovery scanner and pilot selection (section 6) | R1 | Must | 3 | WP05, and the Jira client from WP09 | Agent delivery team |
+| WP09 | Phase 2 completion: Jira client, normaliser and sync, CSV importer, sandbox gate (packets 2.2 to 2.5) | R1 | Must | 2.5 | None for packets 2.2 to 2.4; WP05 and WP10 for the sandbox gate (2.5) | Agent delivery team |
 | WP10 | PTS onboarding: the owner’s answers, a first real extract, the importer run on it | R1 | Must | 0.5 | The PTS owner | Product owner |
 | WP11 | Missing values and work products: screens show missing data honestly; work products sourced as decision 14 sets | R1 | Must | 1 | Decision 14 | Agent delivery team |
 | WP12 | Live sync (phase 4) with a run lock and scheduled refresh | R1 | Must | 1 | WP09, decision 15 | Agent delivery team |
@@ -95,6 +95,8 @@ The work runs as a mobilisation stage and three releases: 31 work packages and a
 
 Priorities are for the 24-week horizon: Must packages make the pilot safe and credible, Should packages make it a platform, and Could packages wait for evidence. The Neo4j projection stays outside the horizon until a section 5 trigger is met. Four decisions are needed now: 12 (code home), 9 (discovery account), 14 (work products) and 1 (Jira authentication, before real projects are read).
 
+The tasks inside each package, and the model that builds each one, are in [Build breakdown and model handoffs](#build-breakdown-and-model-handoffs).
+
 ### Team and capacity
 
 | Role | Time needed | Releases |
@@ -102,7 +104,7 @@ Priorities are for the 24-week horizon: Must packages make the pilot safe and cr
 | Sponsor (MD or director) | Release gates and a fortnightly steering slot | All |
 | Product owner | About 2 days a week | All |
 | Accountable engineering lead, a named person in the firm | 2 to 3 days a week; approves every merge | All |
-| Agent delivery team (Opus orchestrator and reviewers, Sonnet builders) | Up to three parallel build streams | All |
+| Agent delivery team (Opus orchestrator, reviewers and sensitive builds; Sonnet builders and test engineers; Fable for the highest-stakes designs and reviews) | Up to three parallel build streams | All |
 | Jira admin | About 2 days a week in R0 and R1, then on call | R0, R1, R3 |
 | Platform engineer | About 1 day a week, more during onboarding | R0 to R2 |
 | PTS owner | Answers, then a regular extract | R1 onward |
@@ -386,7 +388,7 @@ Effort: option A (the graph view and API, WP29) about 1.5 weeks once Jira data i
 
 ## 6. Jira estate discovery and template gap analysis
 
-Build a read-only scanner that fingerprints every project’s configuration, groups the projects that share one, and scores each group against the target template. Projects share schemes, so the effort is sized by distinct configurations, not by the thousands of projects. Much of the comparison core already exists: lib/jira/template.ts holds template 0.2.0 as code, and lib/jira/verify.ts checks one site’s exported configuration against it offline. The scanner needs only read access, so it starts as soon as its discovery account exists (decision 9), in R0 if possible: its results pick the pilots and size the template rollout.
+Build a read-only scanner that fingerprints every project’s configuration, groups the projects that share one, and scores each group against the target template. Projects share schemes, so the effort is sized by distinct configurations, not by the thousands of projects. Much of the comparison core already exists: lib/jira/template.ts holds template 0.2.0 as code, and lib/jira/verify.ts checks one site’s exported configuration against it offline. The scanner needs only read access, so it starts as soon as its discovery account exists (decision 9) and the Jira client from packet 2.2 is built, in R0 if possible: its results pick the pilots and size the template rollout.
 
 ```mermaid
 flowchart TB
@@ -663,6 +665,7 @@ A pilot proves the numbers are right; adoption proves they are worth having. Mea
 | --- | --- | --- | --- | --- |
 | Release go or no-go | Product owner | Sponsor | Engineering lead, InfoSec, pilot users | Steering group |
 | Merge to the main branch | Agent delivery team | Accountable engineer | Opus reviewer | Product owner |
+| Moving a task to a cheaper model than planned | Opus orchestrator | Accountable engineer | Opus reviewer | Product owner |
 | Rule change | Rule owner | Rule approver | Product owner; model risk for decision models | Affected project leads |
 | Template change | Jira admin | Product owner | Discovery results, PM Simplification leads | Project leads |
 | Data access mapping | Engineering lead | Data owner | InfoSec | Pilot users |
@@ -672,9 +675,239 @@ A pilot proves the numbers are right; adoption proves they are worth having. Mea
 
 Steering meets fortnightly. Decisions are logged in the repository’s delivery folder beside the gate packs, so the record of why travels with the code.
 
+## Build breakdown and model handoffs
+
+Each work package with a build in it is split below into tasks small enough for one agent, and each task goes to the cheapest model that can do it safely. Sonnet 5.5 builds most of the product. Opus 5.5 runs the delivery, reviews, and builds the parts where a mistake is costly or hard to spot. Fable 5.2 takes the few designs that everything after them rests on. There are 113 tasks: 5 for Fable, 20 for Opus and 88 for Sonnet.
+
+Haiku is not used, as the [data model spec](Delivery%20Intelligence%20%E2%80%94%20Jira%20Cloud%20Data%20Model%20Spec.md) and the phase 2 plan already say. Fable is new, and is used only where it is available (decision 16).
+
+### Which model gets which task
+
+| Model | Gets a task when | Never gets | List price per million tokens, input / output |
+| --- | --- | --- | --- |
+| Sonnet 5.5 (`claude-sonnet-5-5`) | The design is fixed: most builds, all test writing, and all repeated or fully specified work | Building credential handling, access rules, approval checks, or writes to a real Jira project | $2.00 / $10.00 |
+| Opus 5.5 (`claude-opus-5-5`) | The design is still open, or a mistake would expose data, weaken a control or write wrongly to Jira. Also every work packet and most reviews | Its own work to review | $4.00 / $20.00 |
+| Fable 5.2 (`claude-fable-5-2`) | A wrong design would undermine several later packages and be hard to detect: the threat model, server trust, data access, write-back safety and the agent platform’s data boundary | Routine builds | $8.00 / $40.00 |
+
+Fable also reviews what Opus builds in the sensitive areas (09.4, 13.1, 17.3, 18.5, 20.4, 25.2, 25.4 and 28.4) and gives each release a final review before its gate. Opus reviews what Fable designs. That way a different model checks every sensitive piece.
+
+**If Fable is not available,** Opus takes its tasks and a separate Opus instance reviews them. Nothing else changes. Anthropic requires 30-day data retention for Fable, so InfoSec must agree to that before it sees any of the firm’s code (WP03).
+
+For example, a build that reads 500,000 tokens and writes 50,000 costs about $1.50 on Sonnet, $3.00 on Opus and $6.00 on Fable, before caching. These are [list prices](https://platform.claude.com/docs/en/about-claude/pricing) on 19 December 2026 with made-up token counts, so replace them with measured figures once the first packets are done.
+
+Cheaper models lower the cost, not the calendar. Reviews, merges and approvals still set the pace, so the release dates and the effort figures in the book of work stay as they are.
+
+### How a handoff works
+
+```mermaid
+flowchart LR
+  O["Opus orchestrator<br/>Writes the packet,<br/>picks the model"] --> S["Sonnet builder"]
+  O --> P["Opus builder<br/>Sensitive parts"]
+  O --> F["Fable designer<br/>Highest-stakes designs"]
+  S --> C["Tests and checks<br/>Added by a separate Sonnet,<br/>run by the orchestrator"]
+  P --> C
+  F --> R
+  C -->|pass| R["Reviewer<br/>Opus, or Fable for<br/>sensitive Opus builds"]
+  C -->|fail| O
+  R -->|"sent back once"| S
+  R -->|"sent back twice"| O
+  R -->|pass| E["Accountable engineer<br/>Approves the merge"]
+```
+
+The spec’s handoff files and rules still apply. These are added:
+
+1. **Packets for fully specified work are self-contained.** Each one names the files to read, the files it may change, the example to copy, the exact commands that must pass, and when to stop and ask. A missing answer is a reason to stop, not to guess.
+2. **The builder does not mark its own work.** A separate Sonnet instance writes or extends the tests, and a reviewer that did not build the work reads it.
+3. **The orchestrator runs the checks itself.** A builder’s report that they passed is not evidence.
+4. **Work sent back twice moves up.** A Sonnet task returned twice goes back to the orchestrator, which replans it or gives it to Opus. An Opus task returned twice goes to Fable, if available.
+5. **Set the pattern, then repeat it.** Where several screens or sections look alike, one task builds the first and later tasks copy it.
+6. **Small tasks can share an agent.** Tasks in one packet with the same model can go to one builder, which saves reading the same files twice.
+7. **Work moves up a model freely, but down only by agreement.** Moving a task to a cheaper model than this plan names needs the accountable engineer’s approval.
+8. **Model ids are pinned** in the orchestrator’s configuration, so a change of model is a reviewed commit.
+
+The spec keeps the schema and the normaliser for Opus. The phase 2 packets already refine that, and this plan follows them: Opus fixes the decisions and writes the cases, Sonnet builds to them, and Opus reviews the result. Credentials, access rules, approval checks and the code that writes to real Jira projects are never built by Sonnet. One task moves from the spec’s Opus list to Sonnet: the container configuration (02.1), because the platform engineer checks and deploys it.
+
+### What can start now
+
+Packets 2.2 to 2.4 use synthetic data only, so they need neither the sandbox nor the PTS answers. Only the sandbox gate (packet 2.5) does. Estate discovery also needs the Jira client from packet 2.2, so building the client early helps both.
+
+| Step | Tasks, up to three at a time | Model |
+| --- | --- | --- |
+| 1 | 09.1: update packet 2.2 for both sign-in methods | Opus |
+| 2 | 09.2 site configuration, 09.3 Jira client and 09.5 field resolver, as one build | Sonnet |
+| 2 | 09.6 database changes | Sonnet |
+| 2 | 09.11 CSV parser and 03.2 component and licence list, as one build | Sonnet |
+| 3 | 09.4 sign-in to Jira | Opus |
+| 3 | 09.7 normaliser tests, then 09.8 normaliser by a different instance | Sonnet |
+| 3 | 09.12 portfolio importer | Sonnet |
+| 4 | 09.9 database writer and sync run, then 09.10 commands | Sonnet |
+
+### R0 Mobilise: tasks
+
+Most of R0 is done by people. Agents prepare drafts and evidence; they do not approve anything.
+
+| Task | What it delivers | Built by | Needs | Done when |
+| --- | --- | --- | --- | --- |
+| 01.1 | A scan of the repository and its history for secrets, personal data and real names, before the code moves | Sonnet | None | The engineering lead has reviewed every finding |
+| 01.2 | A pull request template that links the packet and review, and updated code owners | Sonnet | Decision 12 | A test pull request shows the template and asks the right people for review |
+| 02.1 | Container and deployment configuration for the internal platform | Sonnet, to an Opus design | Platform requirements | The platform engineer deploys it to dev and the app opens |
+| 02.2 | A reference of every environment variable, by environment | Sonnet | 02.1 | A script finds no variable in the code that the reference leaves out |
+| 03.1 | Draft threat model and data-flow description for InfoSec | Fable | None | InfoSec accepts it as the basis for review |
+| 03.2 | A list of open-source components and licences, generated from the lockfile | Sonnet | None | The component count matches the lockfile and no licence is blank |
+| 04.1 | An inventory of the rules, data-quality checks and agents for model risk, each linked to its code | Sonnet | None | It lists R1 to R17, DQ1 to DQ8 and all nine agents |
+| 05.1 | Template 0.3.0 with the Work Product issue type | Opus | Decision 14 | Template tests pass and the Jira admin agrees the change |
+| 05.2 | Template tests, labels and build guide updated for 0.3.0 | Sonnet | 05.1 | The guide regenerates and the verifier passes on the sandbox export |
+| 06.1 | Templates for the decision log, the responsibilities table and the baseline timing sheet | Sonnet | None | The product owner can fill them in without asking what a field means |
+| 07.1 | Agent platform spike: one throwaway call and a note on the interface, data limits and cost | Opus | The platform team’s contact | Decision 11 can be taken from the note |
+
+### R1 Read-only pilot: tasks
+
+| Task | What it delivers | Built by | Needs | Done when |
+| --- | --- | --- | --- | --- |
+| **WP08** | **Estate discovery** | | | |
+| 08.1 | Design: the estate schema, fingerprint rules and project classes, each with test cases | Opus | None | Every class has at least one case on each side of its boundary |
+| 08.2 | Estate tables and migration | Sonnet | 08.1 | The migration applies to a fresh database and regenerating it changes nothing |
+| 08.3 | A synthetic estate: sample projects for every variant in the design | Sonnet | 08.1 | A shape test passes and every variant is present |
+| 08.4 | The crawler: projects, schemes and usage counts, with caching and a request budget | Sonnet | 08.2, 09.3, 09.4 | Each shared scheme is fetched once, and only read endpoints are called |
+| 08.5 | Fingerprints and grouping | Sonnet | 08.2, 08.3 | The same configuration in a different order gives the same fingerprint |
+| 08.6 | The template verifier extended to score and class each group | Sonnet | 08.1, 08.5 | All the design’s cases pass, and the existing verifier tests are unchanged |
+| 08.7 | Suggested field and status maps | Sonnet | 08.6 | Near-misses get a suggestion, and nothing applies without approval |
+| 08.8 | The estate discovery screen (mockup 05) | Sonnet | 08.6 | It matches the mockup, using the app’s own components and theme |
+| 08.9 | CSV exports of gaps and the fix backlog | Sonnet | 08.6 | The export matches an expected file exactly |
+| 08.10 | The command that runs a scan, with its help text | Sonnet | 08.4, 08.6 | It behaves like the other sync commands and refuses a token as an argument |
+| **WP09** | **Phase 2 completion** (packets 2.2 to 2.5) | | | |
+| 09.1 | Packet 2.2 updated to cover an API token and client credentials | Opus | None; it covers both options in decision 1 | It adds the token endpoint to the allowed calls, and leak tests for both methods |
+| 09.2 | Site configuration without secrets, and the new lines in `.env.example` | Sonnet | 09.1 | Field names come from the template, and no site-specific value is committed |
+| 09.3 | The Jira client: paging, one request at a time, retries, rate limits and errors | Sonnet | 09.1 | Every behaviour in packet 2.2 has a passing test with no network |
+| 09.4 | Sign-in to Jira: reading credentials, fetching and refreshing tokens | Opus | 09.1, 09.3 | No token appears in any error, log line or serialised object |
+| 09.5 | Field resolver: Jira field names to field ids | Sonnet | 09.2 | Passes on both sample sites, and on missing, near-miss and duplicate names |
+| 09.6 | Migration 0001 and the matching changes to `DbSource` | Sonnet | Packet 2.3 | The phase 1 contract test passes unchanged |
+| 09.7 | Tests for every normaliser case, N01 to N82, written before the normaliser | Sonnet | Packet 2.3 | Each case has a test named by its id, and each fails for the right reason |
+| 09.8 | The normaliser, built by a different Sonnet instance from 09.7 | Sonnet | 09.6, 09.7 | Every case passes; two returned reviews send it to Opus |
+| 09.9 | The database writer and the sync run | Sonnet | 09.4, 09.5, 09.8 | Running it twice changes nothing, and a failed run leaves the last good data |
+| 09.10 | The `sync:jira` and `import:portfolio` commands | Sonnet | 09.9, 09.12 | The printed summary matches the expected text for each sample run |
+| 09.11 | The CSV parser | Sonnet | Packet 2.4 | All the parser tests listed in packet 2.4 pass |
+| 09.12 | The portfolio feed and importer | Sonnet | 09.6, 09.11 | Each sample extract gives the result in packet 2.4’s table |
+| 09.13 | The sandbox seed script and expected results. It writes to the sandbox only, and only a person runs it | Sonnet | 09.9 | The reviewer has read every line that writes, and a dry run needs no network |
+| **WP11** | **Missing values and work products** | | | |
+| 11.1 | Design: what each screen, measure and rule does when a value is missing | Opus | None | Every nullable field has a stated rule |
+| 11.2 | Types, `DbSource` and the engine accept missing values | Sonnet | 09.6, 11.1 | A sparse sample book computes, and results for the full book are unchanged |
+| 11.3 | The “not recorded” display, and the first two screens | Sonnet | 11.2 | The sparse book shows no blank, “null” or “NaN” on either screen |
+| 11.4 | The same display on the remaining screens and slides | Sonnet | 11.3 | The same check passes on every route |
+| 11.5 | Work products read from Jira | Sonnet, to Opus cases | 05.1, 09.8 | Readiness for a sample deliverable matches its expected result |
+| **WP12** | **Live sync** | | | |
+| 12.1 | The run lock for each project and feed | Sonnet, to Opus cases | 09.9 | Two runs started together never overlap, and a crashed run releases its lock |
+| 12.2 | Scheduled sync and the nightly reconcile | Sonnet | 12.1 | Deleted issues are marked as deleted, and come back if restored |
+| 12.3 | Freshness and “stale” labels | Sonnet | 12.2 | Labels change at exactly 15 minutes in a test with a fixed clock |
+| **WP13 to WP15** | **Pilot access, hosting and acceptance** | | | |
+| 13.1 | Issues with a Jira security level left out when data is loaded | Opus | 09.8 | A restricted sample issue appears in no table, total or log |
+| 14.1 | Scheduled build and publish, which keeps the last good build on failure | Sonnet | 02.1, 12.2 | A forced failure leaves the previous build live and raises an alert |
+| 15.1 | A script comparing counts and sampled fields with Jira and the PTS | Sonnet | 09.9, 09.12 | It finds every difference planted in the sample data |
+| 15.2 | The acceptance sheet for pilot users, filled from that script’s output | Sonnet | 15.1 | The sheet’s figures match the script’s output exactly |
+
+### R2 Managed platform: tasks
+
+| Task | What it delivers | Built by | Needs | Done when |
+| --- | --- | --- | --- | --- |
+| **WP16** | **Server runtime and sign-in** | | | |
+| 16.1 | Design: routes, caching, sessions and what the server trusts | Fable | Decision 15 | InfoSec’s comments on 03.1 are answered |
+| 16.2 | Static export removed; pages load data on request | Sonnet | 16.1 | All the browser tests pass in both data modes |
+| 16.3 | Sign-in through the firm’s identity provider, with app roles from groups | Opus | 16.1, decision 7 | Expired, forged and wrong-role sessions are all refused |
+| 16.4 | Server routes for the app’s actions, which run the existing governance checks on the server | Sonnet | 16.3, 17.2 | Every governance test also passes when the route is called directly |
+| 16.5 | Existing browser tests moved to a signed-in helper | Sonnet | 16.3 | The same number of tests run, with no assertion removed |
+| **WP17** | **App schema** | | | |
+| 17.1 | Design: approvals, append-only audit, write queue, settings and rule versions | Opus | 16.1 | Every later package’s table is covered |
+| 17.2 | Migrations and types for that design | Sonnet | 17.1 | The app’s database role cannot update or delete an audit row |
+| 17.3 | Credential encryption, taken from the tested pt-scheduler helper | Opus | 17.1 | Tampered, wrong-key and wrong-purpose values are all refused |
+| 17.4 | The spec’s database section brought in line with the code | Sonnet | 17.2 | A script finds no table or column that differs between the two |
+| **WP18** | **Settings** | | | |
+| 18.1 | The settings service: typed values, validation, versions, reasons and audit | Sonnet, to an Opus design | 17.2 | An invalid change is refused, and a valid one is audited |
+| 18.2 | Scope rules: what is in, what is out and why | Sonnet, to Opus cases | 18.1, decision 5 | Every case passes, and each answer names the setting that decided it |
+| 18.3 | Today’s configuration files moved to typed defaults | Sonnet | 18.1 | A comparison shows every value unchanged |
+| 18.4 | The settings area and its Scope tab (mockup 03); sets the pattern | Sonnet | 18.1, 18.2 | It matches the mockup, and only the right roles can save |
+| 18.5 | Connections: saving, testing and expiry of credentials | Opus | 17.3, 18.1 | A saved credential never returns to the browser |
+| 18.6 | Organisation, Pods and Terminology sections, copying 18.4 | Sonnet | 18.4 | Each passes the same test set as the Scope tab |
+| 18.7 | People and roles, and Agents sections | Sonnet, to Opus cases | 18.4 | Nobody can raise their own role, or an agent’s limit above the maximum set in code |
+| 18.8 | The account menu by role (mockup 02) | Sonnet | 16.3 | Each role sees exactly the links listed for it |
+| 18.9 | Settings export, import and drift report | Sonnet | 18.1 | A changed bundle is refused, and no secret is exported |
+| 18.10 | Read-only audit and data health views | Sonnet | 18.4 | Filters and paging pass the prepared tests |
+| **WP19** | **Data access** | | | |
+| 19.1 | The access model and the database’s row-level security rules | Fable | 16.3, decision 13 | A query with no user context returns nothing |
+| 19.2 | Reading Jira permission schemes, the mapping job and the nightly sample check | Sonnet, to Opus cases | 08.4, 19.1 | An unmapped project stays restricted |
+| 19.3 | Leak tests for every table, route, total and export | Sonnet | 19.1 | The suite fails if a new table or route has no leak test |
+| 19.4 | The Data access tab and the “who can see what” report | Sonnet | 18.4, 19.2 | The report agrees with what the database allows |
+| **WP20** | **Rules engine, layer 1** | | | |
+| 20.1 | Design: the rule registry, parameter limits, precedence, and the one-way limit on agent autonomy | Opus | 17.1, decision 4 | G2 to G6 cannot be expressed as settings |
+| 20.2 | Registry entries for R1 to R17 and DQ1 to DQ8 | Sonnet | 20.1 | Every rule appears once, and its defaults equal today’s values |
+| 20.3 | The engine reads active rule versions and stamps them on findings | Sonnet | 20.2 | With default settings, every finding matches today’s |
+| 20.4 | Approve, publish and roll back, with the second-person check | Opus | 20.1, 16.4 | An author cannot approve their own change by any route |
+| 20.5 | The impact preview | Sonnet | 20.3 | Planted changes appear as added, removed or changed |
+| 20.6 | The rules screen (mockup 04) | Sonnet | 20.4, 20.5, 18.4 | It matches the mockup and passes the approval tests |
+| 20.7 | Rule catalogue pages, generated from the registry | Sonnet | 20.2 | There is one page per rule, and no text is typed by hand |
+| **WP21** | **Front door** | | | |
+| 21.1 | The home page and its “Waiting on me” panel (mockup 01) | Sonnet | 16.3, 19.1 | Each role sees only its own items |
+| 21.2 | The headline, freshness, admin status and environment panels | Sonnet | 21.1 | Figures equal those on the screens they link to |
+| 21.3 | Getting started, what’s new and how-to pages | Sonnet | 21.1 | All links work, and the product owner approves the text |
+| **WP22** | **Operations** | | | |
+| 22.1 | Monitoring, alerts and their limits | Sonnet | 12.2, 16.2 | Each listed failure, when forced, raises its alert |
+| 22.2 | Runbooks | Sonnet | 22.1 | Someone who did not write it can follow each one |
+| 22.3 | Scripts for the restore rehearsal | Sonnet | 17.2 | The platform engineer restores a copy, and row counts match |
+| **WP23** | **Pipeline** | | | |
+| 23.1 | Browser tests in the pipeline | Sonnet | WP01 | The whole suite runs on every pull request, in both data modes |
+| 23.2 | Dependency, licence, secret and code scans | Sonnet | WP01 | A planted example of each problem blocks a test pull request |
+| **WP24** | **Scale** | | | |
+| 24.1 | Design: the engine on the server, stored results and when they refresh | Opus | 16.1 | It states what a viewer sees while results are being recalculated |
+| 24.2 | The engine runs after each sync and stores its results | Sonnet | 24.1 | Stored results equal those the browser computes today |
+| 24.3 | Loading by function, programme and project, with paging | Sonnet | 24.2, 19.1 | No page loads the whole portfolio |
+| 24.4 | A synthetic data generator at target volume | Sonnet | 24.1 | The same seed gives the same data, at the volumes discovery found |
+| 24.5 | Performance tests against the service targets | Sonnet | 24.3, 24.4 | Page times meet the proposed targets |
+
+### R3 Governed automation: tasks
+
+| Task | What it delivers | Built by | Needs | Done when |
+| --- | --- | --- | --- | --- |
+| **WP25** | **Write-back** | | | |
+| 25.1 | Design: the allow-list, repeat protection, stop switches and reversal | Fable | 17.1 | Each safeguard under Production readiness maps to a test |
+| 25.2 | The write executor: approval check, limits and stop switches | Opus | 25.1 | Nothing is written without an approval, except an agent-run comment |
+| 25.3 | One mapping for each approved kind of write | Sonnet | 25.2 | Each matches its expected request exactly |
+| 25.4 | Dry run, then reversal of a whole run | Opus | 25.2 | A reversed sandbox run leaves every field as it was |
+| 25.5 | The write-back queue screen (mockup 06) | Sonnet | 25.2, 18.4 | It matches the mockup and passes the approval tests |
+| 25.6 | Sync ignores the app’s own changes when raising findings | Sonnet | 25.2 | A write followed by a sync raises nothing new |
+| **WP26** | **Decision service** | | | |
+| 26.1 | Design: the DecisionService interface and its trace | Opus | Decision 10 | The same interface fits both a local engine and the firm’s platform |
+| 26.2 | The local engine behind that interface | Sonnet | 26.1, decision 3 | Every result names the table rows that fired |
+| 26.3 | Test cases taken from how the two scripted agents behave today | Sonnet | 26.1 | Re-running the scripted agents reproduces every case |
+| 26.4 | The control evidence and release readiness agents as decision models | Sonnet | 26.2, 26.3 | Every case gives the same answer as before |
+| **WP27** | **Rules engine, layer 2** | | | |
+| 27.1 | Decision tables for RAG, readiness and which rules apply | Opus | 26.2 | The rule owner can read each table and agrees with it |
+| 27.2 | The engine uses the tables | Sonnet | 27.1 | Results match today’s on the whole synthetic book |
+| 27.3 | The table editing screen | Sonnet | 27.2, 20.6 | Changes follow the same approval steps as layer 1 |
+| **WP28** | **Agent platform** | | | |
+| 28.1 | The gateway’s data boundary: which fields may be sent | Fable | 07.1, WP04 | A field that is not on the list never leaves the app, and the drop is logged |
+| 28.2 | The gateway client: timeouts, size limits and fallback | Sonnet | 28.1 | With the platform off, every agent still answers and says it used the fallback |
+| 28.3 | Read-only tools for the agent platform | Sonnet | 28.1, 19.1 | The leak tests pass through the tools too |
+| 28.4 | The “propose a change” tool | Opus | 28.3 | A proposal only ever reaches the approval queue |
+| 28.5 | The evaluation harness and draft cases | Sonnet | 28.2 | A person has confirmed each expected result, and a worse prompt fails the run |
+| **WP29** | **Graph view** | | | |
+| 29.1 | Design: node and edge types, and how restricted projects appear | Opus | 19.1 | Every edge type maps to a table in `core` |
+| 29.2 | The edge view and the graph API, with depth and size limits | Sonnet | 29.1 | The leak tests pass, and a loop in the data does not hang it |
+| 29.3 | The impact view on the deliverable screen | Sonnet | 29.2 | A planted slip shows every milestone it affects |
+
+### Adoption and rollout: tasks
+
+| Task | What it delivers | Built by | Needs | Done when |
+| --- | --- | --- | --- | --- |
+| 30.1 | Training guides by role, and the admin guide | Sonnet | WP18, WP21 | One person in each role completes the walkthrough unaided |
+| 30.2 | Release notes drafted from merged pull requests | Sonnet | Each release | Every entry links to its pull request, and the product owner approves it |
+| 31.1 | Onboarding files for each rollout wave, made from the approved maps | Sonnet | 08.7, 18.9 | The files pass validation; a person applies them |
+
+### Packages with no build handoff
+
+People do the substance of WP04 (model risk), WP05 (building and signing off the sandbox), WP06 (governance and baseline), WP10 (PTS onboarding), the pilot group in WP13, acceptance in WP15 and wave selection in WP31. Agents only prepare the material listed above.
+
 ## Risks, dependencies and decisions
 
-Fifteen decisions shape the work, each needed by the point shown; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication). The highest-rated risks are approval lead times, code ownership, permission leakage, pilot credibility on real data, and how widely the templates vary. Ratings combine likelihood and impact: High needs action now, Medium is reviewed at each steering meeting, and Low is accepted with its mitigation.
+Sixteen decisions shape the work, each needed by the point shown; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication). The highest-rated risks are approval lead times, code ownership, permission leakage, pilot credibility on real data, and how widely the templates vary. Ratings combine likelihood and impact: High needs action now, Medium is reviewed at each steering meeting, and Low is accepted with its mitigation.
 
 ### Decisions needed
 
@@ -695,6 +928,7 @@ Fifteen decisions shape the work, each needed by the point shown; four are neede
 | 13 | Data access model | One pilot group cleared for everything; groups mirrored from Jira permission schemes with row-level security; a live check against Jira on every request | Pilot group for R1; mirrored groups with row-level security from R2; live checks only as a nightly sample | R1 (WP13); R2 (WP19) |
 | 14 | Where work products come from (phase 2’s open decision 6) | A Work Product issue type under the Tech Deliverable; a field on the Tech Deliverable; records kept in the app | An issue type at story level under the Tech Deliverable, like Evidence, added as template 0.3.0 before the sandbox build and linking to the document where it lives. A field cannot hold an owner and status per product, and app records would wait for the server in R2 | Now, before the sandbox build (WP05) |
 | 15 | Server runtime timing | Static build refreshed on a schedule for the pilot, server in R2; bring the server into R1 | Static build for the pilot only, behind whole-site access for the pilot group. Bring the server forward if the platform can host it by week 6, and skip the scheduled rebuilds | R1 (WP14) |
+| 16 | Which models build and review | Sonnet and Opus only; add Haiku for fully specified tasks; add Fable for the highest-stakes work | **Decided by the product owner on 19 December 2026:** Sonnet, Opus, and Fable where it is available. No Haiku | Decided. Still open: InfoSec’s agreement to Fable’s 30-day data retention, before it sees the firm’s code |
 
 ### Risks
 
@@ -718,6 +952,7 @@ Fifteen decisions shape the work, each needed by the point shown; four are neede
 | Write-back creates notification noise or loops | Medium | Teams ask for it to be switched off | Dry run first, kill switch, own-change filter, notification control, per-project switch-on (Production readiness) |
 | Credential leak or expiry | Medium | Data exposure or outage | Encryption in the app, platform secret store, expiry alerts, short-lived tokens |
 | The product owner and the accountable engineer are single points of failure | Medium | Pace drops when either is away | A deputy for each; delivery records in the repository so work can be picked up |
+| A builder’s mistake passes its checks | Medium | A defect reaches the pilot, or rework wipes out the saving from a cheaper model | Tests from a separate instance; an independent review of every packet, by a different model for sensitive work; work sent back twice moves up a model |
 | Settings sprawl makes the product hard to run | Low | Misconfiguration; slow onboarding | Defaults in code, only settings with a named owner, settings bundles promoted between environments |
 | The corporate decision platform uses a different format from JDM | Low | Conversion work | Small tabular models with test cases, behind the DecisionService interface |
 | A control is made configurable by mistake | Low | Control weakness raised by audit | Governance G2 to G6 stay in code; a test fails if a governance rule appears in settings |
@@ -735,6 +970,7 @@ Fifteen decisions shape the work, each needed by the point shown; four are neede
 - The app registered in the firm’s identity provider, with groups for app roles and data access (registered in R0, used in R2).
 - InfoSec, data protection and model risk reviews booked (R0 to R2).
 - A rule owner and a rule approver named for the first rule pack (R2).
+- The firm’s approved coding tools offering Sonnet and Opus once the code moves (WP01). Fable is optional: where it is missing, Opus takes its tasks.
 - A contact in the agent platform team and the platform’s interface for calling agents and registering tools (spike in R0, build in R3).
 - Later: whether the firm hosts or licenses Neo4j Enterprise.
 
@@ -750,6 +986,7 @@ Reviewed on 19 December 2026 against the repository’s main branch at commit 1d
 | Decisions, risks, dependencies | Decisions 12 to 15 added (code home, data access, work products, server timing); risks rated and widened from 12 to 22; dependencies re-baselined | Findings from the repository and the controls work |
 | Sections 1 to 7 | Jira: run lock, remaining effort. Rules: R17, change classes, precedence. Settings: a data access section, secrets wording. Graph: restricted nodes. Discovery: reuses the verifier, reads team-managed projects one by one, 3 weeks. Agents: data boundary, evaluation harness, agent platform spike, model risk classification | The detail behind the rows above |
 | Timeline | About 16 to 18 weeks became about 24 | Work the first draft left out, not slower building |
+| Build breakdown (added after the review) | 113 build tasks with a model, dependencies and a finishing check for each; handoff rules; Fable added and Haiku ruled out (decision 16). WP08 and WP09 dependencies corrected: packets 2.2 to 2.4 do not need the sandbox, and discovery needs the Jira client | To give each task to the cheapest model that can do it safely, and to show what can start now |
 | Still open | The spec’s database section still describes the closed PR #2 schema; WP17 re-baselines it to main | Outside this plan; flagged so it is not missed |
 
 ## Sources
@@ -763,6 +1000,7 @@ Code read on 19 December 2026:
 
 Vendor documentation:
 
+- Anthropic: [Model pricing](https://platform.claude.com/docs/en/about-claude/pricing)
 - Atlassian: [Run JQL search with the Jira Cloud REST API](https://confluence.atlassian.com/jirakb/run-jql-search-query-using-jira-cloud-rest-api-1289424308.html), [RFC-61 enhanced search](https://community.developer.atlassian.com/t/rfc-61-evolving-search-capabilities-addressing-scalability-with-a-new-enhanced-search-api/83027), [Jira rate limiting](https://developer.atlassian.com/cloud/jira/platform/rate-limiting), [Evolving API rate limits](https://www.atlassian.com/blog/development/evolving-api-rate-limits), [OAuth 2.0 credentials for service accounts](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/), [Manage API tokens](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/), [Webhooks API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-webhooks), [OAuth 2.0 (3LO) apps](https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/)
 - GoRules: [Node.js SDK](https://docs.gorules.io/developers/sdks/nodejs), [ZEN engine](https://github.com/gorules/zen-go)
 - Apache AGE: [Overview](https://age.apache.org/overview/), [Releases](https://age.incubator.apache.org/download)
