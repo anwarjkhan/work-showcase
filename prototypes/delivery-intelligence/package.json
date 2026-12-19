@@ -18,6 +18,7 @@
     "e2e:db": "node scripts/e2e-db.mjs",
     "snapshot": "node scripts/snapshot.mjs",
     "slides": "node scripts/slides.mjs",
+    "licences": "node scripts/licences.mjs",
     "jira:template": "node scripts/jira-template.mjs",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
