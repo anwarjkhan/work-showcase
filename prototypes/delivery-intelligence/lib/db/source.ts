@@ -63,7 +63,11 @@ export class DbSource implements DataSource {
   readonly id = 'db';
   readonly label = 'Postgres';
 
-  constructor(private readonly db: Database) {}
+  private readonly db: Database;
+
+  constructor(db: Database) {
+    this.db = db;
+  }
 
   async load(): Promise<PortfolioData> {
     // One snapshot of the database for all the selects.
