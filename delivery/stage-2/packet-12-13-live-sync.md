@@ -93,7 +93,8 @@
 5. The label is in the top bar on every screen: "Jira, 4 min ago" or "Jira, stale: 27 min old". It is words plus an icon, never colour alone, and a change to stale is announced to screen readers once.
 6. An open page changes its label at the moment of the limit, without a reload.
 7. A source that never loaded says "not loaded". A failed newer run adds "last sync failed".
-8. Sample data keeps its "Sample data" mark and is never called stale.
+8. When the last good run left records out, the label adds "n records could not be read" and opens the list of issue keys and reasons. Missing records must not look like a clean load.
+9. Sample data keeps its "Sample data" mark and is never called stale.
 
 | Id | Given | Expect |
 |---|---|---|
@@ -105,6 +106,7 @@
 | F06 | A failed run after a good one 3 minutes ago | Fresh, with "last sync failed" |
 | F07 | No successful run | "Not loaded" |
 | F08 | Sample book | No stale label; every existing screen unchanged |
+| F10 | A good run with 3 errors | "3 records could not be read", and the list names them |
 | F09 | `as of` 5 minutes in the future | "Clock problem" |
 
 ## 5. Issues with a Jira security level (13.1)
