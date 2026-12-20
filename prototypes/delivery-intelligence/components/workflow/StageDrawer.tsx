@@ -27,7 +27,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
       <div className="flex flex-col gap-5 text-[13px]">
         <p className="text-fg-muted">{def.summary}</p>
 
-        <section className="flex flex-col gap-2">
+        <section data-testid="stage-drawer-work-products" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">Work products</h3>
           <div className="flex flex-wrap gap-1.5">
             {def.workProducts.map((wp) => (
@@ -36,7 +36,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
           </div>
         </section>
 
-        <section className="flex flex-col gap-2">
+        <section data-testid="stage-drawer-agent-assists" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">Agent assists</h3>
           {stage.agentId ? (
             <div className="flex flex-col gap-1.5">
@@ -62,7 +62,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
           )}
         </section>
 
-        <section className="flex flex-col gap-2">
+        <section data-testid="stage-drawer-core-four" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">The Core Four review</h3>
           <ul className="flex flex-col gap-3">
             {stage.reviews.map((r) => {
@@ -91,7 +91,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
           </ul>
         </section>
 
-        <section className="flex flex-col gap-2">
+        <section data-testid="stage-drawer-evidence" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">Evidence recorded</h3>
           <ul className="flex flex-col gap-2">
             {stage.evidence.map((e) => (
@@ -116,7 +116,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
         </section>
 
         {moves.length > 0 ? (
-          <section className="flex flex-col gap-2">
+          <section data-testid="stage-drawer-moves" className="flex flex-col gap-2">
             <h3 className="di-eyebrow">Moves</h3>
             <ul className="flex flex-col gap-1.5">
               {moves.map((m) => (

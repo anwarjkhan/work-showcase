@@ -84,7 +84,7 @@ Edit:
 ## 4. `importExtract`, step by step
 
 1. **Read.** Call `feed.read()`. On `ok: false`, record a `sync_run` with `source 'portfolio-csv'`, `mode 'import'`, status `rejected`, and the code and details. Nothing else is written.
-2. **Order check.** If `asOf` is earlier than the `as_of` of the last `succeeded` portfolio run, reject the extract the same way, with code `order`. An extract id that was already loaded is also rejected, with code `duplicate`.
+2. **Order check.** If `asOf` is earlier than the `as_of` of the last `succeeded` portfolio run, reject the extract the same way, with code `order`. An extract id that was already loaded is also rejected, with code `duplicate`. An extract whose request or node refs are already used by the synthetic book is rejected with code `synthetic-conflict`.
 3. **Row checks.** Run the 2.1 checker on every row. Then run the checks that need the whole extract:
    - Duplicate keys within a file (`ir_ref`; `ir_ref` + `target_ref`; `target_type` + `target_ref` + `period_end`; `node_ref`).
    - Every link's `ir_ref` exists among the valid request rows.
@@ -92,20 +92,20 @@ Edit:
    - `parent_ref` points to a node in the file, with no cycles.
    - Email to person: match by `person.email`. No match leaves the person reference null and logs error `unknown-email`; the row is still loaded.
 
-   Every row goes to `raw.portfolio_import`, with `error` set when it failed. Failing rows are left out of core and listed in `sync_run.errors` as `{ code, file, rowNumber, column, value, message }`.
-4. **Snapshot files** (requests, links, nodes). For each one, count the refs in core (`source 'portfolio-csv'`, not deleted) that the new extract leaves out. If that is strictly more than 10% of the file's current refs (exactly 10% loads: the `pts-20261127-0900` extract removes 1 of 10), and `confirmDeletions` is not this extract id, stop:
-   - Record the run as `paused`, listing the refs that would go.
+   Every row goes to `raw.portfolio_import`, with `error` set when it failed. Failing rows are not written to core. A record that is already loaded stays as it was. They are listed in `sync_run.errors` as `{ code, file, rowNumber, column, value, message }`.
+4. **Snapshot files** (requests, links, nodes). For each one, count the refs in core (`source 'portfolio-csv'`, not deleted) that the new extract leaves out. A ref on a row that failed a check is not left out. When the ref of a row cannot be read, nothing is deleted because of that file, and a finding says why. If that is strictly more than 10% of the file's current refs (exactly 10% loads: the `pts-20261127-0900` extract removes 1 of 10), and `confirmDeletions` is not this extract id, stop. A confirmation accepts only the deletions that the last paused run of this extract listed; anything new pauses again. When stopping:
+   - Record the run as `paused`, listing the refs that would go from every file.
    - Write nothing to core.
    - The command line prints how to confirm: run it again with `--confirm-deletions <extract-id>`.
 5. **History file.** Upsert `reported_status` by its key, keeping the row with the later `reported_at`. A row the extract leaves out is never deleted.
-6. **Normalise and write**, in one transaction:
+6. **Normalise and write**, in one transaction. A database error rolls all of it back and leaves a `failed` run record. Otherwise:
    - Upsert `investment_request` by `ref`:
      - New rows take `id = 'pts-' + ir_ref` and `source 'portfolio-csv'`.
      - `portfolio_id` comes from `defaultPortfolioId` in `lib/config/portfolio-feed.ts`.
      - `theme` comes from the optional column, or null.
-   - Soft-delete the refs the snapshot leaves out.
+   - Soft-delete the refs the snapshot leaves out, and the links of a request that goes.
    - Links become `investment_request_link` rows. Then set `investment_request_id` on `deliverable` (matching `target_ref` to `deliverable.ref`) and on `pm_node` (an initiative's `target_ref` is a Jira key: match it through `work_item.key` to the pm_node with the same `jira_id`; a node's `target_ref` matches `pm_node.ref`). A link whose target is not in core yet is kept, and it applies when Jira brings the target in: the Jira upsert (2.3) reads `investment_request_link` when it inserts a deliverable or pm_node. Add that read to `lib/db/upsert.ts` and list it in the build report as the one change outside this packet's files.
-   - For every target, the newest `period_end` sets `reported_rag` and `reported_at` (the date of `reported_at`) on its `deliverable` or `pm_node`, and `reported_commentary` and `reported_forecast_end` on a `deliverable`. A `pm_node` has no columns for those two; `core.reported_status` keeps them. An empty commentary or objective is written as `''`. These are the columns the feed owns. A request's own status rows stay in `core.reported_status` only, because `InvestmentRequest` has no reported fields.
+   - For every target, the newest `period_end` of its present ref sets `reported_rag` and `reported_at` (the date of `reported_at`) on its `deliverable` or `pm_node`, and `reported_commentary` and `reported_forecast_end` on a `deliverable`. A `pm_node` has no columns for those two; `core.reported_status` keeps them. An empty commentary or objective is written as `''`. A target whose ref has no status row has no reported RAG or date. These are the columns the feed owns. A request's own status rows stay in `core.reported_status` only, because `InvestmentRequest` has no reported fields.
    - Nodes become `pm_node` rows with `source 'portfolio-csv'`, but only where no Jira row has the same ref (the spec's Standard-plan fallback).
    - Record a `sync_run` with `source 'portfolio-csv'`, `mode 'import'`, status `succeeded`, `as_of`, `extract_id`, counts, errors and findings.
 

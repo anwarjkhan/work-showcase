@@ -89,7 +89,7 @@ function Panel({ title, onClose, footer, children, size = 'md', onKey }: PanelPr
           <IconButton label="Close" icon={<X />} size="sm" onClick={onClose} />
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer ? <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer> : null}
+        {footer ? <footer data-testid="dialog-footer" className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer> : null}
       </div>
     </div>
   );

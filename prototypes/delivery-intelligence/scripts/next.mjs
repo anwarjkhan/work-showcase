@@ -39,6 +39,12 @@ if (process.argv[2] === 'build') {
   }
 }
 
+// The section switches must be sound for this build's own portfolios, or nothing is built.
+if (process.argv[2] === 'build') {
+  const check = spawnSync(process.execPath, [path.join(here, 'sections-check.mjs')], { cwd: path.join(here, '..'), stdio: 'inherit' });
+  if (check.status !== 0) process.exit(check.status ?? 1);
+}
+
 const env = {
   ...process.env,
   NEXT_TELEMETRY_DISABLED: '1',

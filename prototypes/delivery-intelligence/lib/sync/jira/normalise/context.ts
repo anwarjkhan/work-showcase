@@ -164,7 +164,7 @@ export function createContext(input: NormaliserInput) {
   const links = (i: JiraIssue, name: string) =>
     [
       ...new Set(
-        i.fields.issuelinks
+        (i.fields.issuelinks ?? [])
           .filter((l) => l.type.name === name)
           .map((l) => index.get((l.inwardIssue ?? l.outwardIssue)?.id ?? ''))
           .filter((v) => v !== undefined),

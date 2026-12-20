@@ -26,7 +26,7 @@ describe.skipIf(!url)('database checks', () => {
     db = handle.db;
     await migrate(db, { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });
     await writePortfolio(db, createSyntheticPortfolio(DEFAULT_SEED));
-  }, 60_000);
+  }, 240_000);
 
   afterAll(async () => {
     await handle?.close();

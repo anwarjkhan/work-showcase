@@ -96,31 +96,31 @@ export function DeliverableScreen({ id }: { id: string }) {
         <h2 className="sr-only">Verdict for {d.ref}</h2>
         <DeliverableSwitcher model={model} />
         <VerdictHeader model={model} />
-        <div id="why-evidence-wrap" tabIndex={-1} className="scroll-mt-20 outline-none">
+        <div id="why-evidence-wrap" data-testid="why-evidence-block" tabIndex={-1} className="scroll-mt-20 outline-none">
           <WhyEvidence model={model} />
         </div>
 
-        <section id="detail" aria-labelledby="detail-heading" className="flex min-w-0 scroll-mt-20 flex-col gap-4">
+        <section data-testid="deliverable-records" id="detail" aria-labelledby="detail-heading" className="flex min-w-0 scroll-mt-20 flex-col gap-4">
           <SectionHeading id="detail-heading" title="The records behind the verdict" description="Outcomes, work, evidence, risks, dependencies, milestones and the pod. Click any row for the full record."
             actions={tab in TAB_SLIDE_KIND ? <AddToSlides kind={TAB_SLIDE_KIND[tab as keyof typeof TAB_SLIDE_KIND]} scope={{ kind: 'deliverable', deliverableId: id }} label={`the ${tabs.find((t) => t.id === tab)?.label ?? ''} tab`} /> : undefined}
           />
           <Tabs ariaLabel="Deliverable sections" items={tabs} value={tab} onChange={(v) => setTab(v as TabId)}>
-            <TabPanel id="outcomes">
+            <TabPanel id="outcomes" data-testid="deliverable-outcomes">
               <OutcomesTab model={model} />
             </TabPanel>
-            <TabPanel id="work">
+            <TabPanel id="work" data-testid="deliverable-work">
               <WorkTab model={model} />
             </TabPanel>
-            <TabPanel id="evidence">
+            <TabPanel id="evidence" data-testid="deliverable-evidence">
               <EvidenceTab model={model} />
             </TabPanel>
-            <TabPanel id="raid">
+            <TabPanel id="raid" data-testid="deliverable-raid">
               <RaidTab model={model} />
             </TabPanel>
-            <TabPanel id="milestones">
+            <TabPanel id="milestones" data-testid="deliverable-milestones">
               <MilestonesTab model={model} />
             </TabPanel>
-            <TabPanel id="pod">
+            <TabPanel id="pod" data-testid="deliverable-pod">
               <PodTab model={model} />
             </TabPanel>
           </Tabs>

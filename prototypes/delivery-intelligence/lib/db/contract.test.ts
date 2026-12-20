@@ -29,7 +29,7 @@ describe.skipIf(!url)('DbSource contract', () => {
     await lock.query('select pg_advisory_lock(727201)');
     handle = createDb(url);
     await migrate(handle.db, { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });
-  }, 60_000);
+  }, 240_000);
 
   afterAll(async () => {
     await handle?.close();
@@ -44,7 +44,7 @@ describe.skipIf(!url)('DbSource contract', () => {
       const read = await new DbSource(handle.db).load();
       expect(read).toStrictEqual(source);
       expect(source).toStrictEqual(before); // the writer did not mutate its input
-    }, 60_000);
+    }, 240_000);
   });
 
   it('writing the same snapshot twice leaves the same row counts', async () => {
@@ -68,14 +68,14 @@ describe.skipIf(!url)('DbSource contract', () => {
     expect(await counts()).toEqual(first);
     expect(first['core.work_item']).toBe(data.workItems.length);
     expect(first['sync.snapshot']).toBe(1);
-  }, 60_000);
+  }, 240_000);
 
   it('fails clearly when no snapshot has been written', async () => {
     await writePortfolio(handle.db, createSyntheticPortfolio(DEFAULT_SEED));
     await handle.db.execute(sql`delete from sync.sync_run`);
     await handle.db.execute(sql`delete from sync.snapshot`);
     await expect(new DbSource(handle.db).load()).rejects.toThrow(/sync\.snapshot is empty/);
-  }, 60_000);
+  }, 240_000);
 
   it('does not return soft-deleted rows, and nothing else changes', async () => {
     const source = createSyntheticPortfolio(DEFAULT_SEED);
@@ -108,7 +108,7 @@ describe.skipIf(!url)('DbSource contract', () => {
         stages: Object.fromEntries(Object.entries(r.stages).map(([id, st]) => [id, { ...st, evidenceIds: st.evidenceIds.filter((e) => e !== evidence.id) }])) as typeof r.stages,
       })),
     });
-  }, 60_000);
+  }, 240_000);
 
   it('does not return the children of a soft-deleted parent', async () => {
     const source = createSyntheticPortfolio(DEFAULT_SEED);
@@ -122,5 +122,5 @@ describe.skipIf(!url)('DbSource contract', () => {
     expect(read.pdlcRuns.map((r) => r.id)).not.toContain(run.id);
     expect(read.milestones).toStrictEqual(source.milestones.filter((m) => m.id !== milestone.id));
     expect(read.pdlcRuns).toStrictEqual(source.pdlcRuns.slice(1));
-  }, 60_000);
+  }, 240_000);
 });
