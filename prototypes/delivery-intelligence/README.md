@@ -160,14 +160,14 @@ npm run jira:sandbox-seed -- --dry-run --project DEMO
 npm test -- lib/sync/jira/sandbox-book.test.ts lib/sync/jira/run.test.ts
 ```
 
-The preview prints logical field names, placeholder issue keys and transitions. Its [expected results](lib/sync/jira/sandbox-book.expected.json) describe the complete fixture book. Some invalid values, history and relationships need manual checks. See the [sandbox report](../../delivery/phase-2/build-report-2.5.md) for limitations.
+The preview prints logical field names, placeholder issue keys and transitions. Its [expected results](lib/sync/jira/sandbox-book.expected.json) have three parts: `offline` is the complete fixture book, `live` is what a seeded sandbox should give once the manual cases are set, and `manualEffects` lists the figures that differ while a manual case is not set. Compare a real load with `live`. Some invalid values, history and relationships need manual checks. See the [sandbox report](../../delivery/phase-2/build-report-2.5.md) for limitations.
 
 **Only the product owner runs the commands below against Jira.** Follow the [sandbox setup and review steps](../../delivery/phase-2/plan.md#4-setup-for-the-live-gate-and-pilot). Put credentials and scope in the ignored `.env` file using `.env.example`. Set `JIRA_SITE_KIND=sandbox` for the sandbox directory. Optional `JIRA_SANDBOX_ACCOUNTS` is a JSON object mapping fixture account IDs to sandbox IDs. Unmapped user fields are omitted during seeding.
 
-The seed command writes to an empty sandbox project only. It checks both the site kind and exact cloud ID. Jira writes cannot be rolled back as a group. Inspect any partial run before proceeding.
+The seed command writes to an empty sandbox project only. It checks the site kind and the exact cloud ID, then asks Jira which site that ID belongs to and stops unless it is the one you named with `--confirm-site`. Run it as a person, not an app account: the template's automation reverts an acceptance made by an app account. Jira writes cannot be rolled back as a group. If a run stops part way, open the project in a browser, then start again with a new empty project.
 
 ```bash
-npm run jira:sandbox-seed -- --project <KEY> --confirm-sandbox <cloud-id>
+npm run jira:sandbox-seed -- --project <KEY> --confirm-sandbox <cloud-id> --confirm-site <your-site.atlassian.net>
 ```
 
 **`sync:jira:dry` reads Jira over the network.** It runs the normaliser without a database. The other sync commands read Jira and update Postgres. Use one migrated database per site, separate from the synthetic snapshot and database test suites. These share deliverable IDs with the fixture book.

@@ -9,22 +9,30 @@ function fail(message) {
   console.error(message);
   process.exit(1);
 }
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: { 'confirm-deletions': { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean' } },
-});
+let values, positionals;
+try {
+  ({ values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { 'confirm-deletions': { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean' } },
+  }));
+} catch {
+  fail('Invalid argument.\n' + usage);
+}
 if (values.help) {
   console.log(usage);
   process.exit(0);
 }
 if (positionals.length !== 1) fail(usage);
 if (existsSync('.env')) process.loadEnvFile('.env');
+if (!process.env.DATABASE_URL) fail('DATABASE_URL is required for an import.');
 registerTsLoader(root, fail);
 const { createDb } = await import('@/lib/db/client');
 const { CsvFolderFeed } = await import('@/lib/sync/portfolio/csv-folder-feed');
 const { importExtract } = await import('@/lib/sync/portfolio/import');
-const { db, close } = createDb();
+let handle;
 try {
+  handle = createDb();
+  const { db } = handle;
   const result = await importExtract(db, new CsvFolderFeed(positionals[0]), {
     now: Date.now,
     confirmDeletions: values['confirm-deletions'],
@@ -43,9 +51,9 @@ try {
   if (values.json) writeFileSync(values.json, JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
   if (result.status !== 'succeeded') process.exitCode = 1;
 } catch {
-  // The error can hold the statement and its values, so it is not printed.
-  console.error('The import failed unexpectedly and changed nothing. Check database connectivity and the sync run log.');
+  // A database error carries the SQL and the row, with people's emails in it.
+  console.error('Portfolio import failed unexpectedly. Check database connectivity and the sync run log.');
   process.exitCode = 1;
 } finally {
-  await close();
+  await handle?.close();
 }
