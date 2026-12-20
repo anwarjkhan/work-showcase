@@ -132,7 +132,7 @@ export const tdPdlc: SlideBuilder = (input) => {
     s.definition.name,
     STAGE_STATUS[s.state.status],
     reviewsText(s.reviews),
-    s.evidence.map((e) => `${terms.evidenceKinds[e.kind]}: ${e.result === 'missing' ? 'missing' : terms.evidenceResults[e.result].toLowerCase()}`).join('; ') || '—',
+    s.evidence.map((e) => `${terms.evidenceKinds[e.kind]}: ${e.result === 'missing' ? 'missing' : e.result === 'undated' ? 'date not recorded' : terms.evidenceResults[e.result].toLowerCase()}`).join('; ') || '—',
   ]);
   const productNotes = wf.stages.flatMap(stage => stage.definition.workProducts.flatMap(def => {
     const product = stage.state.workProducts.find(p => p.id === def.id);
@@ -175,7 +175,7 @@ export const tdPod: SlideBuilder = (input) => {
   }
   const totalItems = f.workShare.human + f.workShare.agent;
   const agentShare = totalItems === 0 ? 'No work' : `${Math.round((f.workShare.agent / totalItems) * 100)}%`;
-  const hub = (id: string | null) => (id ? env.idx.hubs.get(id)?.name ?? '—' : '—');
+  const hub = (id: string | null) => (id ? env.idx.hubs.get(id)?.name ?? '—' : 'Not recorded');
   const roleLabel = (r: CoreRole) => terms.coreRoles[r];
   const flagCell = (s: CoreSeatLine): Cell => {
     switch (s.flag) {

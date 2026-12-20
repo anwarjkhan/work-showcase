@@ -15,7 +15,7 @@ import type { JiraChangelogHistory, JiraIssue, JiraSprint, JiraUser } from '../t
 export interface NormaliserDirectory {
   /** Hub for a person the directory does not know, and for a deliverable with no pod (C4). */
   defaultHubId: string;
-  people: ReadonlyArray<{ id: string; name: string; accountId: string | null; hubId: string; podId: string | null }>;
+  people: ReadonlyArray<{ id: string; name: string; accountId: string | null; hubId: string | null; podId: string | null }>;
   /** `jiraOption` is the value of the Pod select option. */
   pods: ReadonlyArray<{ jiraOption: string; podId: string; hubId: string }>;
   /** The Agent ID field holds the `handle`. `agentId` names the catalogue agent it runs. */

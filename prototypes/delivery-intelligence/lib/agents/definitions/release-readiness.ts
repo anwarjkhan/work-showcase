@@ -7,6 +7,7 @@
  */
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { terms } from '@/lib/config/terminology';
+import { NO_DATE } from '@/lib/recorded';
 import { isClosed } from '@/lib/engine';
 import type { AgentRunOutput, DraftSentence, TechDeliverable } from '@/lib/types';
 import { dependenciesInto, dependencySentence, outstandingStageReviews, stageName } from '../facts';
@@ -89,9 +90,9 @@ function checklist(kit: AgentKit, d: TechDeliverable): number {
   const items: DraftSentence[] = rd.held.map((h) => {
     const e = h.evidenceId ? kit.ctx.idx.evidence.get(h.evidenceId) : undefined;
     const detail = e
-      ? ` (${quote(e.title)}, ${e.sourceRef}, observed ${date(e.observedAt)}${e.provenance === 'simulated' ? ', simulated' : ''}${h.state === 'stale' && h.workChangedAt ? `; work changed ${date(h.workChangedAt)}` : ''})`
+      ? ` (${quote(e.title)}, ${e.sourceRef}, ${e.observedAt ? `observed ${date(e.observedAt)}` : NO_DATE}${e.provenance === 'simulated' ? ', simulated' : ''}${h.state === 'stale' && h.workChangedAt ? `; work changed ${date(h.workChangedAt)}` : ''})`
       : '';
-    return kit.sentence(`${h.state === 'passing' ? 'Done' : 'Exception'}: ${terms.evidenceKinds[h.kind]} is ${lowerFirst(terms.evidenceHeld[h.state])}${detail}.`, e ? [ref.evidence(e.id)] : [dRef]);
+    return kit.sentence(`${h.state === 'passing' ? 'Done' : 'Exception'}: ${terms.evidenceKinds[h.kind]} ${h.state === 'undated' ? 'has no date, so it cannot be called current' : `is ${lowerFirst(terms.evidenceHeld[h.state])}`}${detail}.`, e ? [ref.evidence(e.id)] : [dRef]);
   });
   if (!d.riskTier) items.push(kit.sentence('Exception: The risk tier is not recorded, so the required evidence cannot be determined.', [dRef]));
   for (const dep of deps) items.push(kit.sentence(`Exception: ${dependencySentence(kit, dep, 'receiver')}`, [ref.dependency(dep.id), ref.deliverable(dep.fromDeliverableId)]));
@@ -115,5 +116,5 @@ function checklist(kit: AgentKit, d: TechDeliverable): number {
     context.push(kit.sentence(`${m.acceptedOutcomes.value.acceptedCount} of ${plural(m.acceptedOutcomes.value.totalCount, 'outcome')} accepted; acceptance is reported separately from readiness.`, m.acceptedOutcomes.value.outcomes.map((o) => ref.outcome(o.outcomeId)), dRef));
   }
   kit.section('Context', context);
-  return rd.missing.length + rd.failing.length + rd.stale.length + rd.held.filter((h) => h.state === 'pending').length + deps.length + (d.riskTier ? 0 : 1);
+  return rd.missing.length + rd.failing.length + rd.stale.length + rd.held.filter((h) => h.state === 'pending' || h.state === 'undated').length + deps.length + (d.riskTier ? 0 : 1);
 }

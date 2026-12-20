@@ -11,7 +11,7 @@ import { writePortfolio } from './write';
 
 const url = process.env.DATABASE_URL;
 
-/** The 21 fields that can be missing in a Jira or portfolio import. */
+/** The 28 fields that can be missing in a Jira or portfolio import. */
 const NULL_CHECKS: ReadonlyArray<readonly [table: string, column: string]> = [
   ...['investment_request_id', 'reported_rag', 'reported_at', 'template', 'risk_tier', 'pod_id', 'owner_id', 'planned_start', 'planned_end'].map((c) => ['deliverable', c] as const),
   ...['investment_request_id', 'reported_rag', 'reported_at', 'owner_id', 'planned_start', 'planned_end'].map((c) => ['pm_node', c] as const),
@@ -21,6 +21,13 @@ const NULL_CHECKS: ReadonlyArray<readonly [table: string, column: string]> = [
   ['outcome', 'acceptance_owner_id'],
   ['raid_item', 'severity'],
   ['dependency', 'need_by'],
+  ['person', 'hub_id'],
+  ['outcome', 'weight'],
+  ['outcome', 'reported_status'],
+  ['evidence', 'observed_at'],
+  ['dependency', 'from_hub_id'],
+  ['dependency', 'to_hub_id'],
+  ['milestone', 'date'],
 ];
 
 describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references', () => {
@@ -48,13 +55,14 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
   const reset = () => writePortfolio(handle.db, source);
 
   describe('missing import values', () => {
-    it('preserves all 21 nulls across load and write without dropping other fields', async () => {
-      expect(NULL_CHECKS).toHaveLength(21);
+    it('preserves all 28 nulls across load and write without dropping other fields', async () => {
+      expect(NULL_CHECKS).toHaveLength(28);
       await reset();
       const expected = structuredClone(source);
       const tables = {
         investment_request: expected.investmentRequests, pm_node: expected.pmNodes,
         deliverable: expected.deliverables, outcome: expected.outcomes, raid_item: expected.raid, dependency: expected.dependencies,
+        person: expected.people, evidence: expected.evidence, milestone: expected.milestones,
       };
       for (const [table,column] of NULL_CHECKS) {
         const first = tables[table as keyof typeof tables][0]!;

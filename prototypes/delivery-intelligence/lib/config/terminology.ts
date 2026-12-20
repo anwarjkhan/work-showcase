@@ -181,6 +181,7 @@ export const baseTerminology = {
     failing: 'Held, failing',
     pending: 'Pending',
     stale: 'Stale',
+    undated: 'Date not recorded',
     missing: 'Missing',
   } satisfies Record<EvidenceHeldState, string>,
   criterionStates: {
@@ -200,7 +201,7 @@ export const baseTerminology = {
     'at-risk': 'At risk',
     'off-track': 'Off track',
     complete: 'Complete',
-  } satisfies Record<Outcome['reportedStatus'], string>,
+  } satisfies Record<NonNullable<Outcome['reportedStatus']>, string>,
   /** Acceptance state of an outcome (accepted outcomes measure). */
   acceptance: {
     accepted: 'Accepted',

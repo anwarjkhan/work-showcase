@@ -7,7 +7,7 @@ import { routeById } from '@/lib/config/routes';
 import { hasDatedDeliverable } from '@/lib/recorded';
 import { terms } from '@/lib/config/terminology';
 import type { EvidenceRagStatus, Severity } from '@/lib/types';
-import { date, plural } from '../../extract';
+import { date, plural, undatedMilestoneNotes } from '../../extract';
 import type { Cell, TimelineRow, Tone } from '../../types';
 import { at, callout, col, makeSlide, table, TIMELINE_ROWS_PER_SLIDE, toned, type SlideBuilder } from '../kit';
 import { factsOf } from './portfolio';
@@ -73,7 +73,7 @@ export const portfolioQuarter: SlideBuilder = (input) => {
       ...(work?.computable ? { completion: work.value.ratio } : {}),
       tone: (l.rag?.evidence ?? 'unknown') as EvidenceRagStatus,
       milestones: env.data.milestones
-        .filter((m) => m.deliverableId === d.id && m.date >= q.start && m.date <= q.end)
+        .flatMap((m) => (m.deliverableId === d.id && m.date && m.date >= q.start && m.date <= q.end ? [{ ...m, date: m.date }] : []))
         .map((m) => ({ date: m.date, label: m.title, regulatory: m.regulatory, tone: (regulatoryIds.has(m.id) ? 'red' : 'neutral') as Tone })),
       ...(k && k.lateDays > 0 ? { note: `+${k.lateDays}d knock-on from ${env.idx.deliverables.get(k.providerId)?.ref ?? 'a provider'}` } : {}),
     };
@@ -95,7 +95,7 @@ export const portfolioQuarter: SlideBuilder = (input) => {
           items: [
             { label: `Due in ${q.label}`, value: String(q.due.length) },
             { label: 'Forecast to slip', value: String(q.slipping.length), tone: q.slipping.length > 0 ? 'amber' : 'green' },
-            { label: 'Regulatory milestones at risk', value: String(q.regulatoryAtRisk.length), tone: q.regulatoryAtRisk.length > 0 ? 'red' : 'green' },
+            { label: 'Regulatory milestones at risk', value: String(q.regulatoryAtRisk.length), tone: q.regulatoryAtRisk.length > 0 ? 'red' : q.regulatoryUndated.length > 0 ? 'unknown' : 'green', ...(q.regulatoryUndated.length > 0 ? { caption: `${q.regulatoryUndated.length} with no date` } : {}) },
             { label: 'Late or blocked inputs', value: String(env.result.plan.lateDependencyIds.length), tone: env.result.plan.lateDependencyIds.length > 0 ? 'red' : 'green' },
           ],
         }),
@@ -112,6 +112,7 @@ export const portfolioQuarter: SlideBuilder = (input) => {
         ...fitted.notes,
         ...(omitted.length ? [`No complete schedule for ${omitted.map(d => d.ref).join(', ')}.`] : []),
         ...(q.regulatoryAtRisk.length > 0 ? [`Regulatory milestones at risk:\n${q.regulatoryAtRisk.map((r) => `- ${r.deliverable?.ref ?? ''} ${r.milestone.title}, ${date(r.milestone.date)}: ${r.why}`).join('\n')}`] : []),
+        ...undatedMilestoneNotes(env, env.data.milestones.filter((m) => m.status !== 'met')),
         ...(knockLines.length > 0 ? [`Knock-on:\n${knockLines.join('\n')}`] : []),
         ...(hidden.length > 0 ? [`Also due this quarter, not shown: ${hidden.join(', ')}`] : []),
       ],
@@ -132,7 +133,7 @@ export const portfolioHubs: SlideBuilder = (input) => {
     r.workItems === 0 ? '—' : `${Math.round((r.agentItems / r.workItems) * 100)}%`,
     r.lateCrossHubInbound > 0 ? toned(String(r.lateCrossHubInbound), 'red') : '0',
   ]);
-  const hubName = (id: string) => env.idx.hubs.get(id)?.name ?? '?';
+  const hubName = (id: string | null) => (id ? env.idx.hubs.get(id)?.name ?? '?' : 'hub not recorded');
   return [
     makeSlide(input, {
       kind: 'portfolio-hubs',
@@ -151,10 +152,12 @@ export const portfolioHubs: SlideBuilder = (input) => {
       say: 'Health by region counts deliverables by their lead hub on evidence; work items count where each item is worked.',
       refs: f.lateCrossHub.map((x) => ({ kind: 'dependency' as const, id: x.dependency.id })),
       provenance: ['computed'],
-      extraNotes:
-        f.lateCrossHub.length > 0
+      extraNotes: [
+        ...(f.lateNoHub.length > 0 ? [`Late dependencies with no hub recorded, not counted above:\n${f.lateNoHub.map((x) => `- ${x.title}: ${hubName(x.fromHubId)} to ${hubName(x.toHubId)}`).join('\n')}`] : []),
+        ...(f.lateCrossHub.length > 0
           ? [`Late cross-hub dependencies:\n${f.lateCrossHub.map((x) => `- ${x.dependency.title}: ${hubName(x.dependency.fromHubId)} to ${hubName(x.dependency.toHubId)}, ${x.dependency.status === 'blocked' ? terms.dependencyStatus.blocked.toLowerCase() : !x.dependency.needBy ? 'late, need-by date not recorded' : `${x.lateDays} days late`}`).join('\n')}`]
-          : [],
+          : []),
+      ],
     }),
   ];
 };

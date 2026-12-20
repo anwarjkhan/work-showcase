@@ -5,12 +5,14 @@
  */
 import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
+import { NO_DATE, recordedLabel } from '@/lib/recorded';
 import type { MeasureRollup } from '@/lib/engine';
 import type {
   AcceptedOutcomes,
   Computable,
   EntityRef,
   EvidenceRagStatus,
+  Milestone,
   Outcome,
   Provenance,
   ReadinessAssessment,
@@ -40,11 +42,11 @@ export function readinessTone(s: ReadinessState): Tone {
 
 /** Outcome reported status words. */
 export function outcomeStatusWord(s: Outcome['reportedStatus']): string {
-  return terms.outcomeStatus[s];
+  return recordedLabel(terms.outcomeStatus, s);
 }
 
 export function outcomeStatusTone(s: Outcome['reportedStatus']): Tone {
-  return s === 'off-track' ? 'red' : s === 'at-risk' ? 'amber' : 'green';
+  return s === null ? 'unknown' : s === 'off-track' ? 'red' : s === 'at-risk' ? 'amber' : 'green';
 }
 
 /** "On track" means on track or complete (rule R11). */
@@ -78,6 +80,7 @@ export function readinessView(r: ReadinessAssessment): ReadinessView {
   if (count('failing') > 0) parts.push(`${count('failing')} failing`);
   if (count('missing') > 0) parts.push(`${count('missing')} missing`);
   if (count('stale') > 0) parts.push(`${count('stale')} stale`);
+  if (count('undated') > 0) parts.push(`${count('undated')} with no date`);
   if (count('pending') > 0) parts.push(`${count('pending')} pending`);
   if (r.blockingDependencyIds.length > 0) parts.push(`${r.blockingDependencyIds.length} blocking dependency`);
   return { label: terms.measures.readiness, state: r.state, stateText: terms.readiness[r.state], caption: parts.join(' · '), tone: readinessTone(r.state) };
@@ -113,6 +116,13 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 export function listPhrases(parts: string[]): string {
   if (parts.length <= 1) return parts[0] ?? '';
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/** Speaker note naming the milestones a timeline cannot place; nothing when every one has a date. */
+export function undatedMilestoneNotes(env: SlideEnv, milestones: Milestone[]): string[] {
+  const list = milestones.filter((m) => !m.date);
+  if (list.length === 0) return [];
+  return [`Milestones not plotted, ${NO_DATE}:\n${list.map((m) => `- ${env.idx.deliverables.get(m.deliverableId)?.ref ?? ''} ${m.title} (${m.status}${m.regulatory ? ', regulatory' : ''})`).join('\n')}`];
 }
 
 export const personName = (env: SlideEnv, id: string | null | undefined): string => (id ? env.idx.people.get(id)?.name ?? 'Unknown person' : 'Unassigned');
@@ -164,7 +174,7 @@ export function recordInfo(env: SlideEnv, ref: EntityRef): RecordInfo | null {
       const x = idx.milestones.get(ref.id);
       if (!x) return null;
       const d = idx.deliverables.get(x.deliverableId);
-      return { label: `${d?.ref ?? ''} milestone ${date(x.date)}`.trim(), system: PTS(), type: x.regulatory ? terms.milestones.regulatory : terms.milestones.milestone, description: x.title };
+      return { label: `${d?.ref ?? ''} milestone ${x.date ? date(x.date) : `(${NO_DATE})`}`.trim(), system: PTS(), type: x.regulatory ? terms.milestones.regulatory : terms.milestones.milestone, description: x.title };
     }
     case 'work-item': {
       const x = idx.workItems.get(ref.id);

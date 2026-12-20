@@ -8,8 +8,9 @@ import { documentUrl } from '@/lib/work-product';
 import { useWorkflow } from './context';
 import type { PdlcWorkProductState, EvidenceHeldState, EvidenceResult, ReviewState, WorkProductState } from '@/lib/types';
 
-export function ResultBadge({ result }: { result: EvidenceResult | 'missing' }) {
+export function ResultBadge({ result }: { result: EvidenceResult | 'missing' | 'undated' }) {
   if (result === 'missing') return <Badge size="sm" tone="unknown" icon={<CircleDashed />}>{terms.evidenceHeld.missing}</Badge>;
+  if (result === 'undated') return <HeldBadge state="undated" />;
   if (result === 'pass') return <Badge size="sm" tone="green" icon={<CheckCircle2 />}>{terms.evidenceResults.pass}</Badge>;
   if (result === 'fail') return <Badge size="sm" tone="red" icon={<XCircle />}>{terms.evidenceResults.fail}</Badge>;
   if (result === 'conditional') return <Badge size="sm" tone="amber" icon={<CheckCircle2 />}>{terms.evidenceResults.conditional}</Badge>;
@@ -22,6 +23,7 @@ export function HeldBadge({ state }: { state: EvidenceHeldState }) {
     failing: { tone: 'red', icon: <XCircle /> },
     pending: { tone: 'amber', icon: <Hourglass /> },
     stale: { tone: 'amber', icon: <Clock3 /> },
+    undated: { tone: 'unknown', icon: <Clock3 /> },
     missing: { tone: 'unknown', icon: <CircleDashed /> },
   };
   return (

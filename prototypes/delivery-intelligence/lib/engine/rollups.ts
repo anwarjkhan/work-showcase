@@ -19,6 +19,7 @@ import type {
   ReadinessState,
   WorkCompletion,
 } from '@/lib/types';
+import { missingWeight } from './acceptance';
 import { buildContext, type EngineContext } from './context';
 import { rollupRag } from './rag';
 import { computable, notComputable, toPercent } from './util';
@@ -30,6 +31,8 @@ export function sumAcceptedOutcomes(parts: Computable<AcceptedOutcomes>[], empty
   let acceptedWeight = 0;
   let totalWeight = 0;
   const outcomes: AcceptedOutcomes['outcomes'] = [];
+  const missing = parts.reduce((n, p) => n + (p.computable ? 0 : (p.missing ?? 0)), 0);
+  if (missing > 0) return missingWeight(missing);
   for (const p of parts) {
     if (!p.computable) continue;
     acceptedCount += p.value.acceptedCount;

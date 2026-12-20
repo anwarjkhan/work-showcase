@@ -253,7 +253,7 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
         title: o.title,
         items: [
           { label: 'Due', value: date(o.dueDate) },
-          { label: 'Reported status', value: o.reportedStatus.replace('-', ' ') },
+          { label: 'Reported status', value: o.reportedStatus ? o.reportedStatus.replace('-', ' ') : 'Not recorded' },
           { label: 'Accepted', value: acc?.accepted ? 'Yes' : 'No' },
           { label: 'Acceptance owner', value: personName(state, o.acceptanceOwnerId) },
         ],

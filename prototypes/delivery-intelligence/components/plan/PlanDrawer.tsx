@@ -138,6 +138,7 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
               {fromHub.name} → {toHub.name}
             </span>
           ) : null}
+          {!dep.fromHubId || !dep.toHubId ? <span>Hub not recorded</span> : null}
           <span>Need by {formatDate(dep.needBy)}</span>
           <span>Committed {dep.committed ? formatDate(dep.committed) : 'not yet'}</span>
         </div>

@@ -3,7 +3,7 @@
  * Required evidence kinds come from the deliverable's risk tier in config.
  *   not-ready  any required kind is failing, or a critical dependency is still open
  *              (with no tier, kinds every tier requires still count)
- *   unknown    otherwise, any required kind is missing, stale or pending
+ *   unknown    otherwise, any required kind is missing, stale, undated or pending
  *   ready      every required kind is held, current and passing
  * Work completion and accepted outcomes play no part.
  */
@@ -12,7 +12,7 @@ import { terms } from '@/lib/config/terminology';
 import type { Evidence, EvidenceKind, HeldEvidence, ReadinessAssessment, Reason, TechDeliverable } from '@/lib/types';
 import type { EngineContext } from './context';
 import { dependencyLateDays, dependencyStatusLabel, dependencyTiming, isDependencyOpen } from './dependencies';
-import { currentEvidenceByKind, evidenceStaleness, recordState, worseHeldState } from './evidence';
+import { currentEvidenceByKind, evidenceStaleness, isDated, recordState, worseHeldState } from './evidence';
 import { days, evidenceKindLabel, listPhrases, lowerFirst, quote } from './messages';
 import { toMs } from './util';
 
@@ -27,6 +27,7 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
   const failing: EvidenceKind[] = [];
   const stale: EvidenceKind[] = [];
   const pending: EvidenceKind[] = [];
+  const undated: EvidenceKind[] = [];
   const recordsFor: Record<string, Evidence[]> = {};
 
   for (const kind of checked) {
@@ -44,7 +45,7 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
     let worst: (typeof assessed)[number] | null = null;
     for (const a of assessed) {
       const worse = worst === null || worseHeldState(a.state, worst.state) !== worst.state;
-      const sameButLater = worst !== null && a.state === worst.state && toMs(a.e.observedAt) > toMs(worst.e.observedAt);
+      const sameButLater = worst !== null && a.state === worst.state && isDated(a.e) && isDated(worst.e) && toMs(a.e.observedAt) > toMs(worst.e.observedAt);
       if (worse || sameButLater) worst = a;
     }
     if (!worst) continue;
@@ -54,6 +55,7 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
     if (worst.state === 'failing') failing.push(kind);
     else if (worst.state === 'stale') stale.push(kind);
     else if (worst.state === 'pending') pending.push(kind);
+    else if (worst.state === 'undated') undated.push(kind);
   }
 
   const blocking = (ctx.dependenciesInto.get(d.id) ?? []).filter((dep) => dep.critical && isDependencyOpen(dep));
@@ -97,6 +99,13 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
       refs: evRefs(stale),
     });
   }
+  if (undated.length > 0) {
+    reasons.push({
+      code: 'evidence-undated',
+      message: `Evidence has no date, so it cannot be called current: ${kindList(undated)}.`,
+      refs: evRefs(undated),
+    });
+  }
   if (pending.length > 0) {
     reasons.push({
       code: 'evidence-pending',
@@ -106,7 +115,7 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
   }
 
   const state: ReadinessAssessment['state'] =
-    failing.length > 0 || blocking.length > 0 ? 'not-ready' : !d.riskTier || missing.length + stale.length + pending.length > 0 ? 'unknown' : 'ready';
+    failing.length > 0 || blocking.length > 0 ? 'not-ready' : !d.riskTier || missing.length + stale.length + pending.length + undated.length > 0 ? 'unknown' : 'ready';
 
   if (state === 'ready') {
     reasons.push({

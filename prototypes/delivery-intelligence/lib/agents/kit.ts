@@ -230,7 +230,8 @@ export class AgentKit {
   }
 
   hubName(id: string | null | undefined): string {
-    return (id && this.ctx.idx.hubs.get(id)?.name) || 'an unnamed hub';
+    if (!id) return 'hub not recorded';
+    return this.ctx.idx.hubs.get(id)?.name || 'an unnamed hub';
   }
 
   /** Story-level items of a deliverable. */

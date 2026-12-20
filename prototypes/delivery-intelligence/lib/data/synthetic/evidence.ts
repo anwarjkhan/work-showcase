@@ -217,7 +217,7 @@ export function buildEvidence(root: Rng, hierarchy: Hierarchy, plan: OutcomePlan
     let toPlant = flags.staleEvidence ?? 0;
     for (const target of staleTargets) {
       if (toPlant <= 0) break;
-      if (!target || !target.workItemKey) continue;
+      if (!target || !target.workItemKey || !target.observedAt) continue;
       const covered = items.find((i) => i.key === target.workItemKey);
       if (!covered) continue;
       const changed = clampDate(addDays(dateOf(target.observedAt), 2), addDays(dateOf(target.observedAt), 1), addDays(TODAY, -1));

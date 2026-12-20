@@ -6,7 +6,7 @@
  */
 import { GATE_ROLE, PDLC_STAGE_IDS, PDLC_STAGES, reviewConfirmation, stageDefinition, stageEvidenceKinds, type PdlcStageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
-import { buildContext, canMoveBack, canMoveForward, isClosed, moveBackSuggestion, type TransitionCheck } from '@/lib/engine';
+import { buildContext, canMoveBack, canMoveForward, isClosed, isDated, latestRecord, moveBackSuggestion, type TransitionCheck } from '@/lib/engine';
 import { coreRoleHolder, coreTeamSeats, missingCoreRoles, sharedCoreSeats, type CoreSeatView } from '@/lib/engine/core-team';
 import type {
   AgentId,
@@ -58,14 +58,9 @@ export function setWorkProduct(stage: PdlcStageState, id: string, state: 'drafte
   };
 }
 
-/** Latest evidence of a kind for a deliverable (by observed time, then id). */
+/** Latest evidence of a kind for a deliverable (`latestRecord`: by observed time, then id; an undated failure first, any other undated record last). */
 export function latestEvidence(data: PortfolioData, deliverableId: string, kind: EvidenceKind): Evidence | null {
-  let best: Evidence | null = null;
-  for (const e of data.evidence) {
-    if (e.deliverableId !== deliverableId || e.kind !== kind) continue;
-    if (!best || e.observedAt > best.observedAt || (e.observedAt === best.observedAt && e.id > best.id)) best = e;
-  }
-  return best;
+  return latestRecord(data.evidence.filter((e) => e.deliverableId === deliverableId && e.kind === kind));
 }
 
 /** One review of a stage, as the screen shows it. */
@@ -138,8 +133,8 @@ export interface StageView {
   /** Agent that assists the stage (run it with `runStageAgent`). */
   agentId: AgentId | null;
   reviews: ReviewView[];
-  /** Evidence the stage should leave, with the latest record of each kind. */
-  evidence: { kind: EvidenceKind; latest: Evidence | null; result: Evidence['result'] | 'missing' }[];
+  /** Evidence the stage should leave, with the latest record of each kind. `undated`: held with no date, so it does not count as passing. */
+  evidence: { kind: EvidenceKind; latest: Evidence | null; result: Evidence['result'] | 'missing' | 'undated' }[];
   /** Simulated demo steps offered in this stage (Build, Test & Validate: "simulate work closed"). Label them as simulated. */
   simulatedSteps: SimulatedStep[];
 }
@@ -279,7 +274,7 @@ export function describeWorkflow(data: PortfolioData, results: EngineResult, del
       reviews,
       evidence: stageEvidenceKinds(def).map((kind) => {
         const latest = latestEvidence(data, deliverableId, kind);
-        return { kind, latest, result: latest ? latest.result : ('missing' as const) };
+        return { kind, latest, result: !latest ? ('missing' as const) : isDated(latest) || latest.result === 'fail' ? latest.result : ('undated' as const) };
       }),
       simulatedSteps: def.id === SIMULATE_WORK_FROM ? [simulate] : [],
     };

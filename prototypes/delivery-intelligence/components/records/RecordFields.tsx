@@ -17,7 +17,7 @@ export const INPUT = cx(
 );
 
 const RISK_TIERS: RiskTier[] = ['T1', 'T2', 'T3', 'T4'];
-const REPORTED: Outcome['reportedStatus'][] = ['on-track', 'at-risk', 'off-track', 'complete'];
+const REPORTED: NonNullable<Outcome['reportedStatus']>[] = ['on-track', 'at-risk', 'off-track', 'complete'];
 
 const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
 
@@ -46,7 +46,7 @@ export function fieldText(field: RecordField, value: unknown, values: FieldValue
     case 'labels':
       return (value as string[]).join(', ');
     case 'reported-status':
-      return terms.outcomeStatus[value as Outcome['reportedStatus']];
+      return terms.outcomeStatus[value as NonNullable<Outcome['reportedStatus']>];
     case 'deliverable-id': {
       const d = idx.deliverables.get(String(value));
       return d ? d.ref : `${String(value)} (not found)`;
@@ -251,7 +251,8 @@ export function FieldInput({
       );
     case 'reported-status':
       return (
-        <Select id={id} value={str} onChange={set}>
+        <Select id={id} value={str} onChange={(v) => set(v || null)}>
+          {str === '' ? <option value="">Not set</option> : null}
           {REPORTED.map((s) => (
             <option key={s} value={s}>
               {terms.outcomeStatus[s]}

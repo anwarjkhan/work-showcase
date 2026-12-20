@@ -63,12 +63,12 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
         checked += rd.requiredEvidence.length;
         held += rd.held.filter((h) => h.state !== 'missing').length;
         missing += rd.missing.length;
-        const groups = (['passing', 'failing', 'stale', 'pending', 'missing'] as const)
+        const groups = (['passing', 'failing', 'stale', 'undated', 'pending', 'missing'] as const)
           .map((state) => ({ state, kinds: rd.held.filter((h) => h.state === state) }))
           .filter((g) => g.kinds.length > 0);
         evidence.push(
           kit.sentence(
-            `${d.ref} (${terms.riskTiers[d.riskTier]}) requires ${plural(rd.requiredEvidence.length, 'evidence kind')}: ${listPhrases(groups.map((g) => `${listPhrases(g.kinds.map((h) => lowerFirst(terms.evidenceKinds[h.kind])))} ${lowerFirst(terms.evidenceHeld[g.state])}`))}.`,
+            `${d.ref} (${terms.riskTiers[d.riskTier]}) requires ${plural(rd.requiredEvidence.length, 'evidence kind')}: ${listPhrases(groups.map((g) => `${listPhrases(g.kinds.map((h) => lowerFirst(terms.evidenceKinds[h.kind])))} ${g.state === 'undated' ? 'with no date' : lowerFirst(terms.evidenceHeld[g.state])}`))}.`,
             [dRef, ...rd.held.flatMap((h) => (h.evidenceId ? [ref.evidence(h.evidenceId)] : []))],
           ),
         );
