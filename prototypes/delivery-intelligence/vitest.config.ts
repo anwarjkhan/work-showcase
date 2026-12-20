@@ -23,8 +23,8 @@ export default defineConfig({
     // Logic tests run in Node; a test that renders React can opt in with
     // `// @vitest-environment jsdom` at the top of the file.
     environment: 'node',
-    // Unit tests never depend on the shell's build switches: synthetic data, demo clock.
-    env: { DATA_SOURCE: '', APP_CLOCK: '' },
+    // Unit tests never depend on the shell's build switches: synthetic data, demo clock, the sample section profile and no previews.
+    env: { DATA_SOURCE: '', APP_CLOCK: '', NEXT_PUBLIC_SECTIONS_PROFILE: '', NEXT_PUBLIC_SECTIONS_PREVIEW: '' },
     // Prints one line when the database tests will be skipped (no DATABASE_URL).
     globalSetup: ['./scripts/vitest-db-note.mjs'],
     include: ['**/*.test.{ts,tsx}'],

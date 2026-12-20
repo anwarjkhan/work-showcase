@@ -173,7 +173,7 @@ export function WorkTab({ model }: { model: DeliverableModel }) {
           <EmptyState title="No story-level items yet" description="The Epics have no stories under them. Requirements structuring can propose them in the workflow." />
         ) : (
           groups.map((g) => (
-            <section key={g.id} aria-label={typeof g.title === 'string' ? g.title : g.id} className="flex flex-col gap-2" data-group={g.id}>
+            <section data-testid={`work-group-${g.id}`} key={g.id} aria-label={typeof g.title === 'string' ? g.title : g.id} className="flex flex-col gap-2" data-group={g.id}>
               <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
                 <div className="flex min-w-0 items-center gap-2 font-medium text-fg">{g.title}{g.flagged ? <Flag>Needs an {terms.hierarchy.outcomeIdField}</Flag> : null}</div>
                 <span className="text-xs text-fg-muted tabular-nums">

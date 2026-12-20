@@ -252,7 +252,7 @@ function SimulateWork({ step }: { step: StageView['simulatedSteps'][number] }) {
 function AcceptanceBlock() {
   const { outcomes } = useWorkflow();
   return (
-    <section className="flex flex-col gap-2" aria-label="Business acceptance">
+    <section data-testid="business-acceptance" className="flex flex-col gap-2" aria-label="Business acceptance">
       <div className="di-eyebrow">Acceptances and business acceptance</div>
       {outcomes.length === 0 ? <p className="text-[12px] text-fg-muted">No outcomes recorded.</p> : outcomes.map((o) => <OutcomeAcceptanceCard key={o.id} outcome={o} />)}
     </section>

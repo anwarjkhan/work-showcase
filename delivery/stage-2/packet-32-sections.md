@@ -49,9 +49,20 @@ export interface SectionDefinition {
 | `roles.seat-gaps` | `roles` | none |
 | `guided-demo` | none | none |
 
+- **Each part has one root.** A part names the one element that holds its heading and everything in it (`rootTestId`; a part drawn in two places names two), so a hidden part leaves no heading or empty card.
+- **Links.** Blocks that are links, or that follow one part (the Plan "Late dependencies" tile and headline), are listed with the section they lead to or follow, and are hidden with it.
 - **Everything else is listed too.** `NOT_SWITCHABLE` names every other top-level block (hub panel, blueprint and evidence subsections, record panel, approval queue, audit and so on) with a reason. A test compares both lists with the test ids the screens render, so a new block cannot be forgotten.
 - **Headline status is not switchable.** The reported and evidence status, and the disagreement count, always show on Home and on a deliverable. Hiding them would hide bad news.
-- **Slides.** One entry for each `SlideKind`, built from `CATALOGUE_LIST`, parent `slides`. `cover`, `contents`, `how-to-read` and `record-index` are `fixed`. A slide also needs the section it shows: `portfolio-hubs` needs `global`, `portfolio-stages` and `td-pdlc` need `lifecycle`, `role-queue` needs `roles`, `portfolio-quarter`, `node-plan` and `td-plan` need `plan`, `td-plan` also needs `deliverable.milestones`, `portfolio-brief` needs `agent.executive-briefing`, `td-status` needs `agent.status-reporting`, every `blueprint-*` needs `blueprint`, `td-outcomes` and every `outcome-*` need `deliverable.outcomes`, `td-raid`, `td-pod` and `td-findings` need the matching deliverable part, `td-readiness` needs `deliverable.evidence`, and `portfolio-programmes`, `portfolio-findings` and `portfolio-disagreements` need the matching Home part.
+- **Slides.** One entry for each `SlideKind`, built from `CATALOGUE_LIST`, parent `slides`. `cover`, `contents`, `how-to-read` and `record-index` are `fixed`. A slide also needs every section and part it repeats, so a slide goes with a part that is hidden (reviewed in 32.2; when unsure, the need is added). The needs are:
+  - `portfolio-disagreements`, `portfolio-programmes`, `portfolio-findings`: the matching Home part.
+  - `portfolio-stages`: `lifecycle` and `portfolio.stages`. `td-pdlc`: `lifecycle` and `workflow.history` (it shows moves back).
+  - `portfolio-hubs`: `global` and `global.regions`. `role-queue`: `roles` and `roles.seat-gaps`.
+  - `portfolio-quarter`: `plan` and `plan.dependencies` (it shows knock-on). `node-plan`: `plan`, `plan.timeline`, `plan.dependencies` and `deliverable.milestones`. `td-plan`: `plan`, `deliverable.milestones` and `plan.dependencies`.
+  - `portfolio-brief`: `agent.executive-briefing`. `td-status`: `agent.status-reporting` and `deliverable.status-report`.
+  - `node-risks`: `deliverable.raid`, `plan.dependencies` and `deliverable.why`. `node-disagreements`: `portfolio.disagreements`.
+  - `td-outcomes`, `outcome-summary`, `outcome-criteria`: `deliverable.outcomes`. `outcome-work` also needs `deliverable.work`; `outcome-evidence` also needs `deliverable.evidence`.
+  - `td-readiness`: `deliverable.evidence`. `td-raid`: `deliverable.raid`. `td-pod`: `deliverable.pod`. `td-findings`: `deliverable.why`. `td-jira-map`: `deliverable.work`.
+  - Every `blueprint-*`: `blueprint`. `decisions`, `portfolio-headline`, `portfolio-rag`, `node-overview`, `node-deliverables` and `td-verdict` show headline status or no switchable part, so they need nothing.
 - **Agents.** One entry for each agent in the registry, parent `agents`. This switch and the agent's own setting must both be on for it to run. `startAgentRun` in the store refuses a hidden agent, so every way of starting one is covered.
 - Section 3 of the plan also names the write-back queue, estate discovery and settings sections. They get their entry in the task that builds the screen. A test fails on a screen with no entry, so none can be missed.
 

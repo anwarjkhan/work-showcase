@@ -125,11 +125,11 @@ export function Tabs({ items, value, onChange, variant = 'underline', ariaLabel,
 }
 
 /** Content for one tab. Renders only while its tab is selected. Must sit inside `Tabs`. */
-export function TabPanel({ id, children, className }: { id: string; children: ReactNode; className?: string }) {
+export function TabPanel({ id, children, className, 'data-testid': testId }: { id: string; children: ReactNode; className?: string; 'data-testid'?: string }) {
   const ctx = useContext(TabsContext);
   if (!ctx || ctx.value !== id) return null;
   return (
-    <div role="tabpanel" id={`${ctx.base}-panel-${id}`} aria-labelledby={`${ctx.base}-tab-${id}`} tabIndex={0} className={cx('min-w-0 rounded-md', FOCUS_RING, className)}>
+    <div role="tabpanel" data-testid={testId} id={`${ctx.base}-panel-${id}`} aria-labelledby={`${ctx.base}-tab-${id}`} tabIndex={0} className={cx('min-w-0 rounded-md', FOCUS_RING, className)}>
       {children}
     </div>
   );

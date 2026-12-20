@@ -195,8 +195,8 @@ The app is a static export with no server, so the browser never talks to Postgre
 
 ```bash
 npm run db:up && npm run db:seed          # a database to read (DATABASE_URL, as above)
-DATA_SOURCE=db npm run build              # snapshot, then build from it
-npm run e2e:db                            # the browser suite against a db build: seeds, DATA_SOURCE=db, APP_CLOCK=demo
+DATA_SOURCE=db NEXT_PUBLIC_SECTIONS_PROFILE=production npm run build   # snapshot, then build from it (a db build must name its section profile)
+npm run e2e:db                            # the browser suite against a db build: seeds, DATA_SOURCE=db, profile sample, APP_CLOCK=demo
 ```
 
 With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot's `generatedAt`; once the page is open the clock moves to the present, and is re-read every 5 minutes. A database seeded from the synthetic book gives the same data as the generator, so a `db` build with `APP_CLOCK=demo` renders every screen as the synthetic build does, except the source label in the sidebar and the About page. A `db` build is a snapshot: fresh data means a new build.
@@ -212,6 +212,12 @@ With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot
 A small tag button in the top bar, next to the theme switch, hides the explanatory layer for a crisper screen when you present it yourself. Default is **Labels on** (fully labelled, safe when someone runs the demo alone). Its tooltip and accessible name say "Labels on" or "Labels off"; **Shift+L** toggles it (ignored while focus is in an input, select or text area), and the Start guided demo popover has a matching "Labels on" checkbox. The choice is `data-labels="on|off"` on `<html>`, set before first paint and kept in `localStorage` (`di-labels`); **Reset demo** resets data only and leaves it alone.
 
 With labels off these are hidden completely, not shrunk: provenance badges (Scripted agent, Simulated evidence, Simulated step, Planned, Computed from data, Sample data, reported), the page provenance pills in the top bar (replaced by one quiet "Prototype" marker), provenance columns and rows in tables and record panels, and explanatory notes, disclaimers and keyboard-hint lines. Notes are written with `DemoNote` (`components/ui`) and badges carry `di-demo-label`; one CSS rule in `app/globals.css` does the hiding. Section descriptions, status pills (RAG, readiness, severity, review state), figures, the guided demo bar, the sidebar line "Synthetic data for demonstration only" and the "Not measured yet" tags and page notice on Pilot evidence are content and always show. Exported slides are unaffected. A unit test fails if a known demo-note phrase is written outside `DemoNote`; the browser suite runs once with labels on and once with them off.
+
+### Section switches
+
+`lib/config/sections.ts` lists every screen and switchable part; `lib/config/section-switches.ts` says which are on; `lib/sections/evaluate.ts` is the one rule that decides what is visible. The profile is `NEXT_PUBLIC_SECTIONS_PROFILE`: `sample` (everything on; the default for a synthetic build), `production` (must be named for a `db` build; every entry starts off) or `test` (browser tests, synthetic data only). Any other value, or unset with `DATA_SOURCE=db`, stops the build. `NEXT_PUBLIC_SECTIONS_PREVIEW=1` lets the build show preview sections; nothing else can. An entry with no switch is off. A change takes effect at the next build.
+
+**Hiding is not access control.** In the static build a hidden screen's code and data are still in the files that are served. The switches decide what the app shows; they do not keep anyone from reading the files. The screens follow the switches from task 32.3 on.
 
 ### What the browser tests cover (`e2e/`)
 
