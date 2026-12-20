@@ -20,8 +20,8 @@ import type { SlideKind } from '@/lib/slides/types';
 import type { AgentId } from '@/lib/types';
 import { ROUTES, type RouteId } from './routes';
 
-/** Screens. `approvals` is the new always-on screen of section 5; its route is added by 32.3, after which this becomes plain `RouteId`. */
-export type ScreenSectionId = RouteId | 'approvals';
+/** Screens: one for each `RouteId`, `approvals` (the always-on screen of section 5) included. */
+export type ScreenSectionId = RouteId;
 
 export type PartSectionId =
   | 'portfolio.disagreements'
@@ -98,6 +98,8 @@ const SCREEN_RULES: Record<RouteId, { always?: true; waiting?: 'reviews' | 'prop
   workflow: { waiting: 'reviews' },
   roles: {},
   agents: { waiting: 'proposals' },
+  // Holds the audit trail and the decisions waiting, so it can never be hidden.
+  approvals: { always: true },
   deliverable: {},
   blueprint: {},
   evidence: {},
@@ -114,8 +116,6 @@ const SCREENS: SectionDefinition[] = [
     needs: [],
     ...SCREEN_RULES[r.id],
   })),
-  // Holds the audit trail and the decisions waiting, so it can never be hidden.
-  { id: 'approvals', kind: 'screen', label: 'Approvals and audit', parent: null, needs: [], always: true },
 ];
 
 // ---------------------------------------------------------------------------

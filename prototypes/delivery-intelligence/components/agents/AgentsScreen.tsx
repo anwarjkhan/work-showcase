@@ -37,16 +37,17 @@ import { DemoNote, Section, SectionHeading, StatTile, TabPanel, Tabs } from '@/c
 import { playbackAt, playbackDuration, type AgentRunScope } from '@/lib/agents';
 import { RULE_DESCRIPTIONS } from '@/lib/config/thresholds';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
-import { useActingAs, useAgentRuns, useAuditTrail, useDemoActions, useDemoState, useDemoStore, useEngineResult, usePortfolioData, useProposals, useStatusDrafts } from '@/lib/store';
+import { SectionGate, SectionPart } from '@/components/sections/SectionGate';
+import { useActingAs, useAgentRuns, useAuditTrail, useBookSnapshot, useDemoActions, useDemoState, useDemoStore, useProposals, useStatusDrafts } from '@/lib/store';
 import type { AgentId, AuditEvent, PortfolioData } from '@/lib/types';
 import { subscribeHash } from '@/lib/nav/hash';
 import { ApprovalQueue } from './ApprovalQueue';
 import { AuditTrail, RunHistory } from './AuditTrail';
 import { Catalogue, GovernanceSummary } from './Catalogue';
-import type { ApprovalEffect } from './EffectStrip';
-import { defaultScope, findingDiff, isAgentIdentity, isScopeValid, parseHash, personaOptions, presets as buildPresets, runCheck, snapshot, type Preset, type QueueFilter } from './model';
+import { defaultScope, isAgentIdentity, isScopeValid, parseHash, presets as buildPresets, runCheck, type Preset } from './model';
 import { RefPanelProvider } from './RefPanel';
 import { RunConsole } from './RunConsole';
+import { useApprovalDesk } from './useApprovalDesk';
 
 interface Ui {
   /** First audit event when this state was written (see header). */
@@ -59,9 +60,6 @@ interface Ui {
   /** Playback of a run just started from the console; null shows it complete. */
   play: { runId: string; startMs: number } | null;
   runError: string | null;
-  refusals: Record<string, string>;
-  effect: ApprovalEffect | null;
-  filter: QueueFilter;
   tab: 'audit' | 'history';
 }
 
@@ -78,9 +76,6 @@ function initialUi(data: PortfolioData, hash: string, marker: AuditEvent | undef
     activeRunId: null,
     play: null,
     runError: null,
-    refusals: {},
-    effect: null,
-    filter: 'open',
     tab: target?.tab ?? 'audit',
   };
 }
@@ -91,13 +86,26 @@ const serverHash = () => '';
 
 const selectFirstAudit = (s: { audit: AuditEvent[] }) => s.audit[0];
 
+/** The Agent centre. The approval desk (queue, refusals, effect) is shared with the Approvals screen. */
 export function AgentsScreen() {
+  return (
+    <SectionGate id="agents">
+      <RefPanelProvider>
+        <AgentsBody />
+      </RefPanelProvider>
+    </SectionGate>
+  );
+}
+
+function AgentsBody() {
   const store = useDemoStore();
   const actions = useDemoActions();
-  const data = usePortfolioData();
-  const results = useEngineResult();
+  // The whole loaded book, with whatever this section leaves out taken away (unchanged when nothing is left out).
+  const { data, results, deliverableIds } = useBookSnapshot('agents');
   const runs = useAgentRuns();
-  const proposals = useProposals();
+  const allProposals = useProposals();
+  // A proposal about a deliverable the section leaves out is not listed or counted here.
+  const proposals = useMemo(() => allProposals.filter((p) => p.deliverableId === null || deliverableIds.has(p.deliverableId)), [allProposals, deliverableIds]);
   const drafts = useStatusDrafts();
   const audit = useAuditTrail();
   const actingAs = useActingAs();
@@ -168,10 +176,8 @@ export function AgentsScreen() {
   const playing = Boolean(play && playback && !playback.done);
 
   // --- Derived --------------------------------------------------------------------
-  const people = useMemo(() => new Map(data.people.map((p) => [p.id, p.name])), [data.people]);
-  const personName = useCallback((id: string) => people.get(id) ?? data.agentIdentities.find((a) => a.id === id)?.handle ?? id, [people, data.agentIdentities]);
   const presetList = useMemo(() => buildPresets(data), [data]);
-  const personas = useMemo(() => personaOptions(data, proposals, actingAs, ui.agentId), [data, proposals, actingAs, ui.agentId]);
+  const desk = useApprovalDesk({ agentId: ui.agentId });
   const runProposals = activeRun ? proposals.filter((p) => p.runId === activeRun.id) : [];
   const runDraft = activeRun?.draftId ? drafts.find((d) => d.id === activeRun.draftId) : undefined;
   const runGate = runCheck(data, actingAs);
@@ -200,86 +206,8 @@ export function AgentsScreen() {
       return;
     }
     const startMs = performance.now();
-    write(m0, () => ({ activeRunId: r.value.runId, play: { runId: r.value.runId, startMs }, runError: null, effect: null }));
-  };
-
-  const approve = (id: string) => {
-    const s0 = store.getState();
-    const p = s0.proposals.find((x) => x.id === id);
-    if (!p) return;
-    const m0 = s0.audit[0];
-    const before = snapshot(s0.results, p.deliverableId);
-    const r = actions.approveProposal(id, store.getState().actingAsPersonId);
-    if (!r.ok) {
-      write(m0, (u) => ({ refusals: { ...u.refusals, [id]: r.reason } }));
-      return;
-    }
-    const s1 = store.getState();
-    const after = snapshot(s1.results, p.deliverableId);
-    const diff = findingDiff(before, after);
-    const effect: ApprovalEffect = {
-      proposalId: id,
-      title: p.title,
-      approverName: personName(s1.actingAsPersonId),
-      at: s1.audit[s1.audit.length - 1]?.at ?? '',
-      before,
-      after,
-      cleared: s0.results.findings.filter((f) => diff.cleared.includes(f.id)),
-      raised: s1.results.findings.filter((f) => diff.raised.includes(f.id)),
-    };
-    write(m0, (u) => {
-      const refusals = { ...u.refusals };
-      delete refusals[id];
-      return { effect, refusals };
-    });
-  };
-
-  const reject = (id: string) => {
-    const m0 = markerNow();
-    const r = actions.rejectProposal(id, store.getState().actingAsPersonId);
-    write(m0, (u) => (r.ok ? {} : { refusals: { ...u.refusals, [id]: r.reason } }));
-  };
-
-  const bulkApprove = (runId: string) => {
-    const s0 = store.getState();
-    const m0 = s0.audit[0];
-    const me = s0.actingAsPersonId;
-    const targets = s0.proposals.filter((p) => p.runId === runId && p.status === 'pending');
-    const deliverables = [...new Set(targets.map((p) => p.deliverableId))];
-    const dId = deliverables.length === 1 ? (deliverables[0] ?? null) : null;
-    const before = snapshot(s0.results, dId);
-    const refusals: Record<string, string> = {};
-    let approved = 0;
-    for (const p of targets) {
-      const r = actions.approveProposal(p.id, me);
-      if (r.ok) approved += 1;
-      else refusals[p.id] = r.reason;
-    }
-    const s1 = store.getState();
-    const after = snapshot(s1.results, dId);
-    const diff = findingDiff(before, after);
-    write(m0, (u) => ({
-      refusals: { ...u.refusals, ...refusals },
-      effect:
-        approved > 0
-          ? {
-              proposalId: `bulk-${runId}-${s1.audit.length}`,
-              title: `${approved} change${approved === 1 ? '' : 's'} from ${runId}`,
-              approverName: personName(me),
-              at: s1.audit[s1.audit.length - 1]?.at ?? '',
-              before,
-              after,
-              cleared: s0.results.findings.filter((f) => diff.cleared.includes(f.id)),
-              raised: s1.results.findings.filter((f) => diff.raised.includes(f.id)),
-            }
-          : u.effect,
-    }));
-  };
-
-  const actAs = (id: string) => {
-    const m0 = markerNow();
-    actions.setActingAs(id);
-    write(m0, () => ({ refusals: {} }));
+    desk.clearEffect();
+    write(m0, () => ({ activeRunId: r.value.runId, play: { runId: r.value.runId, startMs }, runError: null }));
   };
 
   const reopen = (runId: string) => {
@@ -288,7 +216,7 @@ export function AgentsScreen() {
   };
 
   return (
-    <RefPanelProvider>
+    <>
       <div className="flex flex-col gap-8" data-testid="agents-screen">
         <section data-testid="agents-headline" aria-label="Agent centre headline" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <h2 className="sr-only">What the agents have found and done</h2>
@@ -304,6 +232,7 @@ export function AgentsScreen() {
           <StatTile label="Refused by governance" value={<span data-testid="headline-refused">{refusedCount}</span>} caption="Assignee, agent or advisory-only attempts" icon={<ShieldAlert />} />
         </section>
 
+        <SectionPart id="agents.catalogue">
         <Section data-testid="agents-catalogue-section"
           id="agents-frame-h"
           title="Nine scripted agents, one set of rules"
@@ -313,6 +242,7 @@ export function AgentsScreen() {
           <GovernanceSummary />
           <Catalogue selectedId={ui.agentId} onSelect={selectAgentFromCatalogue} />
         </Section>
+        </SectionPart>
 
         <section data-testid="agents-workspace" id="agent-workspace" aria-labelledby="workspace-h" className="flex scroll-mt-[calc(var(--di-topbar-height)+12px)] flex-col gap-4">
           <SectionHeading
@@ -328,6 +258,7 @@ export function AgentsScreen() {
             }
           />
           <div className="grid grid-cols-1 gap-4 2xl:h-[calc(100vh-var(--di-topbar-height)-40px)] 2xl:min-h-[720px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <SectionPart id="agents.run">
             <div className="flex min-h-0 flex-col max-2xl:max-h-[880px]" data-testid="agents-run">
               <RunConsole
                 data={data}
@@ -346,26 +277,27 @@ export function AgentsScreen() {
                 onSkip={() => write(markerNow(), () => ({ play: null }))}
                 proposals={runProposals}
                 draft={runDraft}
-                personName={personName}
+                personName={desk.personName}
                 portfolioFindings={results.findings.length}
               />
             </div>
+            </SectionPart>
             <div className="flex min-h-0 flex-col max-2xl:max-h-[880px]" data-testid="agents-queue">
               <ApprovalQueue
                 data={data}
                 proposals={proposals}
                 runs={runs}
-                actingAs={actingAs}
-                personas={personas}
-                onActAs={actAs}
-                onApprove={approve}
-                onReject={reject}
-                onBulkApprove={bulkApprove}
-                refusals={ui.refusals}
-                effect={ui.effect}
-                filter={ui.filter}
-                onFilter={(f) => write(markerNow(), () => ({ filter: f }))}
-                personName={personName}
+                actingAs={desk.actingAs}
+                personas={desk.personas}
+                onActAs={desk.onActAs}
+                onApprove={desk.onApprove}
+                onReject={desk.onReject}
+                onBulkApprove={desk.onBulkApprove}
+                refusals={desk.refusals}
+                effect={desk.effect}
+                filter={desk.filter}
+                onFilter={desk.onFilter}
+                personName={desk.personName}
                 heldRunId={playing ? (activeRun?.id ?? null) : null}
               />
             </div>
@@ -392,11 +324,11 @@ export function AgentsScreen() {
               <AuditTrail audit={audit} runs={runs} data={data} />
             </TabPanel>
             <TabPanel id="history">
-              <RunHistory runs={runs} proposals={proposals} data={data} activeRunId={ui.activeRunId} onReopen={reopen} personName={personName} />
+              <RunHistory runs={runs} proposals={proposals} data={data} activeRunId={ui.activeRunId} onReopen={reopen} personName={desk.personName} />
             </TabPanel>
           </Tabs>
         </section>
       </div>
-    </RefPanelProvider>
+    </>
   );
 }

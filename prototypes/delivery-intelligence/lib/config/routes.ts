@@ -10,6 +10,7 @@ export type RouteId =
   | 'workflow'
   | 'roles'
   | 'agents'
+  | 'approvals'
   | 'deliverable'
   | 'blueprint'
   | 'evidence'
@@ -28,6 +29,7 @@ export type RouteIcon =
   | 'workflow'
   | 'roles'
   | 'agents'
+  | 'approvals'
   | 'deliverable'
   | 'blueprint'
   | 'evidence'
@@ -168,6 +170,18 @@ export const ROUTES: readonly RouteDefinition[] = [
     icon: 'agents',
     provenance: ['scripted-agent', 'computed'],
     builtBy: 'D12',
+  },
+  {
+    id: 'approvals',
+    pattern: '/approvals',
+    navHref: '/approvals',
+    title: 'Approvals and audit',
+    navLabel: 'Approvals',
+    description: 'Decisions waiting for a named person, the audit trail and the run history.',
+    group: 'delivery',
+    icon: 'approvals',
+    provenance: ['computed', 'scripted-agent'],
+    builtBy: '32.3',
   },
   {
     id: 'slides',

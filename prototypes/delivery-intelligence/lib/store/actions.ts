@@ -36,6 +36,8 @@ import { CONDITIONAL_PASS_KINDS, GATE_ROLE, neighbourStage, reviewConfirmation, 
 import { buildScopeTree, isSelectable } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
 import { canMoveBack, canMoveForward } from '@/lib/engine';
+import { scopeSnapshot } from '@/lib/engine/scope';
+import { deliverableIdsFor, evaluateForBook, evaluateForDeliverable } from '@/lib/sections/scope';
 import type {
   AcceptanceCriterion,
   ActionResult,
@@ -203,7 +205,14 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     if (!agent) return fail('That agent does not exist.');
     const who = requirePerson(state.data, by, 'start an agent run');
     if (!who.ok) return blocked(who, by, { kind: 'agent-run', id: agentId });
-    const scopeProblem = checkScope(agent, scope, state.data);
+    // A hidden agent does not run, by any route (the Agent centre, a deliverable's status report, a stage's agent).
+    // One that is shown for only some portfolios reads only those: the run sees the book without the others.
+    const entry = `agent.${agentId}` as const;
+    const allowed = scope.kind === 'deliverable' || scope.kind === 'pdlc-stage' ? evaluateForDeliverable(entry, store.sections, state.data, scope.deliverableId) : evaluateForBook(entry, store.sections, state.data);
+    if (!allowed.visible) return fail(`${agent.name} is not available.`);
+    const readable = deliverableIdsFor(state.data, 'all', allowed);
+    const view = readable.size === state.data.deliverables.length ? state : { ...state, ...scopeSnapshot(state.data, state.results, readable, state.clock) };
+    const scopeProblem = checkScope(agent, scope, view.data);
     if (scopeProblem) return fail(scopeProblem);
 
     const runId = store.nextId('run');
@@ -213,7 +222,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     const agentActor: Actor = { kind: 'agent', agentId, identityId: null };
     store.appendAudit({ at: startedAt, actor: { kind: 'human', personId: by }, action: 'agent-run.started', subject: runRef, summary: `${personName(by)} started ${agent.name}.`, refs: [runRef], details: { agentId, scope: scope.kind } });
 
-    const result = runAgent(agentId, scope, { data: state.data, results: state.results, clock: state.clock });
+    const result = runAgent(agentId, scope, { data: view.data, results: view.results, clock: state.clock });
     const completedAt = store.now();
     const base = { id: runId, agentId, scope: storedScope, runScope: scope, startedById: by, startedAt, completedAt, providerId: activeProvider().id, provenance: 'scripted-agent' as const };
     if (!result.ok) {
