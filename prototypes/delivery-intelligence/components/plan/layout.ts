@@ -463,6 +463,8 @@ export interface WindowSummary {
   regulatoryAtRisk: string[];
   /** Late or blocked dependencies needed by the window end for work still active in it. */
   lateDependencies: string[];
+  /** Late or blocked dependencies with no need-by date: counted, but their days late cannot be measured. */
+  undatedLateDependencies: string[];
   worstLateDays: number;
 }
 
@@ -492,12 +494,17 @@ export function windowSummary(index: PlanIndex, window: Pick<PlanWindow, 'start'
     }
   }
   const lateDependencies: string[] = [];
+  const undatedLateDependencies: string[] = [];
   let worstLateDays = 0;
   for (const dep of index.troubled) {
     if (!visibleDeliverables.has(dep.toDeliverableId) && !visibleDeliverables.has(dep.fromDeliverableId)) continue;
     const receiver = index.deliverables.get(dep.toDeliverableId);
     if (!receiver) continue;
-    if (!dep.needBy || dep.needBy > window.end || receiver.deliverable.plannedEnd < window.start) continue;
+    if (!dep.needBy) {
+      undatedLateDependencies.push(dep.id);
+      continue;
+    }
+    if ( dep.needBy > window.end || receiver.deliverable.plannedEnd < window.start) continue;
     lateDependencies.push(dep.id);
     worstLateDays = Math.max(worstLateDays, index.knockOnByDependency.get(dep.id)?.lateDays ?? 0);
   }
@@ -510,6 +517,7 @@ export function windowSummary(index: PlanIndex, window: Pick<PlanWindow, 'start'
     leavingWindow,
     regulatoryAtRisk,
     lateDependencies,
+    undatedLateDependencies,
     worstLateDays,
   };
 }
