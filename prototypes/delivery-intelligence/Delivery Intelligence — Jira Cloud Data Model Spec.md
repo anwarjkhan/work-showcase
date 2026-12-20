@@ -84,8 +84,8 @@ Status categories (To Do, In Progress, Done) map straight to `StatusCategory`. T
 | Document Link | URL | Work Product | `PdlcWorkProductState.ref` |
 | Review Role | Select (4 roles) | PDLC Review | `roleId` |
 | PDLC Stage (at review) | Select (5 stages) | PDLC Review, Evidence | `stageId` |
-| Evidence Kind | Select (6 kinds) | Evidence | `Evidence.kind` |
-| Evidence Result | Select: pass, fail, pending | Evidence | `result` |
+| Evidence Kind | Select (7 kinds) | Evidence | `Evidence.kind` |
+| Evidence Result | Select: pass, conditional, fail, pending | Evidence | `result` |
 | Source System | Select | Evidence | `source` |
 | Observed At | Date-time | Evidence | `observedAt` |
 | RAID Kind | Select: risk, assumption, issue, dependency | RAID | `kind` |

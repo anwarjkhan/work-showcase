@@ -1,9 +1,9 @@
 /**
  * Evidence rules, applied to current records only (superseded records are history).
  *   R12  Evidence older than the latest change to the work it covers.
- *   R13  A required test result is failing.
+ *   R13  A required test result is failing (with no tier recorded, only kinds every tier requires).
  */
-import { requiredEvidenceFor } from '@/lib/config/risk-tiers';
+import { commonRequiredEvidence, requiredEvidenceFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import type { Evidence, Finding } from '@/lib/types';
 import type { EngineContext } from './context';
@@ -45,7 +45,7 @@ export const ruleR12: Rule = ({ ctx }) => {
 export const ruleR13: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const d of ctx.data.deliverables) {
-    if (!d.riskTier || !requiredEvidenceFor(d.riskTier).includes('test-result')) continue;
+    if (!(d.riskTier ? requiredEvidenceFor(d.riskTier) : commonRequiredEvidence()).includes('test-result')) continue;
     for (const e of currentEvidenceByKind(ctx, d.id).get('test-result') ?? []) {
       if (e.result !== 'fail') continue;
       out.push(
@@ -55,7 +55,7 @@ export const ruleR13: Rule = ({ ctx }) => {
           ref.evidence(e.id),
           d.id,
           `Required ${evidenceKindLabel('test-result')} ${quote(e.title)} for ${d.ref} is failing ` +
-            `(${terms.systems[e.source]} ${e.sourceRef}, ${date(e.observedAt)}); ${terms.riskTiers[d.riskTier]} needs it passing before release.`,
+            `(${terms.systems[e.source]} ${e.sourceRef}, ${date(e.observedAt)}); ${d.riskTier ? terms.riskTiers[d.riskTier] : 'every risk tier'} needs it passing before release.`,
           [ref.deliverable(d.id), ...(e.workItemKey ? [ref.item(e.workItemKey)] : [])],
         ),
       );

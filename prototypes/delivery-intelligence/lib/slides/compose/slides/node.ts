@@ -117,6 +117,11 @@ export const nodePlan: SlideBuilder = (input) => {
     const prev = knockByReceiver.get(k.receiverId);
     if (!prev || k.lateDays > prev.lateDays) knockByReceiver.set(k.receiverId, k);
   }
+  // Late or blocked inputs into this node, including those whose days late cannot be measured.
+  const inScope = new Set(f.deliverables.map((l) => l.deliverable.id));
+  const lateInputs = f.troubledDependencies.filter(({ dependency }) => inScope.has(dependency.toDeliverableId)).length;
+  const unplotted = f.deliverables.filter((l) => !hasDatedDeliverable(l)).map((l) => l.deliverable.ref);
+  const unplottedNote = unplotted.length ? [`No complete schedule for ${unplotted.join(', ')}.`] : [];
   const pushed = new Set(f.knockOn.flatMap((k) => k.affectedMilestones.map((m) => m.milestoneId)));
   const rows: TimelineRow[] = f.deliverables
     .filter(hasDatedDeliverable)
@@ -146,8 +151,8 @@ export const nodePlan: SlideBuilder = (input) => {
     });
   if (!rows.length) return [makeSlide(input, {
     kind: 'node-plan', title: `${f.node.ref} has no complete schedules to plot`, layout: 'statement',
-    blocks: [at('main', callout('unknown', 'Each timeline bar needs a planned start and end in date order.'))],
-    say: 'No schedule is available for this timeline.', refs: [nRef(f)], provenance: ['reported'],
+    blocks: [at('main', callout('unknown', `Each timeline bar needs a planned start and end in date order.${unplotted.length ? ` Not plotted: ${unplotted.join(', ')}.` : ''}`))],
+    say: 'No schedule is available for this timeline.', refs: [nRef(f)], provenance: ['reported'], extraNotes: unplottedNote,
   })];
   const dates = rows.flatMap((r) => [r.plannedStart, r.plannedEnd, r.projectedEnd ?? r.plannedEnd, ...(r.milestones ?? []).map((m) => m.date)]);
   const start = addDays(dates.reduce((a, b) => (b < a ? b : a), f.node.plannedStart ?? dates[0] ?? env.asOf), -14);
@@ -159,7 +164,7 @@ export const nodePlan: SlideBuilder = (input) => {
   const title =
     atRisk.length > 0
       ? `${f.node.ref}: ${plural(atRisk.length, 'regulatory milestone')} at risk, ${slipping.length} slipping`
-      : `${f.node.ref}: ${slipping.length} slipping, ${plural(f.knockOn.length, 'late input')}`;
+      : `${f.node.ref}: ${slipping.length} slipping, ${plural(lateInputs, 'late input')}`;
   return [
     makeSlide(input, {
       kind: 'node-plan',
@@ -173,7 +178,7 @@ export const nodePlan: SlideBuilder = (input) => {
             { label: 'Regulatory open', value: String(regulatory.length) },
             { label: 'Regulatory at risk', value: String(atRisk.length), tone: atRisk.length > 0 ? 'red' : 'green' },
             { label: 'Forecast to slip', value: String(slipping.length), tone: slipping.length > 0 ? 'amber' : 'green' },
-            { label: 'Late inputs', value: String(f.knockOn.length), tone: f.knockOn.length > 0 ? 'red' : 'green' },
+            { label: 'Late inputs', value: String(lateInputs), tone: lateInputs > 0 ? 'red' : 'green' },
           ],
         }),
         at('main', { type: 'timeline', window: { start, end }, today: env.asOf, rows: fitted.rows }),
@@ -181,7 +186,7 @@ export const nodePlan: SlideBuilder = (input) => {
       say: `Planned bars for dated deliverables under ${f.node.ref}, with forecast or knock-on ends where they differ and milestones marked; regulatory milestones are flagged.${rows.length > TIMELINE_ROWS_PER_SLIDE ? ' The timeline continues on the next slide.' : ''}`,
       refs: [nRef(f), ...dRefs(f.deliverables), ...f.milestones.map((m) => ({ kind: 'milestone' as const, id: m.id })), ...f.knockOn.map((k) => ({ kind: 'dependency' as const, id: k.dependencyId }))],
       provenance: ['computed', 'reported'],
-      extraNotes: [...fitted.notes, ...(f.knockOn.length > 0 ? [`Knock-on:\n${f.knockOn.map((k) => `- ${k.explanation}`).join('\n')}`] : [])],
+      extraNotes: [...fitted.notes, ...unplottedNote, ...(f.knockOn.length > 0 ? [`Knock-on:\n${f.knockOn.map((k) => `- ${k.explanation}`).join('\n')}`] : [])],
     }),
   ];
 };

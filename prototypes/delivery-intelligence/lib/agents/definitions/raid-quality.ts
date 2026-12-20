@@ -48,8 +48,12 @@ export const raidQualityAgent: ScriptedAgent = {
     );
 
     let count = 0;
+    // Proposals this agent cannot make for want of a recorded value, so the gap is shown, not hidden.
+    const skipped = { tier: 0, owner: 0, severity: 0 };
     for (const r of noOwner) {
       const d = kit.deliverable(r.deliverableId);
+      if (!d?.riskTier) skipped.tier++;
+      else if (!d.ownerId) skipped.owner++;
       if (!d?.ownerId || !d.riskTier) continue;
       kit.propose({
         agentId: 'raid-quality',
@@ -68,6 +72,8 @@ export const raidQualityAgent: ScriptedAgent = {
     }
     for (const r of noDate) {
       const d = kit.deliverable(r.deliverableId);
+      if (!d?.riskTier) skipped.tier++;
+      else if (!r.severity) skipped.severity++;
       if (!d?.riskTier || !r.severity) continue;
       let due = kit.plusDays(MITIGATION_DAYS[r.severity]);
       let why = `${MITIGATION_DAYS[r.severity]} days for a ${lowerFirst(recordedLabel(terms.severity, r.severity))} item`;
@@ -120,6 +126,7 @@ export const raidQualityAgent: ScriptedAgent = {
     kit.step('compute', `Compared titles of open items within each deliverable`, `${plural(merges.length, 'likely duplicate')} at ${Math.round(RULE_THRESHOLDS.raidDuplicateSimilarity * 100)}% title overlap or more.`, merges.flatMap(([k, d]) => [ref.raid(k.id), ref.raid(d.id)]));
     for (const [keep, dup, sim] of merges) {
       const d = kit.deliverable(dup.deliverableId);
+      if (!d?.riskTier) skipped.tier++;
       if (!d?.riskTier) continue;
       kit.propose({
         agentId: 'raid-quality',
@@ -137,6 +144,15 @@ export const raidQualityAgent: ScriptedAgent = {
       count++;
     }
     kit.step('propose', `Proposed ${plural(count, 'fix', 'fixes')}`, listPhrases([`${noOwner.length} owner`, `${noDate.length} date`, `${merges.length} merge`]) + '.', []);
-    return kit.output(`${plural(count, 'RAID fix', 'RAID fixes')} proposed; ${plural(stale.length, 'stale item')} reported.`);
+    const skippedCount = skipped.tier + skipped.owner + skipped.severity;
+    if (skippedCount > 0) {
+      const reasons = [
+        skipped.tier ? `${skipped.tier} because the deliverable has no risk tier recorded` : '',
+        skipped.owner ? `${skipped.owner} because the deliverable has no owner to propose` : '',
+        skipped.severity ? `${skipped.severity} because the item has no severity rating` : '',
+      ].filter(Boolean);
+      kit.step('note', `Skipped ${plural(skippedCount, 'proposal')}`, `${listPhrases(reasons)}.`, []);
+    }
+    return kit.output(`${plural(count, 'RAID fix', 'RAID fixes')} proposed; ${plural(stale.length, 'stale item')} reported.${skippedCount > 0 ? ` ${skippedCount} skipped for missing data.` : ''}`);
   },
 };

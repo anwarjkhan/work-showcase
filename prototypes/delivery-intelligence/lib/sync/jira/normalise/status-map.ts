@@ -13,15 +13,19 @@ const meanings = new Map<string, Record<string, string>>([
   ['review', { Pending: 'pending', Approved: 'approved', Returned: 'returned' }],
 ]);
 
+/** Names are compared whatever their case: Jira admins can rename a status with different capitals. */
+const byLowerName = (mapping: Record<string, string>) => Object.fromEntries(Object.entries(mapping).map(([name, meaning]) => [name.toLowerCase(), meaning]));
+
 /** A status can mean different things in different workflows on the same site. */
 export function buildStatusMap(statuses: readonly JiraStatus[]): StatusMapEntry[] {
   const result: StatusMapEntry[] = [];
   for (const workflow of WORKFLOWS) {
-    const mapping = meanings.get(workflow.id);
-    if (!mapping) continue;
+    const raw = meanings.get(workflow.id);
+    if (!raw) continue;
+    const mapping = byLowerName(raw);
     for (const status of statuses) {
-      const mapsTo = mapping[status.name];
-      if (mapsTo && workflow.statuses.some((s) => s.name === status.name)) {
+      const mapsTo = mapping[status.name.toLowerCase()];
+      if (mapsTo && workflow.statuses.some((s) => s.name.toLowerCase() === status.name.toLowerCase())) {
         result.push({ workflow: workflow.id, statusId: status.id, statusName: status.name, mapsTo });
       }
     }

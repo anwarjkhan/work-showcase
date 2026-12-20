@@ -67,6 +67,15 @@ describe('buildStatusMap', () => {
     expect(map.filter((e) => e.statusId === '10009')).toEqual([entry('criterion', '10009', 'Accepted', 'accepted')]);
   });
 
+  it('matches status names whatever their case, keeping the name Jira sent', () => {
+    const shouted = statuses.map((s) => ({ ...s, name: s.name.toUpperCase() }));
+    const map = buildStatusMap(shouted);
+    expect(sorted(map.map((e) => ({ ...e, statusName: statuses.find((s) => s.id === e.statusId)!.name })))).toEqual(sorted(EXPECTED));
+    expect(map.find((e) => e.workflow === 'dependency' && e.statusId === '10026')?.statusName).toBe('BLOCKED');
+    const lowered = buildStatusMap(statuses.map((s) => ({ ...s, name: s.name.toLowerCase() })));
+    expect(lowered).toHaveLength(EXPECTED.length);
+  });
+
   it('has no entry for a status in no workflow (Parked)', () => {
     const map = buildStatusMap(statuses);
     // Guard: the map is not simply empty, so the absence below means something.

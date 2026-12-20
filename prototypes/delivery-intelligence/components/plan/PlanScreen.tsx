@@ -151,9 +151,9 @@ export function PlanScreen() {
           />
           <StatTile
             label="Late dependencies"
-            value={summary.lateDependencies.length}
+            value={summary.lateDependencies.length + summary.undatedLateDependencies.length}
             icon={<Link2Off />}
-            caption={summary.lateDependencies.length ? `Worst ${summary.worstLateDays} days past need-by` : `None affecting this ${noun}`}
+            caption={lateDependencyCaption(summary, noun)}
           />
         </div>
 
@@ -307,6 +307,13 @@ function regulatoryCaption(state: ReturnType<typeof usePlanIndex>, ids: string[]
   const d = first ? state.index.deliverables.get(first.deliverableId)?.deliverable : undefined;
   if (!first || !d) return '';
   return `${d.ref} “${first.title}”${ids.length > 1 ? ` and ${ids.length - 1} more` : ''}`;
+}
+
+function lateDependencyCaption(s: ReturnType<typeof windowSummary>, noun: string): string {
+  const undated = s.undatedLateDependencies.length;
+  const untimed = undated ? `${undated} with no need-by date` : '';
+  if (s.lateDependencies.length) return `Worst ${s.worstLateDays} days past need-by${untimed ? `; ${untimed}` : ''}`;
+  return untimed || `None affecting this ${noun}`;
 }
 
 function buildInsight(s: ReturnType<typeof windowSummary>, knockOnCount: number, noun: string, title: string) {
