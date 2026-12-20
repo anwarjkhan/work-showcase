@@ -90,7 +90,7 @@ The work runs as a mobilisation stage and three releases: 32 work packages and a
 | WP07 | Agent platform interface spike: interface, data classification limits, cost model | R0 | Should | 0.5 | An agent platform contact | Opus orchestrator |
 | WP08 | Estate discovery scanner and pilot selection (section 6) | R1 | Must | 3 | WP05, and the Jira client from WP09 | Agent delivery team |
 | WP09 | Phase 2 completion: Jira client, normaliser and sync, CSV importer, sandbox gate (packets 2.2 to 2.5) | R1 | Must | 2.5 | None for packets 2.2 to 2.4; WP05 and WP10 for the sandbox gate (2.5) | Agent delivery team |
-| WP10 | PTS onboarding: the owner’s answers, a first real extract, the importer run on it | R1 | Must | 0.5 | The PTS owner | Product owner |
+| WP10 | PTS onboarding: the owner’s answers, a first real extract, the importer run on it, the deliverable owner taken from the new PTS fields (decision 18) | R1 | Must | 0.5 | The PTS owner | Product owner |
 | WP11 | Missing values and work products: screens show missing data honestly; work products read from their own Jira issue type (decision 14) | R1 | Must | 1 | WP09 | Agent delivery team |
 | WP12 | Live sync (phase 4) with a run lock and scheduled refresh | R1 | Must | 1 | WP09 | Agent delivery team |
 | WP13 | Pilot access controls: a named pilot group only; issues with a security level excluded | R1 | Must | 0.5 | WP02 | Engineering lead |
@@ -1054,6 +1054,7 @@ Of the 17 decisions below, 14, 15 and 16 are settled. Decisions 12, 9 and 1 are 
 | 15 | Server runtime timing | Static build refreshed on a schedule for the pilot, server in R2; bring the server into R1 | **Decided by the product owner on 19 December 2026:** the pilot uses the server version from the start. The static build goes in task 16.2; from then on the demo runs on the same server with sample data | Decided |
 | 16 | Which models build and review | Sonnet and Opus only; add Haiku for fully specified tasks; add Fable for the highest-stakes work | **Decided by the product owner on 19 December 2026:** Sonnet and Opus only. No Haiku and no Fable | Decided |
 | 17 | How section switches combine (WP32) | A portfolio can turn on what is off globally; or Off everywhere always wins | Off everywhere always wins, so there is one reliable off switch. This differs on purpose from decision 5, where the most specific setting wins | R1 (32.1) |
+| 18 | Where a deliverable’s owner comes from | The Jira assignee; PTS | **Decided by the product owner on 20 December 2026:** PTS. The PTS workbook at the firm will carry the extra fields. Until then the app shows the Jira assignee as a stand-in, and the importer and column ownership change once the fields are known | Decided; built at the firm with WP10 |
 
 ### Risks
 

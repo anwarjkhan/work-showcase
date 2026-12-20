@@ -556,6 +556,7 @@ pts-20261126-1730,2026-11-26T17:30:00Z,reported_status.csv,3,<sha256>
 - [ ] Can PTS export the request-to-Jira links, or do we keep that mapping ourselves?
 - [ ] Reporting cadence, which sets period\_end, and how far back a status can still change
 - [ ] Work email available for owners and reporters, or only a staff id?
+- [ ] The new fields in the PTS workbook, including the deliverable owner: column names, which file they are in, and whether the owner is an email or a staff id
 - [ ] Drop location on the internal platform and who has write access to it
 - [ ] Which programmes need portfolio\_nodes.csv because their Jira site has no Theme or Initiative level
 
