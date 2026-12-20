@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SECTION_SWITCHES, SECTIONS_PROFILES, SWITCHABLE_IDS, type SwitchTable } from '@/lib/config/section-switches';
 import { syntheticBundle } from '@/lib/data/bundle-synthetic';
 import { sectionsPreview, sectionsProfile } from '../../scripts/sections-profile.mjs';
+import { evaluateSection } from './evaluate';
 import { assertSwitches, switchProblems, validPortfolioIds } from './validate';
-import { profileFromEnv, viewerFromEnv } from './profile';
+import { activeSwitches, profileFromEnv, resetActiveSwitches, viewerFromEnv } from './profile';
 
 const bundle = syntheticBundle();
 const valid = validPortfolioIds(bundle);
@@ -50,8 +51,15 @@ describe('the real profiles', () => {
     expect(SWITCHABLE_IDS.filter((id) => SECTION_SWITCHES.sample[id]?.state !== 'on')).toEqual([]);
   });
 
-  it('production lists the existing entries and turns none of them on without the owner', () => {
-    for (const id of SWITCHABLE_IDS) expect(SECTION_SWITCHES.production[id]).toEqual({ state: 'off' });
+  it('production leaves an entry out as off, so a new section starts hidden', () => {
+    const left = SWITCHABLE_IDS[0]!;
+    const table = { ...SECTION_SWITCHES.production, [left]: { state: 'on', except: [] } } as SwitchTable;
+    delete table[left];
+    const v = evaluateSection(left, table, { previews: true }, ['pf-ccr'], false);
+    expect(v.visible).toBe(false);
+    expect(v.reason).toBe('off');
+    // and it is hidden for every viewer, previewers and admins included
+    expect(evaluateSection('global.map', {}, { previews: true }, ['pf-ccr'], false).visible).toBe(false);
   });
 
   it('test hides a screen, a part and leaves one portfolio out of a part', () => {
@@ -94,5 +102,41 @@ describe('previews', () => {
     expect(sectionsPreview('1')).toBe('1');
     expect(sectionsPreview(undefined)).toBe('');
     expect(() => sectionsPreview('yes')).toThrow(/"yes"/);
+  });
+});
+
+describe('activeSwitches', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetActiveSwitches();
+  });
+
+  it('returns the table of the profile the build names', () => {
+    vi.stubEnv('NEXT_PUBLIC_SECTIONS_PROFILE', 'production');
+    expect(activeSwitches()).toBe(SECTION_SWITCHES.production);
+    vi.stubEnv('NEXT_PUBLIC_SECTIONS_PROFILE', 'test');
+    expect(activeSwitches()).toBe(SECTION_SWITCHES.test);
+    vi.stubEnv('NEXT_PUBLIC_SECTIONS_PROFILE', '');
+    expect(activeSwitches()).toBe(SECTION_SWITCHES.sample);
+  });
+
+  it('checks the table against the portfolios and throws, naming the problem', () => {
+    vi.stubEnv('NEXT_PUBLIC_SECTIONS_PROFILE', 'production');
+    const table = SECTION_SWITCHES.production as Record<string, unknown>;
+    table.portfolio = { state: 'off' };
+    table.plan = { state: 'chosen', portfolios: ['pf-misspelt'] };
+    try {
+      expect(() => activeSwitches()).toThrow(/"portfolio" is always on/);
+      expect(() => activeSwitches()).toThrow(/"plan" names the unknown portfolio "pf-misspelt"/);
+    } finally {
+      delete table.portfolio;
+      table.plan = { state: 'off' };
+    }
+    expect(activeSwitches()).toBe(SECTION_SWITCHES.production);
+  });
+
+  it('refuses an unknown profile', () => {
+    vi.stubEnv('NEXT_PUBLIC_SECTIONS_PROFILE', 'staging');
+    expect(() => activeSwitches()).toThrow(/"staging"/);
   });
 });

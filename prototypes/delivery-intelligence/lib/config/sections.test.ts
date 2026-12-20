@@ -16,7 +16,6 @@ import {
   SWITCHABLE_TEST_IDS,
   type ScreenSectionId,
   type SectionDefinition,
-  type SectionId,
 } from './sections';
 import { ID_PATTERN, scanSource } from './sections.scan';
 

@@ -43,7 +43,7 @@ const intersect = (a: ReadonlySet<string>, b: ReadonlySet<string>): Set<string> 
  * @param scopePortfolios delivery portfolio ids in the current scope (may be empty)
  * @param hasUnassigned whether the scope holds deliverables in no portfolio (only ever true for the scope `all`)
  */
-export function evaluateSection(id: SectionId, switches: SwitchTable, viewer: Viewer, scopePortfolios: Iterable<string>, hasUnassigned: boolean): SectionView {
+export function evaluateSection(id: SectionId, switches: SwitchTable, viewer: Viewer, scopePortfolios: readonly string[] | ReadonlySet<string>, hasUnassigned: boolean): SectionView {
   const scope: ReadonlySet<string> = new Set(scopePortfolios);
   const memo = new Map<SectionId, SectionView>();
 
