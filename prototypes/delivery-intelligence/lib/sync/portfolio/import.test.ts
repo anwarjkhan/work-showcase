@@ -2,6 +2,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, trun
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { eq, isNull, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -439,7 +440,7 @@ describe.skipIf(!url)('Portfolio import on isolated Postgres', () => {
       await load(first);
       const run = await (
         await changed(second, (f) => {
-          keep(f.investment_request_links, (row) => row.target_ref === 'TD-1001');
+          keep(f.investment_request_links, (row) => row.target_ref !== 'TD-1002');
           setCells(f.investment_request_links, 'target_ref', 'TD-1001', { [column]: value });
           // TD-1002 is out of the file, but nobody can say that its link is gone, so nobody else can take it.
           add(f.investment_request_links, { ir_ref: 'IR-1101', target_type: 'deliverable', target_ref: 'TD-1002' });
@@ -458,7 +459,8 @@ describe.skipIf(!url)('Portfolio import on isolated Postgres', () => {
       const rejected = await changed('pts-mass-delete', (f) => {
         f.investment_requests = { rows: [], rowNumbers: [] };
       });
-      expect((await rejected()).status).toBe('paused');
+      expect((await rejected()).status).toBe('rejected');
+      const good = { level: 'project', name: 'Good row', parent_ref: null, owner_email: 'j.smith@example.com', planned_start: null, planned_end: null };
       const next = async (id: string, change: (files: Files) => void) => {
         const read = await fixture(second).read();
         if (!read.ok) throw Error(read.message);
@@ -467,16 +469,21 @@ describe.skipIf(!url)('Portfolio import on isolated Postgres', () => {
         return importExtract(db, { kind: 'pts-mcp', read: async () => read }, { now });
       };
       // The child goes down with its parent's row, and both stay as they were.
-      const run = await next('bad-parent', (f) => setCells(f.portfolio_nodes, 'node_ref', 'NODE-1', { level: 'theme' }));
+      const run = await next('bad-parent', (f) => {
+        setCells(f.portfolio_nodes, 'node_ref', 'NODE-1', { level: 'theme' });
+        add(f.portfolio_nodes, { ...good, node_ref: 'NODE-3' });
+      });
       expect(run.status).toBe('succeeded');
       expect(run.findings).toContainEqual(expect.objectContaining({ code: 'kept-rejected', file: 'portfolio_nodes', refs: ['NODE-1', 'NODE-2'] }));
-      expect(await nodes()).toEqual(before);
+      const old = async () => (await nodes()).filter((n) => n.ref !== 'NODE-3');
+      expect(await old()).toEqual(before);
       const unread = await next('no-ref', (f) => {
         keep(f.portfolio_nodes, (row) => row.node_ref === 'NODE-1');
         setCells(f.portfolio_nodes, 'node_ref', 'NODE-1', { node_ref: null });
+        add(f.portfolio_nodes, { ...good, node_ref: 'NODE-3' });
       });
       expect(unread.status).toBe('succeeded');
-      expect(await nodes()).toEqual(before);
+      expect(await old()).toEqual(before);
     });
     it('removes the links of a request that did leave the extract, even when their rows are still in the file', async () => {
       await insertTarget();
@@ -550,6 +557,139 @@ describe.skipIf(!url)('Portfolio import on isolated Postgres', () => {
       expect(run.errors[0]).toMatchObject({ code: 'synthetic-conflict', message: expect.stringContaining('NODE-2') });
       expect(await live()).toEqual([]);
     });
+  });
+
+  describe('Second review: N5, N6 and the lines that no test covered', () => {
+    const rows = (run: string) => db.select().from(t.portfolioImport).where(eq(t.portfolioImport.syncRunId, run));
+    it('rejects an extract whose request rows all fail, and accepts the corrected extract under the same id', async () => {
+      await load(first);
+      const before = await live();
+      const bad = await (
+        await changed(second, ({ investment_requests: file }) => {
+          file.rows = file.rows.map((row) => ({ ...row, status: 'Approved' }));
+        })
+      )();
+      expect([bad.status, bad.counts]).toEqual(['rejected', {}]);
+      expect(bad.errors[0]).toMatchObject({ code: 'rejected-rows', message: expect.stringContaining('9 of 9 in investment_requests.csv') });
+      expect(await live()).toEqual(before);
+      const [record] = await db.select().from(t.syncRun).where(eq(t.syncRun.id, bad.runId));
+      expect(record).toMatchObject({ status: 'rejected', recordCount: 0 });
+      // Each raw row is kept with its reason: nine requests, and three links that name one of them.
+      expect((await rows(bad.runId)).filter((r) => r.error)).toHaveLength(12);
+      expect((await load(second)).status).toBe('succeeded');
+    });
+    it('rejects an extract when every row of a small file fails', async () => {
+      const run = await (
+        await changed(first, ({ reported_status: file }) => {
+          file.rows = file.rows.map((row) => ({ ...row, rag: 'Amber' }));
+        })
+      )();
+      expect(run.status).toBe('rejected');
+      expect(run.errors[0]?.message).toContain('3 of 3 in reported_status.csv');
+      expect(await live()).toEqual([]);
+    });
+    it('rejects above five rows and 10% of one file, and not at either limit', async () => {
+      /** An extract with `count` requests, of which `bad` fail. */
+      const attempt = async (count: number, bad: number) => {
+        await db.execute(sql`truncate core.hub,core.portfolio,core.deliverable,core.pm_node,raw.portfolio_import,sync.sync_run cascade`);
+        const run = await changed(first, ({ investment_requests: file }) => {
+          keep(file, (r) => ['IR-1042', 'IR-1077'].includes(r.ir_ref!));
+          const row = file.rows[1]!;
+          for (let n = 2; n < count; n++) add(file, { ...row, ir_ref: 'IR-' + (5000 + n), title: n - 2 < bad ? null : 'Good' });
+        });
+        return (await run()).status;
+      };
+      expect(await attempt(20, 5)).toBe('succeeded');
+      expect(await attempt(60, 6)).toBe('succeeded');
+      expect(await attempt(59, 6)).toBe('rejected');
+    });
+    it('counts only the rows that were loaded', async () => {
+      const run = await load('pts-bad-rows');
+      expect(run.counts).toEqual({
+        investment_requests: 4,
+        'skipped.investment_requests': 3,
+        investment_request_links: 1,
+        'skipped.investment_request_links': 3,
+        reported_status: 1,
+        'skipped.reported_status': 2,
+      });
+      const [record] = await db.select().from(t.syncRun).where(eq(t.syncRun.id, run.runId));
+      expect(record?.recordCount).toBe(6);
+    });
+    it('counts nothing as loaded for a paused run', async () => {
+      await load(first);
+      const paused = await load('pts-mass-delete');
+      expect([paused.status, paused.counts]).toEqual(['paused', {}]);
+    });
+    it('confirms only a list that this extract itself paused on', async () => {
+      await load(first);
+      expect((await load('pts-mass-delete')).status).toBe('paused');
+      const read = await fixture('pts-mass-delete').read();
+      if (!read.ok) throw Error(read.message);
+      read.extract.extractId = 'another-extract';
+      const other = await importExtract(db, { kind: 'pts-mcp', read: async () => read }, { now, confirmDeletions: 'another-extract' });
+      expect(other.status).toBe('paused');
+      expect(await live()).toHaveLength(10);
+    });
+    it('lets a request whose own ref cannot be read hold its targets', async () => {
+      await insertTarget();
+      await load(first);
+      const run = await (
+        await changed(second, (f) => {
+          setCells(f.investment_requests, 'ir_ref', 'IR-1042', { ir_ref: null });
+          add(f.investment_request_links, { ir_ref: 'IR-1101', target_type: 'deliverable', target_ref: 'TD-1001' });
+        })
+      )();
+      expect(run.status).toBe('succeeded');
+      expect(run.errors).toContainEqual(expect.objectContaining({ code: 'target-claimed-twice', rowNumber: 94 }));
+      expect(await links()).toEqual(allLinks);
+    });
+    const jiraNode = (ref: string) =>
+      db.insert(t.pmNode).values({ id: 'jira-9', jiraId: 9, ref, level: 'programme', title: 'From Jira', position: 0, source: 'jira' });
+    /** The second extract again, under another id, with a change and one more good node. */
+    const nextNodes = async (id: string, change: (files: Files) => void, confirmDeletions?: string) => {
+      const read = await fixture(second).read();
+      if (!read.ok) throw Error(read.message);
+      read.extract.extractId = id;
+      change(read.extract.files);
+      const good = { level: 'project', name: 'Good row', parent_ref: null, owner_email: 'j.smith@example.com', planned_start: null, planned_end: null };
+      add(read.extract.files.portfolio_nodes, { ...good, node_ref: 'NODE-3' });
+      return importExtract(db, { kind: 'pts-mcp', read: async () => read }, { now, confirmDeletions });
+    };
+    const node = async (id: string) => (await db.select().from(t.pmNode).where(eq(t.pmNode.id, id)))[0]!;
+    it('lets a Jira node replace a PTS one only when every node ref can be read', async () => {
+      await load(second);
+      await jiraNode('NODE-1');
+      const run = await nextNodes('unread', (f) => setCells(f.portfolio_nodes, 'node_ref', 'NODE-2', { node_ref: null }));
+      expect(run.status).toBe('succeeded');
+      expect((await node('pts-node-NODE-1')).deletedAt).toBeNull();
+    });
+    it.each([true, false])('moves a rejected child away from a parent that left (a Jira node has the ref: %s)', async (inJira) => {
+      await load(second);
+      if (inJira) await jiraNode('NODE-1');
+      const change = (f: Files) => {
+        if (!inJira) keep(f.portfolio_nodes, (row) => row.node_ref !== 'NODE-1');
+        setCells(f.portfolio_nodes, 'node_ref', 'NODE-2', { parent_ref: null, name: null });
+      };
+      expect((await nextNodes('gone', change)).status).toBe('paused');
+      expect((await nextNodes('gone', change, 'gone')).status).toBe('succeeded');
+      expect((await node('pts-node-NODE-1')).deletedAt).toBeTruthy();
+      expect(await node('pts-node-NODE-2')).toMatchObject({ deletedAt: null, title: 'Ledger export', parentId: inJira ? 'jira-9' : null });
+    });
+    it('says that the import worked when only the JSON report could not be written', async () => {
+      const address = new URL(url!);
+      address.pathname = '/' + scratch;
+      const run = spawnSync(
+        process.execPath,
+        ['scripts/portfolio-import.mjs', 'lib/sync/portfolio/fixtures/' + first, '--json', join(tmpdir(), randomUUID(), 'report.json')],
+        { cwd: fileURLToPath(new URL('../../../', import.meta.url)), encoding: 'utf8', env: { ...process.env, DATABASE_URL: address.toString() } },
+      );
+      expect(run.stdout).toContain('succeeded');
+      expect(run.stderr).toContain('Could not save the JSON report.');
+      expect(run.stderr).not.toContain('changed nothing');
+      expect(run.status).toBe(1);
+      expect(await live()).toHaveLength(10);
+    }, 60000);
   });
 
   it('keeps the row with the later reported_at, whatever the order of the extracts', async () => {

@@ -5,10 +5,11 @@ import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { plannedRetirements, upsertJiraRows } from '@/lib/db/upsert';
 import type { JiraClient } from './client';
-import { defaultDirectory, ensureDirectory, readDirectory, type JiraDirectory } from './directory';
+import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type JiraDirectory } from './directory';
 import { JiraError } from './errors';
 import { resolveFieldMap } from './fields';
 import { normaliseJira } from './normalise';
+import { storedPdlcIssues, type PdlcIssues } from './pdlc-issues';
 import { buildStatusMap, missingStatuses } from './normalise/status-map';
 import type { NormaliserInput, NormaliserOutput } from './normalise/types';
 import {
@@ -176,17 +177,20 @@ async function reconcile(
 /**
  * Records can go although their issues are still in Jira: a renamed issue type, or a field that was cleared.
  * Many at once usually means a change to the site, so a person looks first. A confirmed list is exact. When the
- * paused run never got this far, it has no list, and the threshold applies as in any other run.
+ * paused run never got this far, it has no list, and the threshold applies as in any other run. Losses below it
+ * go through, but never in silence: a few in every run would empty a table.
  */
 async function checkRetirements(
   db: Database,
   output: NormaliserOutput,
   { projectKeys, config }: Options,
+  fieldMap: NormaliserInput['fieldMap'],
+  stored: PdlcIssues,
   approved: Notice[] | undefined,
   result: JiraResult,
 ) {
   const reviewed = approved?.some((n) => n.code === 'retirements');
-  const tables = await plannedRetirements(db, output, projectKeys);
+  const tables = await plannedRetirements(db, output, { projectKeys, stored, fieldMap, issueTypes: config.issueTypes });
   const pause = tables.some(({ table, live, retired }) =>
     reviewed
       ? !allListed(
@@ -208,15 +212,29 @@ async function checkRetirements(
     result.status = 'paused';
     throw new Paused();
   }
+  if (!reviewed)
+    for (const { table, live, retired } of tables)
+      if (retired.length && table !== 'deliverable')
+        result.findings.push({
+          code: 'records-retired',
+          table,
+          ...list(retired),
+          message: `${table} lost ${retired.length} of ${live} live records although their issues are still in Jira. Check the issue type and fields of these issues.`,
+        });
   for (const item of tables.find((v) => v.table === 'deliverable')?.retired ?? [])
     result.findings.push({
       code: 'deliverable-retired',
+      table: 'deliverable',
       ...list([item]),
       message: `${item.ref} (${item.key}) is no longer shown although its issue is still in Jira. Check its issue type, Deliverable ID and status.`,
     });
 }
 
-/** Jira sometimes answers with an empty list. What we hold is better than nothing, and the finding says so. */
+/**
+ * Jira sometimes answers with an empty list. What we hold is better than nothing, and the finding says so. A board
+ * also lists sprints that belong to another one, and raw does not say which board listed a sprint. So when any
+ * board comes back empty, every stored sprint that the others did not return is kept.
+ */
 async function readSprints(db: Database | undefined, { client, boardIds }: Options, findings: Notice[]) {
   const found = new Map<number, JiraSprint>();
   const empty: number[] = [];
@@ -225,14 +243,13 @@ async function readSprints(db: Database | undefined, { client, boardIds }: Optio
     if (!sprints.length) empty.push(boardId);
     for (const sprint of sprints) found.set(sprint.id, { ...sprint, originBoardId: sprint.originBoardId ?? boardId });
   }
-  // A board can list sprints that belong to another one. When no board returned any, everything stored counts.
-  const kept = db && empty.length ? await storedSprints(db, found.size ? empty : undefined) : [];
+  const kept = db && empty.length ? (await storedSprints(db)).filter((sprint) => !found.has(sprint.id)) : [];
   if (kept.length)
     findings.push({
       code: 'sprints-empty',
-      message: `Jira returned no sprints for board ${empty.join(', ')}. The ${kept.length} stored sprints were kept.`,
+      message: `Jira returned no sprints for board ${empty.join(', ')}. ${kept.length} stored sprints that no other board returned were kept: ${kept.map((s) => s.name).join(', ')}.`,
     });
-  for (const sprint of kept) if (!found.has(sprint.id)) found.set(sprint.id, sprint);
+  for (const sprint of kept) found.set(sprint.id, sprint);
   return [...found.values()];
 }
 
@@ -258,6 +275,24 @@ async function moveCursors(db: Database, projectKeys: string[], fetched: Iterabl
       .insert(t.syncCursor)
       .values({ projectKey, lastUpdated: value })
       .onConflictDoUpdate({ target: t.syncCursor.projectKey, set: { lastUpdated: sql`least(${moved}, ${startedAt}::timestamptz)` } });
+  }
+}
+
+/** These references are unique over every source, so the demo and Jira cannot share one. */
+async function refuseSyntheticBook(db: Database, rows: NormaliserOutput['rows']) {
+  for (const [what, table, column, live, wanted] of [
+    ['deliverable ID', 'deliverable', 'ref', true, rows.deliverable.map((r) => r.ref)],
+    ['work item key', 'work_item', 'key', false, rows.workItem.map((r) => r.key)],
+    ['RAID item key', 'raid_item', 'key', false, rows.raidItem.map((r) => r.key)],
+    ['outcome key', 'outcome', 'ref', false, rows.outcome.map((r) => r.ref)],
+  ] as const) {
+    // A deliverable ID can be used again once its first record is deleted. The others cannot.
+    const found = await db.execute<{ ref: string }>(sql`select ${sql.identifier(column)} ref from core.${sql.identifier(table)}
+ where source='synthetic' and (deleted_at is null or not ${live}) order by 1`);
+    const taken = new Set<string>(wanted);
+    const shared = found.rows.filter((row) => taken.has(row.ref)).map((row) => row.ref);
+    if (shared.length)
+      throw new JiraError(`A Jira ${what} is already in the synthetic demo (${shared.slice(0, 10).join(', ')}). Use a separate migrated database for imports.`);
   }
 }
 
@@ -314,7 +349,9 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   } else queries.push(await searchQuery(db, options, scope, startedAt));
 
   const previousKeys = new Map<number, string>();
+  let stored: PdlcIssues = { pdlcReview: [], pdlcWorkProduct: [] };
   if (db) {
+    stored = await storedPdlcIssues(db, { fieldMap: map, issueTypes: config.issueTypes });
     const known = await db
       .select({ id: t.jiraIssue.jiraId, key: t.jiraIssue.key, deleted: t.jiraIssue.deletedAt })
       .from(t.jiraIssue);
@@ -405,19 +442,13 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   });
   result.errors.push(...output.errors);
   result.findings.push(...output.findings);
-  if (db) await checkRetirements(db, output, options, approved, result);
+  if (db) await checkRetirements(db, output, options, map, stored, approved, result);
   Object.assign(result.counts, output.counts);
   if (!db) return;
-  const synthetic = await db
-    .select({ ref: t.deliverable.ref })
-    .from(t.deliverable)
-    .where(and(eq(t.deliverable.source, 'synthetic'), isNull(t.deliverable.deletedAt)));
-  const occupied = new Set(synthetic.map((d) => d.ref));
-  if (output.rows.deliverable.some((d) => occupied.has(d.ref))) {
-    throw new JiraError('A Jira deliverable ID is already in the synthetic demo. Use a separate migrated database for imports.');
-  }
+  await refuseSyntheticBook(db, output.rows);
   result.counts['raw.changed'] = changed.size;
   result.findings.push(...(await upsertJiraRows(db, output, { now: startedAt, mode, projectKeys, runId: result.runId })));
+  await refreshPeople(db, startedAt);
   if (mode !== 'reconcile') await moveCursors(db, projectKeys, fetched.values(), startedAt);
 }
 
@@ -460,10 +491,12 @@ export async function runJiraSync(options: Options & { db: Database }): Promise<
     try {
       await tx.transaction((inner) => execute(inner, options, startedAt, result));
     } catch (e) {
+      // Everything was rolled back, so nothing was counted. A pause keeps its findings, because they are the list to review.
+      result.counts = {};
       if (!(e instanceof Paused)) {
         result.status = 'failed';
         result.errors.push(failure(e));
-        result.counts = {};
+        result.findings = [];
         if (!(e instanceof JiraError)) unexpected = { error: e };
       }
     }

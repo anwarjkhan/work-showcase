@@ -164,19 +164,17 @@ export async function storedUsers(db: Database, accounts: string[]): Promise<Jir
     }));
 }
 
-export async function storedSprints(db: Database, boardIds?: number[]): Promise<JiraSprint[]> {
+export async function storedSprints(db: Database): Promise<JiraSprint[]> {
   const iso = (value: string | null) => (value ? new Date(value).toISOString() : undefined);
   const rows = await db.select().from(t.jiraSprint).orderBy(t.jiraSprint.sprintId);
-  return rows
-    .filter((s) => !boardIds || boardIds.includes(s.boardId))
-    .map((s) => ({
-      id: s.sprintId,
-      name: s.name,
-      state: s.state as JiraSprint['state'],
-      originBoardId: s.boardId,
-      startDate: iso(s.start),
-      endDate: iso(s.end),
-    }));
+  return rows.map((s) => ({
+    id: s.sprintId,
+    name: s.name,
+    state: s.state as JiraSprint['state'],
+    originBoardId: s.boardId,
+    startDate: iso(s.start),
+    endDate: iso(s.end),
+  }));
 }
 
 export async function writeLinks(db: Database, issues: JiraIssue[], projectKeys: string[]) {

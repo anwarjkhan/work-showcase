@@ -40,8 +40,15 @@ try {
     for (const f of result.findings) if (f.refs) console.log(f.message, f.refs);
     console.log('Review the deletions and rerun with --confirm-deletions', result.extractId);
   }
-  if (values.json) writeFileSync(values.json, JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
   if (result.status !== 'succeeded') process.exitCode = 1;
+  if (values.json) {
+    try {
+      writeFileSync(values.json, JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
+    } catch {
+      console.error('Could not save the JSON report.');
+      process.exitCode = 1;
+    }
+  }
 } catch {
   // The error can hold the statement and its values, so it is not printed.
   console.error('The import failed unexpectedly and changed nothing. Check database connectivity and the sync run log.');
