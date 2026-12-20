@@ -367,7 +367,7 @@ Field ids differ per Jira site, so the worker calls `GET /rest/api/3/field` at s
 ### Sync modes
 
 1. **Backfill.** Run `scopeJql ORDER BY updated ASC` across all pages, then bulk-fetch changelogs for Tech Deliverables, Outcomes and criteria. Write to `raw`, then normalize into `core` in one transaction per project.
-2. **Incremental, every 15 minutes.** Run `scopeJql AND updated >= "<cursor minus 5 minutes>"`. The 5-minute overlap absorbs clock skew, and upserts by `jira_id` with `payload_hash` make re-reads free.
+2. **Incremental, every 15 minutes.** For each project, search `project = "KEY" AND updated >= "-Nm"`, where N is the minutes back to the cursor plus 5. The 5-minute overlap absorbs clock skew, and upserts by `jira_id` with `payload_hash` make re-reads free.
 3. **Webhook.** Handle `jira:issue_created`, `jira:issue_updated`, `jira:issue_deleted` and `issuelink_*` events. Each event queues the issue for re-fetch; the payload itself is not trusted as complete.
 4. **Nightly reconcile.** Fetch every id in scope (`fields=id`), then soft-delete `core` rows that are missing. This catches deletes and moves that webhooks missed.
 

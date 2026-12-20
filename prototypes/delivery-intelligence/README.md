@@ -149,7 +149,7 @@ npm run import:portfolio -- lib/sync/portfolio/fixtures/pts-20261127-0900
 
 The first extract contains ten requests. The second removes one and updates the reported status for TD-1001. An empty directory of people produces `unknown-email` warnings and leaves owners unset. The importer stores links and status history even if the corresponding Jira issues have yet to arrive. Jira sync reapplies those assignments when their targets arrive. A portfolio extract alone cannot populate the full application.
 
-Use `--json <file>` to save the result outside the extract folder. More than 10% missing from any supplied snapshot file pauses the load. Inspect the listed references before rerunning the same command with `--confirm-deletions <extract-id>`. A missing optional nodes file leaves existing nodes in place. The [phase 2 plan](../../delivery/phase-2/plan.md) lists the remaining checks.
+Use `--json <file>` to save the result outside the extract folder. More than 10% missing from any supplied snapshot file pauses the load. Inspect the listed references before rerunning the same command with `--confirm-deletions <extract-id>`. Only the listed deletions are accepted: anything new pauses again. A row that fails a check keeps its loaded record, and a row whose reference cannot be read stops all deletions from that file. An extract that uses a reference of the synthetic book is refused. A missing optional nodes file leaves existing nodes in place. The [phase 2 plan](../../delivery/phase-2/plan.md) lists the remaining checks.
 
 ### Jira sync and sandbox checks
 
@@ -162,7 +162,7 @@ npm test -- lib/sync/jira/sandbox-book.test.ts lib/sync/jira/run.test.ts
 
 The preview prints logical field names, placeholder issue keys and transitions. Its [expected results](lib/sync/jira/sandbox-book.expected.json) describe the complete fixture book. Some invalid values, history and relationships need manual checks. See the [sandbox report](../../delivery/phase-2/build-report-2.5.md) for limitations.
 
-**Only the product owner runs the commands below against Jira.** Follow the [sandbox setup and review steps](../../delivery/phase-2/plan.md#4-setup-for-the-live-gate-and-pilot). Put credentials and scope in the ignored `.env` file using `.env.example`. Set `JIRA_TIME_ZONE` to the timezone used by Jira for the sync account's queries. The default is UTC. Set `JIRA_SITE_KIND=sandbox` for the sandbox directory. Optional `JIRA_SANDBOX_ACCOUNTS` is a JSON object mapping fixture account IDs to sandbox IDs. Unmapped user fields are omitted during seeding.
+**Only the product owner runs the commands below against Jira.** Follow the [sandbox setup and review steps](../../delivery/phase-2/plan.md#4-setup-for-the-live-gate-and-pilot). Put credentials and scope in the ignored `.env` file using `.env.example`. Set `JIRA_SITE_KIND=sandbox` for the sandbox directory. Optional `JIRA_SANDBOX_ACCOUNTS` is a JSON object mapping fixture account IDs to sandbox IDs. Unmapped user fields are omitted during seeding.
 
 The seed command writes to an empty sandbox project only. It checks both the site kind and exact cloud ID. Jira writes cannot be rolled back as a group. Inspect any partial run before proceeding.
 
@@ -180,7 +180,7 @@ npm run sync:jira -- --mode incremental
 npm run sync:jira -- --mode reconcile
 ```
 
-The incremental search overlaps by five minutes. Reconcile fails on an empty list and pauses when a project loses more than five issues and over 10% of its live issues. Check permissions and review the printed keys before repeating with `--mode reconcile --confirm-deletions <paused-run-id>`. Additional losses require a new review. Keep JSON reports private as they can contain field values.
+The incremental search reads each project back to its own cursor, plus five minutes. It uses a relative date, so time zones do not matter. Reconcile fails on an empty list. It pauses when a project loses every issue, or more than five issues and over 10% of its live issues. A run in any mode fails when a status of the template is not on the site. It pauses when more than five records and over 10% of one table would disappear although their issues are still in Jira, for example after an issue type was renamed. Check permissions and the Jira settings, and review the printed keys. Then repeat the run in the same mode with `--confirm-deletions <paused-run-id>`. Additional losses require a new review. Keep JSON reports private as they can contain field values.
 
 ### Data source and clock
 

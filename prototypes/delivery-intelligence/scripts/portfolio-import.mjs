@@ -42,6 +42,10 @@ try {
   }
   if (values.json) writeFileSync(values.json, JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
   if (result.status !== 'succeeded') process.exitCode = 1;
+} catch {
+  // The error can hold the statement and its values, so it is not printed.
+  console.error('The import failed unexpectedly and changed nothing. Check database connectivity and the sync run log.');
+  process.exitCode = 1;
 } finally {
   await close();
 }

@@ -49,7 +49,7 @@
 - A project that has never loaded gets a backfill first.
 - After a failure: try again at 1, 2, 4 and 8 minutes, then at the normal 10. A refused sign-in is not retried for an hour, so the account is not locked out.
 - When reconcile and incremental are both due, reconcile goes first.
-- A paused reconcile waits for a person. The next night's still runs and pauses again. Incremental runs carry on.
+- A paused reconcile waits for a person. The next night's still runs and pauses again. Incremental runs carry on. An incremental run can pause as well, when it would hide many records whose issues are still in Jira. The next one tries again and pauses until a person confirms or Jira is put right.
 - The process stops cleanly on an interrupt: it finishes or rolls back the current run.
 
 **Budget.**
