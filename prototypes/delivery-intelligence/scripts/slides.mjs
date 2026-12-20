@@ -111,8 +111,13 @@ for (const name of ['buildDeck', 'buildPackDeck', 'buildSlides', 'defaultPackFor
 }
 
 // The same snapshot the app starts from: seeded data, engine results, drafts and the demo clock.
-const state = createDemoStore().getState();
-const ctx = { data: state.data, result: state.results, drafts: state.drafts, clock: state.clock };
+const store = createDemoStore();
+const state = store.getState();
+// The command reads the whole loaded book, so it asks the section rule about all portfolios at once.
+const { makeSlideGate } = await import('@/lib/sections/slides');
+const gate = makeSlideGate(store.sections, 'all', state.clock);
+const ctx = { data: state.data, result: state.results, drafts: state.drafts, clock: state.clock, gate };
+if (!gate.shown(scope, ctx)) fail('slides are not available for that scope in this build, so nothing was written.');
 const options = { includeAgentNarrative: !args['no-agent-narrative'], includeRoleQueue: args['role-queue'] };
 
 let deck;
@@ -125,6 +130,8 @@ try {
     const accepted = slides.packsFor(scope, ctx);
     if (!accepted.includes(packId)) fail(`pack "${packId}" does not accept scope ${args.scope} (accepted: ${accepted.join(', ') || 'none'}).`);
     deck = slides.buildPackDeck(packId, scope, options, ctx);
+    const left = slides.packLeftOut(packId, scope, options, ctx);
+    if (left > 0) console.log(`${left} ${left === 1 ? 'slide was' : 'slides were'} left out.`);
   }
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));

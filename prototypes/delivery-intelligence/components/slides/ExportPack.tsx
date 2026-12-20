@@ -2,7 +2,7 @@
 import { FileDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button, IconButton } from '@/components/ui';
-import { buildPackDeck, defaultPackFor, PACKS, scopeLabel } from '@/lib/slides';
+import { buildPackDeck, defaultPackFor, packLeftOut, PACKS, scopeLabel } from '@/lib/slides';
 import type { DeckSpec, PackId, PackOptions, SlideScope } from '@/lib/slides';
 import { DeckPreviewGrid } from '@/lib/slides/render/html';
 import { Dialog } from './Dialog';
@@ -32,7 +32,13 @@ const KIND_PACK = { portfolio: 'portfolio', blueprint: 'blueprint', deliverable:
  * Export button; the dialog reports the saved file name and slide count.
  * The store is read only while the dialog is open, so the button is cheap.
  */
-export function ExportPack({ scope, packId, label, text, tabIndex }: ExportPackProps) {
+export function ExportPack(props: ExportPackProps) {
+  const ctx = useSlideContext();
+  if (ctx.gate && !ctx.gate.shown(props.scope, ctx)) return null;
+  return <ExportPackButton {...props} />;
+}
+
+function ExportPackButton({ scope, packId, label, text, tabIndex }: ExportPackProps) {
   const [open, setOpen] = useState(false);
   const known = packId ?? (scope.kind === 'pm-node' ? undefined : KIND_PACK[scope.kind]);
   const name = label ?? (known ? PACKS[known].title : 'pack');
@@ -68,6 +74,12 @@ function PackDialog({ scope, packId, label, onClose }: { scope: SlideScope; pack
       return { error: e instanceof Error ? e.message : 'The preview could not be built.' };
     }
   }, [pack, scope, options, ctx]);
+  let leftOut = 0;
+  try {
+    leftOut = packLeftOut(pack, scope, toPackOptions(options, pack), ctx);
+  } catch {
+    leftOut = 0;
+  }
   let subject = '';
   try {
     subject = scopeLabel(scope, ctx);
@@ -103,6 +115,11 @@ function PackDialog({ scope, packId, label, onClose }: { scope: SlideScope; pack
           <ExportStatus state={exp.state} />
         </div>
         <div className="flex min-w-0 flex-col gap-2" data-testid="pack-preview">
+          {leftOut > 0 ? (
+            <p className="text-[13px] text-fg-muted" data-testid="pack-left-out">
+              {leftOut === 1 ? '1 slide was left out.' : `${leftOut} slides were left out.`}
+            </p>
+          ) : null}
           <p className="di-eyebrow">
             {preview.deck ? `Preview · ${preview.deck.slides.length} ${preview.deck.slides.length === 1 ? 'slide' : 'slides'}` : 'Preview'}
           </p>

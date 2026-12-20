@@ -11,9 +11,10 @@
  */
 import { FileDown } from 'lucide-react';
 import { useMemo, useState, useSyncExternalStore } from 'react';
+import { SectionGate } from '@/components/sections/SectionGate';
 import { DemoNote, Badge, Button, Card, Chip, EmptyState, Section } from '@/components/ui';
 import { cx, FOCUS_RING } from '@/components/ui/cx';
-import { availableKinds, buildDeck, buildPackDeck, buildSlides, CATALOGUE, defaultPackFor, footerText, PACKS, packsFor, parseScopeKey, scopeKey, scopeLabel } from '@/lib/slides';
+import { availableKinds, buildDeck, buildPackDeck, buildSlides, CATALOGUE, defaultPackFor, footerText, PACKS, packLeftOut, packsFor, parseScopeKey, scopeKey, scopeLabel } from '@/lib/slides';
 import type { DeckSpec, PackId, PackOptions, SlideKind, SlideScope } from '@/lib/slides';
 import { DeckPreviewGrid } from '@/lib/slides/render/html';
 import { subscribeHash } from '@/lib/nav/hash';
@@ -42,6 +43,14 @@ interface Choice {
 const field = cx('h-9 rounded-md border border-line-strong bg-surface px-3 text-[13px] text-fg placeholder:text-fg-subtle', FOCUS_RING);
 
 export function SlidesScreen() {
+  return (
+    <SectionGate id="slides">
+      <SlidesBody />
+    </SectionGate>
+  );
+}
+
+function SlidesBody() {
   const ctx = useSlideContext();
   const { data } = ctx;
   const basket = useBasket();
@@ -78,10 +87,26 @@ export function SlidesScreen() {
   }
 
   const types = SCOPE_TYPES;
-  const options_ = useMemo(() => entityOptions(data, choice.type), [data, choice.type]);
+  // Records whose slides are hidden are not offered.
+  const options_ = useMemo(
+    () =>
+      entityOptions(data, choice.type).filter((o) => {
+        const s = parseScopeKey(o.key);
+        return !s || !ctx.gate || ctx.gate.shown(s, ctx);
+      }),
+    [data, choice.type, ctx],
+  );
   const chosenKey = scopeKey(choice.scope);
   const packs = packsFor(choice.scope, ctx);
-  const kinds = availableKinds(choice.scope);
+  const kinds = availableKinds(choice.scope).filter((k) => !ctx.gate || ctx.gate.allowed(k, choice.scope, ctx));
+  let packLeft = 0;
+  if (choice.mode === 'pack') {
+    try {
+      packLeft = packLeftOut(choice.pack, choice.scope, toPackOptions(options, choice.pack), ctx);
+    } catch {
+      packLeft = 0;
+    }
+  }
 
   const selectType = (type: ScopeType) => {
     if (type === choice.type) return;
@@ -161,7 +186,7 @@ export function SlidesScreen() {
                 ) : (
                   <OrderList
                     label="Basket order"
-                    items={basket.items.map((i) => ({ id: i.id, label: `${CATALOGUE[i.kind].title} · ${scopeLabel(i.scope, ctx)}` }))}
+                    items={basket.items.map((i) => ({ id: i.id, label: `${CATALOGUE[i.kind].title} · ${scopeLabel(i.scope, ctx)}${ctx.gate && !ctx.gate.allowed(i.kind, i.scope, ctx) ? ' · Not available' : ''}` }))}
                     onMove={moveInBasket}
                     onRemove={removeFromBasket}
                   />
@@ -255,6 +280,9 @@ export function SlidesScreen() {
         >
           <div className="flex min-w-0 flex-col gap-4">
             <ExportStatus state={exp.state} />
+            {packLeft > 0 ? (
+              <p className="text-[13px] text-fg-muted" data-testid="pack-left-out">{packLeft === 1 ? '1 slide was left out.' : `${packLeft} slides were left out.`}</p>
+            ) : null}
             {built.error ? (
               <p role="alert" data-testid="builder-error" className="rounded-md border border-status-red-line bg-status-red-soft px-3 py-2 text-[13px] text-status-red-fg">{built.error}</p>
             ) : null}

@@ -18,6 +18,7 @@ import {
   type KnockOn,
 } from '@/lib/engine';
 import { indexPortfolio, type PortfolioIndex } from '@/lib/store/indexes';
+import type { SlideKind, SlideScope } from '../types';
 import type { DemoClock, EngineResult, PortfolioData, PortfolioMeta, StatusDraft } from '@/lib/types';
 
 /** What the slide layer needs from the app. Pass the store's `data`, `results`, `drafts` and `clock`. */
@@ -28,6 +29,17 @@ export interface SlideContext {
   drafts?: readonly StatusDraft[];
   /** The demo clock. Defaults to the engine's `computedFor`. */
   clock?: DemoClock;
+  /** Which slides may be built, and what a slide may read. Absent: every slide, from this context. */
+  gate?: SlideGate;
+}
+
+/** The section switches as the slide layer sees them (work packet 32). Built by `makeSlideGate`. */
+export interface SlideGate {
+  allowed(kind: SlideKind, scope: SlideScope, ctx: SlideContext): boolean;
+  /** The slides feature itself is shown for this subject (the basket, the buttons and the packs go with it). */
+  shown(scope: SlideScope, ctx: SlideContext): boolean;
+  /** The context a slide is built from: narrowed to what the slide's entry includes. */
+  contextFor(kind: SlideKind, scope: SlideScope, ctx: SlideContext): SlideContext;
 }
 
 /** What lives in the store rather than the data: latest drafts, the clock and meta. */
