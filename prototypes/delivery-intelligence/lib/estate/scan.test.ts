@@ -13,7 +13,7 @@ import { DAY, scanHarness } from './sample/scan-harness';
 
 describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
   const h = scanHarness('scan');
-  const { scan, world, projects, schemes, run, idOf } = h;
+  const { clientOf, scan, world, projects, schemes, run, idOf } = h;
   const db = () => h.db;
 
   it('reads the whole sample estate once, and nothing twice (E29, E37)', async () => {
@@ -71,6 +71,26 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
     // Own types of a team-managed project are not the site's.
     const types = (await schemes(runId, 'site')).find((s) => s.externalId === 'issue-types')!.raw as Array<{ name: string }>;
     expect(types.filter((x) => x.name === 'Epic')).toHaveLength(1);
+  });
+
+  it('reads what the sample estate has no case of: an edit screen of its own, options out of use, options under an option', async () => {
+    const fake = world();
+    const usual = await scan(fake);
+    const screens = (await schemes(usual.runId, 'screen')).map((s) => s.externalId);
+    const changed = await scan(fake, {
+      createClient: (beforeRequest) => {
+        const client = clientOf(fake)(beforeRequest);
+        return {
+          ...client,
+          screenScheme: async () => ({ id: 1, name: 'Split', screens: { default: 7, create: Number(screens[0]), edit: Number(screens[1]) } }),
+          options: async () => [{ id: '1', value: 'Used' }, { id: '2', value: 'Retired', disabled: true }, { id: '3', value: 'Under', optionId: '1' }],
+        };
+      },
+    });
+    expect((await schemes(changed.runId, 'screen')).map((s) => s.externalId)).toEqual(screens.slice(0, 2)); // and not the default, which nothing falls back to
+    expect((await schemes(changed.runId, 'screen-scheme'))[0]).toMatchObject({ name: 'Split', raw: { default: '7', create: screens[0], edit: screens[1] } });
+    const options = (await schemes(changed.runId, 'field')).flatMap((f) => (f.raw as RawScheme['field']).contexts.map((c) => c.options)).filter((o) => o !== null);
+    expect(new Set(options.map(String))).toEqual(new Set(['Used']));
   });
 
   it('records what it may not read, and goes on (E17, E18, E38 to E40)', async () => {
@@ -250,6 +270,26 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
     expect(await db().select().from(t.estateScanRun)).toHaveLength(1);
     // The lock is free again, after a scan that worked and after one that was refused.
     expect((await scan(world(), { requestBudget: 20 })).resumed).toBe(true);
+  });
+
+  it('stops when the connection that holds its lock is lost', async () => {
+    const fake = world();
+    const result = await scan(fake, {
+      createClient: (beforeRequest) => {
+        const client = clientOf(fake)(beforeRequest);
+        return {
+          ...client,
+          linkTypes: async () => {
+            await db().execute(sql`select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and objid = 727203 and database = (select oid from pg_database where datname = current_database())`);
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            return client.linkTypes();
+          },
+        };
+      },
+    });
+    // Another scan could have started by now, so nothing more is written.
+    expect(result).toMatchObject({ status: 'failed', errors: [{ text: expect.stringContaining('scan lock was lost') }] });
+    expect((await schemes(result.runId, 'site')).map((s) => s.externalId)).toEqual(['issue-types']);
   });
 
   it('frees the lock when a scan throws', async () => {

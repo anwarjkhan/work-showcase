@@ -59,6 +59,14 @@ export function scanHarness(name: string) {
     };
   };
 
+  const clientOf = (fake: FakeJira) => (beforeRequest: () => void) =>
+    createEstateClient({
+      cloudId: SAMPLE_CLOUD_ID,
+      auth: { kind: 'api-token', authorization: async () => 'Basic eA==', invalidate: () => false },
+      fetch: fake.fetch,
+      sleep: async () => undefined,
+      beforeRequest,
+    });
   const scan = async (fake: FakeJira, options: Partial<ScanOptions> = {}) => {
     const result = await runScan({
       db: h.db,
@@ -70,14 +78,7 @@ export function scanHarness(name: string) {
       carryOnDays: 7,
       assess,
       now: () => (clock += 1000),
-      createClient: (beforeRequest) =>
-        createEstateClient({
-          cloudId: SAMPLE_CLOUD_ID,
-          auth: { kind: 'api-token', authorization: async () => 'Basic eA==', invalidate: () => false },
-          fetch: fake.fetch,
-          sleep: async () => undefined,
-          beforeRequest,
-        }),
+      createClient: clientOf(fake),
       ...options,
     });
     fake.assertNoneRefused();
@@ -98,6 +99,6 @@ export function scanHarness(name: string) {
     later: (ms: number) => {
       clock += ms;
     },
-    assess, scan, world, projects, schemes, run, idOf,
+    assess, clientOf, scan, world, projects, schemes, run, idOf,
   };
 }

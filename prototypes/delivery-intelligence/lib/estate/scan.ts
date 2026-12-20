@@ -127,8 +127,11 @@ export async function runScan(options: ScanOptions): Promise<ScanResult> {
       throw new JiraError('Another estate scan is running.');
     }
     const result = await new Scan(options, () => lost).run();
-    await connection.query('select pg_advisory_unlock($1)', [LOCK]);
-    free = true;
+    // A lost connection has given the lock back already, and must not hide how the scan ended.
+    free = await connection.query('select pg_advisory_unlock($1)', [LOCK]).then(
+      () => true,
+      () => false,
+    );
     return result;
   } finally {
     connection.removeListener('error', onLost);
