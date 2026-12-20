@@ -2,7 +2,7 @@
 import { ArrowDown, ArrowUp, FileDown, LayoutGrid, Presentation, Trash2 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useSectionNav } from '@/components/sections/SectionLink';
-import { hrefs } from '@/lib/config/routes';
+import { hrefs, routeForPath } from '@/lib/config/routes';
 import { useSection } from '@/lib/sections/hooks';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { DemoNote, Button, Drawer, EmptyState, IconButton } from '@/components/ui';
@@ -137,7 +137,7 @@ function BasketDrawer({ open, onClose }: { open: boolean; onClose: () => void })
 
   const openBuilder = () => {
     onClose();
-    if (pathname?.startsWith('/slides')) window.location.hash = 'basket';
+    if (pathname && routeForPath(pathname)?.id === 'slides') window.location.hash = 'basket';
     else nav.push(hrefs.screen('slides', 'basket'));
   };
 

@@ -86,7 +86,7 @@ function DeliverableBody({ id }: { id: string }) {
         el?.focus({ preventScroll: true });
       });
     }
-  }, []);
+  }, [setTab]);
 
   useEffect(() => {
     if (!present) return;

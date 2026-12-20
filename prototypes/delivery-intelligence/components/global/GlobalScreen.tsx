@@ -100,12 +100,12 @@ function GlobalBody() {
     setSelectedHubId(null);
     setView('map');
     setHash(true);
-  }, []);
+  }, [setHero, setFilter, setSelectedHubId, setView]);
   const exitHero = useCallback(() => {
     setHero(false);
     setFilter('all');
     setHash(false);
-  }, []);
+  }, [setHero, setFilter]);
 
   const selectHub = useCallback(
     (id: string | null) => {
@@ -117,7 +117,7 @@ function GlobalBody() {
       }
       if (!id && filter === 'hub') setFilter('all');
     },
-    [heroOn, filter],
+    [heroOn, filter, setHero, setFilter, setSelectedHubId],
   );
 
   useEffect(() => {

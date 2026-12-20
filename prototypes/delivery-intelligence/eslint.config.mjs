@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
+import sections from './eslint-rules/sections.mjs';
 
 export default defineConfig([
   ...nextVitals,
@@ -12,6 +13,13 @@ export default defineConfig([
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
     },
+  },
+  {
+    // Work packet 32: navigation goes through the section helpers.
+    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}'],
+    ignores: ['components/sections/**', 'app/not-found.tsx', '**/*.test.{ts,tsx}'],
+    plugins: { sections },
+    rules: { 'sections/no-raw-navigation': 'error' },
   },
   {
     files: ['scripts/**/*.cjs'],

@@ -7,7 +7,7 @@
  * loaded book). A portfolio slide is built from the book narrowed to what its own entry includes.
  */
 import type { SlideKind, SlideScope } from '@/lib/slides/types';
-import type { SlideContext, SlideGate } from '@/lib/slides/extract/common';
+import type { SlideGate } from '@/lib/slides/extract/common';
 import { scopeSnapshot } from '@/lib/engine/scope';
 import type { DemoClock, PortfolioData } from '@/lib/types';
 import type { SectionView } from './evaluate';

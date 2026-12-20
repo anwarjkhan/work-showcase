@@ -114,12 +114,9 @@ function GovernancePanel({ model }: { model: DeliverableModel }) {
             {recordedLabel(terms.riskTiers, d.riskTier)} work in {label(g.mode)} governance raises rule R17.
           </span>
         ) : null}
-        <span>
-          <SectionLink href={hrefs.workflow(d.id)} className="text-accent hover:underline">
-            Change it on the workflow page
-          </SectionLink>
-          , acting as the {terms.coreRoles['product-manager']}.
-        </span>
+        <SectionLink href={hrefs.workflow(d.id)} plain="hide" className="text-accent hover:underline">
+          Change it on the workflow page, acting as the {terms.coreRoles['product-manager']}.
+        </SectionLink>
       </div>
     </Card>
   );
