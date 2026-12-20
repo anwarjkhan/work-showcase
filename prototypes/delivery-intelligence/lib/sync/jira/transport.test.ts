@@ -39,6 +39,11 @@ describe('the shared Jira transport', () => {
     await transport.request(get);
     await expect(transport.request({ method: 'GET', path: '/b' })).rejects.toThrow(JiraError);
     expect([calls, sent.length, transport.requestCount]).toEqual([4, 4, 4]);
+    // Nor when sign-in fails: nothing went to Jira, so nothing comes off the budget.
+    let spent = 0;
+    const failed = setup([], { beforeRequest: () => void spent++, auth: { kind: 'api-token', authorization: async () => Promise.reject(new Error('no')), invalidate: () => false } });
+    await expect(failed.transport.request(get)).rejects.toThrow('sign-in failed');
+    expect(spent).toBe(0);
   });
 
   it('sends nothing once beforeRequest throws, in the middle of retries too, and passes that error on', async () => {

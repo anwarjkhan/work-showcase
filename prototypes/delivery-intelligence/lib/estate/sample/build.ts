@@ -87,14 +87,15 @@ export interface WsRow {
   id: string | null;
   /** What `GET /workflowscheme/{id}` returns. */
   full: Json;
-  /** What the project association carries: enough to find the scheme again. */
-  trimmed: Json;
+  /** What the project association carries: the same mappings, without who changed the scheme last. */
+  inline: Json;
   projectIds: string[];
 }
 
 export interface FsRow {
   id: string;
-  fieldIds: string[];
+  /** `onlyTypes`: Jira ids of the only issue types that have the field. Empty for every type. */
+  fields: Array<{ id: string; onlyTypes: string[] }>;
   projectIds: string[];
 }
 
@@ -149,38 +150,35 @@ export function jiraTime(iso: string): string {
   return iso.replace('Z', '+0000');
 }
 
-class Ids {
-  private counters = new Map<string, number>();
-  private readonly shift: number;
-  constructor(shift: number) {
-    this.shift = shift;
-  }
-  next(kind: string, base: number): number {
-    const n = (this.counters.get(kind) ?? 0) + 1;
-    this.counters.set(kind, n);
-    return base + this.shift + n;
-  }
+const ID_KINDS = ['project', 'category', 'type', 'field', 'context', 'option', 'its', 'ws', 'fs', 'itss', 'ss', 'screen', 'tab', 'status', 'workflow', 'workflow-version', 'link', 'board'] as const;
+type IdKind = (typeof ID_KINDS)[number];
+const ID_RANGE = 10_000_000;
+
+/** FNV-1a, 32 bits. */
+function hash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
 }
 
-const BASE: Record<string, number> = {
-  project: 10000,
-  type: 10100,
-  field: 10200,
-  context: 10300,
-  option: 10400,
-  its: 10500,
-  ws: 10600,
-  fs: 10700,
-  itss: 10800,
-  ss: 10900,
-  screen: 11000,
-  tab: 11100,
-  status: 11200,
-  link: 11300,
-  board: 0,
-  workflow: 500,
-  category: 10000,
-};
+/**
+ * An id is made from what the record is, never from its place in a list. So when one project or
+ * workflow goes, every other record keeps its id, as on a real site.
+ */
+class Ids {
+  private readonly owners = new Map<number, string>();
+  private readonly salt: string;
+  constructor(salt: string) {
+    this.salt = salt;
+  }
+  of(kind: IdKind, what: string): number {
+    const id = (ID_KINDS.indexOf(kind) + 1) * ID_RANGE + (hash(`${this.salt}|${kind}|${what}`) % ID_RANGE);
+    const owner = this.owners.get(id);
+    if (owner !== undefined && owner !== what) throw new Error(`Two ${kind} records share the id ${id}: ${owner} and ${what}`);
+    this.owners.set(id, what);
+    return id;
+  }
+}
 
 const isPlain = (variant: string) => variant === '1' || variant === 'default';
 
@@ -193,7 +191,7 @@ export function schemeKey(kind: SampleSchemeKind, config: ConfigId, variant: str
 }
 
 export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
-  const ids = new Ids(options.idShift ?? 0);
+  const ids = new Ids(options.idSalt ?? '');
   const origin = SAMPLE_ORIGIN;
   const api = `${origin}/rest/api/3`;
   const flipAll = options.reverse === true;
@@ -209,7 +207,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
   for (const cfg of Object.values(estate.configs)) {
     for (const t of cfg.types) {
       if (!typeNumber.has(t.id)) {
-        typeNumber.set(t.id, String(ids.next('type', BASE.type!)));
+        typeNumber.set(t.id, String(ids.of('type', t.id)));
         typeDef.set(t.id, { name: t.name, level: t.level, subtask: t.subtask });
       }
     }
@@ -228,27 +226,50 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
       hierarchyLevel: d.level,
     };
   };
-  const issueTypes = ord([...typeNumber.keys()].map(issueTypeRaw));
+  // A team-managed project has types of its own, with the same names. Matching by name alone would find these.
+  const scopedTypes = estate.projects
+    .filter((p) => p.team)
+    .flatMap((p) =>
+      [
+        { name: 'Epic', level: 1 },
+        { name: 'Story', level: 0 },
+      ].map((t): Json => {
+        const id = String(ids.of('type', `${p.key}:${t.name}`));
+        return {
+          self: `${api}/issuetype/${id}`,
+          id,
+          description: `${t.name} of one project (invented).`,
+          iconUrl: `${origin}/images/icons/issuetypes/${id}.png`,
+          name: t.name,
+          subtask: false,
+          avatarId: Number(id),
+          entityId: uuid(Number(id)),
+          hierarchyLevel: t.level,
+          scope: { type: 'PROJECT', project: { id: String(ids.of('project', p.key)) } },
+        };
+      }),
+    );
+  const issueTypes = ord([...scopedTypes, ...[...typeNumber.keys()].map(issueTypeRaw)]);
 
   // ----- fields, site wide
   const fieldIdByKey = new Map<string, string>();
   const siteFieldByCustomId = new Map<number, SiteField>();
   const fieldRaw: Json[] = [];
   for (const f of estate.fields) {
-    const n = ids.next('field', BASE.field!);
+    const n = ids.of('field', f.key);
     fieldIdByKey.set(f.key, `customfield_${n}`);
     siteFieldByCustomId.set(n, f);
   }
 
   // ----- project rows
-  const categoryIds = new Map(SILOS.map((s) => [s.id, String(BASE.category! + SILOS.indexOf(s) + 1 + (options.idShift ?? 0))]));
+  const categoryIds = new Map(SILOS.map((s) => [s.id, String(ids.of('category', s.id))]));
   const projects: ProjectRow[] = estate.projects.map((p) => {
     const config = p.config ? estate.configs[p.config] : null;
     const schemes: ProjectRow['schemes'] = {};
     if (config && !p.team) {
       for (const kind of ['its', 'ws', 'fs', 'itss'] as const) schemes[kind] = schemeKey(kind, config.id, p.variants?.[kind] ?? '1');
     }
-    return { id: String(ids.next('project', BASE.project!)), project: p, config: p.team ? null : config, schemes };
+    return { id: String(ids.of('project', p.key)), project: p, config: p.team ? null : config, schemes };
   });
   const projectIdOf = new Map(projects.map((r) => [r.project.key, r.id]));
 
@@ -288,7 +309,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
     const k = `${name}|${category}`;
     let id = statusIds.get(k);
     if (!id) {
-      id = String(ids.next('status', BASE.status!));
+      id = String(ids.of('status', k));
       statusIds.set(k, id);
       statusRaw.push({
         id,
@@ -330,7 +351,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
       if ((existing as { _content?: string })._content !== content) throw new Error(`Workflow ${name} is built from two different definitions`);
       return name;
     }
-    const n = ids.next('workflow', BASE.workflow!);
+    const n = ids.of('workflow', name);
     const refs = new Map(model.statuses.map((s) => [s.name, statusRef(s.name, s.category)]));
     const ref = (name2: string) => refs.get(name2)!;
     const transitions: Json[] = [
@@ -359,7 +380,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
       id: uuid(n),
       name,
       description: `${workflowNames[base] ?? base} workflow (invented).`,
-      version: { id: uuid(n + 100000), versionNumber: 1 },
+      version: { id: uuid(ids.of('workflow-version', `${name}|${content}`)), versionNumber: 1 },
       scope: { type: 'GLOBAL' },
       created: CREATED,
       updated: CREATED,
@@ -377,7 +398,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
   const issueTypeSchemes: ItsRow[] = [];
   for (const s of specsOf('its')) {
     const isDefault = s.variant === 'default';
-    const id = String(ids.next('its', BASE.its!));
+    const id = String(ids.of('its', s.key));
     locators.set(s.key, id);
     const typeIds = ord(s.config.types, s.variant).map((t) => typeNumber.get(t.id)!);
     issueTypeSchemes.push({
@@ -397,7 +418,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
   const workflowSchemes: WsRow[] = [];
   const people = estate.people;
   const personIds = Object.keys(people).sort();
-  specsOf('ws').forEach((s, i) => {
+  for (const s of specsOf('ws')) {
     const isDefault = s.variant === 'default';
     const defaultName = ensureWorkflow(s.config, 'task', s.variant);
     const mappings: Record<string, string> = {};
@@ -405,9 +426,9 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
       const base = s.config.workflowOf[t.id];
       if (base && base !== 'task') mappings[typeNumber.get(t.id)!] = ensureWorkflow(s.config, base, s.variant);
     }
-    const id = isDefault ? null : String(ids.next('ws', BASE.ws!));
+    const id = isDefault ? null : String(ids.of('ws', s.key));
     if (id) locators.set(s.key, id);
-    const modifier = people[personIds[i % personIds.length]!]!;
+    const modifier = people[personIds[hash(s.key) % personIds.length]!]!;
     const name = isDefault ? 'Default Workflow Scheme' : `Workflows ${s.config.id}${suffix(s.variant)}`;
     const common = {
       name,
@@ -428,9 +449,9 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
       originalIssueTypeMappings: mappings,
       updateDraftIfNeeded: false,
     };
-    const trimmed: Json = isDefault ? full : { id: Number(id), self: `${api}/workflowscheme/${id}`, ...common };
-    workflowSchemes.push({ id, full, trimmed, projectIds: s.projectIds });
-  });
+    const inline: Json = isDefault ? full : { id: Number(id), self: `${api}/workflowscheme/${id}`, ...common, defaultWorkflow: defaultName, issueTypeMappings: mappings };
+    workflowSchemes.push({ id, full, inline, projectIds: s.projectIds });
+  }
 
   // ----- contexts, shared between configurations when identical
   const contexts: ContextRow[] = [];
@@ -463,15 +484,15 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
     if (!row) {
       const field = estate.fields.find((f) => f.key === w.fieldKey)!;
       row = {
-        id: String(ids.next('context', BASE.context!)),
+        id: String(ids.of('context', w.sig)),
         fieldId: fieldIdByKey.get(w.fieldKey)!,
         name: `${field.name}: ${w.label}`,
         description: 'Invented context.',
         isGlobalContext: w.global,
         isAnyIssueType: w.types === 'any',
-        issueTypeIds: w.types === 'any' ? [] : w.types.map((t) => typeNumber.get(t)!).filter(Boolean),
+        issueTypeIds: w.types === 'any' ? [] : ord(w.types.map((t) => typeNumber.get(t)!).filter(Boolean)),
         projectIds: [],
-        options: w.options.map((value) => ({ id: String(ids.next('option', BASE.option!)), value })),
+        options: ord(w.options.map((value) => ({ id: String(ids.of('option', `${w.sig}|${value}`)), value }))),
       };
       contextBySig.set(w.sig, row);
       locators.set(`context:${w.fieldKey}:${w.label}`, row.id);
@@ -501,12 +522,14 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
 
   // ----- field schemes
   const fieldSchemes: FsRow[] = specsOf('fs').map((s) => {
-    const custom = s.config.fields.filter((f) => !s.withoutFields.includes(f.field)).map((f) => fieldIdByKey.get(f.field)!);
-    const fsId = String(ids.next('fs', BASE.fs!));
+    const custom = s.config.fields
+      .filter((f) => !s.withoutFields.includes(f.field))
+      .map((f) => ({ id: fieldIdByKey.get(f.field)!, onlyTypes: ord((f.onlyTypes ?? []).map((t) => typeNumber.get(t)!)) }));
+    const fsId = String(ids.of('fs', s.key));
     locators.set(s.key, fsId);
     return {
       id: fsId,
-      fieldIds: [...SYSTEM_FIELDS.map((f) => f.id as string), ...ord(custom, s.variant)],
+      fields: [...SYSTEM_FIELDS.map((f) => ({ id: f.id as string, onlyTypes: [] })), ...ord(custom, s.variant)],
       projectIds: s.projectIds,
     };
   });
@@ -520,7 +543,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
     const sig = stableJson([fieldIdsOnScreen, flipAll !== !isPlain(variant)]);
     const known = screenBySig.get(sig);
     if (known) return known;
-    const id = String(ids.next('screen', BASE.screen!));
+    const id = String(ids.of('screen', sig));
     screenBySig.set(sig, id);
     const all = [...SYSTEM_FIELDS.slice(0, 2).map((f) => f.id as string), ...fieldIdsOnScreen];
     const chunks: string[][] = [];
@@ -529,7 +552,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
       id,
       name,
       tabs: ord(chunks, variant).map((c, i) => ({
-        id: String(ids.next('tab', BASE.tab!)),
+        id: String(ids.of('tab', `${sig}|${i}`)),
         name: i === 0 ? 'Field Tab' : `Details ${i + 1}`,
         fields: ord(c, variant).map((fid) => ({ id: fid, name: screenName(fid) })),
       })),
@@ -541,7 +564,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
     const sig = stableJson(screensObj);
     const known = screenSchemeBySig.get(sig);
     if (known) return known;
-    const id = String(ids.next('ss', BASE.ss!));
+    const id = String(ids.of('ss', sig));
     screenSchemeBySig.set(sig, id);
     screenSchemes.push({ id: Number(id), name, description, screens: screensObj });
     return id;
@@ -550,7 +573,7 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
   for (const s of specsOf('itss')) {
     const isDefault = s.variant === 'default';
     const tag = `${s.config.id}${suffix(s.variant)}`;
-    const itssId = String(ids.next('itss', BASE.itss!));
+    const itssId = String(ids.of('itss', s.key));
     locators.set(s.key, itssId);
     const fallbackScreen = makeScreen(`Fallback screen ${tag}`, [], s.variant);
     const fallbackScheme = makeScreenScheme(`Fallback screens ${tag}`, 'Used by every issue type with no entry of its own.', { default: Number(fallbackScreen) });
@@ -586,14 +609,14 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
 
   // ----- link types
   const linkTypes: Json[] = estate.linkTypes.map((l) => {
-    const id = String(ids.next('link', BASE.link!));
+    const id = String(ids.of('link', l.name));
     return { id, name: l.name, inward: l.inward, outward: l.outward, self: `${api}/issueLinkType/${id}` };
   });
 
   // ----- boards
   const boards: Json[] = [];
   for (const b of estate.boards) {
-    const id = ids.next('board', BASE.board!);
+    const id = ids.of('board', stableJson([b.owner, b.name]));
     if ('project' in b.owner) {
       const row = projects.find((r) => r.project.key === (b.owner as { project: string }).project)!;
       boards.push({
@@ -638,15 +661,11 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
   }
   const standingFaults: FaultRule[] = [...estate.standingFaults];
   for (const row of projects) {
-    for (const u of row.project.unreadable ?? []) {
-      if (u === 'workflow-scheme') {
-        const ws = workflowSchemes.find((w) => w.projectIds.includes(row.id))!;
-        if (!ws.id) throw new Error(`${row.project.key}: the default workflow scheme has no id to refuse`);
-        standingFaults.push({ method: 'GET', path: `/rest/api/3/workflowscheme/${ws.id}`, status: 403 });
-      } else {
-        standingFaults.push({ method: 'POST', path: '/rest/api/3/search/approximate-count', bodyIncludes: row.project.key, status: 403 });
-      }
-    }
+    // Refused counts are answered in routes.ts, which knows the project however the query names it.
+    if (!row.project.unreadable?.includes('workflow-scheme')) continue;
+    const ws = workflowSchemes.find((w) => w.projectIds.includes(row.id))!;
+    if (!ws.id) throw new Error(`${row.project.key}: the default workflow scheme has no id to refuse`);
+    standingFaults.push({ method: 'GET', path: `/rest/api/3/workflowscheme/${ws.id}`, status: 403 });
   }
 
   return {
@@ -658,9 +677,9 @@ export function buildSite(estate: Estate, options: BuildOptions = {}): Site {
     issueTypeSchemes: ord(issueTypeSchemes),
     workflowSchemes: ord(workflowSchemes),
     workflows: ord([...workflowByName.values()]),
-    statuses: statusRaw,
+    statuses: ord(statusRaw),
     fields: ord(fieldRaw),
-    contexts,
+    contexts: ord(contexts),
     fieldSchemes: ord(fieldSchemes),
     issueTypeScreenSchemes: ord(issueTypeScreenSchemes),
     screenSchemes: ord(screenSchemes),

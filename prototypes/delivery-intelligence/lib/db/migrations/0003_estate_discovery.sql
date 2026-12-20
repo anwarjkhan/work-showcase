@@ -5,15 +5,15 @@ CREATE TABLE "estate"."approved_map" (
 	"site" text NOT NULL,
 	"fingerprint" text NOT NULL,
 	"item_kind" text NOT NULL,
-	"workflow" text DEFAULT '' NOT NULL,
+	"issue_type" text DEFAULT '' NOT NULL,
 	"template_item" text NOT NULL,
 	"candidate" text NOT NULL,
 	"approved_by" text NOT NULL,
 	"approved_at" timestamp with time zone NOT NULL,
 	"lapsed_at" timestamp with time zone,
-	CONSTRAINT "approved_map_item_kind_ck" CHECK ("estate"."approved_map"."item_kind" IN ('field', 'status')),
+	CONSTRAINT "approved_map_item_kind_ck" CHECK ("estate"."approved_map"."item_kind" IN ('issue-type', 'field', 'status', 'link-type')),
 	CONSTRAINT "approved_map_fingerprint_ck" CHECK ("estate"."approved_map"."fingerprint" ~ '^[0-9a-f]{64}$'),
-	CONSTRAINT "approved_map_workflow_ck" CHECK (("estate"."approved_map"."workflow" <> '') = ("estate"."approved_map"."item_kind" = 'status')),
+	CONSTRAINT "approved_map_issue_type_ck" CHECK (("estate"."approved_map"."issue_type" <> '') = ("estate"."approved_map"."item_kind" = 'status')),
 	CONSTRAINT "approved_map_person_ck" CHECK (btrim("estate"."approved_map"."approved_by") <> '')
 );
 --> statement-breakpoint
@@ -51,16 +51,24 @@ CREATE TABLE "estate"."gap" (
 	"dimension" text NOT NULL,
 	"kind" text NOT NULL,
 	"item" text NOT NULL,
-	"issue_type" text,
+	"issue_types" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"found" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"action" text NOT NULL,
-	"change_kind" text,
 	CONSTRAINT "gap_pk" PRIMARY KEY("run_id","position"),
 	CONSTRAINT "gap_dimension_ck" CHECK ("estate"."gap"."dimension" IN ('issue-types', 'hierarchy', 'fields', 'workflows', 'links', 'screens', 'usage')),
 	CONSTRAINT "gap_kind_ck" CHECK ("estate"."gap"."kind" IN ('missing', 'wrong', 'absorbed', 'ambiguous', 'low-usage')),
-	CONSTRAINT "gap_change_kind_ck" CHECK ("estate"."gap"."change_kind" IN ('issue-type-scheme', 'workflow-scheme', 'workflow', 'field-scheme', 'field', 'issue-type-screen-scheme', 'screen-scheme', 'screen', 'site')),
 	CONSTRAINT "gap_usage_ck" CHECK (("estate"."gap"."dimension" = 'usage') = ("estate"."gap"."kind" = 'low-usage')),
 	CONSTRAINT "gap_owner_ck" CHECK (("estate"."gap"."project_id" IS NOT NULL) = ("estate"."gap"."dimension" = 'usage') AND ("estate"."gap"."fingerprint" IS NOT NULL) = ("estate"."gap"."dimension" <> 'usage'))
+);
+--> statement-breakpoint
+CREATE TABLE "estate"."gap_target" (
+	"run_id" uuid NOT NULL,
+	"position" integer NOT NULL,
+	"kind" text NOT NULL,
+	"external_id" text NOT NULL,
+	"project_id" text NOT NULL,
+	CONSTRAINT "gap_target_pk" PRIMARY KEY("run_id","position","kind","external_id","project_id"),
+	CONSTRAINT "gap_target_kind_ck" CHECK ("estate"."gap_target"."kind" IN ('issue-type-scheme', 'workflow-scheme', 'workflow', 'field-scheme', 'field', 'issue-type-screen-scheme', 'screen-scheme', 'screen', 'site', 'field-context'))
 );
 --> statement-breakpoint
 CREATE TABLE "estate"."project" (
@@ -115,10 +123,11 @@ CREATE TABLE "estate"."scan_run" (
 	"request_budget" integer NOT NULL,
 	"request_count" integer DEFAULT 0 NOT NULL,
 	"errors" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"warnings" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	CONSTRAINT "scan_run_kind_ck" CHECK ("estate"."scan_run"."kind" IN ('full', 'delta', 'project')),
 	CONSTRAINT "scan_run_status_ck" CHECK ("estate"."scan_run"."status" IN ('running', 'complete', 'partial', 'failed')),
 	CONSTRAINT "scan_run_finished_ck" CHECK (("estate"."scan_run"."finished_at" IS NULL) = ("estate"."scan_run"."status" = 'running')),
-	CONSTRAINT "scan_run_based_on_ck" CHECK (("estate"."scan_run"."based_on" IS NOT NULL) = ("estate"."scan_run"."kind" = 'delta')),
+	CONSTRAINT "scan_run_based_on_ck" CHECK ("estate"."scan_run"."based_on" IS NULL OR "estate"."scan_run"."kind" = 'delta'),
 	CONSTRAINT "scan_run_project_ck" CHECK (("estate"."scan_run"."project_key" IS NOT NULL) = ("estate"."scan_run"."kind" = 'project')),
 	CONSTRAINT "scan_run_budget_ck" CHECK ("estate"."scan_run"."request_budget" > 0 AND "estate"."scan_run"."request_count" >= 0)
 );
@@ -151,14 +160,14 @@ CREATE TABLE "estate"."suggested_map" (
 	"run_id" uuid NOT NULL,
 	"fingerprint" text NOT NULL,
 	"item_kind" text NOT NULL,
-	"workflow" text DEFAULT '' NOT NULL,
+	"issue_type" text DEFAULT '' NOT NULL,
 	"template_item" text NOT NULL,
 	"candidate" text NOT NULL,
 	"match" text NOT NULL,
-	CONSTRAINT "suggested_map_pk" PRIMARY KEY("run_id","fingerprint","item_kind","workflow","template_item","candidate"),
-	CONSTRAINT "suggested_map_item_kind_ck" CHECK ("estate"."suggested_map"."item_kind" IN ('field', 'status')),
+	CONSTRAINT "suggested_map_pk" PRIMARY KEY("run_id","fingerprint","item_kind","issue_type","template_item","candidate"),
+	CONSTRAINT "suggested_map_item_kind_ck" CHECK ("estate"."suggested_map"."item_kind" IN ('issue-type', 'field', 'status', 'link-type')),
 	CONSTRAINT "suggested_map_match_ck" CHECK ("estate"."suggested_map"."match" IN ('same-words', 'alias', 'similar')),
-	CONSTRAINT "suggested_map_workflow_ck" CHECK (("estate"."suggested_map"."workflow" <> '') = ("estate"."suggested_map"."item_kind" = 'status'))
+	CONSTRAINT "suggested_map_issue_type_ck" CHECK (("estate"."suggested_map"."issue_type" <> '') = ("estate"."suggested_map"."item_kind" = 'status'))
 );
 --> statement-breakpoint
 CREATE TABLE "estate"."usage_count" (
@@ -177,6 +186,9 @@ ALTER TABLE "estate"."dimension_score" ADD CONSTRAINT "dimension_score_configura
 ALTER TABLE "estate"."gap" ADD CONSTRAINT "gap_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."gap" ADD CONSTRAINT "gap_configuration_fk" FOREIGN KEY ("run_id","fingerprint") REFERENCES "estate"."configuration"("run_id","fingerprint") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."gap" ADD CONSTRAINT "gap_project_fk" FOREIGN KEY ("run_id","project_id") REFERENCES "estate"."project"("run_id","project_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "estate"."gap_target" ADD CONSTRAINT "gap_target_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "estate"."gap_target" ADD CONSTRAINT "gap_target_gap_fk" FOREIGN KEY ("run_id","position") REFERENCES "estate"."gap"("run_id","position") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "estate"."gap_target" ADD CONSTRAINT "gap_target_project_fk" FOREIGN KEY ("run_id","project_id") REFERENCES "estate"."project"("run_id","project_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."project" ADD CONSTRAINT "project_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."project_configuration" ADD CONSTRAINT "project_configuration_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."project_configuration" ADD CONSTRAINT "project_configuration_project_fk" FOREIGN KEY ("run_id","project_id") REFERENCES "estate"."project"("run_id","project_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -184,17 +196,18 @@ ALTER TABLE "estate"."project_configuration" ADD CONSTRAINT "project_configurati
 ALTER TABLE "estate"."project_scheme" ADD CONSTRAINT "project_scheme_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."project_scheme" ADD CONSTRAINT "project_scheme_project_fk" FOREIGN KEY ("run_id","project_id") REFERENCES "estate"."project"("run_id","project_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."project_scheme" ADD CONSTRAINT "project_scheme_scheme_fk" FOREIGN KEY ("run_id","kind","external_id") REFERENCES "estate"."scheme"("run_id","kind","external_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "estate"."scan_run" ADD CONSTRAINT "scan_run_based_on_scan_run_id_fk" FOREIGN KEY ("based_on") REFERENCES "estate"."scan_run"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "estate"."scan_run" ADD CONSTRAINT "scan_run_based_on_scan_run_id_fk" FOREIGN KEY ("based_on") REFERENCES "estate"."scan_run"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."scan_unit" ADD CONSTRAINT "scan_unit_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."scheme" ADD CONSTRAINT "scheme_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."suggested_map" ADD CONSTRAINT "suggested_map_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."suggested_map" ADD CONSTRAINT "suggested_map_configuration_fk" FOREIGN KEY ("run_id","fingerprint") REFERENCES "estate"."configuration"("run_id","fingerprint") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."usage_count" ADD CONSTRAINT "usage_count_run_id_scan_run_id_fk" FOREIGN KEY ("run_id") REFERENCES "estate"."scan_run"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "estate"."usage_count" ADD CONSTRAINT "usage_count_project_fk" FOREIGN KEY ("run_id","project_id") REFERENCES "estate"."project"("run_id","project_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "approved_map_item_uq" ON "estate"."approved_map" USING btree ("site","fingerprint","item_kind","workflow","template_item") WHERE lapsed_at IS NULL;--> statement-breakpoint
-CREATE UNIQUE INDEX "approved_map_candidate_uq" ON "estate"."approved_map" USING btree ("site","fingerprint","item_kind","workflow","candidate") WHERE lapsed_at IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "approved_map_item_uq" ON "estate"."approved_map" USING btree ("site","fingerprint","item_kind","issue_type","template_item") WHERE lapsed_at IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "approved_map_candidate_uq" ON "estate"."approved_map" USING btree ("site","fingerprint","item_kind","issue_type","candidate") WHERE lapsed_at IS NULL;--> statement-breakpoint
 CREATE INDEX "gap_fingerprint_idx" ON "estate"."gap" USING btree ("run_id","fingerprint");--> statement-breakpoint
+CREATE INDEX "gap_target_thing_idx" ON "estate"."gap_target" USING btree ("run_id","kind","external_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "project_key_uq" ON "estate"."project" USING btree ("run_id","key") WHERE gone_at IS NULL;--> statement-breakpoint
 CREATE INDEX "project_configuration_fingerprint_idx" ON "estate"."project_configuration" USING btree ("run_id","fingerprint");--> statement-breakpoint
 CREATE INDEX "project_scheme_scheme_idx" ON "estate"."project_scheme" USING btree ("run_id","kind","external_id");--> statement-breakpoint
-CREATE INDEX "scan_run_current_idx" ON "estate"."scan_run" USING btree ("site","started_at" DESC NULLS LAST) WHERE status = 'complete' AND kind <> 'project';
+CREATE INDEX "scan_run_current_idx" ON "estate"."scan_run" USING btree ("site","finished_at" DESC NULLS LAST) WHERE status = 'complete' AND kind <> 'project';

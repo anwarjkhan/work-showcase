@@ -50,7 +50,7 @@ const zero = (...types: string[]) => Object.fromEntries(types.map((t) => [t, 0])
 // A: the template exactly. 21 projects.
 add('ALDER', 'Alder Ledger', 'A', { variants: { its: 'default', itss: 'default' } }); // E01
 add('ASPEN', 'Aspen Intake', 'A', { variants: { its: '2', ws: '2', fs: '2', itss: '2' } }); // E21, E25 as data
-add('BEECH', 'Beech Archive', 'A', { lastUpdated: '2025-12-20T10:00:00.000Z' }); // E15, 365 days
+add('BEECH', 'Beech Archive', 'A', { lastUpdated: '2025-12-20T01:00:00.000Z' }); // E15, 365 days by the calendar, though more than 365 x 24 hours
 add('BIRCH', 'Birch Records', 'A', { lastUpdated: '2025-12-19T10:00:00.000Z' }); // E15, 366 days
 add('CEDAR', 'Cedar Pilot', 'A', { usage: { issues: {} }, lastUpdated: null }); // E16, no issues
 add('CYPRESS', 'Cypress Support', 'A', { usage: { issues: { Story: 30 } } }); // E16, no Epic-level issue

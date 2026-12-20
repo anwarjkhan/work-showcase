@@ -26,129 +26,12 @@ import {
   REASON_CODES,
   TEMPLATE_ITEMS,
 } from './expected';
-import { createFakeJira, type FakeJira } from './fake-fetch';
+import { createFakeJira } from './fake-fetch';
 import { CONFIG_IDS, SAMPLE_ORIGIN, SCAN_AT, SILOS } from './model';
 import { PERSONAL_MARKERS, PEOPLE_BY_ID } from './people';
 import { SAMPLE_PROJECTS } from './projects';
+import { API, dump, get, getAll, type Dump, type Obj } from './read-all';
 import { ALLOWED_REQUESTS, FakeJiraRefusal } from './routes';
-
-type Obj = Record<string, unknown>;
-const API = `${SAMPLE_ORIGIN}/rest/api/3`;
-
-async function get(fake: FakeJira, p: string, params: Array<[string, string]> = []): Promise<unknown> {
-  const url = new URL(p.startsWith('/rest/agile') ? `${SAMPLE_ORIGIN}${p}` : `${API}${p}`);
-  for (const [k, v] of params) url.searchParams.append(k, v);
-  const r = await fake.fetch(url.toString());
-  if (r.status !== 200) throw new Error(`${p}: ${r.status}`);
-  return r.json();
-}
-
-/** Reads every page of a list reply. */
-async function getAll(fake: FakeJira, p: string, params: Array<[string, string]> = [], pageSize = 100): Promise<Obj[]> {
-  const out: Obj[] = [];
-  for (let startAt = 0; ; ) {
-    const page = (await get(fake, p, [...params, ['startAt', String(startAt)], ['maxResults', String(pageSize)]])) as { values: Obj[]; isLast: boolean; maxResults: number };
-    out.push(...page.values);
-    if (page.isLast) return out;
-    startAt += page.values.length;
-  }
-}
-
-const chunks = <T>(list: T[], n: number): T[][] => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
-
-interface Dump {
-  projects: Obj[];
-  issueTypes: Obj[];
-  itsList: Obj[];
-  itsMapping: Obj[];
-  itsAssoc: Obj[];
-  wsAssoc: Obj[];
-  wsFull: Obj[];
-  workflows: Obj[];
-  statuses: Obj[];
-  fields: Obj[];
-  contexts: Array<{ fieldId: string; contexts: Obj[]; types: Obj[]; projects: Obj[]; options: Record<string, Obj[]> }>;
-  fsAssoc: Obj[];
-  fsFields: Record<string, Obj[]>;
-  itss: Obj[];
-  itssMapping: Obj[];
-  itssAssoc: Obj[];
-  screenSchemes: Obj[];
-  screens: Record<string, { tabs: Obj[]; fields: Record<string, Obj[]> }>;
-  links: Obj[];
-  boards: Obj[];
-  text: string;
-}
-
-/** Reads everything the fake can say, the way the packet's table says to ask. Not a crawler: no rules, no scoring. */
-async function dump(fake: FakeJira): Promise<Dump> {
-  const projects = await getAll(fake, '/project/search', [['status', 'live'], ['status', 'archived'], ['expand', 'insight,lead']]);
-  const ids = projects.map((p) => String(p.id));
-  const assoc = async (p: string) => (await Promise.all(chunks(ids, 50).map((c) => getAll(fake, p, c.map((i): [string, string] => ['projectId', i]))))).flat();
-  const itsAssoc = await assoc('/issuetypescheme/project');
-  const fsAssoc = await assoc('/config/fieldschemes/projects');
-  const itssAssoc = await assoc('/issuetypescreenscheme/project');
-  const wsAssoc: Obj[] = [];
-  for (const c of chunks(ids, 50)) {
-    const r = (await get(fake, '/workflowscheme/project', c.map((i): [string, string] => ['projectId', i]))) as { values: Obj[] };
-    wsAssoc.push(...r.values);
-  }
-  const issueTypes = (await get(fake, '/issuetype')) as Obj[];
-  const itsList = await getAll(fake, '/issuetypescheme');
-  const itsMapping = await getAll(fake, '/issuetypescheme/mapping');
-  const wsFull: Obj[] = [];
-  for (const a of wsAssoc) {
-    const ws = a.workflowScheme as Obj;
-    if (ws.id === undefined) wsFull.push(ws);
-    else {
-      const r = await fake.fetch(`${API}/workflowscheme/${ws.id}`);
-      wsFull.push(r.status === 200 ? ((await r.json()) as Obj) : { ...ws, unreadable: r.status });
-    }
-  }
-  const workflows: Obj[] = [];
-  const statuses: Obj[] = [];
-  for (let startAt = 0; ; ) {
-    const page = (await get(fake, '/workflows/search', [['expand', 'values.transitions,statuses'], ['startAt', String(startAt)], ['maxResults', '25']])) as { values: Obj[]; statuses: Obj[]; isLast: boolean };
-    workflows.push(...page.values);
-    for (const s of page.statuses) if (!statuses.some((x) => x.id === s.id)) statuses.push(s);
-    if (page.isLast) break;
-    startAt += page.values.length;
-  }
-  const fields = await getAll(fake, '/field/search', [['type', 'custom']]);
-  const contexts: Dump['contexts'] = [];
-  for (const f of fields) {
-    const fid = String(f.id);
-    const ctxs = await getAll(fake, `/field/${fid}/context`);
-    const types = await getAll(fake, `/field/${fid}/context/issuetypemapping`);
-    const prj = await getAll(fake, `/field/${fid}/context/projectmapping`);
-    const options: Record<string, Obj[]> = {};
-    for (const c of ctxs) options[String(c.id)] = await getAll(fake, `/field/${fid}/context/${c.id}/option`);
-    contexts.push({ fieldId: fid, contexts: ctxs, types, projects: prj, options });
-  }
-  const fsFields: Record<string, Obj[]> = {};
-  for (const a of fsAssoc) {
-    const sid = String(a.schemeId);
-    if (!fsFields[sid]) fsFields[sid] = await getAll(fake, `/config/fieldschemes/${sid}/fields`);
-  }
-  const itss = await getAll(fake, '/issuetypescreenscheme');
-  const itssMapping = await getAll(fake, '/issuetypescreenscheme/mapping');
-  const screenSchemes = await getAll(fake, '/screenscheme');
-  const screens: Dump['screens'] = {};
-  for (const ss of screenSchemes) {
-    for (const sid of Object.values(ss.screens as Record<string, number>)) {
-      const k = String(sid);
-      if (screens[k]) continue;
-      const tabs = (await get(fake, `/screens/${k}/tabs`)) as Obj[];
-      const f: Record<string, Obj[]> = {};
-      for (const t of tabs) f[String(t.id)] = (await get(fake, `/screens/${k}/tabs/${t.id}/fields`)) as Obj[];
-      screens[k] = { tabs, fields: f };
-    }
-  }
-  const links = ((await get(fake, '/issueLinkType')) as { issueLinkTypes: Obj[] }).issueLinkTypes;
-  const boards = await getAll(fake, '/rest/agile/1.0/board');
-  const all = { projects, issueTypes, itsList, itsMapping, itsAssoc, wsAssoc, wsFull, workflows, statuses, fields, contexts, fsAssoc, fsFields, itss, itssMapping, itssAssoc, screenSchemes, screens, links, boards };
-  return { ...all, text: JSON.stringify(all) };
-}
 
 const estate = buildEstate();
 const fake = createFakeJira(estate);
@@ -164,7 +47,7 @@ describe('the replies have the documented shapes', () => {
     const d = await world();
     expect(d.projects).toHaveLength(60);
     for (const p of d.projects) {
-      hasKeys(p, ['self', 'id', 'key', 'name', 'projectTypeKey', 'simplified', 'style', 'isPrivate', 'avatarUrls', 'projectCategory', 'archived', 'lead'], `project ${p.key}`);
+      hasKeys(p, ['self', 'id', 'key', 'name', 'projectTypeKey', 'simplified', 'style', 'isPrivate', 'avatarUrls', 'projectCategory', 'lead'], `project ${p.key}`);
       expect(['classic', 'next-gen']).toContain(p.style);
       hasKeys(p.projectCategory as Obj, ['id', 'name', 'self'], 'category');
       hasKeys(p.lead as Obj, ['accountId', 'displayName', 'self', 'avatarUrls'], 'lead');
@@ -194,7 +77,6 @@ describe('the replies have the documented shapes', () => {
     const holly = d.projects.find((p) => p.key === 'HOLLY')!;
     expect(holly.archived).toBe(true);
     hasKeys(holly, ['archivedDate', 'archivedBy'], 'archived project');
-    expect(d.projects.find((p) => p.key === 'ALDER')!.archived).toBe(false);
   });
 
   it('carries insight on every project but the one with it missing', async () => {
@@ -203,7 +85,7 @@ describe('the replies have the documented shapes', () => {
     expect(without).toEqual(['FOXGLOVE']);
     const cedar = d.projects.find((p) => p.key === 'CEDAR')!.insight as Obj;
     expect(cedar).toEqual({ totalIssueCount: 0 });
-    expect((d.projects.find((p) => p.key === 'BEECH')!.insight as Obj).lastIssueUpdateTime).toBe('2025-12-20T10:00:00.000+0000');
+    expect((d.projects.find((p) => p.key === 'BEECH')!.insight as Obj).lastIssueUpdateTime).toBe('2025-12-20T01:00:00.000+0000');
   });
 
   it('shapes issue types, schemes and workflows', async () => {
@@ -310,8 +192,6 @@ describe('every id joins up', () => {
     expect(inline).toHaveLength(1);
     expect((inline[0]!.workflowScheme as Obj).defaultWorkflow).toBeTruthy();
     expect(inline[0]!.projectIds).toEqual([estate.projects.length ? d.projects.find((p) => p.key === 'VERBENA')!.id : '']);
-    // Every other association carries only enough to fetch the scheme.
-    for (const a of d.wsAssoc.filter((x) => (x.workflowScheme as Obj).id !== undefined)) expect(a.workflowScheme).not.toHaveProperty('defaultWorkflow');
     expect((await fake.fetch(`${API}/workflowscheme/default`)).status).toBe(404);
   });
 
@@ -401,8 +281,8 @@ describe('every class, reason, configuration and case is there', () => {
     for (const n of NOTE_CODES) expect(notes.has(n)).toBe(true);
   });
 
-  it('has the cases E01 to E45, each with its data or its reason', () => {
-    for (let i = 1; i <= 45; i++) {
+  it('has the cases E01 to E46, each with its data or its reason', () => {
+    for (let i = 1; i <= 46; i++) {
       const id = `E${String(i).padStart(2, '0')}`;
       const c = CASES[id];
       expect(c, id).toBeDefined();
@@ -411,7 +291,7 @@ describe('every class, reason, configuration and case is there', () => {
       for (const key of c!.projects ?? []) expect(SAMPLE_PROJECTS.some((p) => p.key === key), `${id}: ${key}`).toBe(true);
       if (c!.kind === 'variation') expect(Object.keys(c!.variations ?? {}).length, id).toBeGreaterThan(0);
     }
-    expect(Object.keys(CASES)).toHaveLength(45);
+    expect(Object.keys(CASES)).toHaveLength(46);
     expect(Object.values(CASES).filter((c) => c.kind === 'not-data').map((c) => c.id)).toEqual(['E30', 'E33', 'E42', 'E44']);
   });
 
@@ -658,6 +538,8 @@ describe('the data tells the story the expected file assumes', () => {
     const days = (key: string) => (day(SCAN_AT) - day(SAMPLE_PROJECTS.find((p) => p.key === key)!.lastUpdated!)) / 86_400_000;
     expect(days('BEECH')).toBe(365);
     expect(days('BIRCH')).toBe(366);
+    // Counting hours instead of dates would set BEECH aside.
+    expect(Date.parse(SCAN_AT) - Date.parse(SAMPLE_PROJECTS.find((p) => p.key === 'BEECH')!.lastUpdated!)).toBeGreaterThan(365 * 86_400_000);
   });
 });
 

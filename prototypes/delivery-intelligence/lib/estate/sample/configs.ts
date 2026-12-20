@@ -255,6 +255,8 @@ const MUTATORS: Record<ConfigId, { title: string; apply: Mutator }> = {
       for (const ctx of f.contexts) {
         ctx.options = ctx.options.filter((o) => o !== 'T4');
         ctx.label = 'Any issue type without T4';
+        // Its own context, listing its projects. A field has one global context at most, and the site's has T4.
+        delete ctx.global;
       }
     },
   },

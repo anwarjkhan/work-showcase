@@ -9,7 +9,7 @@ A made-up Jira site of 60 projects in 4 silos (15 each), sharing 16 configuratio
 - `build.ts` turns the estate into raw replies shaped as Atlassian's public API descriptions say. It does it for every endpoint in section 2 of the packet: pages, project ids read 50 at a time, the default schemes (including the Default Workflow Scheme, given inline with no id), the default `default` entries on screens, several contexts for one field, archived projects, and projects with the experimental `insight` missing.
 - `routes.ts` and `fake-fetch.ts` give a fake `fetch`. It answers only those requests, and throws on anything else: another host, an unlisted path or method, a parameter the endpoint does not take, a list written with commas, more than 50 project ids, an unbounded query. It records every call. It can be told to fail a request with 401, 403, 404, 429 (with a wait time), once or always, and the estate can be changed between scans (a project gone, returned, edited).
 - `configs.ts`, `projects.ts`, `people.ts`, `estate.ts`: the data. Configuration A is the template (0.3.0) built from `lib/jira/template.ts`. Each other letter is A with one change.
-- `cases.ts`: a name for each of E01 to E45: a project, a variation function, or a value. E30, E33, E42 and E44 cannot be data and say why.
+- `cases.ts`: a name for each of E01 to E46: a project, a variation function, or a value. E30, E33, E42 and E44 cannot be data and say why.
 - `expected.ts`: the hand-worked results. `delivery/stage-2/sample-estate.md` shows the working.
 - `people.ts`: 34 personal data markers (names, emails, avatar addresses, three personal boards). All addresses end in `.invalid`.
 - `sample.test.ts`: 55 tests.

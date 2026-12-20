@@ -37,7 +37,7 @@ export interface JiraTransportOptions {
   maxRetryAfterMs?: number;
   /** One request, response body included, may take this long before it counts as a network error. Finite, above 0. Default 60 seconds. */
   timeoutMs?: number;
-  /** Called just before each request goes out, retries included. Throw to stop it, for a request budget. */
+  /** Called just before each request goes out, retries included. Throw to stop it, for a request budget. Not awaited, so never async. */
   beforeRequest?: () => void;
 }
 

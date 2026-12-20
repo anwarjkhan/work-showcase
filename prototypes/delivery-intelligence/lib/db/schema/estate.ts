@@ -24,6 +24,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import {
+  CHANGE_KINDS,
   CONFIG_DIMENSIONS,
   DIMENSIONS,
   ESTATE_CLASSES,
@@ -68,8 +69,8 @@ export const estateScanRun = estateSchema.table(
     startedAt: timestamptz('started_at').notNull().defaultNow(),
     /** Null only while it runs. Cleared again when a partial scan carries on. */
     finishedAt: timestamptz('finished_at'),
-    /** The complete scan a delta copied its unchanged rows from. */
-    basedOn: uuid('based_on').references((): AnyPgColumn => estateScanRun.id),
+    /** The complete scan a delta copied its unchanged rows from. Null once that scan is deleted: the delta has its own copy. */
+    basedOn: uuid('based_on').references((): AnyPgColumn => estateScanRun.id, { onDelete: 'set null' }),
     /** Only for a scan of one project. */
     projectKey: text('project_key'),
     templateVersion: text('template_version').notNull(),
@@ -79,17 +80,19 @@ export const estateScanRun = estateSchema.table(
     /** Over every session of the scan, retries included. */
     requestCount: integer('request_count').notNull().default(0),
     errors: reasons('errors'),
+    /** About the whole site, such as two fields with one template name. They change no class. */
+    warnings: reasons('warnings'),
   },
   (t) => [
     oneOf('scan_run_kind_ck', t.kind, SCAN_KINDS),
     oneOf('scan_run_status_ck', t.status, SCAN_STATUSES),
     check('scan_run_finished_ck', sql`(${t.finishedAt} IS NULL) = (${t.status} = 'running')`),
-    check('scan_run_based_on_ck', sql`(${t.basedOn} IS NOT NULL) = (${t.kind} = 'delta')`),
+    check('scan_run_based_on_ck', sql`${t.basedOn} IS NULL OR ${t.kind} = 'delta'`),
     check('scan_run_project_ck', sql`(${t.projectKey} IS NOT NULL) = (${t.kind} = 'project')`),
     check('scan_run_budget_ck', sql`${t.requestBudget} > 0 AND ${t.requestCount} >= 0`),
     // The current view: see lib/estate/current.ts.
     index('scan_run_current_idx')
-      .on(t.site, t.startedAt.desc())
+      .on(t.site, t.finishedAt.desc())
       .where(sql`status = 'complete' AND kind <> 'project'`),
   ],
 );
@@ -234,7 +237,10 @@ export const estateProjectConfiguration = estateSchema.table(
   ],
 );
 
-/** The sums behind a score. The percentage is worked out when read: 100 x total / items, rounded down. */
+/**
+ * The sums behind a score. The percentage is worked out when read: 100 x total / items, rounded down.
+ * A missing row means "not read", as nulls do. 0 items means nothing to score: no percentage, and no gap.
+ */
 export const estateDimensionScore = estateSchema.table(
   'dimension_score',
   {
@@ -267,7 +273,11 @@ export const estateGap = estateSchema.table(
     kind: text('kind', { enum: GAP_KINDS }).notNull(),
     /** The template's name for it, such as `In review` or `Deliverable ID`. */
     item: text('item').notNull(),
-    issueType: text('issue_type'),
+    /** The template's names for the issue types it touches. One problem is one gap, however many types share it. Empty when none applies. */
+    issueTypes: jsonb('issue_types')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     /** What the site has instead, every candidate when there are several. */
     found: jsonb('found')
       .$type<string[]>()
@@ -275,8 +285,6 @@ export const estateGap = estateSchema.table(
       .default(sql`'[]'::jsonb`),
     /** What to change, in plain words. */
     action: text('action').notNull(),
-    /** The kind of thing an admin changes. Null when a map is enough, or for usage. */
-    changeKind: text('change_kind', { enum: SCHEME_KINDS }),
   },
   (t) => [
     primaryKey({ name: 'gap_pk', columns: [t.runId, t.position] }),
@@ -284,13 +292,37 @@ export const estateGap = estateSchema.table(
     projectFk('gap_project_fk', t.runId, t.projectId),
     oneOf('gap_dimension_ck', t.dimension, DIMENSIONS),
     oneOf('gap_kind_ck', t.kind, GAP_KINDS),
-    oneOf('gap_change_kind_ck', t.changeKind, SCHEME_KINDS),
     check('gap_usage_ck', sql`(${t.dimension} = 'usage') = (${t.kind} = 'low-usage')`),
     check(
       'gap_owner_ck',
       sql`(${t.projectId} IS NOT NULL) = (${t.dimension} = 'usage') AND (${t.fingerprint} IS NOT NULL) = (${t.dimension} <> 'usage')`,
     ),
     index('gap_fingerprint_idx').on(t.runId, t.fingerprint),
+  ],
+);
+
+/**
+ * The things to change to close a gap, and the projects on each: one configuration can sit on two workflow schemes.
+ * Every project using the thing is listed; the fix backlog leaves out those that are set aside.
+ * A gap has no rows when a map is enough, and for usage.
+ */
+export const estateGapTarget = estateSchema.table(
+  'gap_target',
+  {
+    runId: runId(),
+    position: integer('position').notNull(),
+    kind: text('kind', { enum: CHANGE_KINDS }).notNull(),
+    /** Jira's id for it, `default` for the Default Workflow Scheme, `site` for the site. */
+    externalId: text('external_id').notNull(),
+    projectId: text('project_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'gap_target_pk', columns: [t.runId, t.position, t.kind, t.externalId, t.projectId] }),
+    foreignKey({ name: 'gap_target_gap_fk', columns: [t.runId, t.position], foreignColumns: [estateGap.runId, estateGap.position] }).onDelete('cascade'),
+    projectFk('gap_target_project_fk', t.runId, t.projectId),
+    oneOf('gap_target_kind_ck', t.kind, CHANGE_KINDS),
+    // The fix backlog has one row for each thing to change.
+    index('gap_target_thing_idx').on(t.runId, t.kind, t.externalId),
   ],
 );
 
@@ -322,18 +354,21 @@ export const estateSuggestedMap = estateSchema.table(
     runId: runId(),
     fingerprint: text('fingerprint').notNull(),
     itemKind: text('item_kind', { enum: MAP_ITEMS }).notNull(),
-    /** The workflow a status belongs to: the same name can stand for different things in two workflows. Empty for a field. */
-    workflow: text('workflow').notNull().default(''),
+    /**
+     * The template's name for the issue type whose workflow the status is in. Empty for anything but a status.
+     * Two issue types can stand on different workflows, where one name means different things.
+     */
+    issueType: text('issue_type').notNull().default(''),
     templateItem: text('template_item').notNull(),
     candidate: text('candidate').notNull(),
     match: text('match', { enum: MAP_MATCHES }).notNull(),
   },
   (t) => [
-    primaryKey({ name: 'suggested_map_pk', columns: [t.runId, t.fingerprint, t.itemKind, t.workflow, t.templateItem, t.candidate] }),
+    primaryKey({ name: 'suggested_map_pk', columns: [t.runId, t.fingerprint, t.itemKind, t.issueType, t.templateItem, t.candidate] }),
     configurationFk('suggested_map_configuration_fk', t.runId, t.fingerprint),
     oneOf('suggested_map_item_kind_ck', t.itemKind, MAP_ITEMS),
     oneOf('suggested_map_match_ck', t.match, MAP_MATCHES),
-    check('suggested_map_workflow_ck', sql`(${t.workflow} <> '') = (${t.itemKind} = 'status')`),
+    check('suggested_map_issue_type_ck', sql`(${t.issueType} <> '') = (${t.itemKind} = 'status')`),
   ],
 );
 
@@ -347,7 +382,8 @@ export const estateApprovedMap = estateSchema.table(
     site: text('site').notNull(),
     fingerprint: text('fingerprint').notNull(),
     itemKind: text('item_kind', { enum: MAP_ITEMS }).notNull(),
-    workflow: text('workflow').notNull().default(''),
+    /** As in `suggested_map`. */
+    issueType: text('issue_type').notNull().default(''),
     templateItem: text('template_item').notNull(),
     candidate: text('candidate').notNull(),
     approvedBy: text('approved_by').notNull(),
@@ -357,14 +393,14 @@ export const estateApprovedMap = estateSchema.table(
   (t) => [
     oneOf('approved_map_item_kind_ck', t.itemKind, MAP_ITEMS),
     isSha256('approved_map_fingerprint_ck', t.fingerprint),
-    check('approved_map_workflow_ck', sql`(${t.workflow} <> '') = (${t.itemKind} = 'status')`),
+    check('approved_map_issue_type_ck', sql`(${t.issueType} <> '') = (${t.itemKind} = 'status')`),
     check('approved_map_person_ck', sql`btrim(${t.approvedBy}) <> ''`),
     // One live map for each template item, and one template item for each candidate.
     uniqueIndex('approved_map_item_uq')
-      .on(t.site, t.fingerprint, t.itemKind, t.workflow, t.templateItem)
+      .on(t.site, t.fingerprint, t.itemKind, t.issueType, t.templateItem)
       .where(sql`lapsed_at IS NULL`),
     uniqueIndex('approved_map_candidate_uq')
-      .on(t.site, t.fingerprint, t.itemKind, t.workflow, t.candidate)
+      .on(t.site, t.fingerprint, t.itemKind, t.issueType, t.candidate)
       .where(sql`lapsed_at IS NULL`),
   ],
 );

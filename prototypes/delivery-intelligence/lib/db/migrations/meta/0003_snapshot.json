@@ -1,5 +1,5 @@
 {
-  "id": "f1339625-f995-4103-a704-6e984b27cb77",
+  "id": "1829a081-db51-4001-866c-8c974c9f9448",
   "prevId": "3549284e-a49b-475a-ba55-f337f47772c2",
   "version": "7",
   "dialect": "postgresql",
@@ -4991,8 +4991,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "workflow": {
-          "name": "workflow",
+        "issue_type": {
+          "name": "issue_type",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -5052,7 +5052,7 @@
               "nulls": "last"
             },
             {
-              "expression": "workflow",
+              "expression": "issue_type",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5092,7 +5092,7 @@
               "nulls": "last"
             },
             {
-              "expression": "workflow",
+              "expression": "issue_type",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5118,15 +5118,15 @@
       "checkConstraints": {
         "approved_map_item_kind_ck": {
           "name": "approved_map_item_kind_ck",
-          "value": "\"estate\".\"approved_map\".\"item_kind\" IN ('field', 'status')"
+          "value": "\"estate\".\"approved_map\".\"item_kind\" IN ('issue-type', 'field', 'status', 'link-type')"
         },
         "approved_map_fingerprint_ck": {
           "name": "approved_map_fingerprint_ck",
           "value": "\"estate\".\"approved_map\".\"fingerprint\" ~ '^[0-9a-f]{64}$'"
         },
-        "approved_map_workflow_ck": {
-          "name": "approved_map_workflow_ck",
-          "value": "(\"estate\".\"approved_map\".\"workflow\" <> '') = (\"estate\".\"approved_map\".\"item_kind\" = 'status')"
+        "approved_map_issue_type_ck": {
+          "name": "approved_map_issue_type_ck",
+          "value": "(\"estate\".\"approved_map\".\"issue_type\" <> '') = (\"estate\".\"approved_map\".\"item_kind\" = 'status')"
         },
         "approved_map_person_ck": {
           "name": "approved_map_person_ck",
@@ -5372,11 +5372,12 @@
           "primaryKey": false,
           "notNull": true
         },
-        "issue_type": {
-          "name": "issue_type",
-          "type": "text",
+        "issue_types": {
+          "name": "issue_types",
+          "type": "jsonb",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "found": {
           "name": "found",
@@ -5390,12 +5391,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "change_kind": {
-          "name": "change_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -5489,10 +5484,6 @@
           "name": "gap_kind_ck",
           "value": "\"estate\".\"gap\".\"kind\" IN ('missing', 'wrong', 'absorbed', 'ambiguous', 'low-usage')"
         },
-        "gap_change_kind_ck": {
-          "name": "gap_change_kind_ck",
-          "value": "\"estate\".\"gap\".\"change_kind\" IN ('issue-type-scheme', 'workflow-scheme', 'workflow', 'field-scheme', 'field', 'issue-type-screen-scheme', 'screen-scheme', 'screen', 'site')"
-        },
         "gap_usage_ck": {
           "name": "gap_usage_ck",
           "value": "(\"estate\".\"gap\".\"dimension\" = 'usage') = (\"estate\".\"gap\".\"kind\" = 'low-usage')"
@@ -5500,6 +5491,140 @@
         "gap_owner_ck": {
           "name": "gap_owner_ck",
           "value": "(\"estate\".\"gap\".\"project_id\" IS NOT NULL) = (\"estate\".\"gap\".\"dimension\" = 'usage') AND (\"estate\".\"gap\".\"fingerprint\" IS NOT NULL) = (\"estate\".\"gap\".\"dimension\" <> 'usage')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "estate.gap_target": {
+      "name": "gap_target",
+      "schema": "estate",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "gap_target_thing_idx": {
+          "name": "gap_target_thing_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gap_target_run_id_scan_run_id_fk": {
+          "name": "gap_target_run_id_scan_run_id_fk",
+          "tableFrom": "gap_target",
+          "tableTo": "scan_run",
+          "schemaTo": "estate",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gap_target_gap_fk": {
+          "name": "gap_target_gap_fk",
+          "tableFrom": "gap_target",
+          "tableTo": "gap",
+          "schemaTo": "estate",
+          "columnsFrom": [
+            "run_id",
+            "position"
+          ],
+          "columnsTo": [
+            "run_id",
+            "position"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "gap_target_project_fk": {
+          "name": "gap_target_project_fk",
+          "tableFrom": "gap_target",
+          "tableTo": "project",
+          "schemaTo": "estate",
+          "columnsFrom": [
+            "run_id",
+            "project_id"
+          ],
+          "columnsTo": [
+            "run_id",
+            "project_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "gap_target_pk": {
+          "name": "gap_target_pk",
+          "columns": [
+            "run_id",
+            "position",
+            "kind",
+            "external_id",
+            "project_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "gap_target_kind_ck": {
+          "name": "gap_target_kind_ck",
+          "value": "\"estate\".\"gap_target\".\"kind\" IN ('issue-type-scheme', 'workflow-scheme', 'workflow', 'field-scheme', 'field', 'issue-type-screen-scheme', 'screen-scheme', 'screen', 'site', 'field-context')"
         }
       },
       "isRLSEnabled": false
@@ -5990,6 +6115,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "warnings": {
+          "name": "warnings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         }
       },
       "indexes": {
@@ -6003,7 +6135,7 @@
               "nulls": "last"
             },
             {
-              "expression": "started_at",
+              "expression": "finished_at",
               "isExpression": false,
               "asc": false,
               "nulls": "last"
@@ -6028,7 +6160,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -6050,7 +6182,7 @@
         },
         "scan_run_based_on_ck": {
           "name": "scan_run_based_on_ck",
-          "value": "(\"estate\".\"scan_run\".\"based_on\" IS NOT NULL) = (\"estate\".\"scan_run\".\"kind\" = 'delta')"
+          "value": "\"estate\".\"scan_run\".\"based_on\" IS NULL OR \"estate\".\"scan_run\".\"kind\" = 'delta'"
         },
         "scan_run_project_ck": {
           "name": "scan_run_project_ck",
@@ -6248,8 +6380,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "workflow": {
-          "name": "workflow",
+        "issue_type": {
+          "name": "issue_type",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -6314,7 +6446,7 @@
             "run_id",
             "fingerprint",
             "item_kind",
-            "workflow",
+            "issue_type",
             "template_item",
             "candidate"
           ]
@@ -6325,15 +6457,15 @@
       "checkConstraints": {
         "suggested_map_item_kind_ck": {
           "name": "suggested_map_item_kind_ck",
-          "value": "\"estate\".\"suggested_map\".\"item_kind\" IN ('field', 'status')"
+          "value": "\"estate\".\"suggested_map\".\"item_kind\" IN ('issue-type', 'field', 'status', 'link-type')"
         },
         "suggested_map_match_ck": {
           "name": "suggested_map_match_ck",
           "value": "\"estate\".\"suggested_map\".\"match\" IN ('same-words', 'alias', 'similar')"
         },
-        "suggested_map_workflow_ck": {
-          "name": "suggested_map_workflow_ck",
-          "value": "(\"estate\".\"suggested_map\".\"workflow\" <> '') = (\"estate\".\"suggested_map\".\"item_kind\" = 'status')"
+        "suggested_map_issue_type_ck": {
+          "name": "suggested_map_issue_type_ck",
+          "value": "(\"estate\".\"suggested_map\".\"issue_type\" <> '') = (\"estate\".\"suggested_map\".\"item_kind\" = 'status')"
         }
       },
       "isRLSEnabled": false

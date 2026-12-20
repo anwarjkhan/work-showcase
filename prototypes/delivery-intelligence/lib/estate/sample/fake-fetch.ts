@@ -1,11 +1,13 @@
 /**
  * A fetch that answers from the sample estate and from nothing else. It never opens a socket.
  * It records every call, refuses (throws) anything outside section 2 of packet 08, can be told to
- * fail a given request, and can change the estate between scans.
+ * fail a given request, and can change the estate between scans. It answers at the sample site's own
+ * address and at the gateway address the real clients call.
  */
+import { JIRA_BASE_URL } from '@/lib/sync/jira/transport';
 import { buildSite, type Site } from './build';
 import { answer, DEFAULT_LIMITS, FakeJiraRefusal, type RouteLimits } from './routes';
-import { SAMPLE_ORIGIN, type BuildOptions, type Estate, type FaultRule } from './model';
+import { SAMPLE_CLOUD_ID, SAMPLE_ORIGIN, type BuildOptions, type Estate, type FaultRule } from './model';
 
 export interface FakeCall {
   /** 1 for the first call. */
@@ -36,6 +38,11 @@ export interface FakeJira {
   /** Replace the estate, as if someone edited Jira between two scans. */
   change(edit: (estate: Estate) => Estate): void;
   callsTo(path: string | RegExp): FakeCall[];
+  /**
+   * Throws when any call was refused. A test that goes through the real transport must end with this:
+   * the transport reports a refusal as a network error, which a scan may record and carry on from.
+   */
+  assertNoneRefused(): void;
   /** Forget the recorded calls. Faults and the estate stay. */
   resetCalls(): void;
 }
@@ -57,6 +64,8 @@ const REASONS: Record<number, string> = {
   503: 'Service unavailable.',
 };
 
+const GATEWAY = `${JIRA_BASE_URL}/${SAMPLE_CLOUD_ID}`;
+
 export function createFakeJira(initial: Estate, options: FakeJiraOptions = {}): FakeJira {
   const limits: RouteLimits = { ...DEFAULT_LIMITS, ...options.limits };
   let site = buildSite(initial, options.build);
@@ -65,7 +74,8 @@ export function createFakeJira(initial: Estate, options: FakeJiraOptions = {}): 
 
   const fakeFetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : null;
-    const url = new URL(request ? request.url : String(input));
+    const address = request ? request.url : String(input);
+    const url = new URL(address.startsWith(`${GATEWAY}/`) ? address.replace(GATEWAY, SAMPLE_ORIGIN) : address);
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     const rawBody = init?.body ?? null;
     const body = rawBody === null ? null : typeof rawBody === 'string' ? rawBody : request ? await request.clone().text() : String(rawBody);
@@ -113,6 +123,10 @@ export function createFakeJira(initial: Estate, options: FakeJiraOptions = {}): 
     },
     change: (edit) => {
       site = buildSite(edit(structuredClone(site.estate)), options.build);
+    },
+    assertNoneRefused: () => {
+      const refused = calls.filter((c) => c.status === 'refused');
+      if (refused.length > 0) throw new FakeJiraRefusal(`${refused.length} in all, the first ${refused[0]!.method} ${refused[0]!.path}`);
     },
     callsTo: (path) => calls.filter((c) => (typeof path === 'string' ? c.path === path : path.test(c.path))),
     resetCalls: () => {

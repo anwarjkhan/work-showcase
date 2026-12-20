@@ -30,6 +30,10 @@ export const SCHEME_KINDS = [
 ] as const;
 export type SchemeKind = (typeof SCHEME_KINDS)[number];
 
+/** What an admin can change to close a gap. A field's contexts belong to no scheme. */
+export const CHANGE_KINDS = [...SCHEME_KINDS, 'field-context'] as const;
+export type ChangeKind = (typeof CHANGE_KINDS)[number];
+
 /** In rule order: the first that fits wins. */
 export const ESTATE_CLASSES = ['incompatible', 'not-assessed', 'remediable', 'mappable', 'conformant'] as const;
 export type EstateClass = (typeof ESTATE_CLASSES)[number];
@@ -45,12 +49,35 @@ export type Dimension = (typeof DIMENSIONS)[number];
 export const GAP_KINDS = ['missing', 'wrong', 'absorbed', 'ambiguous', 'low-usage'] as const;
 export type GapKind = (typeof GAP_KINDS)[number];
 
-export const MAP_ITEMS = ['field', 'status'] as const;
+export const MAP_ITEMS = ['issue-type', 'field', 'status', 'link-type'] as const;
 export type MapItem = (typeof MAP_ITEMS)[number];
 
 /** `similar` is never absorbed until a person approves it. */
 export const MAP_MATCHES = ['same-words', 'alias', 'similar'] as const;
 export type MapMatch = (typeof MAP_MATCHES)[number];
+
+/** Why a project has its class (packet 08, section 6). */
+export const CLASS_REASONS = [
+  'team-managed',
+  'archived',
+  'no-issues',
+  'stale',
+  'no-epic-level-issues',
+  'not-read:issue-types',
+  'not-read:hierarchy',
+  'not-read:fields',
+  'not-read:workflows',
+  'not-read:links',
+  'not-read:screens',
+  'issue-count-not-read',
+  'epic-count-not-read',
+  'count-mismatch',
+  'required-item-missing-or-wrong',
+  'differences-absorbed',
+  'extra-type-issues',
+  'all-match',
+] as const;
+export type ClassReason = (typeof CLASS_REASONS)[number];
 
 /** Why a project or configuration has its class, or why something was not read. `code` is stable; `text` is for people. */
 export interface EstateReason {

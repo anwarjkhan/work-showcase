@@ -34,25 +34,25 @@ Counted from `lib/jira/template.ts`, by hand, then confirmed by a test that coun
 
 A score is 100 x total / items, rounded down. 100 therefore means every item matches.
 
-## 2. Readings chosen where the packet is not clear
+## 2. Readings chosen where the packet was not clear
 
-Each of these is a decision. A reviewer who reads the packet differently should change the figure it touches, and the list says which.
+An independent review on 20 December 2026 agreed with these, apart from part of 6 and of 15, corrected below. The packet now says the same.
 
 1. **A transition whose status was absorbed by a map counts 1.** Section 4 gives 0.75 for "a map absorbs the difference", and section 6 says transitions are compared after the maps are applied. I read it as: the difference is scored once, at the status (0.75), and the transitions then match. Touches C.
 2. **A status with the right name and the wrong category scores 0, and its transitions still count at 1.** The status is found, so "transitions that touch a missing status are skipped" does not apply. Touches E.
 3. **An extra transition where the template allows none is one item at 0.** A transition that is not in the template and not global (D: In progress to In test) and one from any status (M: Reset) are each one item. Touches D, M.
 4. **A "present" field, for the screens dimension, is one that resolved to exactly one candidate** by exact name, same words, alias or an approved map, even if its kind is wrong. A field that is missing, only similar, ambiguous (two same-words) or duplicated (two exact names) is not present, and has no screens item. Its create or edit screen is not asked about. Touches G (present, 29 items) and H, I, P (not present, 28 items). The screens item for a present field needs the field on the create or edit screen of every required type in the template's list for it.
 5. **Usage of a field that is not present is "not measured".** Touches the projects of H, I and P.
-6. **Which issues a usage field applies to.** Deliverable ID: Epic. Outcome ID: Story, New Feature, Task, Bug, Improvement, Spike, Production Issue. Pod: Epic and those. Risk Tier: Tech Deliverable, Epic and those. Each Core Four seat: Tech Deliverable. Usage in the sample does not depend on a field's contexts; a field filled on all issues it applies to is the default.
+6. **Which issues a usage field applies to.** Deliverable ID: Epic. Outcome ID: Story, New Feature, Task, Bug, Improvement, Spike, Production Issue. Pod: Epic and those. Risk Tier: Tech Deliverable, Epic and those. Each Core Four seat: Tech Deliverable. Only issue types with a context for the field in that project count, because nobody can fill it on the others. So Deliverable ID is not measured in J, which has no context for Epic. A field filled on all issues it applies to is the default.
 7. **The fingerprint covers every issue type of the project's scheme** (name and level), because section 3 says `issueTypes` without limiting them to the template's. So configuration O, the template plus Customer Request, is its own configuration, and case E12 says it is Conformant. Touches O.
 8. **A project whose scheme cannot be read has no configuration letter** (CALENDULA, DAISY, EDELWEISS). A project whose configuration was read but whose counts were not (FOXGLOVE, GENTIAN, HELIOTROPE) keeps letter A.
 9. **A project that is archived and also unreadable is Incompatible, with the one reason `archived`** (DAISY). Rule 1 wins and carries only its own reasons.
 10. **Not assessed has four reasons:** a dimension not read (`not-read:workflows`), the issue count not read (insight missing), the Epic count not read (the count answers 403), and a count of 0 while insight reports issues (`count-mismatch`).
-11. **Reason codes are mine.** The packet gives rules, not codes. Section 6 below lists them.
-12. **The fix backlog "projects helped"** is the configuration's projects that sit on that thing and are not set aside. Rows are ordered by projects helped, most first, then by configuration letter. A row exists for each Jira change a Remediable configuration needs. A map that only needs approving is listed under suggested maps, not in the backlog.
+11. **Reason codes** are in `CLASS_REASONS` in `lib/estate/types.ts`. Section 6 below gives the rule for each.
+12. **The fix backlog "projects helped"** is the configuration's projects that sit on that thing and are not set aside. Rows are ordered by projects helped, most first. The order of rows that help as many is only this file's. There is one row for each thing to change, with every fix it needs: D has two gaps, both on its workflow scheme, so they share a row. A map that only needs approving is listed under suggested maps, not in the backlog.
 13. **Link types belong to the site**, so every configuration scores 4 of 4 on links. A missing link type would lower every configuration at once; the estate has no such defect, and `withoutLinkType` in `cases.ts` makes one.
 14. **Two statuses named In review exist** (configuration E has it in category done, the rest in progress). Jira itself would refuse the second. The sample does it so one estate holds every class.
-15. **The Default Workflow Scheme** has no id and is given in full inside the association (VERBENA). Every other association carries only the scheme's id and name, so the scheme has to be fetched by id.
+15. **The Default Workflow Scheme** has no id and is given in full inside the association (VERBENA). As in Atlassian's example, every other association carries the scheme's mappings too. The packet still has each fetched by its id, so that a refusal (CALENDULA) is recorded as one.
 16. **A project with no `insight` in its reply** (FOXGLOVE) stands for the experimental expand being missing. `withoutExperimental` in `cases.ts` removes `insight` and the archived flag from every project.
 
 ## 3. The configurations
@@ -108,7 +108,7 @@ Every configuration is A with one change (B to P). Items are the section 1 numbe
 
 **M.** The PDLC workflow has one more transition, Reset, from any status. PDLC does not allow global transitions, so it is one extra item at 0. 144 of 145; 100 x 144 / 145 = 99.31, so 99.
 
-**N.** Risk Tier has options T1, T2, T3 but not T4. The template's options are T1 to T4; a missing option is 0. 40 of 41, 97.
+**N.** Risk Tier has options T1, T2, T3 but not T4. The template's options are T1 to T4; a missing option is 0. 40 of 41, 97. N has its own context for the field, listing UMBEL and VERBENA. The site's global context has T4, but it does not count for a project with a context of its own.
 
 **O.** Customer Request is not in the template, so it is not scored. Everything else is A. The configuration is Conformant. A project in O that has issues of that type is Mappable, because the sync leaves them out (WOAD, 5 issues). A project with none stays Conformant (XERANTH). That is case E12.
 
@@ -120,7 +120,7 @@ Every configuration is A with one change (B to P). Items are the section 1 numbe
 |---|---|---|
 | C | Status In review, in the Delivery workflow, is Peer Review | absorbed |
 | D | Status In review is missing from the Delivery workflow | missing |
-| D | Extra transition In progress to In test in the Delivery workflow | wrong |
+| D | Extra transition In progress > In test in the Delivery workflow | wrong |
 | E | Status In review is in category done | wrong |
 | F | Deliverable ID is `deliverable-id` | absorbed |
 | G | Deliverable ID is a number field | wrong |
@@ -193,8 +193,8 @@ Columns: key, name, silo, configuration letter, class, reasons, issues in the pr
 | JASMINE | Jasmine Cove | Lantern | H | remediable | required-item-missing-or-wrong | 104 | not measured: deliverableId |
 | KALE | Kale Dene | Harbour | H | remediable | required-item-missing-or-wrong | 104 | not measured: deliverableId |
 | LOVAGE | Lovage Stair | Meadow | I | remediable | required-item-missing-or-wrong | 104 | not measured: deliverableId |
-| MINT | Mint Yard | Granite | J | remediable | required-item-missing-or-wrong | 104 | - |
-| NETTLE | Nettle Hythe | Lantern | J | remediable | required-item-missing-or-wrong | 104 | gap pod 0/100 |
+| MINT | Mint Yard | Granite | J | remediable | required-item-missing-or-wrong | 104 | not measured: deliverableId |
+| NETTLE | Nettle Hythe | Lantern | J | remediable | required-item-missing-or-wrong | 104 | gap pod 0/100; not measured: deliverableId |
 | ORACH | Orach Close | Harbour | K | remediable | required-item-missing-or-wrong | 104 | - |
 | PANSY | Pansy Row | Meadow | K | remediable | required-item-missing-or-wrong | 104 | - |
 | QUINCE | Quince Orchard | Granite | L | remediable | required-item-missing-or-wrong | 104 | - |
@@ -251,7 +251,7 @@ Projects in a configuration: A 21, B 3, C 4, D 4, E 2, F 3, G 2, H 2, I 1, J 2, 
 
 The note `optional-types-absent` goes with B's projects and never changes a class (E22).
 
-The two dates for E15: the scan is on 20 December 2026. 20 December 2025 is 365 days earlier (2026 is not a leap year; 365 = the days from 20 December 2025 to 20 December 2026). BEECH was last updated at 10:00 UTC on 20 December 2025: 365 days, not more than 365, so it is Conformant. BIRCH was last updated at 10:00 UTC on 19 December 2025: 366 days, so it is Incompatible.
+The two dates for E15: the scan is on 20 December 2026. 20 December 2025 is 365 days earlier (2026 is not a leap year; 365 = the days from 20 December 2025 to 20 December 2026). BEECH was last updated at 01:00 UTC on 20 December 2025: 365 days by the calendar, not more than 365, so it is Conformant. That is 365 days and 8 hours before the scan, so code that counts hours gets it wrong. BIRCH was last updated at 10:00 UTC on 19 December 2025: 366 days, so it is Incompatible.
 
 ## 7. Usage
 
@@ -282,6 +282,7 @@ The projects that differ:
 | ELM | Core Four, four seats | no Tech Deliverable issue | | not measured | one Epic, 5 Stories |
 | SPRUCE | Core Four, four seats | no Tech Deliverable issue | | not measured | 20 Epics, 80 Stories |
 | JASMINE, KALE, LOVAGE, YUCCA | Deliverable ID | field not present | | not measured | H, I, P (reading 5) |
+| MINT, NETTLE | Deliverable ID | no context for Epic | | not measured | J (reading 6) |
 
 ELM: Epic 1, Story 5: Deliverable ID 1 of 1, Outcome ID 5 of 5, Risk Tier 6 of 6, Pod 6 of 6, all filled. SPRUCE: Epic 20, Story 80: Deliverable ID 20 of 20, Outcome ID 80 of 80, Risk Tier 100 of 100, Pod 100 of 100.
 
@@ -289,7 +290,7 @@ Usage gaps in all: six projects with one gap each (FIR, LARCH, LINDEN, OAK, TEAS
 
 ## 8. The fix backlog
 
-Rows are one Jira change each, with the thing to change, and the projects helped. Ordered by projects helped, most first, then by configuration letter. The locator is the key a test uses on `Site.locators` to find the scheme's or the context's id.
+One row for each thing to change, with the projects helped. Most projects helped first; rows that help as many are in letter order here, which no test may rely on. The locator is the key a test uses on `Site.locators` to find the scheme's or the context's id.
 
 | Rank | Fix | Thing to change | Locator | Cfg | Helps |
 |---|---|---|---|---|---|
@@ -298,7 +299,7 @@ Rows are one Jira change each, with the thing to change, and the projects helped
 | 3 | Move status In review to category in progress | workflow scheme | `ws:E:1` | E | CLOVER, DILL (2) |
 | 4 | Associate a short-text field named Deliverable ID in place of the number field | field scheme | `fs:G:1` | G | HEATH, IRIS (2) |
 | 5 | Associate a field named exactly Deliverable ID, in place of Deliverable IDs (or approve the map) | field scheme | `fs:H:1` | H | JASMINE, KALE (2) |
-| 6 | Add the projects to the context of Deliverable ID for Epic | field context | `context:deliverableId:Epic` | J | MINT, NETTLE (2) |
+| 6 | Give Epic to the context of Deliverable ID these projects use, or add them to one that has it | field context | `context:deliverableId:Tech Deliverable` | J | MINT, NETTLE (2) |
 | 7 | Put Governance Mode Advice on the edit screen of Tech Deliverable | screen | `screen:K:1:tech-deliverable:edit` | K | ORACH, PANSY (2) |
 | 8 | Add the issue type Evidence, with its workflow, fields and screen | issue type scheme | `its:L:1` | L | QUINCE, RUE (2) |
 | 9 | Remove the transition Reset from the PDLC workflow | workflow scheme | `ws:M:1` | M | SAGE, TARRAGON (2) |
@@ -320,7 +321,9 @@ C and F need no Jira change: their differences are absorbed.
 | F | field | Deliverable ID | deliverable-id | same words | yes |
 | H | field | Deliverable ID | Deliverable IDs | similar | no, until approved (E08) |
 
-I has two candidates and no suggestion: both are listed.
+I has two candidates and no suggestion: both are listed. The status map for C is suggested for each issue type on the Delivery workflow: Story, New Feature and Improvement.
+
+**Site warning.** Three fields on the site are named exactly `Deliverable ID` (the right one, G's number field and P's second). The sync looks fields up by name across the site and refuses a duplicate, so the scan warns about it. It changes no class.
 
 ## 10. The cases
 
@@ -350,7 +353,7 @@ I has two candidates and no suggestion: both are listed.
 | E22 | QUILL, REED, SEDGE (B) |
 | E23 | A value, not estate data: `E23_VECTOR` |
 | E24 | FIR (49%), FIG (50%) |
-| E25 | `E25_BUILD` (reverse every list, shift every id); ASPEN is the same in one estate |
+| E25 | `E25_BUILD` (turn every list round, give every record another id); ASPEN is the same in one estate |
 | E26 | `e26StatusCategory`, `e26TransitionRemoved`, `e26ContextChanged` |
 | E27 | `e27UnrelatedField` |
 | E28 | YARROW, ZINNIA against ANISE, BASIL |
@@ -371,6 +374,7 @@ I has two candidates and no suggestion: both are listed.
 | E43 | `PERSONAL_MARKERS` in the raw replies |
 | E44 | Cannot be data: which scan is current is a database matter. The whole estate is the data. |
 | E45 | YUCCA (P) |
+| E46 | `e46FieldOnOneType` |
 
 Four cases cannot be shown as data: E30, E33, E42, E44. E23 and E25 are values and builder options rather than projects, E08 is an approval on top of E07, and E35 is a list of requests for the fake to refuse.
 
@@ -383,13 +387,15 @@ Ten invented people. Their names, emails (two keep theirs private) and avatar ad
 Read on 20 December 2026 from Atlassian's public API descriptions (`https://dac-static.atlassian.com/cloud/jira/platform/swagger-v3.v3.json` and `https://dac-static.atlassian.com/cloud/jira/software/swagger.v3.json`), and the reference pages for each endpoint. The list is `SOURCES` in `build.ts`. No Jira site was called and nothing about the user or the project was sent. The endpoints and what they were used for:
 
 - Project search: pages (`isLast`, `nextPage`), `expand=insight,lead`, the experimental `status` filter and `archived`, `archivedBy`.
-- Issue types, issue type schemes, their mapping and project association (ids in a list, 50 at a time).
-- Workflow scheme association (not paged), a scheme by id, the Default Workflow Scheme inline without an id.
-- Workflows search with `expand=values.transitions,statuses`: workflows, status references, transitions of type INITIAL, DIRECTED and GLOBAL.
+- Issue types (with a `scope` for those of one team-managed project), issue type schemes, their mapping and project association (ids in a list, 50 at a time).
+- Workflow scheme association (not paged, mappings inline), a scheme by id, the Default Workflow Scheme inline without an id.
+- Workflows search with `expand=values.transitions`, the statuses always included: workflows, status references, transitions of type INITIAL, DIRECTED and GLOBAL.
 - Field search, several contexts for one field, their issue type mapping, project mapping (with global contexts) and options.
-- Field schemes: the project association and the fields of a scheme (experimental).
+- Field schemes: the project association and the fields of a scheme, with the issue types a field is limited to (experimental; more than 100 a page is a 400).
 - Issue type screen schemes with mapping (a `default` entry), screen schemes (some without create or edit), screen tabs and the fields of each tab.
 - Link types. Boards (agile API), with project boards and boards that belong to a person.
 - Approximate count (POST), with a JQL body that must be bounded by a project.
 
-The JQL the fake understands is: `project = KEY` (the key may be quoted), joined by `AND` with `issuetype = "Name"` or `issuetype in ("A", "B")`, and with `cf[ID] is not EMPTY` or `"Field name" is not EMPTY`. Anything else is refused. The name form is a 400 when two fields have that name (P), which is why a crawler should use `cf[ID]`.
+GENTIAN's 403 on a count is not a documented reply for that endpoint (200, 400 and 401 are). It stands for any refusal; HELIOTROPE, whose counts are 0, is what a real site is more likely to do.
+
+The JQL the fake understands is: `project = KEY` (the key may be quoted, or be an id), joined by `AND` with `issuetype = "Name"` or `issuetype in ("A", "B")` (names or ids), and with `cf[ID] is not EMPTY` or `"Field name" is not EMPTY`. Anything else is refused. The name form is a 400 when two fields have that name (P), which is why a crawler should use `cf[ID]`.

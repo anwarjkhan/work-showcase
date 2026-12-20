@@ -5,10 +5,9 @@
  * `delivery/stage-2/sample-estate.md`. No program scored this estate. If the code and this file
  * disagree, work out which is right from the packet before changing either.
  *
- * Reasons use codes chosen for this file (the packet gives rules, not codes). Section 6 of the
- * working file lists each code and the rule it stands for.
+ * Section 6 of the working file lists each reason code and the rule it stands for.
  */
-import type { ConfigDimension, EstateClass, GapKind } from '../types';
+import type { ChangeKind, ClassReason, ConfigDimension, EstateClass, GapKind, MapItem, MapMatch } from '../types';
 import type { ConfigId } from './model';
 
 export interface ExpectedUsage {
@@ -23,7 +22,7 @@ export interface ExpectedProject {
   class: EstateClass;
   /** `null` when the project has no configuration: team-managed, or its configuration could not be read. */
   config: ConfigId | null;
-  reasons: string[];
+  reasons: ClassReason[];
   /** Notes that do not change the class. */
   notes: string[];
   /** Only for a project whose counts are read. */
@@ -41,8 +40,13 @@ export interface ExpectedDimension {
 
 export interface ExpectedGap {
   dimension: ConfigDimension;
-  item: string;
   kind: GapKind;
+  /** As the `gap` table holds it: the template's name, or for a transition the template lacks, `from > to`. */
+  item: string;
+  /** Every required issue type the problem touches, in the template's order. */
+  issueTypes: string[];
+  /** For people. No test compares it. */
+  note: string;
 }
 
 export interface ExpectedConfig {
@@ -57,11 +61,11 @@ export interface ExpectedConfig {
 }
 
 export interface ExpectedBacklogRow {
-  /** 1 is first. Most projects helped first; a tie goes to the lower configuration letter. */
+  /** 1 is first. Most projects helped first. The order of rows that help as many is only this file's: compare those as a set. */
   rank: number;
   fix: string;
   /** What an admin changes. `locator` is a key of `Site.locators`, so a test can find the id the scan will see. */
-  thing: { kind: 'issue-type-scheme' | 'workflow-scheme' | 'field-scheme' | 'screen' | 'field-context' | 'site'; locator: string };
+  thing: { kind: ChangeKind; locator: string };
   config: ConfigId;
   /** Projects that would be helped: the configuration's projects on that thing that are not set aside. */
   helps: string[];
@@ -69,12 +73,14 @@ export interface ExpectedBacklogRow {
 
 export interface ExpectedMap {
   config: ConfigId;
-  item: 'field' | 'status';
+  item: MapItem;
+  /** For a status: the issue types it is suggested for, one row each in `suggested_map`. Empty for anything else. */
+  issueTypes: string[];
   /** The template's name. */
   template: string;
   /** The name found. */
   found: string;
-  match: 'same-words' | 'alias' | 'similar';
+  match: MapMatch;
   /** `similar` is only a suggestion until a person approves it. */
   absorbed: boolean;
 }
@@ -99,16 +105,19 @@ const REMEDIABLE = 'required-item-missing-or-wrong';
 const usage = (gaps: ExpectedUsage['gaps'] = [], notMeasured: string[] = []): ExpectedUsage => ({ gaps, notMeasured });
 const CORE_FOUR = ['core.product-manager', 'core.tech-lead', 'core.risk-lead', 'core.ux-lead'];
 
-function project(key: string, cls: EstateClass, config: ConfigId | null, reasons: string[], extra: { notes?: string[]; usage?: ExpectedUsage | null } = {}): ExpectedProject {
+function project(key: string, cls: EstateClass, config: ConfigId | null, reasons: ClassReason[], extra: { notes?: string[]; usage?: ExpectedUsage | null } = {}): ExpectedProject {
   return { key, class: cls, config, reasons, notes: extra.notes ?? [], usage: extra.usage === undefined ? usage() : extra.usage };
 }
 
 const ok = (key: string, config: ConfigId, extra: { notes?: string[]; usage?: ExpectedUsage } = {}) => project(key, 'conformant', config, [CONFORMANT], extra);
 const mappable = (key: string, config: ConfigId, extra: { usage?: ExpectedUsage } = {}) => project(key, 'mappable', config, [MAPPABLE], extra);
 const remediable = (key: string, config: ConfigId, extra: { usage?: ExpectedUsage } = {}) => project(key, 'remediable', config, [REMEDIABLE], extra);
-const set = (key: string, cls: EstateClass, config: ConfigId | null, reason: string) => project(key, cls, config, [reason], { usage: null });
+const set = (key: string, cls: EstateClass, config: ConfigId | null, reason: ClassReason) => project(key, cls, config, [reason], { usage: null });
 
 const NO_DELIVERABLE_ID = ['deliverableId'];
+const DELIVERY = ['Story', 'New Feature', 'Improvement'];
+const DELIVERABLE_TYPES = ['Tech Deliverable', 'Epic'];
+const RISK_TIER_TYPES = ['Tech Deliverable', 'Epic', 'Story', 'New Feature', 'Task', 'Bug', 'Improvement', 'Spike', 'Production Issue'];
 
 export const EXPECTED_PROJECTS: readonly ExpectedProject[] = [
   // A
@@ -163,8 +172,8 @@ export const EXPECTED_PROJECTS: readonly ExpectedProject[] = [
   // I
   remediable('LOVAGE', 'I', { usage: usage([], NO_DELIVERABLE_ID) }),
   // J
-  remediable('MINT', 'J'),
-  remediable('NETTLE', 'J', { usage: usage([{ field: 'pod', filled: 0, total: 100 }]) }),
+  remediable('MINT', 'J', { usage: usage([], NO_DELIVERABLE_ID) }),
+  remediable('NETTLE', 'J', { usage: usage([{ field: 'pod', filled: 0, total: 100 }], NO_DELIVERABLE_ID) }),
   // K
   remediable('ORACH', 'K'),
   remediable('PANSY', 'K'),
@@ -206,7 +215,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     class: 'mappable',
     projects: ['TANSY', 'THYME', 'TEASEL', 'VETCH'],
     dimensions: dims({ workflows: [143.25, 144, 99, 'In review is worth 0.75 on each of 3 types: 144 - 3 x 0.25 = 143.25'] }),
-    gaps: [{ dimension: 'workflows', item: 'status In review (Delivery workflow)', kind: 'absorbed' }],
+    gaps: [{ dimension: 'workflows', kind: 'absorbed', item: 'In review', issueTypes: DELIVERY, note: 'Peer Review stands for it' }],
     setAside: { archived: 1 },
     notes: [],
   },
@@ -216,8 +225,8 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     projects: ['YARROW', 'ZINNIA', 'ANISE', 'BASIL'],
     dimensions: dims({ workflows: [132, 138, 95, 'per type: 9 items (5 statuses, 3 transitions with both ends found, 1 extra), 7 total; 3 types: 144 - 33 + 27 = 138 items, 144 - 33 + 21 = 132 total'] }),
     gaps: [
-      { dimension: 'workflows', item: 'status In review (Delivery workflow)', kind: 'missing' },
-      { dimension: 'workflows', item: 'extra transition In progress to In test (Delivery workflow)', kind: 'wrong' },
+      { dimension: 'workflows', kind: 'missing', item: 'In review', issueTypes: DELIVERY, note: 'no such status in the Delivery workflow' },
+      { dimension: 'workflows', kind: 'wrong', item: 'In progress > In test', issueTypes: DELIVERY, note: 'an extra transition in the Delivery workflow' },
     ],
     setAside: {},
     notes: [],
@@ -227,7 +236,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     class: 'remediable',
     projects: ['CLOVER', 'DILL'],
     dimensions: dims({ workflows: [141, 144, 97, '3 types x 1 for the status at 0 = 144 - 3'] }),
-    gaps: [{ dimension: 'workflows', item: 'status In review is category done (Delivery workflow)', kind: 'wrong' }],
+    gaps: [{ dimension: 'workflows', kind: 'wrong', item: 'In review', issueTypes: DELIVERY, note: 'in category done' }],
     setAside: {},
     notes: [],
   },
@@ -236,7 +245,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     class: 'mappable',
     projects: ['ELDER', 'FENNEL', 'GORSE'],
     dimensions: dims({ fields: [40.75, 41, 99, '40 fields at 1 + Deliverable ID at 0.75'] }),
-    gaps: [{ dimension: 'fields', item: 'Deliverable ID is deliverable-id', kind: 'absorbed' }],
+    gaps: [{ dimension: 'fields', kind: 'absorbed', item: 'Deliverable ID', issueTypes: DELIVERABLE_TYPES, note: 'deliverable-id stands for it' }],
     setAside: {},
     notes: [],
   },
@@ -245,7 +254,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     class: 'remediable',
     projects: ['HEATH', 'IRIS'],
     dimensions: dims({ fields: [40, 41, 97, '40 fields at 1 + Deliverable ID at 0 (wrong kind)'] }),
-    gaps: [{ dimension: 'fields', item: 'Deliverable ID is a number', kind: 'wrong' }],
+    gaps: [{ dimension: 'fields', kind: 'wrong', item: 'Deliverable ID', issueTypes: DELIVERABLE_TYPES, note: 'a number field' }],
     setAside: {},
     notes: [],
   },
@@ -257,7 +266,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
       fields: [40, 41, 97, '40 fields at 1 + Deliverable ID at 0 (Deliverable IDs is only similar)'],
       screens: [28, 28, 100, 'Deliverable ID is not present, so it has no screen item: 29 - 1 = 28'],
     }),
-    gaps: [{ dimension: 'fields', item: 'Deliverable ID (may be Deliverable IDs)', kind: 'missing' }],
+    gaps: [{ dimension: 'fields', kind: 'missing', item: 'Deliverable ID', issueTypes: DELIVERABLE_TYPES, note: 'may be Deliverable IDs' }],
     setAside: {},
     notes: ['may-be-the-same: Deliverable IDs'],
   },
@@ -269,7 +278,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
       fields: [40, 41, 97, '40 fields at 1 + Deliverable ID at 0 (two same-words fields, none chosen)'],
       screens: [28, 28, 100, 'Deliverable ID is not present: 29 - 1 = 28'],
     }),
-    gaps: [{ dimension: 'fields', item: 'Deliverable ID: deliverable-id and DELIVERABLE ID', kind: 'ambiguous' }],
+    gaps: [{ dimension: 'fields', kind: 'ambiguous', item: 'Deliverable ID', issueTypes: DELIVERABLE_TYPES, note: 'deliverable-id and DELIVERABLE ID' }],
     setAside: {},
     notes: [],
   },
@@ -278,7 +287,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     class: 'remediable',
     projects: ['MINT', 'NETTLE'],
     dimensions: dims({ fields: [40, 41, 97, '40 fields at 1 + Deliverable ID at 0 (no context for Epic)'] }),
-    gaps: [{ dimension: 'fields', item: 'Deliverable ID has no context for Epic', kind: 'missing' }],
+    gaps: [{ dimension: 'fields', kind: 'missing', item: 'Deliverable ID', issueTypes: ['Epic'], note: 'no context for Epic' }],
     setAside: {},
     notes: [],
   },
@@ -287,7 +296,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     class: 'remediable',
     projects: ['ORACH', 'PANSY'],
     dimensions: dims({ screens: [28, 29, 96, '28 fields on a screen at 1 + Governance Mode Advice at 0'] }),
-    gaps: [{ dimension: 'screens', item: 'Governance Mode Advice is on no create or edit screen of Tech Deliverable', kind: 'missing' }],
+    gaps: [{ dimension: 'screens', kind: 'missing', item: 'Governance Mode Advice', issueTypes: ['Tech Deliverable'], note: 'on no create or edit screen' }],
     setAside: {},
     notes: [],
   },
@@ -302,7 +311,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
       workflows: [143, 143, 100, '144 - 1 for the Evidence workflow (not scored again)'],
       screens: [28, 28, 100, '29 - 1 for Evidence Conditions (not scored again)'],
     }),
-    gaps: [{ dimension: 'issue-types', item: 'Evidence', kind: 'missing' }],
+    gaps: [{ dimension: 'issue-types', kind: 'missing', item: 'Evidence', issueTypes: ['Evidence'], note: 'no such issue type' }],
     setAside: {},
     notes: [],
   },
@@ -311,7 +320,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     class: 'remediable',
     projects: ['SAGE', 'TARRAGON'],
     dimensions: dims({ workflows: [144, 145, 99, '144 template items at 1 + 1 extra transition at 0'] }),
-    gaps: [{ dimension: 'workflows', item: 'global transition Reset in the PDLC workflow', kind: 'wrong' }],
+    gaps: [{ dimension: 'workflows', kind: 'wrong', item: 'any status > Ideation & Requirements', issueTypes: ['Tech Deliverable'], note: 'the transition Reset in the PDLC workflow' }],
     setAside: {},
     notes: [],
   },
@@ -320,7 +329,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
     class: 'remediable',
     projects: ['UMBEL', 'VERBENA'],
     dimensions: dims({ fields: [40, 41, 97, '40 fields at 1 + Risk Tier at 0 (no option T4)'] }),
-    gaps: [{ dimension: 'fields', item: 'Risk Tier has no option T4', kind: 'missing' }],
+    gaps: [{ dimension: 'fields', kind: 'missing', item: 'Risk Tier', issueTypes: RISK_TIER_TYPES, note: 'no option T4' }],
     setAside: {},
     notes: [],
   },
@@ -333,7 +342,7 @@ export const EXPECTED_CONFIGS: Record<ConfigId, ExpectedConfig> = {
       fields: [40, 41, 97, '40 fields at 1 + Deliverable ID at 0 (two fields named exactly that)'],
       screens: [28, 28, 100, 'Deliverable ID is not present: 29 - 1 = 28'],
     }),
-    gaps: [{ dimension: 'fields', item: 'Deliverable ID: two fields with the same exact name', kind: 'wrong' }],
+    gaps: [{ dimension: 'fields', kind: 'wrong', item: 'Deliverable ID', issueTypes: DELIVERABLE_TYPES, note: 'two fields with that exact name' }],
     setAside: {},
     notes: [],
   },
@@ -350,14 +359,14 @@ export const EXPECTED_CLASS_COUNTS: Record<EstateClass, number> = {
 export const EXPECTED_PROJECTS_SCANNED = 60;
 export const EXPECTED_SILO_COUNTS = { 'harbour': 15, 'meadow': 15, 'granite': 15, 'lantern': 15 } as const;
 
-/** Ordered: most projects helped first, then the lower configuration letter. */
+/** One row for each thing to change, with every fix it needs. Most projects helped first. */
 export const EXPECTED_BACKLOG: readonly ExpectedBacklogRow[] = [
   { rank: 1, fix: 'Add the status In review to the Delivery workflow, with its transitions, and remove the transition In progress to In test', thing: { kind: 'workflow-scheme', locator: 'ws:D:1' }, config: 'D', helps: ['YARROW', 'ZINNIA'] },
   { rank: 2, fix: 'Add the status In review to the Delivery workflow, with its transitions, and remove the transition In progress to In test', thing: { kind: 'workflow-scheme', locator: 'ws:D:2' }, config: 'D', helps: ['ANISE', 'BASIL'] },
   { rank: 3, fix: 'Move the status In review to category in progress', thing: { kind: 'workflow-scheme', locator: 'ws:E:1' }, config: 'E', helps: ['CLOVER', 'DILL'] },
   { rank: 4, fix: 'Associate a short-text field named Deliverable ID, in place of the number field', thing: { kind: 'field-scheme', locator: 'fs:G:1' }, config: 'G', helps: ['HEATH', 'IRIS'] },
   { rank: 5, fix: 'Associate a field named exactly Deliverable ID, in place of Deliverable IDs (or approve the map)', thing: { kind: 'field-scheme', locator: 'fs:H:1' }, config: 'H', helps: ['JASMINE', 'KALE'] },
-  { rank: 6, fix: 'Add the projects to the context of Deliverable ID for Epic (or give Epic to the context they are in)', thing: { kind: 'field-context', locator: 'context:deliverableId:Epic' }, config: 'J', helps: ['MINT', 'NETTLE'] },
+  { rank: 6, fix: 'Give Epic to the context of Deliverable ID these projects use (or add them to one that has it)', thing: { kind: 'field-context', locator: 'context:deliverableId:Tech Deliverable' }, config: 'J', helps: ['MINT', 'NETTLE'] },
   { rank: 7, fix: 'Put Governance Mode Advice on the create or edit screen of Tech Deliverable', thing: { kind: 'screen', locator: 'screen:K:1:tech-deliverable:edit' }, config: 'K', helps: ['ORACH', 'PANSY'] },
   { rank: 8, fix: 'Add the issue type Evidence, with its workflow, fields and screen', thing: { kind: 'issue-type-scheme', locator: 'its:L:1' }, config: 'L', helps: ['QUINCE', 'RUE'] },
   { rank: 9, fix: 'Remove the transition Reset (from any status) from the PDLC workflow', thing: { kind: 'workflow-scheme', locator: 'ws:M:1' }, config: 'M', helps: ['SAGE', 'TARRAGON'] },
@@ -368,13 +377,19 @@ export const EXPECTED_BACKLOG: readonly ExpectedBacklogRow[] = [
 
 /** The maps the scan suggests. Only `similar` is not absorbed. */
 export const EXPECTED_MAPS: readonly ExpectedMap[] = [
-  { config: 'C', item: 'status', template: 'In review', found: 'Peer Review', match: 'alias', absorbed: true },
-  { config: 'F', item: 'field', template: 'Deliverable ID', found: 'deliverable-id', match: 'same-words', absorbed: true },
-  { config: 'H', item: 'field', template: 'Deliverable ID', found: 'Deliverable IDs', match: 'similar', absorbed: false },
+  { config: 'C', item: 'status', issueTypes: DELIVERY, template: 'In review', found: 'Peer Review', match: 'alias', absorbed: true },
+  { config: 'F', item: 'field', issueTypes: [], template: 'Deliverable ID', found: 'deliverable-id', match: 'same-words', absorbed: true },
+  { config: 'H', item: 'field', issueTypes: [], template: 'Deliverable ID', found: 'Deliverable IDs', match: 'similar', absorbed: false },
 ];
 
+/**
+ * About the whole site. The sync looks fields up by name across the site and refuses a duplicate, so it
+ * would refuse every project here until this is put right, Conformant ones included.
+ */
+export const EXPECTED_SITE_WARNINGS = [{ code: 'duplicate-field-name', item: 'Deliverable ID', fields: 3 }] as const;
+
 /** Every reason code the expected projects use. */
-export const REASON_CODES = [
+export const REASON_CODES: readonly ClassReason[] = [
   'team-managed',
   'archived',
   'no-issues',
@@ -388,7 +403,7 @@ export const REASON_CODES = [
   'differences-absorbed',
   'extra-type-issues',
   'all-match',
-] as const;
+];
 
 /** Notes that never change a class. */
 export const NOTE_CODES = ['optional-types-absent'] as const;

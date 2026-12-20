@@ -44,7 +44,7 @@ const edit = (fn: (e: Estate) => void): Variation => (estate) => {
 // variations
 
 /** E25: every list in another order, other ids. Applied at build time, not to the estate. */
-export const E25_BUILD: BuildOptions = { reverse: true, idShift: 7000 };
+export const E25_BUILD: BuildOptions = { reverse: true, idSalt: 'other' };
 
 /** E26: one status category changed in configuration A. */
 export const e26StatusCategory: Variation = edit((e) => {
@@ -68,6 +68,11 @@ export const e26ContextChanged: Variation = edit((e) => {
 export const e27UnrelatedField: Variation = edit((e) => {
   e.fields.push(LEGACY_FIELD);
   e.configs.A.fields.push({ field: LEGACY_FIELD.key, contexts: [{ label: 'Any issue type', types: 'any', options: [], global: true }] });
+});
+
+/** E46: configuration A's field scheme gives Risk Tier to Epics only. */
+export const e46FieldOnOneType: Variation = edit((e) => {
+  e.configs.A.fields.find((x) => x.field === 'riskTier')!.onlyTypes = ['epic'];
 });
 
 /** E41: a link type unrelated to the template is added to the site. */
@@ -167,7 +172,7 @@ const CASE_LIST: CaseDef[] = [
       { id: 'E12', title: 'One configuration, an extra type, five issues of it in one project', kind: 'projects', projects: ['WOAD', 'XERANTH'], note: 'Configuration O. WOAD has 5 Customer Request issues, XERANTH none.' },
       { id: 'E13', title: 'Team-managed, otherwise perfect', kind: 'projects', projects: ['ZEDOARY', 'ARNICA'], note: 'No configuration is read for a team-managed project.' },
       { id: 'E14', title: 'Archived, otherwise perfect', kind: 'projects', projects: ['HOLLY'], note: 'Configuration A, archived.' },
-      { id: 'E15', title: 'Last updated 365 days before the scan, then 366', kind: 'projects', projects: ['BEECH', 'BIRCH'], note: 'The scan date is SCAN_AT, 20 December 2026. BEECH was last updated on 20 December 2025, BIRCH on 19 December 2025.' },
+      { id: 'E15', title: 'Last updated 365 days before the scan, then 366', kind: 'projects', projects: ['BEECH', 'BIRCH'], note: 'The scan date is SCAN_AT, 20 December 2026. BEECH was last updated at 01:00 on 20 December 2025, more than 365 times 24 hours before but 365 calendar days. BIRCH was on 19 December 2025.' },
       { id: 'E16', title: 'No issues; issues but no Epic-level one; one Epic', kind: 'projects', projects: ['CEDAR', 'CYPRESS', 'ELM'], note: 'Configuration A.' },
       { id: 'E17', title: '403 on the workflow scheme', kind: 'projects', projects: ['CALENDULA'], note: 'A standing 403 on the project\'s own workflow scheme. Its other schemes are readable. It has no configuration letter.' },
       { id: 'E18', title: 'E17, and archived', kind: 'projects', projects: ['DAISY'], note: 'As E17, archived.' },
@@ -180,7 +185,7 @@ const CASE_LIST: CaseDef[] = [
       { id: 'E25', title: 'Every list in another order, other ids', kind: 'value', note: 'Build the site twice, once with `E25_BUILD`, and compare fingerprints. ASPEN shows the same thing inside one estate.' },
       { id: 'E26', title: 'One status category, one transition, one context changed', kind: 'variation', variations: { e26StatusCategory, e26TransitionRemoved, e26ContextChanged }, note: 'Each changes configuration A. Compare ALDER\'s fingerprint with the unchanged one.' },
       { id: 'E27', title: 'An unrelated custom field', kind: 'variation', variations: { e27UnrelatedField }, note: 'Added to configuration A.' },
-      { id: 'E28', title: 'Same configuration, two workflow schemes, one status missing', kind: 'projects', projects: ['YARROW', 'ZINNIA', 'ANISE', 'BASIL'], note: 'Configuration D on workflow schemes `ws:D:1` and `ws:D:2`: one configuration, two backlog rows.' },
+      { id: 'E28', title: 'Same configuration, two workflow schemes, one status missing', kind: 'projects', projects: ['YARROW', 'ZINNIA', 'ANISE', 'BASIL'], note: 'Configuration D on workflow schemes `ws:D:1` and `ws:D:2`: one configuration, two backlog rows. Its two gaps are on the same scheme, so they share a row.' },
       { id: 'E29', title: 'Fifty projects sharing one workflow scheme', kind: 'variation', variations: { e29FiftyOnOneScheme }, note: 'Fifty projects BULK01 to BULK50, replacing the list. The scheme must be fetched once.' },
       { id: 'E30', title: 'Budget reached half way', kind: 'not-data', note: 'The budget belongs to the crawler. The whole estate is the data: use `wholeEstate` and a small budget, then a second run.' },
       { id: 'E31', title: 'A project missing from a complete scan, then listed again', kind: 'variation', variations: { e31ProjectGone, e31ProjectReturns }, note: 'MAPLE leaves, then returns.' },
@@ -198,6 +203,7 @@ const CASE_LIST: CaseDef[] = [
       { id: 'E43', title: 'Raw replies with names, emails and a user\'s board', kind: 'value', note: 'See `PERSONAL_MARKERS` in people.ts. The traps are in project leads, archived-by, the workflow scheme\'s last modifier, and three personal boards.' },
       { id: 'E44', title: 'A --project scan after a full one', kind: 'not-data', note: 'This is about which scan is current, a database matter. The estate is the whole estate.' },
       { id: 'E45', title: 'Two fields both named exactly Deliverable ID', kind: 'projects', projects: ['YUCCA'], note: 'Configuration P.' },
+      { id: 'E46', title: 'The field scheme gives Risk Tier to Epics only', kind: 'variation', variations: { e46FieldOnOneType }, note: 'Applied to configuration A, whose contexts for Risk Tier still cover every issue type.' },
 ];
 
 export const CASES: Readonly<Record<string, CaseDef>> = Object.fromEntries(CASE_LIST.map((c) => [c.id, c]));

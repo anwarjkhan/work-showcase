@@ -80,11 +80,10 @@ describe.skipIf(!url)('estate tables', () => {
 
   it('keeps the rules of a scan run', async () => {
     const base = await run();
-    await run({ kind: 'delta', basedOn: base });
+    const delta = await run({ kind: 'delta', basedOn: base });
     await run({ kind: 'project', projectKey: 'AAA' });
     await run({ status: 'running' });
     await run({ status: 'partial' });
-    await refused(run({ kind: 'delta' }), 'scan_run_based_on_ck');
     await refused(run({ basedOn: base }), 'scan_run_based_on_ck');
     await refused(run({ kind: 'project' }), 'scan_run_project_ck');
     await refused(run({ projectKey: 'AAA' }), 'scan_run_project_ck');
@@ -94,6 +93,10 @@ describe.skipIf(!url)('estate tables', () => {
     await refused(run({ requestCount: -1 }), 'scan_run_budget_ck');
     await refused(run({ kind: 'weekly' as never }), 'scan_run_kind_ck');
     await refused(run({ status: 'done' as never }), 'scan_run_status_ck');
+    // An old scan can be deleted. The delta copied from it stays, with no base.
+    await h.db.delete(t.estateScanRun).where(eq(t.estateScanRun.id, base));
+    const [left] = await h.db.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, delta));
+    expect([left!.kind, left!.basedOn]).toEqual(['delta', null]);
   });
 
   it('shows the newest complete full or delta scan of the site, and nothing else', async () => {
@@ -108,6 +111,10 @@ describe.skipIf(!url)('estate tables', () => {
     expect((await currentScan(h.db, SITE))?.id).toBe(first);
     const delta = await run({ ...day(2), kind: 'delta', basedOn: first });
     expect((await currentScan(h.db, SITE))?.id).toBe(delta);
+    // A full scan that took days: a delta copied from older data started after it and finished before it.
+    const slow = await run({ startedAt: '2026-12-08T00:00:00Z', finishedAt: '2026-12-12T00:00:00Z' });
+    await run({ ...day(9), kind: 'delta', basedOn: delta });
+    expect((await currentScan(h.db, SITE))?.id).toBe(slow);
   });
 
   it('says why a unit was not read, and only then', async () => {
@@ -193,7 +200,7 @@ describe.skipIf(!url)('estate tables', () => {
     const id = await run();
     await project(id);
     await configuration(id);
-    await gap(id, { changeKind: 'field-scheme' });
+    await gap(id);
     const low = { fingerprint: null, projectId: '1', dimension: 'usage', kind: 'low-usage' } as const;
     await gap(id, { position: 1, ...low });
     await refused(gap(id, { position: 2, projectId: '1' }), 'gap_owner_ck');
@@ -203,8 +210,52 @@ describe.skipIf(!url)('estate tables', () => {
     await refused(gap(id, { position: 2, kind: 'low-usage' }), 'gap_usage_ck');
     await refused(gap(id, { position: 2, kind: 'odd' as never }), 'gap_kind_ck');
     await refused(gap(id, { position: 2, dimension: 'speed' as never }), 'gap_dimension_ck');
-    await refused(gap(id, { position: 2, changeKind: 'odd' as never }), 'gap_change_kind_ck');
     await refused(gap(id), 'gap_pk');
+  });
+
+  it('names each thing to change and the projects on it (E28)', async () => {
+    const id = await run();
+    for (const n of ['1', '2', '3']) await project(id, { projectId: n, key: `P${n}` });
+    await configuration(id);
+    await gap(id, { issueTypes: ['Story', 'Improvement'] });
+    await gap(id, { position: 1, kind: 'wrong' });
+    const target = (position: number, externalId: string, projectId: string, kind: typeof t.estateGapTarget.$inferInsert.kind = 'workflow-scheme') =>
+      h.db.insert(t.estateGapTarget).values({ runId: id, position, kind, externalId, projectId });
+    // One configuration on two workflow schemes, and two gaps on the first of them.
+    await target(0, '7', '1');
+    await target(0, '7', '2');
+    await target(0, 'default', '3');
+    await target(1, '7', '1');
+    await target(1, '7', '2');
+    await target(1, '10301', '1', 'field-context');
+    const rows = await h.db
+      .select({ kind: t.estateGapTarget.kind, thing: t.estateGapTarget.externalId, helps: sql<number>`count(distinct ${t.estateGapTarget.projectId})::int` })
+      .from(t.estateGapTarget)
+      .groupBy(t.estateGapTarget.kind, t.estateGapTarget.externalId)
+      .orderBy(t.estateGapTarget.kind, t.estateGapTarget.externalId);
+    expect(rows).toEqual([
+      { kind: 'field-context', thing: '10301', helps: 1 },
+      { kind: 'workflow-scheme', thing: '7', helps: 2 },
+      { kind: 'workflow-scheme', thing: 'default', helps: 1 },
+    ]);
+    await refused(target(0, '7', '1'), 'gap_target_pk');
+    await refused(target(2, '7', '1'), 'gap_target_gap_fk');
+    await refused(target(0, '7', '9'), 'gap_target_project_fk');
+    await refused(target(0, '7', '1', 'board' as never), 'gap_target_kind_ck');
+    await h.db.delete(t.estateGap);
+    expect(await h.db.select().from(t.estateGapTarget)).toHaveLength(0);
+  });
+
+  it('goes with its project', async () => {
+    const id = await run();
+    await project(id);
+    await configuration(id);
+    await gap(id);
+    await gap(id, { position: 1, fingerprint: null, projectId: '1', dimension: 'usage', kind: 'low-usage' });
+    await h.db.insert(t.estateGapTarget).values({ runId: id, position: 0, kind: 'site', externalId: 'site', projectId: '1' });
+    await h.db.delete(t.estateProject);
+    expect((await h.db.select().from(t.estateGap)).map((g) => g.position)).toEqual([0]);
+    expect(await h.db.select().from(t.estateGapTarget)).toHaveLength(0);
   });
 
   it('stores usage counts together, and lets an approximate count pass its total', async () => {
@@ -217,14 +268,17 @@ describe.skipIf(!url)('estate tables', () => {
     await refused(usage(id, -1, 1), 'usage_count_ck');
   });
 
-  it('holds several suggestions for one item, and names the workflow of a status', async () => {
+  it('holds several suggestions for one item, and names the issue type of a status', async () => {
     const id = await run();
     await configuration(id);
     await suggested(id);
     await suggested(id, { candidate: 'POD' });
-    await suggested(id, { itemKind: 'status', workflow: 'delivery-item', templateItem: 'In review', candidate: 'Peer Review', match: 'alias' });
-    await refused(suggested(id, { itemKind: 'status' }), 'suggested_map_workflow_ck');
-    await refused(suggested(id, { workflow: 'x' }), 'suggested_map_workflow_ck');
+    await suggested(id, { itemKind: 'status', issueType: 'Story', templateItem: 'In review', candidate: 'Peer Review', match: 'alias' });
+    await suggested(id, { itemKind: 'status', issueType: 'Improvement', templateItem: 'In review', candidate: 'Peer Review', match: 'alias' });
+    await suggested(id, { itemKind: 'link-type', templateItem: 'Provides', candidate: 'provides' });
+    await suggested(id, { itemKind: 'issue-type', templateItem: 'Sub-task', candidate: 'Subtask' });
+    await refused(suggested(id, { itemKind: 'status' }), 'suggested_map_issue_type_ck');
+    await refused(suggested(id, { issueType: 'x' }), 'suggested_map_issue_type_ck');
     await refused(suggested(id, { candidate: 'p', match: 'guess' as never }), 'suggested_map_match_ck');
     await refused(suggested(id, { candidate: 'p', itemKind: 'link' as never }), 'suggested_map_item_kind_ck');
   });
@@ -242,9 +296,15 @@ describe.skipIf(!url)('estate tables', () => {
     await approved({ fingerprint: OTHER });
     await h.db.update(t.estateApprovedMap).set({ lapsedAt: '2026-12-02T00:00:00Z' });
     await approved({ candidate: 'squad' });
-    await refused(approved({ templateItem: 'Risk Tier', candidate: 'tier', approvedBy: ' ' }), 'approved_map_person_ck');
+    // A map that lapsed does not stop its field from standing for something else.
+    await approved({ templateItem: 'Risk Tier', candidate: 'pod' });
+    // Two issue types on different workflows: one status name each.
+    await approved({ itemKind: 'status', issueType: 'Story', templateItem: 'In review', candidate: 'Peer Review' });
+    await approved({ itemKind: 'status', issueType: 'Improvement', templateItem: 'In review', candidate: 'Code Review' });
+    await approved({ itemKind: 'link-type', templateItem: 'Provides', candidate: 'provides' });
+    await refused(approved({ templateItem: 'Wave', candidate: 'tier', approvedBy: ' ' }), 'approved_map_person_ck');
     await refused(approved({ templateItem: 'Risk Tier', candidate: 'tier', fingerprint: 'x' }), 'approved_map_fingerprint_ck');
-    await refused(approved({ itemKind: 'status', templateItem: 'Done', candidate: 'Finished' }), 'approved_map_workflow_ck');
+    await refused(approved({ itemKind: 'status', templateItem: 'Done', candidate: 'Finished' }), 'approved_map_issue_type_ck');
     await refused(approved({ templateItem: 'Risk Tier', candidate: 'tier', itemKind: 'link' as never }), 'approved_map_item_kind_ck');
   });
 });

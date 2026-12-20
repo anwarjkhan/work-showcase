@@ -3,7 +3,7 @@
  * loudly: an unlisted path or method, a query parameter the endpoint does not take, a list
  * written with commas, more than 50 project ids in one read, an unbounded JQL query.
  */
-import { SAMPLE_ORIGIN, SILOS, type SampleProject } from './model';
+import { SAMPLE_ORIGIN, SILOS, type ConfigField, type SampleProject } from './model';
 import { CUSTOM_FIELDS } from '@/lib/jira/template';
 import { jiraTime, userObject, type ContextRow, type Json, type ProjectRow, type Site } from './build';
 
@@ -33,6 +33,9 @@ export interface RouteLimits {
 }
 
 export const DEFAULT_LIMITS: RouteLimits = { pageCap: 100 };
+
+/** The field scheme reads answer 400 to a larger page. The other lists send back fewer than were asked for. */
+export const FIELD_SCHEME_MAX_RESULTS = 100;
 
 /** Reads that name projects take 50 at a time. */
 export const PROJECT_ID_BATCH = 50;
@@ -141,10 +144,10 @@ function projectRaw(site: Site, row: ProjectRow, expand: string[]): Json {
     uuid: `00000000-0000-4000-9000-${row.id.padStart(12, '0')}`,
     projectCategory: { self: `${api}/projectCategory/${catId}`, id: catId, name: silo.name, description: silo.description },
   };
+  // As in Atlassian's examples, a live project carries no `archived` flag at all.
   if (site.estate.experimental.projectStatus) {
-    out.archived = archived;
-    out.deleted = false;
     if (archived) {
+      out.archived = true;
       out.archivedDate = '2026-07-01T09:00:00.000+0000';
       out.archivedBy = userObject(site.estate.people[p.archivedBy ?? p.lead]!, api, SAMPLE_ORIGIN);
     }
@@ -225,22 +228,25 @@ function approximateCount(ctx: Ctx): FakeReply {
   if (typeof jql !== 'string') throw new FakeJiraRefusal('the count body has no jql string');
   const q = parseJql(jql);
   if (!q.project) return badRequest('Unbounded JQL queries are not allowed here. Please add a search restriction to your query.');
-  const row = site.projects.find((r) => r.project.key.toLowerCase() === q.project!.toLowerCase());
+  // JQL takes a project's key or id, and an issue type's name or id.
+  const row = site.projects.find((r) => r.project.key.toLowerCase() === q.project!.toLowerCase() || r.id === q.project);
   if (!row) return badRequest(`The value '${q.project}' does not exist for the field 'project'.`);
+  if (row.project.unreadable?.includes('counts')) return { status: 403, body: { errorMessages: ['You do not have permission to read this.'], errors: {} } };
   const usage = site.usage.get(row.project.key)!;
   if (usage.model.hidden) return ok({ count: 0 });
   // Which template field the filter means.
   let templateKey: string | null | undefined;
+  let configField: ConfigField | undefined;
   if (q.field) {
     const siteField = 'customId' in q.field ? site.siteFieldByCustomId.get(q.field.customId) : undefined;
     const byName = 'name' in q.field ? site.estate.fields.filter((f) => f.name.toLowerCase() === (q.field as { name: string }).name.toLowerCase()) : [];
     if ('customId' in q.field && !siteField) return badRequest(`Field 'cf[${q.field.customId}]' does not exist or you do not have permission to view it.`);
     if ('name' in q.field && byName.length !== 1) return badRequest(`Field '${(q.field as { name: string }).name}' does not exist or you do not have permission to view it.`);
     const f = siteField ?? byName[0]!;
-    const associated = row.config?.fields.some((cf) => cf.field === f.key) && !(row.project.withoutFields ?? []).includes(f.key);
-    templateKey = associated ? (f.stands ?? `unrelated:${f.key}`) : null;
+    configField = (row.project.withoutFields ?? []).includes(f.key) ? undefined : row.config?.fields.find((cf) => cf.field === f.key);
+    templateKey = configField ? (f.stands ?? `unrelated:${f.key}`) : null;
   }
-  const typeNames = q.types ?? Object.keys(usage.model.issues);
+  const typeNames = q.types?.map((t) => String(site.issueTypes.find((x) => x.id === t)?.name ?? t)) ?? Object.keys(usage.model.issues);
   let count = 0;
   for (const name of typeNames) {
     const exact = Object.keys(usage.model.issues).find((n) => n.toLowerCase() === name.toLowerCase());
@@ -254,14 +260,18 @@ function approximateCount(ctx: Ctx): FakeReply {
     }
     if (templateKey === null || templateKey === undefined) continue;
     const typeId = usage.typeNames.get(name.toLowerCase());
-    const applies = templateKey.startsWith('unrelated:') || (typeId ? fieldAppliesTo(site, templateKey, typeId) : false);
+    const applies = typeId !== undefined && fieldAppliesTo(configField!, templateKey, typeId);
     if (!applies) continue;
     count += usage.model.filled?.[templateKey]?.[exact ?? name] ?? n;
   }
   return ok({ count });
 }
 
-function fieldAppliesTo(_site: Site, templateKey: string, typeId: string): boolean {
+/** Nobody can fill a field on an issue type it has no context for, or that the field scheme leaves out. */
+function fieldAppliesTo(field: ConfigField, templateKey: string, typeId: string): boolean {
+  if (field.onlyTypes && !field.onlyTypes.includes(typeId)) return false;
+  if (!field.contexts.some((c) => c.types === 'any' || c.types.includes(typeId))) return false;
+  if (templateKey.startsWith('unrelated:')) return true;
   const def = CUSTOM_FIELDS.find((f) => f.key === templateKey);
   return def ? (def.on as string[]).includes(typeId) : false;
 }
@@ -319,7 +329,7 @@ export const ROUTES: readonly Route[] = [
     handler: (ctx) => {
       const wanted = projectIdsParam(ctx);
       const values = ctx.site.workflowSchemes
-        .map((r) => ({ projectIds: r.projectIds.filter((id) => wanted.includes(id)), workflowScheme: r.trimmed }))
+        .map((r) => ({ projectIds: r.projectIds.filter((id) => wanted.includes(id)), workflowScheme: r.inline }))
         .filter((r) => r.projectIds.length > 0);
       return ok({ values });
     },
@@ -339,7 +349,7 @@ export const ROUTES: readonly Route[] = [
     params: [...PAGE, 'expand', 'queryString', 'projectId'],
     handler: (ctx) => {
       const expand = (ctx.req.query.get('expand') ?? '').split(',').filter(Boolean);
-      for (const e of expand) if (!['values.transitions', 'statuses'].includes(e)) throw new FakeJiraRefusal(`expand=${e} is not an expand option the fake knows for workflows`);
+      for (const e of expand) if (e !== 'values.transitions') throw new FakeJiraRefusal(`expand=${e} is not an expand option of the workflow search; the statuses always come with it`);
       let values = ctx.site.workflows;
       const qs = ctx.req.query.get('queryString');
       if (qs) values = values.filter((w) => String(w.name).toLowerCase().includes(qs.toLowerCase()));
@@ -359,7 +369,7 @@ export const ROUTES: readonly Route[] = [
         total: p.total,
         isLast: p.isLast,
         values: shown,
-        ...(expand.includes('statuses') ? { statuses: ctx.site.statuses.filter((s) => refs.has(String(s.statusReference))) } : {}),
+        statuses: ctx.site.statuses.filter((s) => refs.has(String(s.statusReference))),
       });
     },
   },
@@ -392,6 +402,7 @@ export const ROUTES: readonly Route[] = [
     arrays: ['projectId'],
     handler: (ctx) => {
       const wanted = projectIdsParam(ctx);
+      if (intParam(ctx, 'maxResults', 50) > FIELD_SCHEME_MAX_RESULTS) return badRequest(`maxResults cannot be more than ${FIELD_SCHEME_MAX_RESULTS}.`);
       const values = wanted
         .map((id) => {
           const fs = ctx.site.fieldSchemes.find((r) => r.projectIds.includes(id));
@@ -409,13 +420,15 @@ export const ROUTES: readonly Route[] = [
     handler: (ctx) => {
       const fs = ctx.site.fieldSchemes.find((r) => r.id === ctx.args.id);
       if (!fs) return notFound(`Field scheme ${ctx.args.id}`);
+      if (intParam(ctx, 'maxResults', 50) > FIELD_SCHEME_MAX_RESULTS) return badRequest(`maxResults cannot be more than ${FIELD_SCHEME_MAX_RESULTS}.`);
       const ids = idFilter(ctx, 'fieldId');
-      const values = fs.fieldIds
-        .filter((f) => !ids || ids.includes(f))
-        .map((fieldId) => ({
-          fieldId,
+      const values = fs.fields
+        .filter((f) => !ids || ids.includes(f.id))
+        .map((f) => ({
+          allowedOperations: ['REMOVE', 'CHANGE_REQUIRED', 'CHANGE_DESCRIPTION'],
+          fieldId: f.id,
           parameters: { description: '', isRequired: false },
-          restrictedToWorkTypes: [],
+          restrictedToWorkTypes: f.onlyTypes,
           workTypeParameters: [],
         }));
       return ok(pagedBody(ctx, values));

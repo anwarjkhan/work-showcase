@@ -15,6 +15,9 @@ export const SCAN_AT = '2026-12-20T09:00:00.000Z';
 /** A reserved name that can never be a real site. */
 export const SAMPLE_ORIGIN = 'https://sample-estate.invalid';
 
+/** The sample site's cloud id. The fake also answers at the address the real clients call: the gateway and this id. */
+export const SAMPLE_CLOUD_ID = '00000000-0000-4000-8000-00000000e57a';
+
 export const CONFIG_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'] as const;
 export type ConfigId = (typeof CONFIG_IDS)[number];
 
@@ -70,6 +73,8 @@ export interface ConfigField {
   /** Key of a `SiteField`. */
   field: string;
   contexts: ContextModel[];
+  /** The only issue types the field scheme gives the field to. Every type when absent. */
+  onlyTypes?: string[];
 }
 
 export interface ScreenFields {
@@ -196,8 +201,8 @@ export interface Estate {
 export interface BuildOptions {
   /** Every list in the other order. */
   reverse?: boolean;
-  /** Added to every id. */
-  idShift?: number;
+  /** Any text. Another text gives every record another id, in another order. */
+  idSalt?: string;
 }
 
 export const SAMPLE_SCHEME_KINDS: readonly SampleSchemeKind[] = ['its', 'ws', 'fs', 'itss'];
