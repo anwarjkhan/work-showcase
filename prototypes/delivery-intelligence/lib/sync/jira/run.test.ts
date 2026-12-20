@@ -562,6 +562,25 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       expect((await run(client, 'incremental')).status).toBe('succeeded');
       expect(await byId('jira-20003')).toMatchObject({ ref: 'TD-1001', reportedRag: 'amber', reportedAt: '2026-11-25' });
     });
+    it('clears a status when no investment request is linked to the deliverable', async () => {
+      const { client, state } = fake();
+      state.issues = [deliverableIssue(50003, 'DEMO-503', 'TD-7001')];
+      await run(client);
+      await db.insert(t.reportedStatus).values({
+        targetType: 'deliverable',
+        targetRef: 'TD-7001',
+        periodEnd: '2026-11-30',
+        rag: 'green',
+        reportedByEmail: 'a@example.com',
+        reportedAt: '2026-11-24T10:00:00Z',
+        extractId: 'x',
+      });
+      await run(client);
+      expect((await active())[0]).toMatchObject({ investmentRequestId: null, reportedRag: 'green', reportedAt: '2026-11-24' });
+      state.issues = [edit(deliverableIssue(50003, 'DEMO-503', 'TD-7002'), { fields: { updated: later } })];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect((await active())[0]).toMatchObject({ ref: 'TD-7002', reportedRag: null, reportedAt: null });
+    });
     it('keeps a forecast and commentary that came from Jira when the PTS has no history for the ref', async () => {
       const { client, state } = fake();
       state.issues = [edit(fixtureIssue('DEMO-4'), { noLinks: true, fields: { forecastEnd: '2027-05-05', ragCommentary: 'From Jira' } })];
@@ -769,6 +788,21 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
         epics: { 'jira-50003': 'DEMO-502', 'jira-50004': 'DEMO-501' },
         parents: { 'XYZ-2005': ['DEMO-502', 'DEMO-502'], 'XYZ-2006': ['DEMO-501', 'DEMO-501'] },
       });
+    });
+    it('does not rename references to a key when the deleted issue that once had it returns under another', async () => {
+      const { client, state } = fake();
+      const old = epicIssue(50001, 'DEMO-501', 'TD-7001');
+      state.issues = [old, deliverableIssue(50003, 'XYZ-3', 'TD-7001'), edit(story(5, 'XYZ'), { parent: old })];
+      expect((await runWith(client, { projectKeys: ['DEMO', 'XYZ'] })).status).toBe('succeeded');
+      const without = (id: number, key: string, updated: string) =>
+        edit(epicIssue(id, key, 'TD-7001'), { fields: { deliverableId: null, updated } });
+      state.issues = [without(50002, 'DEMO-501', later)];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      state.issues = [without(50001, 'DEMO-701', latest)];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect((await live()).find((w) => w.jiraId === 50001)?.key).toBe('DEMO-701');
+      expect((await live()).find((w) => w.key === 'XYZ-2005')).toMatchObject({ parentKey: 'DEMO-501', epicKey: 'DEMO-501' });
+      expect((await db.select().from(t.deliverableEpic)).map((e) => e.epicKey)).toEqual(['DEMO-501']);
     });
   });
 
