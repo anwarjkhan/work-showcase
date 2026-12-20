@@ -1,0 +1,82 @@
+[
+  {
+    "rule": "assigned-secret",
+    "print": "104ab124b8e0",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "133e26593311",
+    "reason": "Not a secret: Atlassian's public sign-in address, in a constant named TOKEN_URL."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "435b35dd53f6",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "4a7a3602f4d3",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "6619308b4993",
+    "reason": "Invented page marker in the fixtures. Not a credential."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "12a638fdec0b",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "22fa81188b94",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "bbec094843ed",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "c4d4d6350edb",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "e73d0c2d9918",
+    "reason": "Invented page marker in the fixtures. Not a credential."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "df6e66e4b0d1",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "auth-header",
+    "print": "9ea1f5f3ba3a",
+    "reason": "Encodes an invented address and token, to test the header."
+  },
+  {
+    "rule": "email",
+    "print": "3c205d8fc749",
+    "reason": "GitHub's own no-reply address, on merge commits."
+  },
+  {
+    "rule": "env-secret",
+    "print": "e9501a252b77",
+    "reason": "Earlier password of the same local container. History only."
+  },
+  {
+    "rule": "url-password",
+    "print": "225ed6562f68",
+    "reason": "Password of the throwaway local database container, documented as such."
+  },
+  {
+    "rule": "url-password",
+    "print": "e9501a252b77",
+    "reason": "Earlier password of the same local container. History only."
+  }
+]
