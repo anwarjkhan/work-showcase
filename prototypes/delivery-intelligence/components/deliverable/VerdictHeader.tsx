@@ -2,7 +2,8 @@
 
 import { ArrowRight, ChevronLeft, ChevronRight, GitCompareArrows, Globe2, CalendarRange, Workflow } from 'lucide-react';
 import { SectionLink } from '@/components/sections/SectionLink';
-import { useRouter } from 'next/navigation';
+import { useSectionNav } from '@/components/sections/SectionLink';
+import { useDeliverableAllowed } from '@/lib/sections/hooks';
 import { ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import { ExportPack } from '@/components/slides/ExportPack';
@@ -25,9 +26,11 @@ const linkClass = cx(
 
 /** Compact switcher: a select of every deliverable (grouped by programme) and previous / next within the programme. */
 export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
-  const router = useRouter();
+  const nav = useSectionNav();
+  const allowed = useDeliverableAllowed('deliverable');
   const data = useDemoState((s) => s.data);
-  const { deliverable, siblings } = model;
+  const { deliverable } = model;
+  const siblings = model.siblings.filter((s) => s.id === deliverable.id || allowed(s.id));
   const at = siblings.findIndex((s) => s.id === deliverable.id);
   const prev = at > 0 ? siblings[at - 1] : undefined;
   const next = at >= 0 && at < siblings.length - 1 ? siblings[at + 1] : undefined;
@@ -35,6 +38,7 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
 
   const groups = new Map<string, { label: string; items: typeof data.deliverables }>();
   for (const d of data.deliverables) {
+    if (d.id !== deliverable.id && !allowed(d.id)) continue;
     const pm = d.pmNodeId ? data.pmNodes.find((n) => n.id === d.pmNodeId) : null;
     let root = pm;
     while (root?.parentId) root = data.pmNodes.find((n) => n.id === root?.parentId) ?? root;
@@ -52,7 +56,7 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
         variant="secondary"
         size="sm"
         disabledReason={prev ? undefined : `${deliverable.ref} is the first deliverable in ${groupName}`}
-        onClick={() => prev && router.push(hrefs.deliverable(prev.id))}
+        onClick={() => prev && nav.push(hrefs.deliverable(prev.id))}
       />
       <label className="sr-only" htmlFor="deliverable-switcher">
         Switch deliverable
@@ -60,7 +64,7 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
       <select
         id="deliverable-switcher"
         value={deliverable.id}
-        onChange={(e) => router.push(hrefs.deliverable(e.target.value))}
+        onChange={(e) => nav.push(hrefs.deliverable(e.target.value))}
         className={cx('h-7 max-w-[22rem] rounded-md border border-line-strong bg-surface px-2 text-xs text-fg', FOCUS_RING)}
       >
         {[...groups.entries()].map(([key, g]) => (
@@ -82,7 +86,7 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
         variant="secondary"
         size="sm"
         disabledReason={next ? undefined : `${deliverable.ref} is the last deliverable in ${groupName}`}
-        onClick={() => next && router.push(hrefs.deliverable(next.id))}
+        onClick={() => next && nav.push(hrefs.deliverable(next.id))}
       />
       <span className="ml-1 hidden text-xs text-fg-subtle tabular-nums min-[1500px]:inline">
         {at + 1} of {siblings.length} in {groupName}

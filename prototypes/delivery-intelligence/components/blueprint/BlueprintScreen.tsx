@@ -1,5 +1,6 @@
 'use client';
 
+import { SectionGate } from '@/components/sections/SectionGate';
 import { SectionLink } from '@/components/sections/SectionLink';
 import { ArrowLeftRight, Bot, Eye, HandHelping, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
 import { BarChart, Legend, StackedBar, chartColor } from '@/components/charts';
@@ -31,6 +32,14 @@ const TEMPLATE_ORDER: TemplateId[] = ['rapid', 'advanced', 'target'];
 const AUTONOMY_ICON: Record<AutonomyCeiling, LucideIcon> = { 'auto-apply': Zap, 'propose-only': HandHelping, 'advisory-only': Eye };
 
 export function BlueprintScreen() {
+  return (
+    <SectionGate id="blueprint">
+      <BlueprintBody />
+    </SectionGate>
+  );
+}
+
+function BlueprintBody() {
   const portfolio = terms.systems['portfolio-system'];
   const tracker = terms.systems['work-tracker'];
   return (

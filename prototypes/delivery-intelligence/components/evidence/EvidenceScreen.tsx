@@ -7,7 +7,8 @@ import { ProvenanceBadge } from '@/components/shell';
 import { Badge, Card, DataTable, EmptyState, Section, SeverityBadge, StatTile, cx, type Column } from '@/components/ui';
 import { RULE_DESCRIPTIONS, RULE_SEVERITY } from '@/lib/config/thresholds';
 import { terms } from '@/lib/config/terminology';
-import { useEngineResult } from '@/lib/store';
+import { useBookSnapshot } from '@/lib/store';
+import { SectionGate } from '@/components/sections/SectionGate';
 import type { RuleId, Severity } from '@/lib/types';
 import { formatDate } from '@/lib/config/clock';
 import {
@@ -90,7 +91,15 @@ function WeeklyChart({ def }: { def: PilotMeasureDefinition & { id: 'exceptions'
 const isWeekly = (d: PilotMeasureDefinition): d is PilotMeasureDefinition & { id: 'exceptions' | 'accepted' | 'users' } => d.id !== 'effort';
 
 export function EvidenceScreen() {
-  const result = useEngineResult();
+  return (
+    <SectionGate id="evidence">
+      <EvidenceBody />
+    </SectionGate>
+  );
+}
+
+function EvidenceBody() {
+  const { results: result } = useBookSnapshot();
   const findings = result.findings;
   const counts = new Map<RuleId, number>();
   for (const f of findings) counts.set(f.ruleId, (counts.get(f.ruleId) ?? 0) + 1);

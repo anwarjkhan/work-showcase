@@ -7,7 +7,8 @@ import { Card, DataTable, Section, StatTile, type Column } from '@/components/ui
 import { clockMode, formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
 import { getBundle } from '@/lib/data/bundle';
-import { useEngineResult, usePortfolioData } from '@/lib/store';
+import { useBookSnapshot } from '@/lib/store';
+import { SectionGate } from '@/components/sections/SectionGate';
 import type { Provenance } from '@/lib/types';
 
 interface RegisterRow {
@@ -55,9 +56,16 @@ function Step({ icon, title, children }: { icon: ReactNode; title: string; child
 }
 
 export function AboutScreen() {
-  const data = usePortfolioData();
+  return (
+    <SectionGate id="about">
+      <AboutBody />
+    </SectionGate>
+  );
+}
+
+function AboutBody() {
+  const { data, results: result } = useBookSnapshot();
   const bundle = getBundle();
-  const result = useEngineResult();
   const epics = data.workItems.filter((w) => w.type === 'epic' || w.type === 'tech-deliverable').length;
   return (
     <div className="flex flex-col gap-8" data-testid="about-screen">
