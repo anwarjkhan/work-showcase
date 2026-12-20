@@ -82,6 +82,7 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
           }
         }
       }
+      if (!d.riskTier) evidence.push(kit.sentence(`${d.ref} has no risk tier recorded, so the evidence it requires cannot be listed.`, [dRef]));
       const gaps = fieldGapsFor(kit, d);
       fieldGaps += gaps.length;
       rows.push({ d, gaps, evidence });
@@ -144,6 +145,13 @@ export function fieldGapsFor(kit: AgentKit, d: TechDeliverable): ControlGap[] {
     if (weak.length > 0) {
       gaps.push({ text: `${plural(weak.length, 'high or critical RAID item')} ${weak.length === 1 ? 'lacks' : 'lack'} an owner or mitigation date: ${listPhrases(weak.map((r) => r.key))}.`, refs: weak.map((r) => ref.raid(r.id)) });
       for (const r of weak) kit.finding('R4', 'medium', ref.raid(r.id), d.id, `${r.key} (${lowerFirst(recordedLabel(terms.severity, r.severity))}) lacks ${!r.ownerId ? 'an owner' : 'a mitigation date'}.`, [dRef]);
+    }
+    // An unrated item may be high or critical, so it is held to the same owner and date check.
+    const unratedWeak = (kit.ctx.raidByDeliverable.get(d.id) ?? []).filter((r) => r.status !== 'closed' && !r.severity && (!r.ownerId || !r.mitigationDue));
+    if (unratedWeak.length > 0) {
+      const one = unratedWeak.length === 1;
+      gaps.push({ text: `${plural(unratedWeak.length, 'RAID item')} ${one ? 'is' : 'are'} not rated and ${one ? 'lacks' : 'lack'} an owner or mitigation date: ${listPhrases(unratedWeak.map((r) => r.key))}.`, refs: unratedWeak.map((r) => ref.raid(r.id)) });
+      for (const r of unratedWeak) kit.finding('R4', 'medium', ref.raid(r.id), d.id, `${r.key} (not rated) lacks ${!r.ownerId ? 'an owner' : 'a mitigation date'}.`, [dRef]);
     }
     const outcomes = kit.ctx.idx.outcomesByDeliverable.get(d.id) ?? [];
     const noCriteria = outcomes.filter((o) => !(kit.ctx.idx.criteriaByOutcome.get(o.id) ?? []).some((c) => c.mandatory));

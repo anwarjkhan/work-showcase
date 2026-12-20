@@ -16,6 +16,7 @@ import type { EngineContext } from './context';
 import type { MeasuresResult } from './measures';
 import { date, days, listPhrases, lowerFirst, plural, portfolioSystem, quote } from './messages';
 import { RULE_DESCRIPTIONS, WEIGHTED_RAG } from '@/lib/config/thresholds';
+import { isDependencyOpen } from './dependencies';
 import { compareIds, dayDiff, RAG_RANK, SEVERITY_RANK } from './util';
 
 /** Milestones that are missed, or planned with their date already passed. */
@@ -68,7 +69,7 @@ export function deliverableEvidenceRag(
     });
   }
   const work = measures.deliverables[d.id]?.workCompletion;
-  const workDone = work?.computable === true && work.value.closedPoints >= work.value.totalPoints;
+  const workDone = work?.computable === true && work.value.closedItemCount >= work.value.itemCount;
   const pastEnd = d.plannedEnd ? dayDiff(d.plannedEnd, ctx.clock.today) : null;
   if (pastEnd !== null && pastEnd > 0 && !workDone) {
     redReasons.push({
@@ -94,6 +95,14 @@ export function deliverableEvidenceRag(
   if (!d.plannedEnd || !d.riskTier) {
     tooLittle.push({ code: 'incomplete-assessment', message: 'A planned end and risk tier are needed to rule out missed commitments and required evidence gaps.', refs: [{ kind: 'deliverable', id: d.id }] });
   }
+  for (const dep of ctx.dependenciesInto.get(d.id) ?? []) {
+    if (!dep.critical || !isDependencyOpen(dep) || dep.needBy) continue;
+    tooLittle.push({
+      code: 'dependency-no-need-by',
+      message: `Critical dependency ${quote(dep.title)} is open and has no need-by date, so missed dates cannot be ruled out.`,
+      refs: [{ kind: 'dependency', id: dep.id }],
+    });
+  }
   if (stories.length < RAG_RULES.minWorkItemsForRag) {
     tooLittle.push({ code: 'no-work', message: `No story-level work is linked yet, so status cannot be judged from evidence.`, refs: [{ kind: 'deliverable', id: d.id }] });
   }
@@ -114,10 +123,12 @@ export function deliverableEvidenceRag(
     reasons = tooLittle;
   } else {
     status = 'green';
+    const undated = ctx.data.outcomes.filter((o) => o.deliverableId === d.id && !o.dueDate).length;
+    const undatedNote = undated > 0 ? ` ${plural(undated, 'outcome')} ${undated === 1 ? 'has' : 'have'} no due date, so overdue outcomes could not be checked.` : '';
     reasons = [
       {
         code: 'no-exceptions',
-        message: reportAge === null ? 'No critical or high findings or missed dates. Report freshness cannot be assessed.' : 'No critical or high findings, no missed dates and the reported status is current.',
+        message: (reportAge === null ? 'No critical or high findings or missed dates. Report freshness cannot be assessed.' : 'No critical or high findings, no missed dates and the reported status is current.') + undatedNote,
         refs: [{ kind: 'deliverable', id: d.id }],
       },
     ];

@@ -14,6 +14,7 @@ import { resolveRef } from '@/lib/agents';
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { dependencyStatusLabel } from '@/lib/engine';
 import { recordedLabel } from '@/lib/recorded';
 import { useDemoState } from '@/lib/store';
 import type {
@@ -98,7 +99,7 @@ export function RefPanelProvider({ children }: { children: ReactNode }) {
 
 const selectState = (s: DemoState) => s;
 
-function PanelBody({ req }: { req: OpenRequest }) {
+export function PanelBody({ req }: { req: OpenRequest }) {
   const state = useDemoState(selectState);
   return (
     <div className="flex flex-col gap-5" data-testid="ref-panel">
@@ -235,7 +236,7 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
       const ref = (id: string) => state.data.deliverables.find((x) => x.id === id)?.ref ?? id;
       return {
         title: d.title,
-        status: <Badge size="sm" tone={d.status === 'late' || d.status === 'blocked' ? 'red' : d.status === 'at-risk' ? 'amber' : 'neutral'}>{terms.dependencyStatus[d.status]}</Badge>,
+        status: <Badge size="sm" tone={d.status === 'late' || d.status === 'blocked' ? 'red' : d.status === 'at-risk' ? 'amber' : 'neutral'}>{dependencyStatusLabel(d)}</Badge>,
         items: [
           { label: 'Provided by', value: ref(d.fromDeliverableId), mono: true },
           { label: 'Needed by', value: ref(d.toDeliverableId), mono: true },

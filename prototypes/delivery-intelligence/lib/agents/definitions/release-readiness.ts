@@ -46,7 +46,7 @@ export const releaseReadinessAgent: ScriptedAgent = {
         const rd = kit.results.deliverables[d.id]?.readiness;
         if (!rd) continue;
         counts[rd.state] += 1;
-        const ex = rd.missing.length + rd.failing.length + rd.stale.length + rd.blockingDependencyIds.length;
+        const ex = rd.missing.length + rd.failing.length + rd.stale.length + rd.blockingDependencyIds.length + (d.riskTier ? 0 : 1);
         exceptions += ex;
         if (rd.state === 'ready') continue;
         lines.push(kit.sentence(`${d.ref} ${quote(d.title)} is ${lowerFirst(terms.readiness[rd.state])}: ${rd.reasons.map((r) => softLower(r.message.replace(/\.$/, ''))).slice(0, 2).join('; ')}.`, [ref.deliverable(d.id), ...rd.reasons.flatMap((r) => r.refs)]));
@@ -93,6 +93,7 @@ function checklist(kit: AgentKit, d: TechDeliverable): number {
       : '';
     return kit.sentence(`${h.state === 'passing' ? 'Done' : 'Exception'}: ${terms.evidenceKinds[h.kind]} is ${lowerFirst(terms.evidenceHeld[h.state])}${detail}.`, e ? [ref.evidence(e.id)] : [dRef]);
   });
+  if (!d.riskTier) items.push(kit.sentence('Exception: The risk tier is not recorded, so the required evidence cannot be determined.', [dRef]));
   for (const dep of deps) items.push(kit.sentence(`Exception: ${dependencySentence(kit, dep, 'receiver')}`, [ref.dependency(dep.id), ref.deliverable(dep.fromDeliverableId)]));
   if (deps.length === 0) items.push(kit.sentence('Done: no critical dependency into this deliverable is open.', [dRef]));
   kit.section('Checklist', items);
@@ -114,5 +115,5 @@ function checklist(kit: AgentKit, d: TechDeliverable): number {
     context.push(kit.sentence(`${m.acceptedOutcomes.value.acceptedCount} of ${plural(m.acceptedOutcomes.value.totalCount, 'outcome')} accepted; acceptance is reported separately from readiness.`, m.acceptedOutcomes.value.outcomes.map((o) => ref.outcome(o.outcomeId)), dRef));
   }
   kit.section('Context', context);
-  return rd.missing.length + rd.failing.length + rd.stale.length + rd.held.filter((h) => h.state === 'pending').length + deps.length;
+  return rd.missing.length + rd.failing.length + rd.stale.length + rd.held.filter((h) => h.state === 'pending').length + deps.length + (d.riskTier ? 0 : 1);
 }

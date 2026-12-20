@@ -2,11 +2,12 @@
  * Measure 3, delivery readiness: three states, never a percentage.
  * Required evidence kinds come from the deliverable's risk tier in config.
  *   not-ready  any required kind is failing, or a critical dependency is still open
+ *              (with no tier, kinds every tier requires still count)
  *   unknown    otherwise, any required kind is missing, stale or pending
  *   ready      every required kind is held, current and passing
  * Work completion and accepted outcomes play no part.
  */
-import { requiredEvidenceFor } from '@/lib/config/risk-tiers';
+import { commonRequiredEvidence, requiredEvidenceFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import type { Evidence, EvidenceKind, HeldEvidence, ReadinessAssessment, Reason, TechDeliverable } from '@/lib/types';
 import type { EngineContext } from './context';
@@ -17,6 +18,8 @@ import { toMs } from './util';
 
 export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): ReadinessAssessment {
   const required = d.riskTier ? requiredEvidenceFor(d.riskTier) : [];
+  // With no tier, kinds that every tier requires are still checked, so a known failure is never hidden.
+  const checked = d.riskTier ? required : commonRequiredEvidence();
   const current = currentEvidenceByKind(ctx, d.id);
 
   const held: HeldEvidence[] = [];
@@ -26,9 +29,10 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
   const pending: EvidenceKind[] = [];
   const recordsFor: Record<string, Evidence[]> = {};
 
-  for (const kind of required) {
+  for (const kind of checked) {
     const records = current.get(kind) ?? [];
     if (records.length === 0) {
+      if (!d.riskTier) continue;
       held.push({ kind, state: 'missing', evidenceId: null, observedAt: null, workChangedAt: null });
       missing.push(kind);
       continue;

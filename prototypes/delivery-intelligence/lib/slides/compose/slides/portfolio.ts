@@ -35,16 +35,31 @@ export const portfolioHeadline: SlideBuilder = (input) => {
   const f = factsOf(input);
   const s = f.summary;
   const n = f.disagreeing.length;
-  const total = f.comparable;
+  // The whole book, as in the original slide. The comparison wording is only for a book with a missing report.
+  const total = s.counts.deliverables;
+  const gaps = s.reportedRag.unknown > 0;
   const worst = f.disagreeing[0];
-  const sentence =
-    n === 0
+  const widest = worst ? ` The widest gap: ${worst.deliverable.ref} is reported ${recordedLabel(terms.rag, worst.deliverable.reportedRag)} and is ${terms.rag[worst.rag?.evidence ?? 'unknown']} on evidence.` : '';
+  const sentence = gaps
+    ? n === 0
       ? comparisonSummary(f)
-      : `${n} of ${total} deliverables are reported differently from what their evidence says.${worst ? ` The widest gap: ${worst.deliverable.ref} is reported ${recordedLabel(terms.rag, worst.deliverable.reportedRag)} and is ${terms.rag[worst.rag?.evidence ?? 'unknown']} on evidence.` : ''}`;
+      : `Of ${total} deliverables, ${f.comparable} can be compared. ${n} of those are reported differently from what their evidence says.${widest}`
+    : n === 0
+      ? 'Every deliverable is reported as its evidence says, or evidence is too thin to judge.'
+      : `${n} of ${total} deliverables are reported differently from what their evidence says.${widest}`;
+  const title = gaps
+    ? !f.comparable
+      ? 'No comparable deliverable statuses'
+      : n === 0
+        ? 'No disagreements among comparable statuses'
+        : `${n} of ${f.comparable} comparable statuses disagree`
+    : n === 0
+      ? 'Reported status matches evidence across the portfolio'
+      : `${n} of ${total} deliverables disagree with their evidence`;
   return [
     makeSlide(input, {
       kind: 'portfolio-headline',
-      title: total === 0 ? 'No comparable deliverable statuses' : n === 0 ? 'No disagreements among comparable statuses' : `${n} of ${total} comparable statuses disagree`,
+      title,
       layout: 'two-column',
       blocks: [
         at('left', text(sentence, 'statement')),
@@ -52,7 +67,7 @@ export const portfolioHeadline: SlideBuilder = (input) => {
           type: 'kpis',
           items: [
             // Counts, not statuses: no tone, so no status glyph under the number.
-            { label: 'Disagreements', value: total ? `${n} of ${total}` : 'Unknown' },
+            { label: 'Disagreements', value: gaps && !f.comparable ? 'Unknown' : `${n} of ${gaps ? f.comparable : total}` },
             { label: `${terms.ragKinds.reported} ${terms.rag.green}`, value: String(s.reportedRag.green) },
             { label: `${terms.rag.red} on evidence`, value: String(s.evidenceRag.red) },
           ],
