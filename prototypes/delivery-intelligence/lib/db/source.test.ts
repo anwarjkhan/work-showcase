@@ -69,6 +69,26 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       expect(await new DbSource(handle.db).load()).toStrictEqual(expected);
     }, 60_000);
 
+    it('writes and reads back a Jira work product with its issue key, owner and document link', async () => {
+      const book = structuredClone(source);
+      const stages = Object.values(book.pdlcRuns[0]!.stages);
+      const [linked, unlinked] = stages.flatMap((s) => s.workProducts);
+      const ownerId = book.people[0]!.id;
+      linked!.jira = { key: 'DEMO-501', ownerId, documentLink: 'https://docs.example.com/DEMO-501' };
+      unlinked!.jira = { key: 'DEMO-502', ownerId: null, documentLink: null };
+      await writePortfolio(handle.db, book);
+      const rows = await handle.db.execute(sql`select issue_key, owner_id, document_link from core.pdlc_work_product where issue_key is not null order by issue_key`);
+      expect(rows.rows).toEqual([
+        { issue_key: 'DEMO-501', owner_id: ownerId, document_link: 'https://docs.example.com/DEMO-501' },
+        { issue_key: 'DEMO-502', owner_id: null, document_link: null },
+      ]);
+      const read = await new DbSource(handle.db).load();
+      const products = read.pdlcRuns[0]!.stages;
+      const byId = new Map(Object.values(products).flatMap((s) => s.workProducts).map((w) => [w.id, w]));
+      expect(byId.get(linked!.id)!.jira).toEqual({ key: 'DEMO-501', ownerId, documentLink: 'https://docs.example.com/DEMO-501' });
+      expect(byId.get(unlinked!.id)!.jira).toEqual({ key: 'DEMO-502', ownerId: null, documentLink: null });
+    }, 60_000);
+
     it('still reads a null where the app allows one', async () => {
       await reset();
       await handle.db.execute(sql`update core.investment_request set approved_on = null where id = ${source.investmentRequests[0]!.id}`);

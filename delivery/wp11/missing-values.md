@@ -45,10 +45,10 @@ Migration `0001` permits the following 21 fields to be null. The [domain types](
 | --- | --- |
 | How much work is complete? | Divide closed estimated story points by all estimated story points. Count unestimated items separately. With no linked work or no positive total, explain why the result cannot be computed. Roll up the underlying totals. |
 | How much has been accepted? | Require at least one mandatory criterion, all mandatory criteria accepted by named humans and passing business acceptance evidence for that outcome. Show accepted count and weight. No outcomes or zero total weight makes the weighted result uncomputable. |
-| Is release supported? | A failing required record or open critical dependency gives **Not ready**. Otherwise an absent tier, missing requirement, stale result or pending result gives **Unknown**. Only a known tier with passing current requirements and no blocker gives **Ready**. |
-| Do statuses agree? | A report needs a colour to count as reported and both a colour and date for freshness. Assess evidence independently. Red and amber findings take priority. Insufficient work, no evidence, a missing tier or a missing planned end prevents an otherwise green judgement. Compare only known pairs. Show how many were comparable. |
+| Is release supported? | A failing required record or open critical dependency gives **Not ready**. With no tier, the evidence kinds that every tier requires are still checked, so a known failing test stays **Not ready**. Otherwise an absent tier, missing requirement, stale result or pending result gives **Unknown**. Only a known tier with passing current requirements and no blocker gives **Ready**. |
+| Do statuses agree? | A report needs a colour to count as reported and both a colour and date for freshness. Assess evidence independently. Red and amber findings take priority. Insufficient work, no evidence, a missing tier, a missing planned end or an open critical dependency with no need-by date prevents an otherwise green judgement. Work is finished only when every item is closed, so an open item with no points is not finished. A green judgement says how many outcomes have no due date. Compare only known pairs. Show how many were comparable. |
 | What rolls up? | Count missing reports separately. A request uses the worst known child report or no report. Nodes keep their own report. Evidence rolls up by worst status, with unknown above green. Exclude unknown evidence and zero weights from a weighted score. An empty denominator gives unknown. |
-| What can be scheduled? | A forecast needs a planned end. Use earliest creation for history when the start is absent. Label fallback to plan if estimates, throughput or resolution dates cannot support a projection. An undated node passes dated children to the nearest plotted ancestor. A deliverable without a valid window supplies no timeline row or nested Epic bars. A delay projection needs a need-by date and a receiver end. |
+| What can be scheduled? | A forecast needs a planned end. Use earliest creation for history when the start is absent. Label fallback to plan if estimates (including an open item with no points), throughput or resolution dates cannot support a projection. An undated node passes dated children to the nearest plotted ancestor. A deliverable without a valid window supplies no timeline row or nested Epic bars. A delay projection needs a need-by date and a receiver end. |
 | Who owns the work? | Keep unlinked deliverables in All portfolios. A Jira book with missing request links opens there. Named portfolio scopes use recorded links. Never assign a substitute owner, apply a default tier or treat a missing reviewer as approval. |
 
 ## Findings
@@ -61,7 +61,7 @@ Keep each rule independent. Missing data can be the finding itself. Otherwise sk
 | R2 | Flag a closed Epic with known open children. Unresolved links supply no children. |
 | R3 | An open item needs a due date to be overdue. |
 | R4 | Flag an open RAID item with no resolvable owner, no mitigation date or a stale update. Severity is independent. |
-| R5 | Require an explicit green report and a troubled critical incoming dependency. A recorded late or blocked state suffices without a date. Omit the number of days. |
+| R5 | Require a green report, or no reported status, and a troubled critical incoming dependency. With no reported status the finding says so. A reported amber or red is left as it is. A recorded late or blocked state suffices without a date. Omit the number of days. |
 | R6 | Compare only an open dependency with both a committed date and a need-by date. |
 | R7 | Compare titles of open RAID items within a deliverable. Missing owner, date or severity does not exclude a title. |
 | R8 | Compare each owner or date pair only when both values exist. Keep contradictory links and missing listed Epics actionable. |
@@ -69,7 +69,7 @@ Keep each rule independent. Missing data can be the finding itself. Otherwise sk
 | R10 | Flag an agent assignment without a resolvable named human reviewer. |
 | R11 | Without acceptance, a complete report still triggers. An on-track report needs a passed due date or at least one linked item with all linked work closed. |
 | R12 | Require a current record and a later known change to covered work before calling evidence stale. |
-| R13 | Require a known tier that mandates the test and an actual failing result. A missing result alone cannot fail a test. |
+| R13 | Require a test that the tier mandates, and an actual failing result. With no tier, the test counts because every tier requires it. A missing result alone cannot fail a test. |
 | R14 | Flag an Epic with a missing or unresolved deliverable ID. |
 | R15 | Check named core roles independently of pod ownership. Use base severity when no tier is recorded. |
 | R16 | Require proof that work started. Check for unfilled roles or known late joiners at that point. |
@@ -81,15 +81,15 @@ Portfolio and Deliverable detail were selected for 11.3 so the same gap can be f
 
 | Route | Expected behaviour | Task |
 | --- | --- | --- |
-| Portfolio `/` | Show missing reports separately, preserve totals and avoid claiming agreement when there are no comparable pairs. | 11.3 |
+| Portfolio `/` | Show missing reports separately, preserve totals and avoid claiming agreement when there are no comparable pairs. The headline keeps its original wording whenever every deliverable has a reported status. | 11.3 |
 | Deliverable `/deliverables/[id]` | Keep the verdict, all six tabs, linked records and weekly draft usable. Label missing metadata, partial dates, unknown readiness and unmeasurable delays. | 11.3 |
 | Hierarchy `/hierarchy` | Keep unlinked work discoverable. Separate missing reports from unknown evidence on rows and rollups. | 11.4 |
-| Plan `/plan` | Explain unplotted work, preserve dated descendants and distinguish a fallback date from a forecast. | 11.4 |
+| Plan `/plan` | Explain unplotted work, preserve dated descendants and distinguish a fallback date from a forecast. Count late and blocked dependencies that have no need-by date, and name deliverables left off the node slide for want of dates. | 11.4 |
 | Lifecycle `/lifecycle` | Keep stage counts independent of template and tier. Identify unknown reviews and missing evidence. | 11.4 |
 | Workflow `/lifecycle/[id]` | Show recorded milestones, people, decisions and conditions only. Keep incomplete gates open. | 11.4 |
 | Evidence `/evidence` | Explain missing requirements and timestamps. Keep failing, stale, pending and absent records distinct. | 11.4 |
 | Global `/global` | Preserve unassigned work without mapping it to a fictitious hub. Omit unsupported delay figures. | 11.4 |
-| Agents `/agents` | Explain skipped proposals. Keep citations resolvable and label gaps in reports, histories and approvals. | 11.4 |
+| Agents `/agents` | Count and explain skipped proposals. Count RAID items with no severity as not rated. Name a missing risk tier in checklists. Keep citations resolvable and label gaps in reports, histories and approvals. | 11.4 |
 | Slides `/slides` and exported packs | Use the same words, denominators and dates in preview, downloaded slides, speaker notes and charts. Check empty panels and labels for clipping. | 11.4 |
 | Roles `/roles` | Identify vacant seats, unknown owners and absent reviewers without granting permissions. | 11.4 |
 | About `/about` and Blueprint `/blueprint` | Keep static guidance available. Label missing source metadata and omit invalid links. | 11.4 |
