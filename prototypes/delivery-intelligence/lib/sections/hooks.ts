@@ -7,13 +7,13 @@
  */
 import { useCallback, useMemo } from 'react';
 import { ROUTES, type RouteId } from '@/lib/config/routes';
-import type { SectionId } from '@/lib/config/sections';
+import { SECTIONS, type SectionId } from '@/lib/config/sections';
+import { useSectionScope, useSectionsConfig } from './context';
 import { useActingAs, useEngineResult, usePortfolioData, useProposals, useScope, useScopeId } from '@/lib/store/hooks';
 import { waitingDecisions, type WaitingDecisions } from './decisions';
-import { useSectionsConfig } from './context';
 import type { SectionView } from './evaluate';
 import { targetOfHref, type HrefTarget } from './href';
-import { deliverableIncluded, evaluateForBook, evaluateForDeliverable, evaluateInScope, type SectionsConfig } from './scope';
+import { deliverableIncluded, evaluateFacts, evaluateForBook, evaluateForDeliverable, evaluateInScope, scopeFacts, type SectionsConfig } from './scope';
 import type { PortfolioData } from '@/lib/types';
 
 /** The view of one entry for the current scope. */
@@ -110,4 +110,29 @@ export function useNavDeliverable(screen: 'deliverable' | 'workflow', pinnedId: 
     if (pinnedId && data.deliverables.some((d) => d.id === pinnedId) && ok(pinnedId)) return pinnedId;
     return data.deliverables.find((d) => ok(d.id))?.id ?? null;
   }, [data, view, pinnedId]);
+}
+
+/**
+ * What the screen in view leaves out of the current scope, for the scope banner: the portfolios (and, last,
+ * "deliverables in no portfolio") that the screen or any shown part of it leaves out. Empty when nothing is.
+ */
+export function useLeftOut(): string[] {
+  const data = usePortfolioData();
+  const scopeId = useScopeId();
+  const config = useSectionsConfig();
+  const nearest = useSectionScope();
+  return useMemo(() => {
+    if (!nearest) return [];
+    const facts = scopeFacts(data, scopeId);
+    const ids: SectionId[] = [nearest.id, ...SECTIONS.filter((s) => s.parent === nearest.id).map((s) => s.id)];
+    const out = new Set<string>();
+    let unassigned = false;
+    for (const id of ids) {
+      const view = evaluateFacts(id, config, facts);
+      if (!view.visible) continue;
+      for (const p of view.leftOut) out.add(p);
+      if (facts.hasUnassigned && !view.includesUnassigned) unassigned = true;
+    }
+    return [...data.portfolios.filter((p) => out.has(p.id)).map((p) => p.name), ...(unassigned ? ['deliverables in no portfolio'] : [])];
+  }, [data, scopeId, config, nearest]);
 }

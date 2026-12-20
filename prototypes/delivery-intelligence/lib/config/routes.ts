@@ -251,6 +251,8 @@ export function routeForPath(pathname: string): RouteDefinition | null {
 
 /** Link builders for dynamic routes. Use these rather than string concatenation. */
 export const hrefs = {
+  /** A screen that has one address (every screen but the two about a deliverable), with an optional hash. */
+  screen: (id: Exclude<RouteId, 'deliverable' | 'workflow'>, hash?: string) => `${routeById(id).navHref === '/' ? '' : routeById(id).navHref}/${hash ? `#${hash}` : ''}`,
   deliverable: (id: string) => `/deliverables/${encodeURIComponent(id)}/`,
   workflow: (id: string) => `/lifecycle/${encodeURIComponent(id)}/`,
 };

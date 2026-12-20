@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight, Footprints, Info } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { Fragment, useMemo, useState } from 'react';
 import { ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
@@ -67,8 +67,9 @@ export function LifecycleScreen() {
         }
       >
         <div className="flex flex-col gap-4">
-          {workflowId && <Link
+          {workflowId && <SectionLink
             href={hrefs.workflow(workflowId)}
+            plain="hide"
             data-testid="walkthrough-link"
             className={cx(
               'group flex items-center justify-between gap-4 rounded-lg border border-accent-line bg-accent-soft px-5 py-4 text-accent hover:bg-selected',
@@ -85,7 +86,7 @@ export function LifecycleScreen() {
               </span>
             </span>
             <ArrowRight aria-hidden className="size-5 transition-transform group-hover:translate-x-1" />
-          </Link>}
+          </SectionLink>}
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2" role="group" aria-label="Filters">
             <label className="flex items-center gap-2 text-xs text-fg-muted">

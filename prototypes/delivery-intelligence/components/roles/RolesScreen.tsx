@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight, CheckCircle2, CircleDashed, Hourglass, ShieldCheck, UserRoundX, UsersRound, Clock3 } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Avatar, Badge, cx, DemoNote, EmptyState, Section, Tabs, type TabItem } from '@/components/ui';
 import { FOCUS_RING, TRANSITION } from '@/components/ui/cx';
@@ -206,9 +206,9 @@ function ReviewRow({ item, idx, primary }: { item: RoleReviewItem; idx: ReturnTy
     >
       <div className="min-w-0">
         <div className="font-mono text-[10.5px] text-fg-subtle">{item.ref}</div>
-        <Link href={hrefs.deliverable(item.deliverableId)} className={cx('block truncate rounded-xs text-[13px] font-semibold text-title hover:text-accent hover:underline', FOCUS_RING)} title={item.title}>
+        <SectionLink href={hrefs.deliverable(item.deliverableId)} className={cx('block truncate rounded-xs text-[13px] font-semibold text-title hover:text-accent hover:underline', FOCUS_RING)} title={item.title}>
           {item.title}
-        </Link>
+        </SectionLink>
       </div>
       <div className="min-w-0 text-[12.5px] leading-snug max-xl:col-span-2 max-xl:row-start-2">
         <div className="font-medium text-fg">{item.what}</div>
@@ -224,14 +224,15 @@ function ReviewRow({ item, idx, primary }: { item: RoleReviewItem; idx: ReturnTy
           {badge.label}
         </Badge>
       </div>
-      <Link
+      <SectionLink
         href={href}
+        plain="hide"
         data-testid="open-workflow-as"
         className={cx(LINK_BUTTON, primary ? LINK_PRIMARY : LINK_SECONDARY, TRANSITION, FOCUS_RING, 'max-xl:col-start-2 max-xl:row-start-1')}
       >
         Open workflow{p ? ` as ${p.name}` : ''}
         <ArrowRight aria-hidden className="size-3.5" />
-      </Link>
+      </SectionLink>
     </li>
   );
 }
@@ -254,9 +255,9 @@ function GapRow({ gap }: { gap: RoleGapItem }) {
           {gap.text}
         </div>
       </div>
-      <Link href={`${hrefs.deliverable(gap.deliverableId)}#pod`} className={cx('shrink-0 rounded-xs text-xs font-medium text-accent hover:underline', FOCUS_RING)}>
+      <SectionLink href={`${hrefs.deliverable(gap.deliverableId)}#pod`} plain="hide" className={cx('shrink-0 rounded-xs text-xs font-medium text-accent hover:underline', FOCUS_RING)}>
         Open the pod
-      </Link>
+      </SectionLink>
     </li>
   );
 }

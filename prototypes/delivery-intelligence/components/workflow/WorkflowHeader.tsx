@@ -2,7 +2,7 @@
 
 import { ArrowUpRight, Columns3, GitBranch, Layers, Scale, ShieldHalf, Users } from 'lucide-react';
 import { motion } from 'motion/react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-modes';
@@ -66,12 +66,12 @@ export function WorkflowHeader({ celebrate, complete }: { celebrate: boolean; co
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DeliverableSwitcher />
-          <Link href="/lifecycle/" className={cx('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent hover:bg-hover', FOCUS_RING)}>
+          <SectionLink href={hrefs.screen('lifecycle')} plain="hide" className={cx('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent hover:bg-hover', FOCUS_RING)}>
             <Columns3 aria-hidden className="size-3.5" /> Lifecycle board
-          </Link>
-          <Link href={hrefs.deliverable(d.id)} className={cx('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent hover:bg-hover', FOCUS_RING)}>
+          </SectionLink>
+          <SectionLink href={hrefs.deliverable(d.id)} plain="hide" className={cx('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent hover:bg-hover', FOCUS_RING)}>
             <Layers aria-hidden className="size-3.5" /> Deliverable detail <ArrowUpRight aria-hidden className="size-3" />
-          </Link>
+          </SectionLink>
         </div>
       </div>
       <LiveMeasures measures={measures} celebrate={celebrate} complete={complete} />

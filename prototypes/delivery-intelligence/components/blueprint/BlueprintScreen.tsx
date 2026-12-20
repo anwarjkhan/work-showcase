@@ -1,10 +1,11 @@
 'use client';
 
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { ArrowLeftRight, Bot, Eye, HandHelping, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
 import { BarChart, Legend, StackedBar, chartColor } from '@/components/charts';
 import { ProvenanceBadge, ProvenanceBadges } from '@/components/shell';
 import { ExportPack } from '@/components/slides/ExportPack';
+import { hrefs } from '@/lib/config/routes';
 import { DemoNote, Badge, Card, DataTable, Section, StatTile, cx, type Column } from '@/components/ui';
 import {
   AUTOMATION_RULES,
@@ -41,9 +42,9 @@ export function BlueprintScreen() {
         <div className="flex flex-wrap items-center gap-3">
           <ProvenanceBadges kinds={['planned', 'sample']} />
           <ExportPack text scope={{ kind: 'blueprint' }} />
-          <Link href="/slides/#scope=blueprint&pack=blueprint" className="text-[13px] font-medium text-accent underline-offset-2 hover:underline" data-testid="blueprint-open-builder">
+          <SectionLink href={hrefs.screen('slides', 'scope=blueprint&pack=blueprint')} plain="hide" className="text-[13px] font-medium text-accent underline-offset-2 hover:underline" data-testid="blueprint-open-builder">
             Open in slide builder
-          </Link>
+          </SectionLink>
         </div>
       </div>
 

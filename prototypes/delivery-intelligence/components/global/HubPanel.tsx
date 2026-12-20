@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Clock, Globe2, MapPin, X } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { AvatarStack, Badge, Button, IconButton, RagPair, RagPill, ReadinessPill } from '@/components/ui';
@@ -60,9 +60,9 @@ function DeliverableLink({ id }: { id: string }) {
   const d = index.deliverables.get(id);
   if (!d) return <span className="font-mono text-xs text-fg-subtle">{id}</span>;
   return (
-    <Link href={hrefs.deliverable(id)} className="rounded-xs text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none">
+    <SectionLink href={hrefs.deliverable(id)} className="rounded-xs text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none">
       <span className="font-mono text-[11px] text-fg-subtle">{d.ref}</span> {d.title}
-    </Link>
+    </SectionLink>
   );
 }
 

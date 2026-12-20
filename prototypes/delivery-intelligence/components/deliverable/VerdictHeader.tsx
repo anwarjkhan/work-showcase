@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight, ChevronLeft, ChevronRight, GitCompareArrows, Globe2, CalendarRange, Workflow } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { useRouter } from 'next/navigation';
 import { ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
@@ -176,9 +176,9 @@ export function VerdictHeader({ model }: { model: DeliverableModel }) {
               <MetaItem label="Pod">{pod?.name ?? <NotRecorded />}</MetaItem>
               <MetaItem label={hubs.length === 1 ? 'Hub' : 'Hubs'}>{hubs.map((h) => h.city).join(', ') || 'None'}</MetaItem>
               <MetaItem label={terms.app.lifecycleShort + ' stage'}>
-                <Link href={hrefs.workflow(d.id)} className={cx('rounded-xs hover:text-accent', FOCUS_RING)}>
+                <SectionLink href={hrefs.workflow(d.id)} className={cx('rounded-xs hover:text-accent', FOCUS_RING)}>
                   {stage.order}. {stage.name}
-                </Link>
+                </SectionLink>
               </MetaItem>
               <MetaItem label="Risk tier">{d.riskTier ? terms.riskTiers[d.riskTier] : <NotRecorded />}</MetaItem>
               <MetaItem label="Template">{d.template ? terms.templates[d.template] : <NotRecorded />}</MetaItem>
@@ -192,19 +192,19 @@ export function VerdictHeader({ model }: { model: DeliverableModel }) {
           <div className="flex flex-wrap items-center gap-2">
             <AddToSlides kind="td-verdict" scope={{ kind: 'deliverable', deliverableId: d.id }} label={`the verdict slide for ${d.ref}`} />
             <ExportPack text scope={{ kind: 'deliverable', deliverableId: d.id }} />
-            <Link href={hrefs.workflow(d.id)} className={linkClass} data-testid="link-workflow">
+            <SectionLink href={hrefs.workflow(d.id)} plain="hide" className={linkClass} data-testid="link-workflow">
               <Workflow aria-hidden className="size-3.5" />
               Workflow
-            </Link>
-            <Link href="/plan/" className={linkClass}>
+            </SectionLink>
+            <SectionLink href={hrefs.screen('plan')} plain="hide" className={linkClass}>
               <CalendarRange aria-hidden className="size-3.5" />
               Plan
-            </Link>
+            </SectionLink>
             {d.id === HERO_DELIVERABLE_ID ? (
-              <Link href="/global/#hero" className={linkClass}>
+              <SectionLink href={hrefs.screen('global', 'hero')} plain="hide" className={linkClass}>
                 <Globe2 aria-hidden className="size-3.5" />
                 Global map
-              </Link>
+              </SectionLink>
             ) : null}
           </div>
         </div>

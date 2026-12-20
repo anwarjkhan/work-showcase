@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { Boxes, Check, CircleDashed, FileText, Flag, FolderTree, Layers, ListChecks, Route, SquareSplitHorizontal, Target, ArrowUpRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { Fragment, useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { RecordKey } from '@/components/records/RecordPanel';
@@ -399,7 +399,8 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
                 {d.epicKeys.length === 1 ? '' : 's'}
               </span>
               <AddToSlides kind="td-verdict" scope={{ kind: 'deliverable', deliverableId: d.id }} label={`the verdict slide for ${d.ref}`} />
-              <Link
+              <SectionLink
+                plain="hide"
                 href={hrefs.deliverable(d.id)}
                 data-detail-link
                 tabIndex={-1}
@@ -409,7 +410,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
               >
                 Detail
                 <ArrowUpRight aria-hidden className="size-3" />
-              </Link>
+              </SectionLink>
             </>
           }
         />

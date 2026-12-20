@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { dependencyStatusLabel } from '@/lib/engine';
 import { Badge, DataTable, EmptyState, SectionHeading, SeverityBadge, type Column } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
@@ -62,9 +62,9 @@ export function RaidTab({ model }: { model: DeliverableModel }) {
         return (
           <span className="flex flex-col leading-tight">
             {other ? (
-              <Link href={hrefs.deliverable(other.id)} className="font-mono text-xs font-medium text-accent hover:underline">
+              <SectionLink href={hrefs.deliverable(other.id)} className="font-mono text-xs font-medium text-accent hover:underline">
                 {other.ref}
-              </Link>
+              </SectionLink>
             ) : (
               otherId
             )}

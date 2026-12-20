@@ -9,7 +9,7 @@
  * the store: a reload or Reset demo returns to Risk and Capital Technology.
  */
 import { Check, ChevronRight, ChevronsUpDown, CircleDashed, CircleDot, Layers, Search, X } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton } from '@/components/ui';
@@ -438,8 +438,9 @@ function PreviewPanel({ portfolio, parent, currentName, onClose, onLoad }: { por
         </div>
 
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2 px-6 py-3">
-          <Link
+          <SectionLink
             href={CONNECTION_PLAN_HREF}
+            plain="hide"
             onClick={onClose}
             data-testid="portfolio-preview-plan"
             className={cx(
@@ -448,7 +449,7 @@ function PreviewPanel({ portfolio, parent, currentName, onClose, onLoad }: { por
             )}
           >
             {t.connectionPlan}
-          </Link>
+          </SectionLink>
           {onLoad && (
             <Button variant="secondary" data-testid="portfolio-preview-load" onClick={onLoad}>
               {t.loadSample}

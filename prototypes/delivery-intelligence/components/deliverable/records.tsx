@@ -22,7 +22,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { Avatar, Drawer, KeyValue, ReadinessPill, RagPill, SeverityBadge, cx, type KeyValueItem } from '@/components/ui';
@@ -374,9 +374,9 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
 function drawerFooter(r: NonNullable<ReturnType<typeof resolveRef>>, currentId: string): ReactNode {
   if (r.ref.kind === 'deliverable' && r.ref.id !== currentId) {
     return (
-      <Link href={hrefs.deliverable(r.ref.id)} className={cx('inline-flex h-9 items-center rounded-md bg-accent px-3.5 text-[13px] font-medium text-on-accent', FOCUS_RING)}>
+      <SectionLink href={hrefs.deliverable(r.ref.id)} plain="hide" className={cx('inline-flex h-9 items-center rounded-md bg-accent px-3.5 text-[13px] font-medium text-on-accent', FOCUS_RING)}>
         Open deliverable
-      </Link>
+      </SectionLink>
     );
   }
   return null;

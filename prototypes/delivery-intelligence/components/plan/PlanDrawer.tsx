@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, ExternalLink } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { RecordKey } from '@/components/records/RecordPanel';
@@ -36,7 +36,7 @@ function Block({ title, children, aside }: { title: string; children: ReactNode;
   );
 }
 
-export function PlanDrawer({ state, deliverableId, onClose, onSelect }: { state: PlanState; deliverableId: string | null; onClose: () => void; onSelect: (id: string) => void }) {
+export function PlanDrawer({ state, deliverableId, onClose, onSelect, dependencies = true }: { state: PlanState; deliverableId: string | null; onClose: () => void; onSelect: (id: string) => void; dependencies?: boolean }) {
   const info = deliverableId ? state.index.deliverables.get(deliverableId) : undefined;
   return (
     <Drawer
@@ -47,22 +47,23 @@ export function PlanDrawer({ state, deliverableId, onClose, onSelect }: { state:
       title={info?.deliverable.title ?? ''}
       footer={
         info ? (
-          <Link
+          <SectionLink
             href={hrefs.deliverable(info.deliverable.id)}
+            plain="hide"
             className={cx('inline-flex h-9 items-center gap-2 rounded-md border border-transparent bg-accent px-3.5 text-[13px] font-medium text-on-accent shadow-card hover:bg-accent-strong', FOCUS_RING)}
           >
             Open deliverable detail
             <ExternalLink aria-hidden className="size-4" />
-          </Link>
+          </SectionLink>
         ) : null
       }
     >
-      {info ? <DrawerBody state={state} id={info.deliverable.id} onSelect={onSelect} /> : null}
+      {info ? <DrawerBody state={state} id={info.deliverable.id} onSelect={onSelect} dependencies={dependencies} /> : null}
     </Drawer>
   );
 }
 
-function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onSelect: (id: string) => void }) {
+function DrawerBody({ state, id, onSelect, dependencies }: { state: PlanState; id: string; onSelect: (id: string) => void; dependencies: boolean }) {
   const { index, result, clock, data } = state;
   const info = index.deliverables.get(id);
   if (!info) return null;
@@ -87,7 +88,7 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
       ),
       hint: <ProvenanceBadge kind="computed" size="sm" />,
     },
-    {
+    ...(dependencies ? [{
       label: 'With dependency delay',
       value: worstKnock ? (
         <span>
@@ -97,7 +98,7 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
         info.incoming.some(dep => !dep.needBy && isDependencyOpen(dep)) ? 'Timing unknown' : 'No late inputs'
       ),
       hint: <ProvenanceBadge kind="computed" size="sm" />,
-    },
+    }] : []),
     { label: 'Reported forecast', value: d.reportedForecastEnd ? formatDate(d.reportedForecastEnd) : 'Not recorded', hint: <ProvenanceBadge kind="reported" size="sm" /> },
     {
       label: 'Projected end',
@@ -127,7 +128,7 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
           {direction === 'in' ? <ArrowDownToLine aria-hidden className="size-3.5" /> : <ArrowUpFromLine aria-hidden className="size-3.5" />}
           {other && !index.deliverables.has(other.id) ? (
-            <Link className="text-accent hover:underline" href={hrefs.deliverable(other.id)}>{other.ref} · Schedule incomplete</Link>
+            <SectionLink className="text-accent hover:underline" href={hrefs.deliverable(other.id)}>{other.ref} · Schedule incomplete</SectionLink>
           ) : other ? (
             <button type="button" onClick={() => onSelect(other.id)} className={cx('font-mono text-accent hover:underline', FOCUS_RING)}>
               {direction === 'in' ? 'from' : 'to'} {other.ref}
@@ -225,12 +226,16 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
         )}
       </Block>
 
-      <Block title={`Incoming dependencies (${info.incoming.length})`}>
-        {info.incoming.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{info.incoming.map((x) => depRow(x, 'in'))}</ul>}
-      </Block>
-      <Block title={`Outgoing dependencies (${info.outgoing.length})`}>
-        {info.outgoing.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{info.outgoing.map((x) => depRow(x, 'out'))}</ul>}
-      </Block>
+      {dependencies ? (
+        <>
+          <Block title={`Incoming dependencies (${info.incoming.length})`}>
+            {info.incoming.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{info.incoming.map((x) => depRow(x, 'in'))}</ul>}
+          </Block>
+          <Block title={`Outgoing dependencies (${info.outgoing.length})`}>
+            {info.outgoing.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{info.outgoing.map((x) => depRow(x, 'out'))}</ul>}
+          </Block>
+        </>
+      ) : null}
     </div>
   );
 }

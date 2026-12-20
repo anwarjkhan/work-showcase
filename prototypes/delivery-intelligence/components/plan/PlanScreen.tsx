@@ -2,10 +2,12 @@
 
 import { CalendarCheck2, CalendarClock, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleDot, Landmark, Link2Off, TrendingUp, Diamond } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { hrefs } from '@/lib/config/routes';
 import { RecordPanelProvider } from '@/components/records/RecordPanel';
+import { SectionGate, SectionPart } from '@/components/sections/SectionGate';
 import { ScopeBanner } from '@/components/shell/ScopeBanner';
+import { useSection } from '@/lib/sections/hooks';
 import { useScope } from '@/lib/store';
 import { ProvenanceBadge, ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
@@ -40,9 +42,22 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const ZOOM_LABEL: Record<PlanZoom, string> = { year: 'Year', quarter: 'Quarter', month: 'Month', sprint: 'Sprint' };
 
 export function PlanScreen() {
+  return (
+    <SectionGate id="plan">
+      <PlanBody />
+    </SectionGate>
+  );
+}
+
+function PlanBody() {
   // Forecasts and knock-on use the whole book (a late input from another portfolio still counts); rows follow the scope.
+  // Each part (totals, timeline, dependencies) narrows to the portfolios it includes.
   const state = usePlanIndex();
-  const scope = useScope();
+  const totals = useScope('plan.totals');
+  const timeline = useScope('plan.timeline');
+  const dependencies = useScope('plan.dependencies');
+  const totalsShown = useSection('plan.totals').visible;
+  const dependenciesShown = useSection('plan.dependencies').visible;
   const { index, clock, data, result } = state;
   const sprints = data.sprints;
 
@@ -58,13 +73,19 @@ export function PlanScreen() {
   const sprint = zoom === 'sprint' ? (sprints.find((s) => s.start === window.start) ?? null) : null;
 
   const disagrees = useCallback((id: string) => result.deliverableRag[id]?.disagrees ?? false, [result]);
-  const visible = useMemo(() => {
-    const all = filterDeliverables(index, filters, disagrees);
-    return new Set([...all].filter((id) => scope.deliverableIds.has(id)));
-  }, [index, filters, disagrees, scope.deliverableIds]);
+  const visibleIn = (ids: ReadonlySet<string>) => new Set([...filterDeliverables(index, filters, disagrees)].filter((id) => ids.has(id)));
+  const visible = useMemo(() => visibleIn(timeline.deliverableIds), [index, filters, disagrees, timeline.deliverableIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visibleTotals = useMemo(() => visibleIn(totals.deliverableIds), [index, filters, disagrees, totals.deliverableIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visibleDeps = useMemo(() => visibleIn(dependencies.deliverableIds), [index, filters, disagrees, dependencies.deliverableIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => buildRows(index, { expanded, visibleDeliverables: visible, zoom, sprintId: sprint?.id ?? null }), [index, expanded, visible, zoom, sprint]);
-  const summary = useMemo(() => windowSummary(index, window, visible, clock), [index, window, visible, clock]);
-  const knockOns = useMemo(() => windowKnockOns(index, summary, window), [index, summary, window]);
+  const summary = useMemo(() => windowSummary(index, window, visibleTotals, clock), [index, window, visibleTotals, clock]);
+  const depsSummary = useMemo(() => windowSummary(index, window, visibleDeps, clock), [index, window, visibleDeps, clock]);
+  const knockOns = useMemo(() => windowKnockOns(index, depsSummary, window), [index, depsSummary, window]);
+  const programmes = useMemo(() => {
+    const inScope = new Set(timeline.deliverableIds);
+    const has = (p: string) => [...index.deliverables, ...index.unplotted].some(([id, info]) => inScope.has(id) && info.programmeIds.includes(p));
+    return index.programmes.filter((p) => has(p.id));
+  }, [index, timeline.deliverableIds]);
 
   const changeZoom = (z: string) => {
     setAnchor(zoomAnchor(window, clock.today));
@@ -98,11 +119,13 @@ export function PlanScreen() {
 
   const unplotted = useMemo(() => {
     const ids = filterDeliverables(index, filters, disagrees, true);
-    return data.deliverables.filter(d => scope.deliverableIds.has(d.id) && ids.has(d.id));
-  }, [index, filters, disagrees, scope.deliverableIds, data.deliverables]);
-  const insight = !visible.size && unplotted.length
-    ? { headline: 'No complete schedules to plot', detail: 'The timeline needs a planned start and end in date order. See the records below.' }
-    : buildInsight(summary, knockOns.length, noun, title);
+    return data.deliverables.filter(d => timeline.deliverableIds.has(d.id) && ids.has(d.id));
+  }, [index, filters, disagrees, timeline.deliverableIds, data.deliverables]);
+  const insight = !totalsShown
+    ? { headline: title, detail: '' }
+    : !visible.size && unplotted.length
+      ? { headline: 'No complete schedules to plot', detail: 'The timeline needs a planned start and end in date order. See the records below.' }
+      : buildInsight(summary, knockOns.length, noun, title);
 
   return (
     <RecordPanelProvider>
@@ -118,7 +141,7 @@ export function PlanScreen() {
             <h2 id="plan-heading" className="font-display text-[22px] leading-tight font-semibold text-title">
               {insight.headline}
             </h2>
-            <p className="text-[13.5px] leading-relaxed text-fg-muted">{insight.detail}</p>
+            {insight.detail ? <p className="text-[13.5px] leading-relaxed text-fg-muted">{insight.detail}</p> : null}
           </div>
           <div className="flex items-center gap-2">
             <AddToSlides kind="portfolio-quarter" scope={{ kind: 'portfolio' }} />
@@ -126,6 +149,7 @@ export function PlanScreen() {
           </div>
         </div>
 
+        <SectionPart id="plan.totals">
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4" data-testid="plan-summary">
           <StatTile
             label={`Due this ${noun}`}
@@ -149,16 +173,20 @@ export function PlanScreen() {
             icon={<Landmark />}
             caption={summary.regulatoryAtRisk.length ? regulatoryCaption(state, summary.regulatoryAtRisk) : `None due this ${noun} is at risk`}
           />
-          <StatTile
-            data-testid="plan-late-tile"
-            label="Late dependencies"
-            value={summary.lateDependencies.length + summary.undatedLateDependencies.length}
-            icon={<Link2Off />}
-            caption={lateDependencyCaption(summary, noun)}
-          />
+          {dependenciesShown ? (
+            <StatTile
+              data-testid="plan-late-tile"
+              label="Late dependencies"
+              value={depsSummary.lateDependencies.length + depsSummary.undatedLateDependencies.length}
+              icon={<Link2Off />}
+              caption={lateDependencyCaption(depsSummary, noun)}
+            />
+          ) : null}
         </div>
+        </SectionPart>
 
-        {knockOns.length > 0 ? (
+        {dependenciesShown && knockOns.length > 0 ? (
+          <SectionPart id="plan.dependencies">
           <div className="di-card flex flex-col gap-0 overflow-hidden p-0" data-testid="plan-knock-ons">
             <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
               <h3 className="text-[13px] font-semibold text-title">Knock-on effect on this {noun}&rsquo;s commitments</h3>
@@ -211,10 +239,12 @@ export function PlanScreen() {
               })}
             </ul>
           </div>
+          </SectionPart>
         ) : null}
       </section>
 
       {/* Timeline */}
+      <SectionPart id="plan.timeline">
       <section data-testid="plan-timeline" aria-label="Plan timeline" className="di-card flex flex-col overflow-hidden p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -242,7 +272,7 @@ export function PlanScreen() {
                 className={cx('h-7 rounded-pill border border-line-strong bg-surface px-2.5 text-xs text-fg', FOCUS_RING)}
               >
                 <option value="">All programmes</option>
-                {index.programmes.map((p) => (
+                {programmes.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
                   </option>
@@ -272,7 +302,7 @@ export function PlanScreen() {
             <ul className="mt-2 divide-y divide-line">
               {unplotted.map(d => (
                 <li key={d.id} className="flex flex-wrap justify-between gap-2 py-2">
-                  <Link href={hrefs.deliverable(d.id)} className="text-accent hover:underline">{d.ref} · {d.title}</Link>
+                  <SectionLink href={hrefs.deliverable(d.id)} className="text-accent hover:underline">{d.ref} · {d.title}</SectionLink>
                   <span className="text-fg-muted">Start · {d.plannedStart ? formatDate(d.plannedStart) : 'Not recorded'} · End · {d.plannedEnd ? formatDate(d.plannedEnd) : 'Not recorded'}</span>
                 </li>
               ))}
@@ -294,10 +324,11 @@ export function PlanScreen() {
             ariaLabel={`Plan timeline, ${title}. Use the arrow keys on a row name to move and expand; Tab to reach the bars.`}
           />
         )}
-        <Legend />
+        <Legend dependencies={dependenciesShown} />
       </section>
+      </SectionPart>
 
-      <PlanDrawer state={state} deliverableId={selectedId} onClose={() => setSelectedId(null)} onSelect={reveal} />
+      <PlanDrawer state={state} deliverableId={selectedId} onClose={() => setSelectedId(null)} onSelect={reveal} dependencies={dependenciesShown} />
     </div>
     </RecordPanelProvider>
   );
@@ -336,7 +367,7 @@ function buildInsight(s: ReturnType<typeof windowSummary>, knockOnCount: number,
   return { headline, detail: detail.charAt(0).toUpperCase() + detail.slice(1) };
 }
 
-function Legend() {
+function Legend({ dependencies }: { dependencies: boolean }) {
   const item = (swatch: ReactNode, label: string) => (
     <span className="inline-flex items-center gap-1.5">
       {swatch}
@@ -353,7 +384,7 @@ function Legend() {
       )}
       {item(<span className="inline-block h-2.5 w-8 rounded-xs border border-dashed border-accent bg-accent-soft" />, planText.standalone)}
       {item(<span className="inline-block h-2.5 w-6 rounded-r-xs border border-status-red" style={{ backgroundImage: 'repeating-linear-gradient(135deg, var(--di-status-red) 0 2px, transparent 2px 6px)' }} />, planText.forecastSlip)}
-      {item(<span className="inline-block h-2.5 w-8 rounded-xs border-[1.5px] border-dashed border-status-amber" />, `${planText.knockOn} (shifted)`)}
+      {dependencies ? item(<span className="inline-block h-2.5 w-8 rounded-xs border-[1.5px] border-dashed border-status-amber" />, `${planText.knockOn} (shifted)`) : null}
       {item(<Diamond aria-hidden className="size-3 fill-current text-fg-muted" />, 'Milestone')}
       {item(
         <span className="inline-flex items-center gap-0.5">
@@ -362,7 +393,7 @@ function Legend() {
         </span>,
         `${planText.regulatory} milestone`,
       )}
-      {item(<span className="inline-block h-0 w-6 border-t-[1.75px] border-dashed border-status-red" />, 'Late dependency')}
+      {dependencies ? item(<span className="inline-block h-0 w-6 border-t-[1.75px] border-dashed border-status-red" />, 'Late dependency') : null}
       {item(<span className="inline-block h-3.5 w-0.5 rounded-pill bg-title" />, 'Forecast end (on or before plan)')}
       {item(<span className="inline-block h-3 w-0.5 bg-accent" />, planText.today)}
       <span className="di-demo-label ml-auto inline-flex items-center gap-1.5">
