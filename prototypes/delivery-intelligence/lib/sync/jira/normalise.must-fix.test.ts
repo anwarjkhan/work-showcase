@@ -234,6 +234,15 @@ describe('M8 one odd issue never stops the run', () => {
     expect(errorTriples(out)).toEqual(['unreadable|DEMO-90|issue']);
     expect(JSON.stringify(out.errors)).not.toContain('unforeseen');
   });
+  it('M8 a deliverable that fails after its moves were read leaves none of its rows', () => {
+    const input = inputFor([...TD, edit(fixtureIssue('DEMO-8'), { status: DESIGN })], { changelogs: changelogsOf({ '20008': fixtureHistories('70201') }) });
+    expect(normaliseJira(input).rows.pdlcMove, 'the move is there without the failure').toHaveLength(1);
+    const bad = input.issues.find((i) => i.key === 'DEMO-8')!;
+    Object.defineProperty(bad.fields, input.fieldMap.governanceMode!, { enumerable: false, get: () => { throw new Error('unforeseen'); } });
+    const { person: _people, workItem: _items, ...rows } = normaliseJira(input).rows;
+    expect(JSON.stringify(rows)).toContain('jira-20003');
+    expect(JSON.stringify(rows)).not.toContain('jira-20008');
+  });
   it('M8 history entries with no author, no items or an item with no text are read', () => {
     const entry = move('92001', '2026-02-11T09:00:00.000+0000', ACCT.ada, 'Ideation & Requirements', DESIGN);
     const back = move('92002', '2026-02-12T09:00:00.000+0000', ACCT.ada, DESIGN, 'Ideation & Requirements', 'x');
@@ -254,6 +263,10 @@ describe('M8 one odd issue never stops the run', () => {
     const entry = fixtureHistories('70201')[0]!;
     const out = normaliseJira(inputFor([...TOP, edit(fixtureIssue('DEMO-8'), { status: DESIGN })], { changelogs: changelogsOf({ '20008': [entry, structuredClone(entry)] }) }));
     expect(values(out.rows.pdlcMove, 'id')).toEqual(['jira-move-70201']);
+    // A decision has no such step to fall back on: the database would refuse the second one.
+    const decided = move('95101', '2026-02-11T09:00:00.000+0000', ACCT.fay, 'Pending', 'Approved');
+    const review = normaliseJira(inputFor([...TD, edit(fixtureIssue('DEMO-60'), { status: 'Approved' })], { changelogs: changelogsOf({ '20060': [decided, structuredClone(decided)] }) }));
+    expect(values(review.rows.pdlcReviewDecision, 'id')).toEqual(['jira-decision-95101']);
   });
   it('M8 a value is cut by whole characters, never through an emoji', () => {
     const value = 'x'.repeat(199) + '🚀🚀';

@@ -53,7 +53,7 @@ export function lifecycle(c: Context, i: JiraIssue) {
     agentRunIds: [],
   }));
   const last = moves.at(-1);
-  if (last && current && last.toId !== i.fields.status.id && last.to !== current)
+  if (last && current && last.to !== current)
     c.finding(
       'DQ9',
       [i.key],

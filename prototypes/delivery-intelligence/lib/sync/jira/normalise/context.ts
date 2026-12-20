@@ -13,9 +13,9 @@ export const idOf = (i: JiraIssue) => 'jira-' + i.id;
 export const entity = (i: JiraIssue) => ({ id: idOf(i), jiraId: Number(i.id), position: 0, source: 'jira' as const });
 export const iso = (s: string) => new Date(s).toISOString();
 export const day = (s: string) => iso(s).slice(0, 10);
-/** What a changelog item says in words. Without the property, `toString` would be the function every object has. */
+/** What a changelog item says in words. Without the property, `toString` is the function every object has, so only text counts. */
 export const words = (item: JiraChangelogItem | undefined, side: 'fromString' | 'toString' = 'toString') => {
-  const value: unknown = item && Object.hasOwn(item, side) ? item[side] : null;
+  const value: unknown = item?.[side];
   return typeof value === 'string' ? value : null;
 };
 export const NO_SUMMARY = '(no summary recorded in Jira)';

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { normaliseJira } from './normalise';
 import { errorTriples, expectRow, findingPairs, rowWhere, values } from './normalise/test-assert';
-import { ACCT, changelogsOf, edit, fixtureHistories, fixtureIssue, inputFor, linked, move, option, statusOf } from './normalise/test-input';
+import { ACCT, changelogsOf, edit, fixtureHistories, fixtureIssue, inputFor, inwardLink, linked, move, option, statusOf, withLinks } from './normalise/test-input';
 import type { JiraIssue } from './types';
 
 const TOP = ['DEMO-1', 'DEMO-2'];
@@ -44,6 +44,41 @@ describe('context.ts', () => {
     expect(values(out.rows.pdlcMove, 'id')).toEqual(['jira-move-70201']);
     expect(errorTriples(out)).toEqual(['invalid-date|DEMO-8|changelog.created']);
     expect(out.errors[0]?.value).toBe('yesterday');
+  });
+});
+
+describe('links and keys', () => {
+  it('an issue whose links are missing is read without them', () => {
+    const input = inputFor([...TD, 'DEMO-82']);
+    for (const i of input.issues) if (i.key === 'DEMO-82') Object.assign(i.fields, { issuelinks: null, parent: { id: '20003', key: 'DEMO-3' } });
+    const out = normaliseJira(input);
+    expectRow(rowWhere(out.rows.evidence, 'id', 'jira-20082', 'evidence'), { deliverableId: 'jira-20003', workItemKey: null }, 'evidence');
+    expect(errorTriples(out)).toEqual([]);
+  });
+  it('a dependency end is the first deliverable, also when another type comes before it', () => {
+    const dependency = fixtureIssue('DEMO-100');
+    dependency.fields.issuelinks.push(inwardLink('Provides', '59401', fixtureIssue('DEMO-2')));
+    const td4 = edit(fixtureIssue('DEMO-4'), { status: DESIGN, fields: { resolutiondate: null } });
+    const out = normaliseJira(withLinks([...TD, td4, dependency]));
+    expectRow(rowWhere(out.rows.dependency, 'id', 'jira-20100', 'dependency'), { fromDeliverableId: 'jira-20003', toDeliverableId: 'jira-20004' }, 'dependency');
+    expect(errorTriples(out)).toEqual(['unused-link|DEMO-100|Provides']);
+  });
+  it('a link to an Outcome that was left out is reported at the Outcome only (C21)', () => {
+    const outcome = edit(fixtureIssue('DEMO-40'), { parent: null });
+    const evidence = edit(linked(fixtureIssue('DEMO-82'), 'Evidences', outcome), { parent: fixtureIssue('DEMO-3') });
+    const out = normaliseJira(withLinks([...TD, outcome, evidence]));
+    expect(out.rows.outcome).toEqual([]);
+    expectRow(rowWhere(out.rows.evidence, 'id', 'jira-20082', 'evidence'), { outcomeId: null }, 'evidence');
+    expect(errorTriples(out)).toEqual(['unresolved-deliverable|DEMO-40|deliverableId']);
+  });
+  it('a typed key that now belongs to a story is not read as the old key of an Outcome', () => {
+    const author = fixtureHistories('70001')[0]!.author;
+    const item = { field: 'Key', fieldtype: 'jira', from: null, fromString: 'DEMO-10', to: null, toString: 'DEMO-40' };
+    const changelogs = new Map([['20040', [{ id: '74009', created: '2026-03-01T09:00:00.000+0000', author, items: [item] }]]]);
+    const typed = edit(fixtureIssue('DEMO-20'), { fields: { outcomeId: 'DEMO-10' } });
+    const out = normaliseJira(inputFor([...TD, 'DEMO-10', 'DEMO-40', typed], { changelogs }));
+    expectRow(rowWhere(out.rows.workItem, 'key', 'DEMO-20', 'story'), { outcomeId: 'DEMO-10' }, 'story');
+    expect(errorTriples(out)).toEqual(['unresolved-reference|DEMO-20|outcomeId']);
   });
 });
 
