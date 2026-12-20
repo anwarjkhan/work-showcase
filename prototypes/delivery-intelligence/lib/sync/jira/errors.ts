@@ -11,7 +11,14 @@ export class JiraError extends Error {
 }
 
 /** 401 after the one retry, 403, or a refused sign-in. Never retried. */
-export class JiraAuthError extends JiraError {}
+export class JiraAuthError extends JiraError {
+  /** 401 or 403 when Jira itself refused. Absent when the sign-in failed before Jira was asked. */
+  declare readonly status?: 401 | 403;
+  constructor(message: string, status?: 401 | 403) {
+    super(message);
+    if (status) this.status = status;
+  }
+}
 
 export interface JiraRetryOptions {
   /** How long Jira (or the sign-in service) asked us to wait, in milliseconds. */
