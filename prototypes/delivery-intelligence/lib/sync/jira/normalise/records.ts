@@ -134,7 +134,7 @@ export function records(c: Context, w: ReturnType<typeof work>) {
         break;
       }
       case 'dependency': {
-        const link = (name: string) => f.issuelinks.some((l) => l.type.name === name);
+        const link = (name: string) => (f.issuelinks ?? []).some((l) => l.type.name === name);
         if (!link('Needs') || !link('Provides')) {
           for (const name of ['Provides', 'Needs']) if (!link(name)) c.error(i, 'missing-link', name);
           c.skip('dependency');
