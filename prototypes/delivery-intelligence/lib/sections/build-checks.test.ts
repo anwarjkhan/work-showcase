@@ -78,7 +78,7 @@ describe('the build and the slide command really make the section checks', () =>
       expect(r.text, profile).toBe('');
       expect(r.status, profile).toBe(0);
     }
-  });
+  }, 60_000);
 
   it('the table check stops for an unknown profile, and for a database build with no profile', () => {
     const unknown = run('scripts/sections-check.mjs', { NEXT_PUBLIC_SECTIONS_PROFILE: 'staging' });

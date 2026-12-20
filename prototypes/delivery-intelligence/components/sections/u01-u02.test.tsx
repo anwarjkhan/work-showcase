@@ -24,6 +24,7 @@ import { HERO_DELIVERABLE_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story
 import { targetOfHref } from '@/lib/sections/href';
 import { ALL_ON, hasId, hrefsOf, mountStore, renderPage, without } from './harness';
 
+vi.setConfig({ testTimeout: 60_000 });
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => '/',

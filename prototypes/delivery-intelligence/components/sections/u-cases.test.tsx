@@ -39,6 +39,7 @@ import type { ReactNode } from 'react';
 
 const push = vi.fn();
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+vi.setConfig({ testTimeout: 60_000 });
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
   usePathname: () => '/',

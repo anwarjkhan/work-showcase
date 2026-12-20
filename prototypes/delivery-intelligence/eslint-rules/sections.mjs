@@ -37,4 +37,5 @@ const rule = {
   },
 };
 
-export default { rules: { 'no-raw-navigation': rule } };
+const plugin = { rules: { 'no-raw-navigation': rule } };
+export default plugin;
