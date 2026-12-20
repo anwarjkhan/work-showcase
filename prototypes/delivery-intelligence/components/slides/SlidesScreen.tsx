@@ -136,8 +136,8 @@ export function SlidesScreen() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="slides-screen">
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        <Section title="What to build" description="Slides are built from the same data and results the screens show, as editable PowerPoint.">
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]" data-testid="slides-builder">
+        <Section data-testid="slides-section-build" title="What to build" description="Slides are built from the same data and results the screens show, as editable PowerPoint.">
           <div className="flex min-w-0 flex-col gap-4">
             <div role="group" aria-label="Build from" className="flex flex-wrap items-center gap-1.5">
               {modeChips.map((m) => (
@@ -155,7 +155,7 @@ export function SlidesScreen() {
             ) : null}
 
             {choice.mode === 'basket' ? (
-              <Card padding="sm" level={3} title="Slides in your basket" description="Collected with the slides button on each screen. Order here is the order in the file.">
+              <Card data-testid="slides-basket-card" padding="sm" level={3} title="Slides in your basket" description="Collected with the slides button on each screen. Order here is the order in the file.">
                 {basket.items.length === 0 ? (
                   <p className="text-[13px] text-fg-muted">The basket is empty. Add slides from the screens, or choose a pack.</p>
                 ) : (
@@ -234,7 +234,7 @@ export function SlidesScreen() {
           </div>
         </Section>
 
-        <Section
+        <Section data-testid="slides-section-preview"
           title="Preview"
           description={deck ? `${deck.slides.length} ${deck.slides.length === 1 ? 'slide' : 'slides'} · ${deck.fileName}` : undefined}
           actions={

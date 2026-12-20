@@ -71,7 +71,7 @@ export function RolesScreen() {
   return (
     <div className="flex flex-col gap-8" data-testid="roles-screen" data-role={role} data-person={validPerson ?? ''}>
       <ScopeBanner />
-      <Section
+      <Section data-testid="roles-section-person"
         title="The Core Four, role by role"
         actions={<AddToSlides kind="role-queue" scope={{ kind: 'portfolio' }} label="the Core Four queues" />}
         description={`Every deliverable names a ${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}. Pick a role to see what waits on it across ${total} deliverables.`}
@@ -109,7 +109,7 @@ export function RolesScreen() {
         </div>
       </Section>
 
-      <Section
+      <Section data-testid="roles-section-waiting"
         title="Waiting on you"
         description={`Reviews where ${validPerson && personRow ? personRow.name : `a ${terms.coreRoles[role]}`} is the next to decide. Open the workflow with the persona already switched.`}
       >
@@ -124,7 +124,7 @@ export function RolesScreen() {
         )}
       </Section>
 
-      <Section title="Coming up" description={`This role's reviews in the current stage that are not next yet: they wait on an earlier confirmation in the same stage.`}>
+      <Section data-testid="roles-section-coming" title="Coming up" description={`This role's reviews in the current stage that are not next yet: they wait on an earlier confirmation in the same stage.`}>
         {view.comingUp.length === 0 ? (
           <EmptyState variant="inline" title="Nothing queued behind another review" description="No review of this role is waiting on an earlier confirmation." />
         ) : (
@@ -136,7 +136,7 @@ export function RolesScreen() {
         )}
       </Section>
 
-      <Section title="Seat gaps" description={`Deliverables where the ${terms.coreRoles[role]} seat is not named or held twice, and findings about work that started before the ${terms.coreTeam.name} was complete (rule R16).`}>
+      <Section data-testid="roles-seat-gaps" title="Seat gaps" description={`Deliverables where the ${terms.coreRoles[role]} seat is not named or held twice, and findings about work that started before the ${terms.coreTeam.name} was complete (rule R16).`}>
         {view.gaps.length === 0 ? (
           <EmptyState variant="inline" title="No seat gaps for this role" description={`Every deliverable has a distinct ${terms.coreRoles[role]} named${validPerson ? ' for this person' : ''}.`} />
         ) : (
@@ -148,7 +148,7 @@ export function RolesScreen() {
         )}
       </Section>
 
-      <DemoNote as="p" className="text-xs text-fg-subtle">
+      <DemoNote as="p" className="text-xs text-fg-subtle" data-testid="roles-note">
         The Core Four, their seats and the reviews are sample data held in this prototype. The lists are computed from it on the demo clock and update as reviews are decided.
       </DemoNote>
     </div>

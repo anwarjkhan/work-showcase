@@ -264,7 +264,7 @@ export function GlobalOverview({ model, onSelectHub, onShowHero, focusLabel }: {
   const attention = model.hubs.filter((h) => h.attention).sort((a, b) => b.lateDependencyIds.length - a.lateDependencyIds.length || b.disagreementIds.length - a.disagreementIds.length);
   const late = model.dependencies.filter((d) => d.crossHub && (d.tone === 'late' || d.tone === 'at-risk')).sort((a, b) => Number(b.tone === 'late') - Number(a.tone === 'late') || b.lateDays - a.lateDays);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" data-testid="global-overview">
       <header>
         <div className="di-eyebrow mb-1 flex items-center gap-1.5">
           <Globe2 aria-hidden className="size-3" /> Where to look

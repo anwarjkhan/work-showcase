@@ -178,7 +178,8 @@ function deliverableStatus(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
   if (raid.length === 0) risks.push(kit.sentence(`No RAID items are open for ${d.ref}.`, [dRef]));
   else {
     const bySev = (['critical', 'high', 'medium', 'low'] as const).map((s) => [s, raid.filter((r) => r.severity === s).length] as const).filter(([, n]) => n > 0);
-    risks.push(kit.sentence(`${plural(raid.length, 'RAID item')} ${raid.length === 1 ? 'is' : 'are'} open: ${listPhrases(bySev.map(([s, n]) => `${n} ${lowerFirst(terms.severity[s])}`))}.`, raid.map((r) => ref.raid(r.id))));
+    const unrated = raid.filter((r) => !r.severity).length;
+    risks.push(kit.sentence(`${plural(raid.length, 'RAID item')} ${raid.length === 1 ? 'is' : 'are'} open: ${listPhrases([...bySev.map(([s, n]) => `${n} ${lowerFirst(terms.severity[s])}`), ...(unrated ? [`${unrated} not rated`] : [])])}.`, raid.map((r) => ref.raid(r.id))));
     for (const r of raid.slice(0, 4)) {
       const problems = raidProblems(kit, r).filter((x) => !x.startsWith('is stale'));
       risks.push(kit.sentence(raidSentence(kit, r) + (problems.length > 0 ? ` It ${listPhrases(problems)}.` : ''), [ref.raid(r.id), ...(r.ownerId ? [ref.person(r.ownerId)] : [])]));
@@ -338,8 +339,9 @@ function groupStatus(kit: AgentKit): AgentRunOutput {
 
   // --- Risks
   const serious = raid.filter((r) => r.severity === 'critical' || r.severity === 'high');
+  const unrated = raid.filter((r) => !r.severity).length;
   const riskSentences: DraftSentence[] = [
-    kit.sentence(`${plural(raid.length, 'RAID item')} ${raid.length === 1 ? 'is' : 'are'} open, ${serious.length} of them high or critical.`, raid.map((r) => ref.raid(r.id)), anchor),
+    kit.sentence(`${plural(raid.length, 'RAID item')} ${raid.length === 1 ? 'is' : 'are'} open, ${serious.length} of them high or critical${unrated ? ` and ${unrated} not rated` : ''}.`, raid.map((r) => ref.raid(r.id)), anchor),
     ...serious.slice(0, 4).map((r) => kit.sentence(`${kit.deliverable(r.deliverableId)?.ref ?? ''} ${raidSentence(kit, r)}`, [ref.raid(r.id), ref.deliverable(r.deliverableId)])),
   ];
   kit.section('Risks and issues', riskSentences);

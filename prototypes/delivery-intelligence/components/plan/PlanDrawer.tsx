@@ -26,7 +26,7 @@ const DEP_TONE: Record<DependencyStatus, 'red' | 'amber' | 'green' | 'neutral'> 
 
 function Block({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2.5">
+    <section data-testid={`plan-drawer-block-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-3">
         <h3 className="di-eyebrow">{title}</h3>
         {aside}

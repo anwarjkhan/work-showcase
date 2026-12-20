@@ -47,6 +47,9 @@ it('keeps expected counts, manual cases, errors and findings tied to the normali
     'Risk, Control & Compliance Reviews',
   ]);
   expect(plan.links).toHaveLength(10);
+  // The evidence evidences the story, not the other way round. Nothing in the normaliser would notice.
+  expect(plan.links).toContainEqual({ type: 'Evidences', inward: 'DEMO-80', outward: 'DEMO-20' });
+  expect(plan.links).toContainEqual({ type: 'Provides', inward: 'DEMO-3', outward: 'DEMO-100' });
 });
 it('previews every operation offline without environment or credentials', async () => {
   const transport = vi.fn<typeof fetch>();
@@ -222,6 +225,30 @@ it('edits and moves the right issues, leaves out unmapped people, and skips the 
   expect(asked).toHaveLength(plan.moves.filter((m) => m.key !== first).length + 1);
   expect(lines.some((l) => l.startsWith('Manual transition required for ' + real.get(first)))).toBe(true);
 });
+it('moves nothing when two transitions lead to one status, because it cannot tell which is meant', async () => {
+  const moved: string[] = [];
+  let made = 0;
+  const { transport } = site(({ method, path }) => {
+    if (path === '/issue') return Response.json({ key: 'TEST-' + ++made });
+    if (method !== 'GET') {
+      if (path.endsWith('/transitions')) moved.push(path);
+      return new Response(null, { status: 204 });
+    }
+    const names = [...new Set(sandboxPlan().moves.map((m) => m.to))];
+    return Response.json({ transitions: [...names, ...names].map((name, i) => ({ id: String(i + 1), to: { name } })) });
+  });
+  const result = await seedSandbox({ ...options, transport, log: () => undefined });
+  expect(moved).toEqual([]);
+  expect(result.blocked.size).toBe(new Set(sandboxPlan().moves.map((m) => m.key)).size);
+});
+it('never shows the sign-in when Jira refuses or does not answer', async () => {
+  for (const answer of [() => new Response('no', { status: 403 }), () => Promise.reject(new Error('Basic x'))]) {
+    const { transport } = site(answer);
+    const error = await seedSandbox({ ...options, transport, log: () => undefined }).then(() => '', (e: Error) => e.message);
+    expect(error).toContain('Sandbox POST /issue');
+    expect(error).not.toMatch(/Basic|Bearer/);
+  }
+});
 it('creates every issue in the plan before anything refers to it', () => {
   const { create, edits, links, moves, manualCases: cases } = sandboxPlan();
   const made = new Set<string>();
@@ -280,7 +307,7 @@ it('the importer reports a database failure without rows, SQL or its connection 
     env: { ...process.env, DATABASE_URL: 'postgres://u:secret-sentinel@127.0.0.1:1/none' },
   });
   expect(run.status).toBe(1);
-  expect(run.stderr.trim()).toBe('Portfolio import failed unexpectedly. Check database connectivity and the import run log.');
+  expect(run.stderr.trim()).toBe('Portfolio import failed unexpectedly. Check database connectivity and the sync run log.');
   const bad = spawnSync(process.execPath, ['scripts/portfolio-import.mjs', '--token', 'secret-sentinel'], { encoding: 'utf8' });
   expect(bad.status).toBe(1);
   expect(bad.stderr).not.toContain('secret-sentinel');

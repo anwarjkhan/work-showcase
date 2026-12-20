@@ -12,6 +12,7 @@
  * FORECAST_MAX_CREDIBLE_SLIP_DAYS is low confidence: the planned end is shown,
  * `atRisk` is set and the explanation says throughput is too low for a reliable
  * date. So no forecast ever shows a multi-year slip.
+ * An open item with no points leaves the remaining work unmeasured, so that too falls back to the planned end.
  * When everything is closed, the forecast is the date the last item was resolved.
  */
 import type { DemoClock, IsoDate, WorkItem } from '@/lib/types';
@@ -59,6 +60,7 @@ export function forecastEnd(items: readonly WorkItem[], plannedEnd: IsoDate, clo
   const lookbackStart = toMs(addDaysTo(clock.today, -FORECAST_LOOKBACK_DAYS));
   const todayEnd = toMs(addDaysTo(clock.today, 1));
   let remaining = 0;
+  let openUnestimated = 0;
   let total = 0;
   let recent = 0;
   let recentItems = 0;
@@ -69,6 +71,7 @@ export function forecastEnd(items: readonly WorkItem[], plannedEnd: IsoDate, clo
     const points = item.points !== null && item.points > 0 ? item.points : 0;
     total += points;
     if (!isClosed(item)) {
+      if (points === 0) openUnestimated++;
       remaining += points;
       continue;
     }
@@ -94,6 +97,11 @@ export function forecastEnd(items: readonly WorkItem[], plannedEnd: IsoDate, clo
   const showingPlanned = `showing the planned end (${date(plannedEnd)})`;
 
   if (total === 0) return fallback(`No estimated work is linked, so the forecast shows the planned end (${date(plannedEnd)}).`);
+  if (openUnestimated > 0) {
+    return fallback(
+      `${plural(openUnestimated, 'open item')} ${openUnestimated === 1 ? 'has' : 'have'} no story points, so the forecast shows the planned end (${date(plannedEnd)}).`,
+    );
+  }
   if (remaining === 0) {
     if (!lastResolved) return fallback(`All estimated work is closed but the resolution date is not recorded, so the forecast is ${showingPlanned}.`);
     const end = toDate(lastResolved);

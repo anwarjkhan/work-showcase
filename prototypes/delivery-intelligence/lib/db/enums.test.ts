@@ -33,7 +33,7 @@ describe.skipIf(!url)('database enums', () => {
     await lock.query('select pg_advisory_lock(727201)');
     handle = createDb(url);
     await migrate(handle.db, { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });
-  }, 60_000);
+  }, 240_000);
 
   afterAll(async () => {
     await handle?.close();

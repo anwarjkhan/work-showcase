@@ -2,7 +2,7 @@
 //
 //   npm run db:up && npm run e2e:db [-- playwright args]
 //
-// Sets DATA_SOURCE=db and APP_CLOCK=demo (so every screen renders as in the
+// Sets DATA_SOURCE=db, NEXT_PUBLIC_SECTIONS_PROFILE=sample and APP_CLOCK=demo (so every screen renders as in the
 // synthetic run), seeds the database with the synthetic book plus its on-request
 // functions (which migrates first), sets SNAPSHOT_ON_REQUEST to those functions, then runs `playwright test --trace off`. Playwright builds
 // the app, and the build takes the snapshot. DATABASE_URL comes from the
@@ -31,7 +31,8 @@ registerTsLoader(rootDir, (message) => {
 const { SYNTHETIC_LOADABLE_FUNCTIONS } = await import('@/lib/data/synthetic');
 const onRequest = SYNTHETIC_LOADABLE_FUNCTIONS.join(',');
 
-const env = { ...process.env, DATA_SOURCE: 'db', APP_CLOCK: 'demo', SNAPSHOT_ON_REQUEST: onRequest };
+// The sample profile shows every section, as the browser suite expects; a db build needs a profile named.
+const env = { ...process.env, DATA_SOURCE: 'db', APP_CLOCK: 'demo', NEXT_PUBLIC_SECTIONS_PROFILE: 'sample', SNAPSHOT_ON_REQUEST: onRequest };
 
 function run(label, args) {
   const result = spawnSync(process.execPath, args, { cwd: rootDir, stdio: 'inherit', env });

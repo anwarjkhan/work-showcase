@@ -2,7 +2,7 @@
  * Schedule rules.
  *   R1  Milestone due within the window with too little linked work closed.
  *   R3  Due date passed and item not closed.
- *   R5  Reported Green while a critical incoming dependency is blocked or late.
+ *   R5  Reported Green, or with no reported status, while a critical incoming dependency is blocked or late.
  *   R6  Dependency committed date falls after the receiver's need-by date.
  */
 import { terms } from '@/lib/config/terminology';
@@ -99,7 +99,7 @@ export const ruleR3: Rule = ({ ctx }) => {
 export const ruleR5: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const d of ctx.data.deliverables) {
-    if (d.reportedRag !== 'green') continue;
+    if (d.reportedRag !== null && d.reportedRag !== 'green') continue;
     for (const dep of ctx.dependenciesInto.get(d.id) ?? []) {
       if (!dep.critical || !isDependencyTroubled(dep, ctx.clock)) continue;
       const provider = ctx.idx.deliverables.get(dep.fromDeliverableId);
@@ -112,7 +112,7 @@ export const ruleR5: Rule = ({ ctx }) => {
           'R5',
           ref.deliverable(d.id),
           d.id,
-          `${d.ref} is reported ${terms.rag.green} in ${portfolioSystem()}, but critical dependency ${quote(dep.title)}` +
+          `${d.ref} ${d.reportedRag === null ? 'has no reported status' : `is reported ${terms.rag.green} in ${portfolioSystem()}`}, but critical dependency ${quote(dep.title)}` +
             `${provider ? ` from ${provider.ref}` : ''}${hub ? ` (${hub.name})` : ''} is ${state} ` +
             `(${dependencyTiming(dep)}${dep.committed ? `, committed for ${date(dep.committed)}` : ', no committed date'}).`,
           [ref.dependency(dep.id), ...(dep.workItemKey ? [ref.item(dep.workItemKey)] : [])],

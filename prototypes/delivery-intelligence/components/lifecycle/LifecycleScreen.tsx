@@ -56,7 +56,7 @@ export function LifecycleScreen() {
   return (
     <div className="flex flex-col gap-8">
       <ScopeBanner />
-      <Section
+      <Section data-testid="lifecycle-model"
         title={terms.app.lifecycleModel}
         description="Agents assist, the Core Four review (the Product Manager decides each gate), evidence is recorded. Work moves forward and back between neighbouring stages; it is iterative, not a waterfall."
         actions={
@@ -131,7 +131,7 @@ export function LifecycleScreen() {
       <CrossCuttingBand />
 
       <DemoNote as="div">
-        <Card
+        <Card data-testid="lifecycle-note"
           padding="sm"
           title={undefined}
           footer={

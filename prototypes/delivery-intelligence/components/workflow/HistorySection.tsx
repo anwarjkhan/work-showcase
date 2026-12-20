@@ -33,7 +33,7 @@ export function HistorySection({ items }: { items: HistoryItem[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, 14);
   return (
-    <Section
+    <Section data-testid="workflow-history-section"
       id="wf-history"
       title="Workflow history"
       description="Agent runs, reviews, evidence, acceptances and stage moves for this deliverable, newest first. Times are on the demo clock."

@@ -63,7 +63,7 @@ Each part has this shape:
 Before you start: map **every** fixture account in `JIRA_SANDBOX_ACCOUNTS`, and leave `JIRA_BOARD_IDS` empty for steps 3 and 4, and sign in as a person. The template's automation reverts an acceptance made by an app account.
 
 1. `npm run jira:sandbox-seed -- --dry-run …`. Read the plan.
-2. `npm run jira:sandbox-seed -- --project <KEY> --confirm-sandbox <cloud-id> --confirm-site <host>`. If it stops part way, look at the project in a browser, then start again with a **new** empty project. Then set the manual cases, except the one marked offline only.
+2. `npm run jira:sandbox-seed -- --project <KEY> --confirm-sandbox <cloud-id> --confirm-site <host>`. If it stops part way, look at the project in a browser, then start again with a **new** empty project. Open one evidence issue in the browser and check that its link reads "evidences", not "is evidenced by": Atlassian's documentation does not say clearly which way round links are made. Then set the manual cases, except the one marked offline only.
 3. `npm run sync:jira:dry`. Check that the summary matches `live`. If a figure differs, first look for a manual case in `manualEffects` that lists it.
 4. `npm run db:up && npm run db:migrate && npm run sync:jira -- --mode backfill --json backfill.json`.
 5. `npm run import:portfolio -- lib/sync/portfolio/fixtures/pts-20261126-1730 --json import.json`.

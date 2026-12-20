@@ -31,6 +31,8 @@ function fake() {
     limited: false,
     fields: structuredClone(fx.fields),
     users: structuredClone(fx.users.response),
+    statuses: structuredClone(fx.statuses),
+    sprints: structuredClone(fx.sprints),
   };
   const client = createJiraClient({
     cloudId,
@@ -41,7 +43,7 @@ function fake() {
       const body = JSON.parse(String(init?.body ?? '{}'));
       if (state.limited) return new Response(null, { status: 429 });
       if (path.endsWith('/field')) return Response.json(state.fields);
-      if (path.endsWith('/status')) return Response.json(fx.statuses);
+      if (path.endsWith('/status')) return Response.json(state.statuses);
       if (path.endsWith('/search/jql')) {
         requests.push(body);
         if (state.issues) return Response.json({ issues: state.issues, isLast: true });
@@ -51,7 +53,7 @@ function fake() {
         const page = fx.changelogs.pages[body.nextPageToken ? 1 : 0]!;
         return Response.json({ ...page, issueChangeLogs: page.issueChangeLogs.filter((row) => body.issueIdsOrKeys.includes(row.issueId)) });
       }
-      if (path.endsWith('/sprint')) return Response.json(fx.sprints);
+      if (path.endsWith('/sprint')) return Response.json(state.sprints);
       if (path.endsWith('/user/bulk')) return Response.json(state.users);
       throw Error('Unexpected endpoint');
     },
@@ -64,7 +66,7 @@ it('fetches the entire book without Postgres, with explicit fields and all fixtu
   const result = await dryRunJira({ ...options, client });
   expect(result.status).toBe('succeeded');
   expect({ counts: result.counts, errors: byCode(result.errors), findings: byCode(result.findings) }).toEqual(expectedBook());
-  expect(state.requests[0]?.jql).toBe('project in (DEMO) ORDER BY updated ASC');
+  expect(state.requests[0]?.jql).toBe('project in ("DEMO") ORDER BY updated ASC');
   expect(state.requests[0]?.fields).toContain('customfield_10100');
   expect(state.requests[0]?.fields).not.toContain('*all');
 });
@@ -202,8 +204,8 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     expect(await db.select().from(t.evidence)).toContainEqual(expect.objectContaining({ workItemKey: 'XYZ-3' }));
     state.issues = [];
     await run(client, 'incremental');
-    const since = new Date(Date.parse(before!.lastUpdated) - 300000).toISOString().slice(0, 16).replace('T', ' ');
-    expect(state.requests.at(-1)?.jql).toContain('updated >= "' + since + '"');
+    const minutes = (Date.parse(RUN_AT) - Date.parse(before!.lastUpdated)) / 60000 + 5;
+    expect(state.requests.at(-1)?.jql).toContain('updated >= "-' + minutes + 'm"');
     expect((await live()).some((i) => i.key === 'XYZ-3')).toBe(true);
   });
   it('preserves PTS assignments through another Jira load and handles email collisions', async () => {
@@ -345,5 +347,601 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     expect(JSON.stringify(runs)).not.toContain('private payload');
     expect(JSON.stringify(runs)).toContain('unexpected error');
     expect(await raw()).toHaveLength(0);
+  });
+
+  // -------------------------------------------------------------------------
+  // Review 2.3: the fixes, and the lines that no test covered
+  // -------------------------------------------------------------------------
+
+  /** Every row of core, raw and the sync tables other than the run record. */
+  async function dump() {
+    const tables = await db.execute<{ s: string; n: string }>(
+      sql`select table_schema s, table_name n from information_schema.tables
+        where table_schema in ('core','raw') or (table_schema='sync' and table_name<>'sync_run') order by 1,2`,
+    );
+    const out: Record<string, unknown> = {};
+    for (const { s, n } of tables.rows) {
+      const found = await db.execute(sql.raw(`select coalesce(jsonb_agg(x order by x::text),'[]') as rows from "${s}"."${n}" x`));
+      out[s + '.' + n] = found.rows[0]!.rows;
+    }
+    return out;
+  }
+  const runWith = (client: ReturnType<typeof fake>['client'], over: Partial<Parameters<typeof runJiraSync>[0]>) =>
+    runJiraSync({ ...options, db, client, mode: 'backfill', ...over });
+  const later = '2026-11-19T08:00:00.000Z';
+  const latest = '2026-11-19T09:00:00.000Z';
+  const story = (n: number, project = 'DEMO') =>
+    edit(fixtureIssue('DEMO-20'), { id: String(40000 + n), key: project + '-' + (2000 + n), parent: null, noLinks: true });
+  const stories = (count: number) => Array.from({ length: count }, (_, i) => story(i));
+  const retype = (issue: JiraIssue, name: string) => {
+    const copy = edit(issue, { fields: { updated: later } });
+    copy.fields.issuetype = { ...copy.fields.issuetype, name };
+    return copy;
+  };
+  const deliverableIssue = (id: number, key: string, ref: string) =>
+    edit(fixtureIssue('DEMO-4'), { id: String(id), key, parent: null, noLinks: true, fields: { deliverableId: ref } });
+  const epicIssue = (id: number, key: string, ref: string) =>
+    edit(fixtureIssue('DEMO-10'), { id: String(id), key, parent: null, noLinks: true, fields: { deliverableId: ref, updated: later } });
+  const cursorOf = async (project: string) => {
+    const [row] = await db.select().from(t.syncCursor).where(eq(t.syncCursor.projectKey, project));
+    return row && new Date(row.lastUpdated).toISOString();
+  };
+  const setCursor = (projectKey: string, lastUpdated: string) =>
+    db.insert(t.syncCursor).values({ projectKey, lastUpdated }).onConflictDoUpdate({ target: t.syncCursor.projectKey, set: { lastUpdated } });
+  const importFirst = () =>
+    importExtract(db, new CsvFolderFeed(fileURLToPath(new URL('../portfolio/fixtures/pts-20261126-1730', import.meta.url))), {
+      now: '2026-12-01T00:00:00Z',
+    });
+
+  describe('M1: live records are not hidden in silence', () => {
+    it('fails when a required status is not on the site, names it, and changes nothing', async () => {
+      const { client, state } = fake();
+      await run(client);
+      const before = await dump();
+      state.statuses = [];
+      const empty = await run(client);
+      expect(empty.status).toBe('failed');
+      expect(empty.errors.every((e) => e.code === 'status-missing')).toBe(true);
+      expect(empty.errors.map((e) => e.message).join()).toContain('Build, Test & Validate');
+      state.statuses = structuredClone(fx.statuses).filter((s) => !['Planned', 'In test'].includes(s.name));
+      const short = await run(client, 'incremental');
+      expect(short.status).toBe('failed');
+      expect(short.errors.map((e) => e.message)).toEqual([expect.stringContaining('In test'), expect.stringContaining('Planned')]);
+      expect(await dump()).toEqual(before);
+    });
+    it('matches status names in any case', async () => {
+      const { client, state } = fake();
+      state.statuses = state.statuses.map((s) => ({ ...s, name: s.name.toUpperCase() }));
+      const result = await run(client);
+      expect(result.status).toBe('succeeded');
+      expect(result.counts).toMatchObject(expectedBook().counts);
+    });
+    it.each(['incremental', 'backfill'] as const)('pauses a renamed issue type in %s mode and writes only the run record', async (mode) => {
+      const { client, state } = fake();
+      const all = stories(20);
+      const renamed = (from: number, to: number) => all.slice(from, to).map((i) => retype(i, 'User Story'));
+      state.issues = all;
+      await run(client);
+      const before = await dump();
+      state.issues = renamed(0, 6);
+      const paused = await run(client, mode);
+      expect(paused.status).toBe('paused');
+      expect(paused.findings.filter((f) => f.code === 'retirements')).toEqual([
+        expect.objectContaining({
+          table: 'workItem',
+          issueIds: [40000, 40001, 40002, 40003, 40004, 40005],
+          issueKeys: all.slice(0, 6).map((i) => i.key),
+        }),
+      ]);
+      expect(await dump()).toEqual(before);
+      const [record] = await db.select().from(t.syncRun).where(eq(t.syncRun.id, paused.runId));
+      expect(record).toMatchObject({ status: 'paused', mode, recordCount: 0 });
+      expect((record!.findings as { code: string }[]).some((f) => f.code === 'retirements')).toBe(true);
+
+      // One more than the list, then as many as the list but not the same ones.
+      for (const issues of [renamed(0, 7), renamed(1, 7), renamed(6, 8)]) {
+        state.issues = issues;
+        expect((await run(client, mode, paused.runId)).status).toBe('paused');
+        expect(await dump()).toEqual(before);
+      }
+      state.issues = renamed(0, 6);
+      const done = await run(client, mode, paused.runId);
+      expect(done.status).toBe('succeeded');
+      expect((await live()).map((w) => w.jiraId).sort()).toEqual(all.slice(6).map((i) => Number(i.id)));
+      expect(await raw()).toHaveLength(20);
+    });
+    it('pauses in reconcile mode too', async () => {
+      const { client, state } = fake();
+      const all = stories(20);
+      state.issues = all;
+      await run(client);
+      // Raw already holds the new type name, as after a run of an older version.
+      for (const issue of all.slice(0, 6))
+        await db
+          .update(t.jiraIssue)
+          .set({ payload: retype(issue, 'User Story') })
+          .where(eq(t.jiraIssue.jiraId, Number(issue.id)));
+      const before = await dump();
+      const paused = await run(client, 'reconcile');
+      expect(paused.status).toBe('paused');
+      expect(await dump()).toEqual(before);
+      expect((await run(client, 'reconcile', paused.runId)).status).toBe('succeeded');
+      expect(await live()).toHaveLength(14);
+    });
+    it('lets five through, and six that are exactly 10%, and pauses above both', async () => {
+      const { client, state } = fake();
+      const all = stories(60);
+      const rename = async (from: number, to: number) => {
+        state.issues = all.slice(from, to).map((i) => retype(i, 'User Story'));
+        return (await run(client, 'incremental')).status;
+      };
+      state.issues = all;
+      await run(client);
+      expect(await rename(0, 6)).toBe('succeeded');
+      expect(await live()).toHaveLength(54);
+      expect(await rename(6, 12)).toBe('paused');
+      expect(await rename(6, 11)).toBe('succeeded');
+      expect(await live()).toHaveLength(49);
+      expect(await rename(11, 16)).toBe('succeeded'); // five is 10.2%, but not more than five
+    });
+    it('lets an ordinary edit through: an Epic that changes type, and one that loses its Deliverable ID', async () => {
+      const { client, state } = fake();
+      await run(client);
+      state.issues = [
+        retype(fixtureIssue('DEMO-12'), 'Outcome'),
+        edit(fixtureIssue('DEMO-11'), { fields: { deliverableId: null, updated: later } }),
+      ];
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      expect((await live()).some((w) => w.key === 'DEMO-12')).toBe(false);
+      expect((await db.select().from(t.deliverableEpic)).map((e) => e.epicKey)).toEqual(['DEMO-10']);
+      expect(result.findings.filter((f) => f.code === 'deliverable-retired')).toEqual([]);
+    });
+    it('names each deliverable retired below the threshold', async () => {
+      const { client, state } = fake();
+      await run(client);
+      state.issues = [edit(fixtureIssue('DEMO-4'), { fields: { deliverableId: null, updated: later } })];
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      expect(result.findings.filter((f) => f.code === 'deliverable-retired')).toEqual([
+        expect.objectContaining({ issueKeys: ['DEMO-4'], issueIds: [20004], message: expect.stringContaining('TD-1002') }),
+      ]);
+      expect((await active()).map((d) => d.ref).sort()).toEqual(['TD-1001', 'TD-1005']);
+    });
+    it('does not report records that went because their deliverable was deleted in Jira', async () => {
+      const { client, state } = fake();
+      await run(client);
+      state.issues = sandboxIssues.filter((i) => i.key !== 'DEMO-3');
+      const result = await run(client, 'reconcile');
+      expect(result.status).toBe('succeeded');
+      expect(await db.select().from(t.acceptanceCriterion).where(isNull(t.acceptanceCriterion.deletedAt))).toEqual([]);
+      expect(result.findings.filter((f) => f.code === 'retirements' || f.code === 'deliverable-retired')).toEqual([]);
+    });
+    it('accepts only the id of a paused run in the same mode', async () => {
+      const { client, state } = fake();
+      state.issues = stories(20);
+      const good = await run(client);
+      const reconciled = await run(client, 'reconcile');
+      expect(reconciled.status).toBe('succeeded');
+      state.issues = stories(20).slice(6);
+      for (const id of [good.runId, reconciled.runId, randomUUID(), 'not-an-id']) {
+        const refused = await run(client, 'reconcile', id);
+        expect(refused.status).toBe('failed');
+        expect(refused.errors[0]?.message).toContain('paused');
+      }
+      const paused = await run(client, 'reconcile');
+      expect(paused.status).toBe('paused');
+      expect((await run(client, 'incremental', paused.runId)).status).toBe('failed');
+      expect(await live()).toHaveLength(20);
+    });
+  });
+
+  describe('M2: reported values belong to the present Deliverable ID', () => {
+    it('clears a status when the new ID has no history, and gives it to the new holder of the old ID', async () => {
+      const { client, state } = fake();
+      await run(client);
+      await importFirst();
+      const history = await db.select().from(t.reportedStatus);
+      const byId = async (id: string) => (await active()).find((d) => d.id === id)!;
+      expect(await byId('jira-20003')).toMatchObject({ ref: 'TD-1001', reportedRag: 'amber', reportedAt: '2026-11-25' });
+      state.issues = [
+        edit(fixtureIssue('DEMO-3'), { fields: { deliverableId: 'TD-9001', ragCommentary: null, forecastEnd: null, updated: later } }),
+      ];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect(await byId('jira-20003')).toMatchObject({
+        ref: 'TD-9001',
+        reportedRag: null,
+        reportedAt: null,
+        reportedCommentary: '',
+        reportedForecastEnd: null,
+      });
+      expect(await byId('jira-20005')).toMatchObject({ ref: 'TD-1001', reportedRag: 'amber', reportedForecastEnd: '2027-04-14' });
+      expect(await db.select().from(t.reportedStatus)).toEqual(history);
+      // Back to the first ID: the stored history applies again.
+      state.issues = [edit(fixtureIssue('DEMO-3'), { fields: { updated: latest } })];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect(await byId('jira-20003')).toMatchObject({ ref: 'TD-1001', reportedRag: 'amber', reportedAt: '2026-11-25' });
+    });
+    it('clears a status when no investment request is linked to the deliverable', async () => {
+      const { client, state } = fake();
+      state.issues = [deliverableIssue(50003, 'DEMO-503', 'TD-7001')];
+      await run(client);
+      await db.insert(t.reportedStatus).values({
+        targetType: 'deliverable',
+        targetRef: 'TD-7001',
+        periodEnd: '2026-11-30',
+        rag: 'green',
+        reportedByEmail: 'a@example.com',
+        reportedAt: '2026-11-24T10:00:00Z',
+        extractId: 'x',
+      });
+      await run(client);
+      expect((await active())[0]).toMatchObject({ investmentRequestId: null, reportedRag: 'green', reportedAt: '2026-11-24' });
+      state.issues = [edit(deliverableIssue(50003, 'DEMO-503', 'TD-7002'), { fields: { updated: later } })];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect((await active())[0]).toMatchObject({ ref: 'TD-7002', reportedRag: null, reportedAt: null });
+    });
+    it('keeps a forecast and commentary that came from Jira when the PTS has no history for the ref', async () => {
+      const { client, state } = fake();
+      state.issues = [edit(fixtureIssue('DEMO-4'), { noLinks: true, fields: { forecastEnd: '2027-05-05', ragCommentary: 'From Jira' } })];
+      await run(client);
+      const expected = { ref: 'TD-1002', reportedRag: null, reportedCommentary: 'From Jira', reportedForecastEnd: '2027-05-05' };
+      await importFirst();
+      expect((await active())[0]).toMatchObject(expected);
+      await run(client);
+      expect((await active())[0]).toMatchObject(expected);
+    });
+    it('does the same for a node whose key changed, and leaves synthetic records alone', async () => {
+      const { client, state } = fake();
+      await db.insert(t.pmNode).values({
+        id: 'demo',
+        source: 'synthetic',
+        ref: 'DEMO-N',
+        title: 'Keep',
+        level: 'project',
+        position: 0,
+        reportedRag: 'red',
+        reportedAt: '2026-01-01',
+      });
+      await run(client);
+      await db.insert(t.reportedStatus).values({
+        targetType: 'initiative',
+        targetRef: 'DEMO-2',
+        periodEnd: '2026-11-30',
+        rag: 'green',
+        reportedByEmail: 'a@example.com',
+        reportedAt: '2026-11-24T10:00:00Z',
+        extractId: 'x',
+      });
+      await run(client);
+      const node = async (id: string) => (await db.select().from(t.pmNode).where(eq(t.pmNode.id, id)))[0];
+      expect(await node('jira-20002')).toMatchObject({ reportedRag: 'green', reportedAt: '2026-11-24' });
+      state.issues = [edit(fixtureIssue('DEMO-2'), { key: 'DEMO-902', fields: { updated: later } })];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect(await node('jira-20002')).toMatchObject({ ref: 'DEMO-902', reportedRag: null, reportedAt: null });
+      expect(await node('demo')).toMatchObject({ reportedRag: 'red', reportedAt: '2026-01-01' });
+    });
+  });
+
+  describe('M3, S6, S7 and S8: the search and the cursor', () => {
+    it('searches each project back to its own cursor, in minutes, with quoted keys', async () => {
+      const { client, state } = fake();
+      state.issues = [];
+      await setCursor('DEMO', '2026-11-20T10:29:30.000Z'); // 90.5 minutes before the run
+      await setCursor('XYZ', '2026-11-19T12:00:00.000Z'); // a day before
+      const result = await runWith(client, { mode: 'incremental', projectKeys: ['DEMO', 'XYZ'] });
+      expect(result.status).toBe('succeeded');
+      expect(state.requests.at(-1)?.jql).toBe(
+        '(project = "DEMO" AND updated >= "-96m") OR (project = "XYZ" AND updated >= "-1445m") ORDER BY updated ASC',
+      );
+    });
+    it('reads only the overlap when the cursor is later than the run, and never a zero or negative number', async () => {
+      const { client, state } = fake();
+      state.issues = [];
+      await setCursor('DEMO', '2026-11-21T00:00:00.000Z');
+      await run(client, 'incremental');
+      expect(state.requests.at(-1)?.jql).toContain('updated >= "-5m"');
+      await setCursor('DEMO', RUN_AT);
+      await runWith(client, { mode: 'incremental', config: { ...JIRA_CONFIG, overlapMinutes: 0 } });
+      expect(state.requests.at(-1)?.jql).toContain('updated >= "-1m"');
+    });
+    it('reads all of a project that has no cursor, and only of that one', async () => {
+      const { client, state } = fake();
+      state.issues = [];
+      await run(client, 'incremental');
+      expect(state.requests.at(-1)?.jql).toBe('project in ("DEMO") ORDER BY updated ASC');
+      await setCursor('DEMO', RUN_AT);
+      await runWith(client, { mode: 'incremental', projectKeys: ['DEMO', 'NEWP'] });
+      expect(state.requests.at(-1)?.jql).toBe('(project = "DEMO" AND updated >= "-5m") OR (project = "NEWP") ORDER BY updated ASC');
+    });
+    it('quotes the keys in reconcile, also when it fetches an issue that was added', async () => {
+      const { client, state } = fake();
+      state.issues = [story(1)];
+      await run(client);
+      state.issues = [story(1), story(2)];
+      await run(client, 'reconcile');
+      expect(state.requests.at(-2)?.jql).toBe('project in ("DEMO")');
+      expect(state.requests.at(-1)?.jql).toBe('project in ("DEMO") AND id in (40002)');
+    });
+    it('fails and keeps the cursor when Jira answers too late for the relative date to reach back to it', async () => {
+      const { client, state } = fake();
+      state.issues = [];
+      const cursor = '2026-11-20T11:00:00.000Z';
+      await setCursor('DEMO', cursor);
+      const search = client.searchAll.bind(client);
+      const answerAfter = (minutes: number) => {
+        let elapsed = 0;
+        client.searchAll = (...args) => {
+          elapsed = minutes;
+          return search(...args);
+        };
+        return runWith(client, { mode: 'incremental', now: () => Date.parse(RUN_AT) + elapsed * 60000 });
+      };
+      const late = await answerAfter(6);
+      expect(late.status).toBe('failed');
+      expect(late.errors[0]?.message).toContain('too late');
+      expect(await cursorOf('DEMO')).toBe(cursor);
+      expect((await answerAfter(4)).status).toBe('succeeded');
+    });
+    it('keeps the newest update as the cursor, never goes back, and never passes the start of the run', async () => {
+      const { client, state } = fake();
+      const updated = (n: number, at: string) => edit(story(n), { fields: { updated: at } });
+      state.issues = [updated(1, '2026-11-18T00:00:00.000Z'), updated(2, '2026-11-17T00:00:00.000Z')];
+      await run(client);
+      expect(await cursorOf('DEMO')).toBe('2026-11-18T00:00:00.000Z');
+      state.issues = [updated(3, '2026-11-10T00:00:00.000Z')];
+      await run(client, 'incremental');
+      expect(await cursorOf('DEMO')).toBe('2026-11-18T00:00:00.000Z');
+      state.issues = [updated(4, '2026-12-30T00:00:00.000Z')];
+      await run(client, 'incremental');
+      expect(await cursorOf('DEMO')).toBe(RUN_AT);
+      await setCursor('DEMO', '2027-01-01T00:00:00.000Z');
+      await run(client, 'incremental');
+      expect(await cursorOf('DEMO')).toBe(RUN_AT);
+    });
+    it('gives a project with no issues a cursor at the start of the run, and leaves an existing one', async () => {
+      const { client, state } = fake();
+      state.issues = [];
+      await setCursor('DEMO', later);
+      await runWith(client, { mode: 'incremental', projectKeys: ['DEMO', 'EMPTY'] });
+      expect(await cursorOf('EMPTY')).toBe(RUN_AT);
+      expect(await cursorOf('DEMO')).toBe(later);
+    });
+  });
+
+  describe('S5: keys that change hands', () => {
+    /** The same book as Jira gives it after the project was deleted and recreated. */
+    const recreated = () => JSON.parse(JSON.stringify(sandboxIssues).replace(/"id":"20(\d{3})"/g, '"id":"70$1"')) as JiraIssue[];
+    it.each(['backfill', 'incremental'] as const)('loads a recreated project cleanly in %s mode', async (mode) => {
+      const { client, state } = fake();
+      await run(client);
+      state.issues = recreated();
+      const result = await run(client, mode);
+      expect(result.status).toBe('succeeded');
+      expect(result.findings.find((f) => f.code === 'key-reused')?.issueKeys).toHaveLength(65);
+      expect(await raw()).toHaveLength(65);
+      const items = await live();
+      expect(items).toHaveLength(40);
+      expect(items.every((w) => w.jiraId! > 70000 && !w.key.includes('#'))).toBe(true);
+      const raid = await db.select().from(t.raidItem).where(isNull(t.raidItem.deletedAt));
+      expect(raid.map((r) => r.key).sort()).toEqual(['DEMO-90', 'DEMO-91', 'DEMO-92']);
+      const outcomes = await db.select().from(t.outcome).where(isNull(t.outcome.deletedAt));
+      expect(outcomes.map((o) => o.ref).sort()).toEqual(['DEMO-40', 'DEMO-41', 'DEMO-42']);
+    });
+    it('pauses a recreated project in reconcile mode, then loads it when confirmed', async () => {
+      const { client, state } = fake();
+      await run(client);
+      state.issues = recreated();
+      const paused = await run(client, 'reconcile');
+      expect(paused.status).toBe('paused');
+      expect((await run(client, 'reconcile', paused.runId)).status).toBe('succeeded');
+      expect((await live()).every((w) => w.jiraId! > 70000)).toBe(true);
+    });
+    it('lets two issues swap keys, for work items, RAID items and outcomes', async () => {
+      const { client, state } = fake();
+      await run(client);
+      const swap = (a: string, b: string) => [
+        edit(fixtureIssue(a), { key: b, fields: { updated: later } }),
+        edit(fixtureIssue(b), { key: a, fields: { updated: later } }),
+      ];
+      state.issues = [...swap('DEMO-20', 'DEMO-22'), ...swap('DEMO-90', 'DEMO-91'), ...swap('DEMO-40', 'DEMO-41')];
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      const items = await live();
+      expect(items.find((w) => w.key === 'DEMO-20')?.jiraId).toBe(20022);
+      expect(items.find((w) => w.key === 'DEMO-22')?.jiraId).toBe(20020);
+      expect(items.find((w) => w.jiraId === 20021)?.parentKey).toBe('DEMO-22');
+      expect((await db.select().from(t.raidItem)).find((r) => r.key === 'DEMO-90')?.jiraId).toBe(20091);
+      expect((await db.select().from(t.outcome)).find((o) => o.ref === 'DEMO-40')?.jiraId).toBe(20041);
+      expect(result.findings.some((f) => f.code === 'key-reused')).toBe(false);
+    });
+    it('refuses two issues with one key in the same answer, and keeps the last good data', async () => {
+      const { client, state } = fake();
+      state.issues = [story(1)];
+      await run(client);
+      const before = await dump();
+      state.issues = [story(1), edit(story(2), { key: story(1).key })];
+      const result = await run(client, 'incremental');
+      expect(result.errors[0]?.message).toContain('DEMO-2001');
+      expect(await dump()).toEqual(before);
+    });
+    it('renames and swaps keys that records outside the refreshed project refer to', async () => {
+      const { client, state } = fake();
+      const child = (n: number, parent: JiraIssue) => edit(story(n, 'XYZ'), { parent });
+      const a = epicIssue(50001, 'DEMO-501', 'TD-7001');
+      const b = epicIssue(50002, 'DEMO-502', 'TD-7002');
+      state.issues = [a, b, deliverableIssue(50003, 'XYZ-3', 'TD-7001'), deliverableIssue(50004, 'XYZ-4', 'TD-7002'), child(5, a), child(6, b)];
+      expect((await runWith(client, { projectKeys: ['DEMO', 'XYZ'] })).status).toBe('succeeded');
+      const refs = async () => ({
+        epics: Object.fromEntries((await db.select().from(t.deliverableEpic)).map((e) => [e.deliverableId, e.epicKey])),
+        parents: Object.fromEntries((await live()).filter((w) => w.key.startsWith('XYZ-200')).map((w) => [w.key, [w.parentKey, w.epicKey]])),
+      });
+      expect(await refs()).toEqual({
+        epics: { 'jira-50003': 'DEMO-501', 'jira-50004': 'DEMO-502' },
+        parents: { 'XYZ-2005': ['DEMO-501', 'DEMO-501'], 'XYZ-2006': ['DEMO-502', 'DEMO-502'] },
+      });
+      // Only DEMO is refreshed, and its Epics carry no Deliverable ID now, so nothing writes the XYZ rows again.
+      const swapped = (issue: JiraIssue, key: string) => edit(issue, { key, fields: { deliverableId: null, updated: latest } });
+      state.issues = [swapped(a, 'DEMO-502'), swapped(b, 'DEMO-501')];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect(await refs()).toEqual({
+        epics: { 'jira-50003': 'DEMO-502', 'jira-50004': 'DEMO-501' },
+        parents: { 'XYZ-2005': ['DEMO-502', 'DEMO-502'], 'XYZ-2006': ['DEMO-501', 'DEMO-501'] },
+      });
+    });
+    it('does not rename references to a key when the deleted issue that once had it returns under another', async () => {
+      const { client, state } = fake();
+      const old = epicIssue(50001, 'DEMO-501', 'TD-7001');
+      state.issues = [old, deliverableIssue(50003, 'XYZ-3', 'TD-7001'), edit(story(5, 'XYZ'), { parent: old })];
+      expect((await runWith(client, { projectKeys: ['DEMO', 'XYZ'] })).status).toBe('succeeded');
+      const without = (id: number, key: string, updated: string) =>
+        edit(epicIssue(id, key, 'TD-7001'), { fields: { deliverableId: null, updated } });
+      state.issues = [without(50002, 'DEMO-501', later)];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      state.issues = [without(50001, 'DEMO-701', latest)];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect((await live()).find((w) => w.jiraId === 50001)?.key).toBe('DEMO-701');
+      expect((await live()).find((w) => w.key === 'XYZ-2005')).toMatchObject({ parentKey: 'DEMO-501', epicKey: 'DEMO-501' });
+      expect((await db.select().from(t.deliverableEpic)).map((e) => e.epicKey)).toEqual(['DEMO-501']);
+    });
+  });
+
+  describe('S11, S13 and S18', () => {
+    it('pauses when a project would lose every issue, however small it is', async () => {
+      const { client, state } = fake();
+      const projectKeys = ['DEMO', 'XYZ'];
+      const all = [...stories(8), edit(story(8, 'XYZ'), { id: '40008' })];
+      state.issues = all;
+      await runWith(client, { projectKeys });
+      state.issues = all.slice(0, 8);
+      const paused = await runWith(client, { projectKeys, mode: 'reconcile' });
+      expect(paused.status).toBe('paused');
+      expect(paused.findings).toContainEqual(expect.objectContaining({ code: 'deletions', project: 'XYZ', issueIds: [40008] }));
+      expect(await live()).toHaveLength(9);
+      expect((await runWith(client, { projectKeys, mode: 'reconcile', confirmDeletions: paused.runId })).status).toBe('succeeded');
+      expect(await live()).toHaveLength(8);
+    });
+    it('keeps the stored users and adds a finding when Jira returns none', async () => {
+      const { client, state } = fake();
+      await run(client);
+      const users = await db.select().from(t.jiraUser).orderBy(t.jiraUser.accountId);
+      const people = await db.select().from(t.person).orderBy(t.person.id);
+      state.users = { ...state.users, values: [], total: 0 };
+      // With core empty, people can only get their names from what raw kept.
+      await db.execute(sql`truncate core.hub,core.portfolio,core.deliverable,core.pm_node,core.work_item,core.sprint cascade`);
+      const result = await run(client);
+      expect(result.status).toBe('succeeded');
+      expect(result.findings.filter((f) => f.code === 'users-empty')).toHaveLength(1);
+      expect(await db.select().from(t.jiraUser).orderBy(t.jiraUser.accountId)).toEqual(users);
+      expect(await db.select().from(t.person).orderBy(t.person.id)).toEqual(people);
+    });
+    it('keeps the stored sprints and adds a finding when the board returns none, but not when no board was asked for', async () => {
+      const { client, state } = fake();
+      await run(client);
+      const stored = await db.select().from(t.jiraSprint).orderBy(t.jiraSprint.sprintId);
+      const inSprint = async () =>
+        (await live())
+          .filter((w) => w.sprintId)
+          .map((w) => w.key + ' ' + w.sprintId)
+          .sort();
+      const before = await inSprint();
+      expect(before.length).toBeGreaterThan(0);
+      state.sprints = { ...state.sprints, values: [] };
+      const result = await run(client);
+      expect(result.findings.filter((f) => f.code === 'sprints-empty')).toHaveLength(1);
+      expect(await inSprint()).toEqual(before);
+      expect(await db.select().from(t.jiraSprint).orderBy(t.jiraSprint.sprintId)).toEqual(stored);
+      const none = await runWith(client, { boardIds: [] });
+      expect(none.findings.some((f) => f.code === 'sprints-empty')).toBe(false);
+    });
+    it('treats an issue without issuelinks as having none', async () => {
+      const { client, state } = fake();
+      const bare = (key: string) => {
+        const issue = fixtureIssue(key);
+        delete (issue.fields as { issuelinks?: unknown }).issuelinks;
+        return issue;
+      };
+      state.issues = [fixtureIssue('DEMO-3'), bare('DEMO-83'), bare('DEMO-101'), bare('DEMO-110')];
+      const result = await run(client);
+      expect(result.status).toBe('succeeded');
+      expect(result.errors.filter((e) => e.code === 'missing-link')).toHaveLength(2);
+    });
+  });
+
+  describe('lines that no test covered', () => {
+    it.each([[[]], [['demo']], [['DEMO', 'A" OR x']], [['D']]])('refuses the project keys %j before any request', async (projectKeys) => {
+      const { client } = fake();
+      const result = await runWith(client, { projectKeys });
+      expect(result.status).toBe('failed');
+      expect(result.errors[0]?.message).toContain('Invalid project scope');
+      expect(client.requestCount).toBe(0);
+    });
+    it('refuses an issue outside the projects asked for', async () => {
+      const { client, state } = fake();
+      state.issues = [story(1), story(2, 'OTHER')];
+      const result = await run(client);
+      expect(result.status).toBe('failed');
+      expect(result.errors[0]?.message).toContain('outside the requested scope');
+      expect(await raw()).toHaveLength(0);
+    });
+    it('fails a reconcile when the scope changes between the two searches', async () => {
+      const { client, state } = fake();
+      state.issues = [story(1)];
+      await run(client);
+      const before = await dump();
+      client.idsInScope = async () => ['40001', '40002'];
+      const result = await run(client, 'reconcile');
+      expect(result.status).toBe('failed');
+      expect(result.errors[0]?.message).toContain('Scope changed');
+      expect(await dump()).toEqual(before);
+    });
+    it('waits for the lock the portfolio importer holds', async () => {
+      const { client } = fake();
+      let pending: ReturnType<typeof run> | undefined;
+      let settled = false;
+      const waiting = async () => {
+        const found = await db.execute(sql`select 1 from pg_locks where locktype='advisory' and objid=727202 and not granted
+          and database=(select oid from pg_database where datname=current_database())`);
+        return found.rows.length;
+      };
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(727202)`);
+        pending = run(client).finally(() => (settled = true));
+        await expect.poll(async () => settled || (await waiting()), { timeout: 10000 }).toBe(1);
+        expect(settled).toBe(false);
+      });
+      expect((await pending!).status).toBe('succeeded');
+    });
+    it('applies PTS values to a deliverable that Jira brings in after the extract', async () => {
+      const { client } = fake();
+      await importFirst();
+      expect((await run(client)).status).toBe('succeeded');
+      expect((await active()).find((d) => d.ref === 'TD-1001')).toMatchObject({
+        investmentRequestId: 'pts-IR-1042',
+        reportedRag: 'amber',
+        reportedAt: '2026-11-25',
+        reportedForecastEnd: '2027-04-14',
+      });
+    });
+    it('overwrites only jira rows', async () => {
+      const { client } = fake();
+      await run(client);
+      const read = async () => (await db.select().from(t.workItem).where(eq(t.workItem.jiraId, 20020)))[0]!;
+      const example = await read();
+      await db.execute(sql`delete from core.work_item where jira_id=20020`);
+      await db.insert(t.workItem).values({ ...example, key: 'KEEP-1', summary: 'Keep', source: 'synthetic' });
+      expect((await run(client)).status).toBe('succeeded');
+      expect(await read()).toMatchObject({ key: 'KEEP-1', summary: 'Keep', source: 'synthetic' });
+    });
+    it('releases an Epic from a deliverable outside the refresh when it moves to one inside it', async () => {
+      const { client, state } = fake();
+      const epic = epicIssue(50001, 'DEMO-501', 'TD-7001');
+      state.issues = [epic, deliverableIssue(50003, 'XYZ-3', 'TD-7001'), deliverableIssue(50004, 'DEMO-504', 'TD-7002')];
+      await runWith(client, { projectKeys: ['DEMO', 'XYZ'] });
+      expect((await db.select().from(t.deliverableEpic))[0]).toMatchObject({ deliverableId: 'jira-50003' });
+      state.issues = [edit(epic, { fields: { deliverableId: 'TD-7002', updated: latest } })];
+      expect((await run(client, 'incremental')).status).toBe('succeeded');
+      expect(await db.select().from(t.deliverableEpic)).toEqual([{ deliverableId: 'jira-50004', position: 0, epicKey: 'DEMO-501' }]);
+    });
   });
 });

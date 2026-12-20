@@ -52,7 +52,7 @@ try {
   if (result.status !== 'succeeded') process.exitCode = 1;
 } catch {
   // A database error carries the SQL and the row, with people's emails in it.
-  console.error('Portfolio import failed unexpectedly. Check database connectivity and the import run log.');
+  console.error('Portfolio import failed unexpectedly. Check database connectivity and the sync run log.');
   process.exitCode = 1;
 } finally {
   await handle?.close();

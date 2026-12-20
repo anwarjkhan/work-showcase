@@ -3,15 +3,26 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { JiraConfig } from '@/lib/config/jira';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
-import { upsertJiraRows } from '@/lib/db/upsert';
+import { plannedRetirements, upsertJiraRows } from '@/lib/db/upsert';
 import type { JiraClient } from './client';
 import { defaultDirectory, ensureDirectory, readDirectory, type JiraDirectory } from './directory';
 import { JiraError } from './errors';
 import { resolveFieldMap } from './fields';
 import { normaliseJira } from './normalise';
-import { buildStatusMap } from './normalise/status-map';
-import type { NormaliserInput } from './normalise/types';
-import { loadIssues, newest, numericId, saveAccounts, saveHistories, writeLinks, writePage } from './raw';
+import { buildStatusMap, missingStatuses } from './normalise/status-map';
+import type { NormaliserInput, NormaliserOutput } from './normalise/types';
+import {
+  dropReusedKeys,
+  loadIssues,
+  newest,
+  numericId,
+  saveAccounts,
+  saveHistories,
+  storedSprints,
+  storedUsers,
+  writeLinks,
+  writePage,
+} from './raw';
 import type { JiraIssue, JiraSprint } from './types';
 
 interface Options {
@@ -23,13 +34,14 @@ interface Options {
   cloudId: string;
   directory?: JiraDirectory;
   now: string | Date | (() => string | number | Date);
+  /** The id of a paused run of the same mode. Exactly the records it lists may go. */
   confirmDeletions?: string;
-  timeZone?: string;
 }
 interface Notice {
   code: string;
   message: string;
   project?: string;
+  table?: string;
   issueKeys?: string[];
   issueIds?: number[];
 }
@@ -61,34 +73,68 @@ function failure(e: unknown): Notice {
   return { code: e instanceof Error ? e.constructor.name : 'Error', message: 'unexpected error' };
 }
 
-function jqlTime(instant: number, timeZone = 'UTC') {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hourCycle: 'h23',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone,
-  }).formatToParts(instant);
-  const p = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+/** Ends a run that must wait for a person: the savepoint rolls back and the record says `paused`. */
+class Paused extends Error {}
+
+/** The minutes back from the start of the run that reach the cursor, plus the overlap. Never zero or negative. */
+function minutesBack(cursor: string, startedAt: string, overlap: number) {
+  const gap = Math.ceil((Date.parse(startedAt) - Date.parse(cursor)) / 60000);
+  return Math.max(1, Math.max(0, gap) + overlap);
 }
 
-async function searchQuery(db: Database | undefined, options: Options, scope: string) {
-  let query = scope;
-  if (db && options.mode === 'incremental') {
-    const cursors = await db.select().from(t.syncCursor).where(inArray(t.syncCursor.projectKey, options.projectKeys));
-    if (cursors.length === options.projectKeys.length) {
-      const since = Math.min(...cursors.map((c) => Date.parse(c.lastUpdated))) - options.config.overlapMinutes * 60000;
-      query += ` AND updated >= "${jqlTime(since, options.timeZone)}"`;
-    }
-  }
-  return query + ' ORDER BY updated ASC';
+/**
+ * One clause for each project, from its own cursor. A project without a cursor is read in full.
+ * The date is relative, so the time zone of the Jira account does not matter. Jira counts it from the
+ * moment it runs the search: `answerBy` is the latest moment at which it still reaches every cursor.
+ */
+async function searchQuery(db: Database | undefined, options: Options, scope: string, startedAt: string) {
+  const order = ' ORDER BY updated ASC';
+  let answerBy = Infinity;
+  const cursors = new Map<string, string>();
+  if (db && options.mode === 'incremental')
+    for (const c of await db.select().from(t.syncCursor).where(inArray(t.syncCursor.projectKey, options.projectKeys)))
+      cursors.set(c.projectKey, c.lastUpdated);
+  if (!cursors.size) return { jql: scope + order, answerBy };
+  const clauses = options.projectKeys.map((key) => {
+    const cursor = cursors.get(key);
+    if (!cursor) return `(project = "${key}")`;
+    const minutes = minutesBack(cursor, startedAt, options.config.overlapMinutes);
+    answerBy = Math.min(answerBy, Date.parse(cursor) + minutes * 60000);
+    return `(project = "${key}" AND updated >= "-${minutes}m")`;
+  });
+  return { jql: clauses.join(' OR ') + order, answerBy };
 }
 
-async function reconcile(db: Database, options: Options, scope: string, startedAt: string, result: JiraResult) {
-  const { projectKeys, confirmDeletions, config } = options;
+/** The findings of the paused run a person confirms. They are the only records the new run may remove. */
+async function readApproval(db: Database, { confirmDeletions: id, mode }: Options): Promise<Notice[] | undefined> {
+  if (!id) return undefined;
+  const [run] = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)
+    ? await db
+        .select()
+        .from(t.syncRun)
+        .where(and(eq(t.syncRun.id, id), eq(t.syncRun.source, 'jira'), eq(t.syncRun.mode, mode), eq(t.syncRun.status, 'paused')))
+    : [];
+  if (!run) throw new JiraError(`The confirmation does not identify a paused Jira ${mode} run.`);
+  return run.findings as Notice[];
+}
+
+type Issue = { id: number; key: string };
+const list = (issues: Issue[]) => ({ issueKeys: issues.map((v) => v.key), issueIds: issues.map((v) => v.id) });
+function allListed(notice: Notice | undefined, issues: Issue[]) {
+  const keys = new Map(notice?.issueIds?.map((id, i) => [id, notice.issueKeys?.[i]]));
+  return issues.every((v) => keys.get(v.id) === v.key);
+}
+const isLarge = (lost: number, live: number, share: number) => lost > 5 && lost > share * live;
+
+async function reconcile(
+  db: Database,
+  options: Options,
+  scope: string,
+  startedAt: string,
+  approved: Notice[] | undefined,
+  result: JiraResult,
+) {
+  const { projectKeys, config } = options;
   const ids = new Set((await options.client.idsInScope(scope)).map(numericId));
   if (!ids.size) throw new JiraError('The reconcile search returned no ids. Check project access before retrying.');
   const previous = await db
@@ -96,47 +142,28 @@ async function reconcile(db: Database, options: Options, scope: string, startedA
     .from(t.jiraIssue)
     .where(and(inArray(t.jiraIssue.projectKey, projectKeys), isNull(t.jiraIssue.deletedAt)))
     .orderBy(t.jiraIssue.jiraId);
-  let approved: Notice[] = [];
-  if (confirmDeletions) {
-    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(confirmDeletions)) throw new JiraError('Expected a paused reconcile run id.');
-    const [run] = await db
-      .select()
-      .from(t.syncRun)
-      .where(
-        and(
-          eq(t.syncRun.id, confirmDeletions),
-          eq(t.syncRun.source, 'jira'),
-          eq(t.syncRun.mode, 'reconcile'),
-          eq(t.syncRun.status, 'paused'),
-        ),
-      );
-    if (!run) throw new JiraError('The confirmation does not identify a paused Jira reconcile run.');
-    approved = run.findings as Notice[];
-  }
   const removed: number[] = [];
   for (const project of projectKeys) {
     const live = previous.filter((v) => v.project === project);
     const missing = live.filter((v) => !ids.has(v.id));
     if (!missing.length) continue;
-    const listed = approved.find((n) => n.code === 'deletions' && n.project === project);
-    const approvedKeys = new Map(listed?.issueIds?.map((id, i) => [id, listed.issueKeys?.[i]]));
+    const listed = approved?.find((n) => n.code === 'deletions' && n.project === project);
     if (
-      confirmDeletions
-        ? missing.some((v) => approvedKeys.get(v.id) !== v.key)
-        : missing.length > 5 && missing.length > config.maxDeletionShare * live.length
+      approved
+        ? !allListed(listed, missing)
+        : missing.length === live.length || isLarge(missing.length, live.length, config.maxDeletionShare)
     )
       result.status = 'paused';
     result.findings.push({
       code: 'deletions',
       project,
-      issueKeys: missing.map((v) => v.key),
-      issueIds: missing.map((v) => v.id),
+      ...list(missing),
       message: `${project} would lose ${missing.length} of ${live.length} issues.`,
     });
     removed.push(...missing.map((v) => v.id));
   }
   result.counts['raw.removed'] = removed.length;
-  if (result.status === 'paused') return;
+  if (result.status === 'paused') throw new Paused();
   for (let i = 0; i < removed.length; i += 500)
     await db
       .update(t.jiraIssue)
@@ -144,6 +171,94 @@ async function reconcile(db: Database, options: Options, scope: string, startedA
       .where(inArray(t.jiraIssue.jiraId, removed.slice(i, i + 500)));
   const live = new Set(previous.map((v) => v.id));
   return { ids: [...ids], added: [...ids].filter((id) => !live.has(id)) };
+}
+
+/**
+ * Records can go although their issues are still in Jira: a renamed issue type, or a field that was cleared.
+ * Many at once usually means a change to the site, so a person looks first. A confirmed list is exact. When the
+ * paused run never got this far, it has no list, and the threshold applies as in any other run.
+ */
+async function checkRetirements(
+  db: Database,
+  output: NormaliserOutput,
+  { projectKeys, config }: Options,
+  approved: Notice[] | undefined,
+  result: JiraResult,
+) {
+  const reviewed = approved?.some((n) => n.code === 'retirements');
+  const tables = await plannedRetirements(db, output, projectKeys);
+  const pause = tables.some(({ table, live, retired }) =>
+    reviewed
+      ? !allListed(
+          approved!.find((n) => n.code === 'retirements' && n.table === table),
+          retired,
+        )
+      : isLarge(retired.length, live, config.maxDeletionShare),
+  );
+  if (pause || reviewed)
+    for (const { table, live, retired } of tables)
+      if (retired.length)
+        result.findings.push({
+          code: 'retirements',
+          table,
+          ...list(retired),
+          message: `${table} would lose ${retired.length} of ${live} live records although their issues are still in Jira.`,
+        });
+  if (pause) {
+    result.status = 'paused';
+    throw new Paused();
+  }
+  for (const item of tables.find((v) => v.table === 'deliverable')?.retired ?? [])
+    result.findings.push({
+      code: 'deliverable-retired',
+      ...list([item]),
+      message: `${item.ref} (${item.key}) is no longer shown although its issue is still in Jira. Check its issue type, Deliverable ID and status.`,
+    });
+}
+
+/** Jira sometimes answers with an empty list. What we hold is better than nothing, and the finding says so. */
+async function readSprints(db: Database | undefined, { client, boardIds }: Options, findings: Notice[]) {
+  const found = new Map<number, JiraSprint>();
+  const empty: number[] = [];
+  for (const boardId of boardIds) {
+    const sprints = await client.sprints(boardId);
+    if (!sprints.length) empty.push(boardId);
+    for (const sprint of sprints) found.set(sprint.id, { ...sprint, originBoardId: sprint.originBoardId ?? boardId });
+  }
+  // A board can list sprints that belong to another one. When no board returned any, everything stored counts.
+  const kept = db && empty.length ? await storedSprints(db, found.size ? empty : undefined) : [];
+  if (kept.length)
+    findings.push({
+      code: 'sprints-empty',
+      message: `Jira returned no sprints for board ${empty.join(', ')}. The ${kept.length} stored sprints were kept.`,
+    });
+  for (const sprint of kept) if (!found.has(sprint.id)) found.set(sprint.id, sprint);
+  return [...found.values()];
+}
+
+async function readUsers(db: Database | undefined, client: JiraClient, accounts: string[], findings: Notice[]) {
+  const users = await client.users(accounts);
+  if (users.length || !accounts.length) return users;
+  const kept = db ? await storedUsers(db, accounts) : [];
+  findings.push({ code: 'users-empty', message: `Jira returned no users for ${accounts.length} accounts. The ${kept.length} stored users were kept.` });
+  return kept;
+}
+
+/** The newest update seen, but never later than the start of the run, and never earlier than before. */
+async function moveCursors(db: Database, projectKeys: string[], fetched: Iterable<JiraIssue>, startedAt: string) {
+  const start = Date.parse(startedAt);
+  const seen = new Map<string, number>();
+  for (const { fields: f } of fetched) seen.set(f.project.key, Math.max(seen.get(f.project.key) ?? 0, Date.parse(f.updated)));
+  for (const projectKey of projectKeys) {
+    const newest = seen.get(projectKey);
+    // Nothing came back: a new cursor starts with this run, and an existing one stays.
+    const value = new Date(Math.min(newest ?? start, start)).toISOString();
+    const moved = newest === undefined ? sql`sync_cursor.last_updated` : sql`greatest(sync_cursor.last_updated, excluded.last_updated)`;
+    await db
+      .insert(t.syncCursor)
+      .values({ projectKey, lastUpdated: value })
+      .onConflictDoUpdate({ target: t.syncCursor.projectKey, set: { lastUpdated: sql`least(${moved}, ${startedAt}::timestamptz)` } });
+  }
 }
 
 function accountIds(values: unknown[]) {
@@ -160,7 +275,6 @@ function accountIds(values: unknown[]) {
 async function execute(db: Database | undefined, options: Options, startedAt: string, result: JiraResult) {
   const { config, mode, projectKeys, client, cloudId } = options;
   if (!projectKeys.length || projectKeys.some((k) => !/^[A-Z][A-Z0-9]{1,9}$/.test(k))) throw new JiraError('Invalid project scope.');
-  if (options.confirmDeletions && mode !== 'reconcile') throw new JiraError('Deletion confirmation requires reconcile mode.');
   if (db) {
     // Jira numeric ids and project cursors have no site column in this schema.
     const [other] = await db
@@ -170,6 +284,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
       .limit(1);
     if (other) throw new JiraError('This database already contains another Jira site. Use a separate database per site.');
   }
+  const approved = db && (await readApproval(db, options));
   const fields = await client.fields();
   const { map, missing, ambiguous, absent } = resolveFieldMap(config, fields);
   for (const name of absent) result.findings.push({ code: 'field-absent', message: `Built-in field ${name} is absent.` });
@@ -179,23 +294,33 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     result.status = 'failed';
     return;
   }
-  const statuses = buildStatusMap(await client.statuses());
-  const scope = `project in (${projectKeys.join(', ')})`;
+  const siteStatuses = await client.statuses();
+  for (const name of missingStatuses(siteStatuses))
+    result.errors.push({ code: 'status-missing', message: `Required status ${name} is not on the Jira site.` });
+  if (result.errors.length) {
+    result.status = 'failed';
+    return;
+  }
+  const statuses = buildStatusMap(siteStatuses);
+  const scope = `project in (${projectKeys.map((k) => `"${k}"`).join(', ')})`;
   const requested = [...new Set([...systemFields, ...Object.values(map)])];
-  const queries: string[] = [];
+  const queries: { jql: string; answerBy: number }[] = [];
   let inScopeJiraIds: number[] | undefined;
   if (mode === 'reconcile' && db) {
-    const checked = await reconcile(db, options, scope, startedAt, result);
-    if (!checked) return;
+    const checked = await reconcile(db, options, scope, startedAt, approved, result);
     inScopeJiraIds = checked.ids;
     for (let i = 0; i < checked.added.length; i += 100)
-      queries.push(scope + ' AND id in (' + checked.added.slice(i, i + 100).join(',') + ')');
-  } else queries.push(await searchQuery(db, options, scope));
+      queries.push({ jql: scope + ' AND id in (' + checked.added.slice(i, i + 100).join(',') + ')', answerBy: Infinity });
+  } else queries.push(await searchQuery(db, options, scope, startedAt));
 
   const previousKeys = new Map<number, string>();
   if (db) {
-    const known = await db.select({ id: t.jiraIssue.jiraId, key: t.jiraIssue.key }).from(t.jiraIssue);
-    for (const row of known) previousKeys.set(row.id, row.key);
+    const known = await db
+      .select({ id: t.jiraIssue.jiraId, key: t.jiraIssue.key, deleted: t.jiraIssue.deletedAt })
+      .from(t.jiraIssue);
+    // A deleted issue no longer speaks for its key once another issue has it.
+    const taken = new Set(known.filter((row) => !row.deleted).map((row) => row.key));
+    for (const row of known) if (!row.deleted || !taken.has(row.key)) previousKeys.set(row.id, row.key);
     const site = cloudId;
     await db.delete(t.fieldMap).where(eq(t.fieldMap.site, site));
     await db.delete(t.statusMap).where(eq(t.statusMap.site, site));
@@ -212,8 +337,12 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   }
   const changed = new Set<number>();
   const fetched = new Map<string, JiraIssue>();
-  for (const query of queries)
-    for await (const items of client.searchAll(query, requested)) {
+  for (const { jql, answerBy } of queries) {
+    let first = true;
+    for await (const items of client.searchAll(jql, requested)) {
+      if (first && Date.parse(clock(options.now)) > answerBy)
+        throw new JiraError('Jira answered the search too late to be sure that no update was missed. Run the sync again.');
+      first = false;
       const page = newest(items, projectKeys);
       if (db) await writePage(db, page, startedAt, changed);
       for (const issue of page) {
@@ -221,6 +350,16 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
         fetched.set(issue.id, old ? newest([old, issue], projectKeys)[0]! : issue);
       }
     }
+  }
+  if (db) {
+    const replaced = await dropReusedKeys(db, projectKeys, fetched, startedAt);
+    if (replaced.length)
+      result.findings.push({
+        code: 'key-reused',
+        ...list(replaced),
+        message: `${replaced.length} issues were replaced in Jira by other issues with the same keys.`,
+      });
+  }
   const issues = db ? await loadIssues(db, projectKeys) : [...fetched.values()];
   if (inScopeJiraIds) {
     const loaded = new Set(issues.map((v) => Number(v.id)));
@@ -238,13 +377,9 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
       throw new JiraError('Previously available Jira history is missing. Check issue permissions and retry.');
   }
   const changelogs = db ? await saveHistories(db, histories, projectKeys) : histories;
-  const boards = new Map<number, JiraSprint>();
-  for (const boardId of options.boardIds)
-    for (const sprint of await client.sprints(boardId))
-      boards.set(sprint.id, { ...sprint, originBoardId: sprint.originBoardId ?? boardId });
-  const sprints = [...boards.values()];
+  const sprints = await readSprints(db, options, result.findings);
   const accounts = accountIds([issues, ...changelogs.values()]);
-  const users = await client.users(accounts);
+  const users = await readUsers(db, client, accounts, result.findings);
   const reference = options.directory ?? defaultDirectory(config.defaultHubId);
   if (db) {
     await writeLinks(db, issues, projectKeys);
@@ -268,9 +403,10 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     previousKeys,
     inScopeJiraIds,
   });
-  Object.assign(result.counts, output.counts);
   result.errors.push(...output.errors);
   result.findings.push(...output.findings);
+  if (db) await checkRetirements(db, output, options, approved, result);
+  Object.assign(result.counts, output.counts);
   if (!db) return;
   const synthetic = await db
     .select({ ref: t.deliverable.ref })
@@ -282,19 +418,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   }
   result.counts['raw.changed'] = changed.size;
   result.findings.push(...(await upsertJiraRows(db, output, { now: startedAt, mode, projectKeys, runId: result.runId })));
-  if (mode !== 'reconcile') {
-    const latest = new Map<string, number>();
-    for (const { fields: f } of fetched.values())
-      latest.set(f.project.key, Math.max(latest.get(f.project.key) ?? 0, Date.parse(f.updated)));
-    for (const [projectKey, ts] of latest)
-      await db
-        .insert(t.syncCursor)
-        .values({ projectKey, lastUpdated: new Date(ts).toISOString() })
-        .onConflictDoUpdate({
-          target: t.syncCursor.projectKey,
-          set: { lastUpdated: sql`greatest(sync_cursor.last_updated, excluded.last_updated)` },
-        });
-  }
+  if (mode !== 'reconcile') await moveCursors(db, projectKeys, fetched.values(), startedAt);
 }
 
 const fresh = (): JiraResult => ({ runId: randomUUID(), status: 'succeeded', counts: {}, errors: [], findings: [] });
@@ -336,10 +460,12 @@ export async function runJiraSync(options: Options & { db: Database }): Promise<
     try {
       await tx.transaction((inner) => execute(inner, options, startedAt, result));
     } catch (e) {
-      result.status = 'failed';
-      result.errors.push(failure(e));
-      result.counts = {};
-      if (!(e instanceof JiraError)) unexpected = { error: e };
+      if (!(e instanceof Paused)) {
+        result.status = 'failed';
+        result.errors.push(failure(e));
+        result.counts = {};
+        if (!(e instanceof JiraError)) unexpected = { error: e };
+      }
     }
     result.counts['jira.requests'] = options.client.requestCount - initialRequests;
     const { counts, errors, findings, status } = result;
