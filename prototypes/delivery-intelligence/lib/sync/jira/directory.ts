@@ -11,10 +11,11 @@ export interface JiraDirectory extends NormaliserDirectory {
   pods: ReadonlyArray<NormaliserDirectory['pods'][number] & { leadId: string }>;
 }
 
+/** Without a directory of its own, a run starts with one hub and nobody in it. People and deliverables are not put there (C4). */
 export function defaultDirectory(defaultHubId: string): JiraDirectory {
   const hub = HUBS.find((h) => h.id === defaultHubId);
   if (!hub) throw Error('Unknown Jira default hub');
-  return { defaultHubId, hubs: [hub], people: [], pods: [], agentIdentities: [] };
+  return { hubs: [hub], people: [], pods: [], agentIdentities: [] };
 }
 
 /** Pod leads are people, so write those directory records before the pods. Existing local records take precedence. */
@@ -81,12 +82,11 @@ export async function ensureDirectory(db: Database, directory: JiraDirectory, sy
   }
 }
 
-export async function readDirectory(db: Database, defaultHubId: string): Promise<NormaliserDirectory> {
+export async function readDirectory(db: Database): Promise<NormaliserDirectory> {
   const people = await db.select().from(t.person).where(isNull(t.person.deletedAt));
   const pods = await db.select().from(t.pod).where(isNull(t.pod.deletedAt));
   const agentIdentities = await db.select().from(t.agentIdentity).where(isNull(t.agentIdentity.deletedAt));
   return {
-    defaultHubId,
     people,
     agentIdentities,
     pods: pods.flatMap((p) => (p.jiraOption ? [{ jiraOption: p.jiraOption, hubId: p.hubId, podId: p.id }] : [])),

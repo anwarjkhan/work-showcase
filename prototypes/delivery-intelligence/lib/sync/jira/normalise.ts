@@ -29,11 +29,15 @@ export function normaliseJira(input: NormaliserInput): NormaliserOutput {
   ]) {
     table.forEach((row, position) => (row.position = position));
   }
-  for (const [name, list] of Object.entries(rows)) out.counts[name] = list.length;
+  for (const [name, list] of Object.entries(rows)) {
+    out.counts[name] = list.length;
+    for (const row of list) if ('jiraId' in row && row.jiraId) c.used.add(String(row.jiraId));
+  }
+  out.recordCount = c.used.size;
   out.errors.sort((a, b) => byKey(a.issueKey, b.issueKey) || a.field.localeCompare(b.field, 'en') || a.code.localeCompare(b.code, 'en'));
   out.findings.sort(
     (a, b) =>
-      a.code.localeCompare(b.code, 'en') || byKey(a.issueKeys.join('/'), b.issueKeys.join('/')) || a.message.localeCompare(b.message, 'en'),
+      byKey(a.code, b.code) || byKey(a.issueKeys.join('/'), b.issueKeys.join('/')) || a.message.localeCompare(b.message, 'en'),
   );
   return out;
 }

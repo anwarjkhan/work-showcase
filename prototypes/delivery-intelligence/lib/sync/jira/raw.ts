@@ -185,6 +185,7 @@ export async function writeLinks(db: Database, issues: JiraIssue[], projectKeys:
   const links = new Map<number, typeof t.jiraIssueLink.$inferInsert>();
   for (const issue of issues)
     for (const link of issue.fields.issuelinks ?? []) {
+      if (!link?.id || !link.type?.name) continue;
       const linkId = numericId(link.id);
       links.set(linkId, {
         linkId,
@@ -205,7 +206,7 @@ export async function saveHistories(db: Database, histories: Map<string, JiraCha
         historyId,
         issueId: numericId(id),
         created: h.created,
-        items: h.items,
+        items: h.items ?? [],
         authorAccountId: h.author?.accountId ?? null,
         authorAccountType: h.author?.accountType ?? null,
       });
