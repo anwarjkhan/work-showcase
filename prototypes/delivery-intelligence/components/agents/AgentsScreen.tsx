@@ -290,7 +290,7 @@ export function AgentsScreen() {
   return (
     <RefPanelProvider>
       <div className="flex flex-col gap-8" data-testid="agents-screen">
-        <section aria-label="Agent centre headline" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <section data-testid="agents-headline" aria-label="Agent centre headline" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <h2 className="sr-only">What the agents have found and done</h2>
           <StatTile
             label="Open findings across the portfolio"
@@ -304,7 +304,7 @@ export function AgentsScreen() {
           <StatTile label="Refused by governance" value={<span data-testid="headline-refused">{refusedCount}</span>} caption="Assignee, agent or advisory-only attempts" icon={<ShieldAlert />} />
         </section>
 
-        <Section
+        <Section data-testid="agents-catalogue-section"
           id="agents-frame-h"
           title="Nine scripted agents, one set of rules"
           description="Each agent is a deterministic script computing over the delivery records. It reads, checks and drafts; it can only propose changes, within the ceiling of each item's risk tier, and a named person decides."
@@ -314,7 +314,7 @@ export function AgentsScreen() {
           <Catalogue selectedId={ui.agentId} onSelect={selectAgentFromCatalogue} />
         </Section>
 
-        <section id="agent-workspace" aria-labelledby="workspace-h" className="flex scroll-mt-[calc(var(--di-topbar-height)+12px)] flex-col gap-4">
+        <section data-testid="agents-workspace" id="agent-workspace" aria-labelledby="workspace-h" className="flex scroll-mt-[calc(var(--di-topbar-height)+12px)] flex-col gap-4">
           <SectionHeading
             id="workspace-h"
             title="Run, review and approve"
@@ -372,7 +372,7 @@ export function AgentsScreen() {
           </div>
         </section>
 
-        <section id="agent-audit" aria-labelledby="audit-h" className="flex scroll-mt-[calc(var(--di-topbar-height)+12px)] flex-col gap-4">
+        <section data-testid="agents-audit" id="agent-audit" aria-labelledby="audit-h" className="flex scroll-mt-[calc(var(--di-topbar-height)+12px)] flex-col gap-4">
           <SectionHeading
             id="audit-h"
             title="Audit trail"

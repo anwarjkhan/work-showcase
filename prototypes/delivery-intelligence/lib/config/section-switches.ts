@@ -62,11 +62,47 @@ const table = (ids: readonly SectionId[], make: () => Switch): SwitchTable => Ob
 const SAMPLE: SwitchTable = table(SAMPLE_ON, () => on());
 
 /**
- * Production lists the existing entries as off. The product owner turns each on
- * (everywhere, for chosen portfolios or as a preview) when it is ready; going
- * live is a setting, not a release. Home and Approvals are always on.
+ * Production is written out by hand. Existing entries are listed as off; the
+ * product owner turns each on (everywhere, for chosen portfolios or as a
+ * preview) when it is ready, so going live is a setting, not a release. An entry
+ * left out is off too, so a new section starts hidden until someone adds it
+ * here. Home and Approvals are always on.
  */
-const PRODUCTION: SwitchTable = table(SAMPLE_ON, () => ({ state: 'off' }));
+const PRODUCTION: SwitchTable = {
+  'hierarchy': OFF, 'plan': OFF, 'global': OFF,
+  'lifecycle': OFF, 'workflow': OFF, 'roles': OFF,
+  'agents': OFF, 'deliverable': OFF, 'blueprint': OFF,
+  'evidence': OFF, 'slides': OFF, 'about': OFF,
+  'portfolio.disagreements': OFF, 'portfolio.shape': OFF, 'portfolio.programmes': OFF,
+  'portfolio.stages': OFF, 'portfolio.findings': OFF, 'portfolio.comparison': OFF,
+  'hierarchy.model': OFF, 'hierarchy.explorer': OFF,
+  'deliverable.outcomes': OFF, 'deliverable.work': OFF, 'deliverable.evidence': OFF,
+  'deliverable.raid': OFF, 'deliverable.milestones': OFF, 'deliverable.pod': OFF,
+  'deliverable.why': OFF, 'deliverable.status-report': OFF,
+  'plan.totals': OFF, 'plan.timeline': OFF, 'plan.dependencies': OFF,
+  'global.map': OFF, 'global.list': OFF, 'global.regions': OFF,
+  'lifecycle.cross-cutting': OFF,
+  'agents.catalogue': OFF, 'agents.run': OFF,
+  'workflow.agents': OFF, 'workflow.history': OFF,
+  'roles.seat-gaps': OFF,
+  'guided-demo': OFF,
+  'slide.decisions': OFF, 'slide.portfolio-headline': OFF, 'slide.portfolio-rag': OFF,
+  'slide.portfolio-disagreements': OFF, 'slide.portfolio-programmes': OFF, 'slide.portfolio-stages': OFF,
+  'slide.portfolio-findings': OFF, 'slide.portfolio-quarter': OFF, 'slide.portfolio-hubs': OFF,
+  'slide.portfolio-brief': OFF, 'slide.role-queue': OFF, 'slide.node-overview': OFF,
+  'slide.node-deliverables': OFF, 'slide.node-plan': OFF, 'slide.node-risks': OFF,
+  'slide.node-disagreements': OFF, 'slide.td-verdict': OFF, 'slide.td-readiness': OFF,
+  'slide.td-outcomes': OFF, 'slide.td-findings': OFF, 'slide.td-plan': OFF,
+  'slide.td-raid': OFF, 'slide.td-pdlc': OFF, 'slide.td-pod': OFF,
+  'slide.td-jira-map': OFF, 'slide.td-status': OFF, 'slide.outcome-summary': OFF,
+  'slide.outcome-criteria': OFF, 'slide.outcome-work': OFF, 'slide.outcome-evidence': OFF,
+  'slide.blueprint-templates': OFF, 'slide.blueprint-capabilities': OFF, 'slide.blueprint-hierarchy': OFF,
+  'slide.blueprint-mapping': OFF, 'slide.blueprint-fields': OFF, 'slide.blueprint-governance': OFF,
+  'slide.blueprint-workflows': OFF, 'slide.blueprint-autonomy': OFF, 'slide.blueprint-rollout': OFF,
+  'agent.requirements-structuring': OFF, 'agent.outcome-mapping': OFF, 'agent.control-evidence-check': OFF,
+  'agent.release-readiness': OFF, 'agent.raid-quality': OFF, 'agent.dependency-discovery': OFF,
+  'agent.portfolio-reconciliation': OFF, 'agent.status-reporting': OFF, 'agent.executive-briefing': OFF,
+};
 
 /**
  * The browser-test build: the sample book with one screen hidden (`evidence`),

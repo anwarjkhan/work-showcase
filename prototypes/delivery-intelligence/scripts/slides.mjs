@@ -16,7 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dataSourceMode, loadDotEnv } from './data-source-alias.mjs';
-import { sectionsProfile } from './sections-profile.mjs';
+import { checkSectionSwitches } from './sections-check.mjs';
+import { sectionsPreview, sectionsProfile } from './sections-profile.mjs';
 import { registerTsLoader } from './ts-loader.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,8 +32,13 @@ function fail(message) {
 
 // The section-switch profile must be valid here too (32.3 makes this command follow the switches).
 loadDotEnv(rootDir);
+let profile;
 try {
-  sectionsProfile(dataSourceMode());
+  const dataSource = dataSourceMode();
+  // This command always reads the sample book, so a database build must not be passed off with it.
+  if (dataSource !== 'synthetic') throw new Error('this command builds slides from the synthetic sample book only. With DATA_SOURCE=' + dataSource + ' it would pass sample data off as real, so it stops. Unset DATA_SOURCE to build sample slides.');
+  profile = sectionsProfile(dataSource);
+  sectionsPreview();
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }
@@ -42,6 +48,11 @@ try {
 // ---------------------------------------------------------------------------
 
 registerTsLoader(rootDir, fail);
+try {
+  await checkSectionSwitches(profile);
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}
 
 // ---------------------------------------------------------------------------
 // Arguments

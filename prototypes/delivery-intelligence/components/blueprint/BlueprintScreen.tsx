@@ -47,7 +47,7 @@ export function BlueprintScreen() {
         </div>
       </div>
 
-      <Section title="Three templates side by side" description="What each is for, how deep it goes, and which new-model capabilities it can support.">
+      <Section data-testid="blueprint-templates" title="Three templates side by side" description="What each is for, how deep it goes, and which new-model capabilities it can support.">
         <div className="grid gap-4 lg:grid-cols-3">
           {TEMPLATE_ORDER.map((id) => {
             const p = TEMPLATE_PROFILES.find((t) => t.id === id)!;
@@ -101,18 +101,18 @@ export function BlueprintScreen() {
         <CapabilityMatrix />
       </Section>
 
-      <Section title="The current hierarchy, and what the target adds" description={`${tracker} today runs Theme, Initiative, Epic, a story level and Sub-task. The target adds a dedicated Tech Deliverable type at Epic level, shown as the target option alongside plain Epics.`}>
+      <Section data-testid="blueprint-hierarchy-section" title="The current hierarchy, and what the target adds" description={`${tracker} today runs Theme, Initiative, Epic, a story level and Sub-task. The target adds a dedicated Tech Deliverable type at Epic level, shown as the target option alongside plain Epics.`}>
         <HierarchyDiagram />
       </Section>
 
-      <Section
+      <Section data-testid="blueprint-mapping-section"
         title={`How ${portfolio} levels map to ${tracker} issue types`}
         description={`The ${portfolio} is the book of record down to the outcome. ${tracker} holds the work. Two fields join them.`}
       >
         <MappingDiagram />
       </Section>
 
-      <Section title="New fields" description={`${NEW_FIELDS.length} fields, with their purpose, which issue types carry them and who or what keeps them current. The first nine join and trace the work; the rest name the ${terms.coreTeam.name} and record their decisions.`}>
+      <Section data-testid="blueprint-fields-section" title="New fields" description={`${NEW_FIELDS.length} fields, with their purpose, which issue types carry them and who or what keeps them current. The first nine join and trace the work; the rest name the ${terms.coreTeam.name} and record their decisions.`}>
         <DataTable<NewField>
           ariaLabel="New fields in the target template"
           rows={NEW_FIELDS}
@@ -122,7 +122,7 @@ export function BlueprintScreen() {
         />
       </Section>
 
-      <Section title="Governance work types, workflows and automation" description="What a target template adds so that governance work lives next to delivery work.">
+      <Section data-testid="blueprint-governance-section" title="Governance work types, workflows and automation" description="What a target template adds so that governance work lives next to delivery work.">
         <div className="grid gap-4 xl:grid-cols-3">
           <Card title="Further work types" level={3} description="Candidates; each is optional per project." bodyClassName="flex flex-col gap-2.5">
             {GOVERNANCE_TYPES.map((g) => (
@@ -167,7 +167,7 @@ export function BlueprintScreen() {
         </div>
       </Section>
 
-      <Section title="Agent autonomy ceiling by risk tier" description="The work-item risk tier, kept separate from activity risk, sets how far an agent may act.">
+      <Section data-testid="blueprint-autonomy-section" title="Agent autonomy ceiling by risk tier" description="The work-item risk tier, kept separate from activity risk, sets how far an agent may act.">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {TIER_ORDER.map((tier) => {
             const pol = RISK_TIER_POLICIES[tier];
@@ -192,7 +192,7 @@ export function BlueprintScreen() {
         </div>
       </Section>
 
-      <Section title="Rollout across the estate" description="Projects by template today, and the planned waves for the target template." actions={<ProvenanceBadges kinds={['planned', 'sample']} />}>
+      <Section data-testid="blueprint-rollout-section" title="Rollout across the estate" description="Projects by template today, and the planned waves for the target template." actions={<ProvenanceBadges kinds={['planned', 'sample']} />}>
         <RolloutCharts />
       </Section>
     </div>
@@ -244,7 +244,7 @@ function CapabilityMatrix() {
 function HierarchyDiagram() {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Current hierarchy" description={`In ${terms.systems['work-tracker']} today`} bodyClassName="flex flex-col gap-2">
+      <Card data-testid="blueprint-current-hierarchy" title="Current hierarchy" description={`In ${terms.systems['work-tracker']} today`} bodyClassName="flex flex-col gap-2">
         {CURRENT_HIERARCHY.map((band, i) => (
           <div key={band.id} className="flex items-start gap-3" style={{ paddingLeft: Math.min(i, 3) * 12 }}>
             <div className="w-24 shrink-0 pt-1 text-[13px] font-semibold text-fg">{band.label}</div>
@@ -256,7 +256,7 @@ function HierarchyDiagram() {
           </div>
         ))}
       </Card>
-      <Card selected title="Target additions" description="At Epic level, one deliverable can have many Epics" footerLabel footer={<ProvenanceBadge kind="planned" size="sm" />}>
+      <Card data-testid="blueprint-target-additions" selected title="Target additions" description="At Epic level, one deliverable can have many Epics" footerLabel footer={<ProvenanceBadge kind="planned" size="sm" />}>
         <div className="flex flex-col items-center gap-3">
           <div className="flex w-full items-center justify-center gap-2 rounded-md border border-accent-line bg-accent-soft px-3 py-2 text-[13px] font-semibold text-accent">
             {terms.workItemTypes['tech-deliverable']}
@@ -340,11 +340,11 @@ function RolloutCharts() {
   const cumulative = ESTATE.rolloutWaves.map((_, i) => ESTATE.rolloutWaves.slice(0, i + 1).reduce((sum, w) => sum + w.projects, 0));
   return (
     <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
-      <Card title="Projects by template today" bodyClassName="flex flex-col gap-4" footerLabel footer={<DemoNote>{ROLLOUT_PLACEHOLDER_NOTE}</DemoNote>}>
+      <Card data-testid="blueprint-rollout-today" title="Projects by template today" bodyClassName="flex flex-col gap-4" footerLabel footer={<DemoNote>{ROLLOUT_PLACEHOLDER_NOTE}</DemoNote>}>
         <StatTile label="Projects in scope" value={ESTATE.projects} provenance="sample" caption="Placeholder" />
         <StackedBar segments={segments} size="lg" ariaLabel="Projects by template today" />
       </Card>
-      <Card title="Planned waves to the target template" description="Projects moving per wave (placeholder)" footerLabel footer={<ProvenanceBadge kind="planned" size="sm" />}>
+      <Card data-testid="blueprint-rollout-waves" title="Planned waves to the target template" description="Projects moving per wave (placeholder)" footerLabel footer={<ProvenanceBadge kind="planned" size="sm" />}>
         <BarChart data={waves} height={220} ariaLabel="Projects per rollout wave, placeholder" />
         <Legend
           className="mt-2"

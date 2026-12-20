@@ -195,8 +195,8 @@ The app is a static export with no server, so the browser never talks to Postgre
 
 ```bash
 npm run db:up && npm run db:seed          # a database to read (DATABASE_URL, as above)
-DATA_SOURCE=db npm run build              # snapshot, then build from it
-npm run e2e:db                            # the browser suite against a db build: seeds, DATA_SOURCE=db, APP_CLOCK=demo
+DATA_SOURCE=db NEXT_PUBLIC_SECTIONS_PROFILE=production npm run build   # snapshot, then build from it (a db build must name its section profile)
+npm run e2e:db                            # the browser suite against a db build: seeds, DATA_SOURCE=db, profile sample, APP_CLOCK=demo
 ```
 
 With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot's `generatedAt`; once the page is open the clock moves to the present, and is re-read every 5 minutes. A database seeded from the synthetic book gives the same data as the generator, so a `db` build with `APP_CLOCK=demo` renders every screen as the synthetic build does, except the source label in the sidebar and the About page. A `db` build is a snapshot: fresh data means a new build.

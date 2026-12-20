@@ -109,7 +109,7 @@ export function PlanScreen() {
     <div className="flex flex-col gap-6">
       <ScopeBanner />
       {/* Insight first */}
-      <section aria-labelledby="plan-heading" className="flex flex-col gap-4">
+      <section data-testid="plan-headline" aria-labelledby="plan-heading" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex max-w-[980px] flex-col gap-1.5">
             <span className="di-eyebrow">
@@ -150,6 +150,7 @@ export function PlanScreen() {
             caption={summary.regulatoryAtRisk.length ? regulatoryCaption(state, summary.regulatoryAtRisk) : `None due this ${noun} is at risk`}
           />
           <StatTile
+            data-testid="plan-late-tile"
             label="Late dependencies"
             value={summary.lateDependencies.length + summary.undatedLateDependencies.length}
             icon={<Link2Off />}
@@ -214,7 +215,7 @@ export function PlanScreen() {
       </section>
 
       {/* Timeline */}
-      <section aria-label="Plan timeline" className="di-card flex flex-col overflow-hidden p-0">
+      <section data-testid="plan-timeline" aria-label="Plan timeline" className="di-card flex flex-col overflow-hidden p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
             <Tabs variant="segmented" ariaLabel="Zoom" value={zoom} onChange={changeZoom} items={PLAN_ZOOMS.map((z) => ({ id: z, label: ZOOM_LABEL[z] }))} />

@@ -61,7 +61,7 @@ function Row({ r }: { r: DisagreementRow }) {
 
 export function Disagreements({ view }: { view: PortfolioView }) {
   return (
-    <Card
+    <Card data-testid="disagreements"
       title="Where reported status and the evidence disagree"
       description="Widest gap first. Each row opens the deliverable with its evidence."
       padding="none"

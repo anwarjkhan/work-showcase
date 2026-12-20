@@ -45,7 +45,7 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
   }
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5" data-testid="deliverable-detail-switcher">
       <IconButton
         label={prev ? `Previous in ${groupName}: ${prev.ref}` : `First in ${groupName}`}
         icon={<ChevronLeft />}

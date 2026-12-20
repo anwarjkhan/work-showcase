@@ -118,7 +118,7 @@ export function GlobalScreen() {
   return (
     <div className="flex flex-col gap-6">
       <ScopeBanner />
-      {unassigned.length > 0 && <details className="di-card p-4 text-sm">
+      {unassigned.length > 0 && <details data-testid="hub-not-recorded" className="di-card p-4 text-sm">
         <summary className="cursor-pointer">Hub not recorded · {unassigned.length} {unassigned.length === 1 ? 'deliverable' : 'deliverables'} outside the map</summary>
         <ul>{unassigned.map(d => <DeliverableRow key={d.id} id={d.id} lead={false} />)}</ul>
       </details>}
@@ -126,6 +126,7 @@ export function GlobalScreen() {
         eyebrow={`${model.totals.hubs} hubs · ${model.totals.continents} continents · ${model.totals.crossHub} cross-hub dependencies (${model.totals.crossContinent} cross-continent)`}
         title={headline}
         description={subline}
+        data-testid="global-headline"
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -184,7 +185,7 @@ export function GlobalScreen() {
       </div>
 
       {view === 'map' ? (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_400px]" data-testid="global-map-view">
           <Card padding="none" footer={<MapLegend metric={metric} withinHub={model.dependencies.filter((d) => !d.crossHub).length} />} data-testid="global-map">
             <WorldMap
               model={model}
@@ -221,7 +222,7 @@ export function GlobalScreen() {
           </aside>
         </div>
       ) : (
-        <div className={cx('grid grid-cols-1 gap-4', selectedHub && '2xl:grid-cols-[minmax(0,1fr)_400px]')}>
+        <div className={cx('grid grid-cols-1 gap-4', selectedHub && '2xl:grid-cols-[minmax(0,1fr)_400px]')} data-testid="global-list-view">
           <GlobalList model={model} arcs={filter === 'all' ? allCross : arcs} selectedHubId={selectedHubId} onSelectHub={selectHub} />
           {selectedHub ? (
             <aside className="di-card order-first self-start p-4 2xl:order-none" aria-label="Hub details">

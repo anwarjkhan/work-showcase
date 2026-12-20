@@ -28,7 +28,7 @@ function syncedText(iso: string, today: string): string {
 export function PortfolioView({ view }: { view: View }) {
   return (
     <div className="flex flex-col gap-8" data-testid="portfolio-screen">
-      <section aria-label="Headline" className="flex flex-col gap-4">
+      <section data-testid="home-headline" aria-label="Headline" className="flex flex-col gap-4">
         <h2 className="sr-only">Portfolio headline</h2>
         <Reveal i={0}><Headline view={view} /></Reveal>
         <Reveal i={1}>
@@ -41,7 +41,7 @@ export function PortfolioView({ view }: { view: View }) {
       </Reveal>
 
       <Reveal i={3}>
-        <section aria-labelledby="shape-h" className="flex flex-col gap-4">
+        <section data-testid="book-shape" aria-labelledby="shape-h" className="flex flex-col gap-4">
           <SectionHeading id="shape-h" title="The shape of the book" description="What sits in the portfolio, how healthy each programme is, and where the work is in the lifecycle." />
           <HierarchyCounts view={view} />
           <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
@@ -55,7 +55,7 @@ export function PortfolioView({ view }: { view: View }) {
       </Reveal>
 
       <Reveal i={4}>
-        <footer aria-label="Data freshness and provenance" className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-4 text-xs text-fg-muted">
+        <footer data-testid="data-freshness" aria-label="Data freshness and provenance" className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-4 text-xs text-fg-muted">
           <span>As of {formatDate(view.today)}</span>
           {view.freshness.map((f) => (
             <span key={f.system} className="tabular-nums">

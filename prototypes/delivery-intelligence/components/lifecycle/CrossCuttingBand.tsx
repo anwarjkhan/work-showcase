@@ -5,7 +5,7 @@ import { terms } from '@/lib/config/terminology';
 export function CrossCuttingBand() {
   const agents = crossCuttingAgents();
   return (
-    <Card
+    <Card data-testid="cross-cutting-band"
       level={3}
       eyebrow="Across all five stages"
       title="Cross-cutting agents"

@@ -14,7 +14,7 @@
 import { SECTION_SWITCHES, SECTIONS_PROFILES, type SectionsProfile, type SwitchTable } from '@/lib/config/section-switches';
 import { getBundle } from '@/lib/data/bundle';
 import type { Viewer } from './evaluate';
-import { assertSwitches, validPortfolioIds } from './validate';
+import { assertProfileSwitches } from './check';
 
 /** The profile named by the build. Unset (unit tests, scripts) means `sample`; an unknown name is an error. */
 export function profileFromEnv(value: string | undefined = process.env.NEXT_PUBLIC_SECTIONS_PROFILE): SectionsProfile {
@@ -35,8 +35,13 @@ let active: { profile: SectionsProfile; switches: SwitchTable } | null = null;
 export function activeSwitches(): SwitchTable {
   const profile = profileFromEnv();
   if (active?.profile === profile) return active.switches;
+  assertProfileSwitches(profile, getBundle());
   const switches = SECTION_SWITCHES[profile];
-  assertSwitches(profile, switches, validPortfolioIds(getBundle()));
   active = { profile, switches };
   return switches;
+}
+
+/** Forgets the checked table. For tests. */
+export function resetActiveSwitches(): void {
+  active = null;
 }

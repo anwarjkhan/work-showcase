@@ -48,7 +48,7 @@ function Code({ children }: { children: string }) {
 
 function Step({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <Card title={title} bodyClassName="flex flex-col gap-3" actions={<span className="text-accent [&>svg]:size-4">{icon}</span>}>
+    <Card data-testid={`about-step-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} title={title} bodyClassName="flex flex-col gap-3" actions={<span className="text-accent [&>svg]:size-4">{icon}</span>}>
       {children}
     </Card>
   );
@@ -68,7 +68,7 @@ export function AboutScreen() {
         <ProvenanceBadge kind="sample" />
       </div>
 
-      <Section title="Live data volumes" description={`Read from the store now (${data.meta.sourceId}, seed ${data.meta.seed ?? 'none'}).${bundle.sourceId === 'db' ? ` Source: ${bundle.label}.` : ''}${clockMode() === 'real' ? ` Data as of ${formatDate(data.meta.generatedAt)}.` : ''}`}>
+      <Section data-testid="about-data-volumes" title="Live data volumes" description={`Read from the store now (${data.meta.sourceId}, seed ${data.meta.seed ?? 'none'}).${bundle.sourceId === 'db' ? ` Source: ${bundle.label}.` : ''}${clockMode() === 'real' ? ` Data as of ${formatDate(data.meta.generatedAt)}.` : ''}`}>
         <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-5">
           <StatTile label="Deliverables" value={data.deliverables.length} provenance="sample" />
           <StatTile label="Epics" value={epics} provenance="sample" />
@@ -78,11 +78,11 @@ export function AboutScreen() {
         </div>
       </Section>
 
-      <Section title="Register of what is real" description="For each screen and capability: computed from data, scripted agent, simulated, sample data, reported, or planned.">
+      <Section data-testid="about-register" title="Register of what is real" description="For each screen and capability: computed from data, scripted agent, simulated, sample data, reported, or planned.">
         <DataTable<RegisterRow> ariaLabel="Provenance register" rows={REGISTER} getRowId={(r) => r.id} columns={columns} dense />
       </Section>
 
-      <Section title="How it is built">
+      <Section data-testid="about-built" title="How it is built">
         <div className="grid gap-4 md:grid-cols-4">
           {[
             ['Static', 'A static export. Open it from any file host.'],
@@ -111,7 +111,7 @@ export function AboutScreen() {
         </div>
       </Section>
 
-      <Section id="plugging-in" title="Plugging in" description="Four places to change after import. None needs a screen to be rewritten.">
+      <Section data-testid="about-plugging-in" id="plugging-in" title="Plugging in" description="Four places to change after import. None needs a screen to be rewritten.">
         <div className="grid gap-4 xl:grid-cols-2">
           <Step icon={<Database aria-hidden />} title="Real data: DataSource">
             <p className="text-xs text-fg-muted">Build-time code reads a source (the generator, or Postgres) through one async interface. A script writes the result as a snapshot, and the static app bundles it; the browser never calls the source.</p>
@@ -120,7 +120,7 @@ export function AboutScreen() {
   readonly label: string;
   load(): Promise<PortfolioData>;   // deterministic snapshot
 }
-// DATA_SOURCE=db npm run build  -> npm run snapshot
+// DATA_SOURCE=db NEXT_PUBLIC_SECTIONS_PROFILE=production npm run build  -> npm run snapshot
 //   writes .snapshot/bundle.ts, bundled as @di/portfolio-bundle`}</Code>
           </Step>
           <Step icon={<Cpu aria-hidden />} title="An approved model: ModelProvider">
@@ -144,7 +144,7 @@ export function AboutScreen() {
         </div>
       </Section>
 
-      <Section title="What this build does not do">
+      <Section data-testid="about-limits" title="What this build does not do">
         <Card bodyClassName="grid gap-3 md:grid-cols-2">
           {[
             `Connect to ${terms.systems['work-tracker']}, the ${terms.systems['portfolio-system']} or any model.`,
