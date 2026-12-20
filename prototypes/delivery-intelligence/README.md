@@ -182,6 +182,23 @@ npm run sync:jira -- --mode reconcile
 
 The incremental search reads each project back to its own cursor, plus five minutes. It uses a relative date, so time zones do not matter. Reconcile fails on an empty list. It pauses when a project loses every issue, or more than five issues and over 10% of its live issues. A run in any mode fails when a status of the template is not on the site. It pauses when more than five records and over 10% of one table would disappear although their issues are still in Jira, for example after an issue type was renamed. Check permissions and the Jira settings, and review the printed keys. Then repeat the run in the same mode with `--confirm-deletions <paused-run-id>`. Additional losses require a new review. Keep JSON reports private as they can contain field values.
 
+### Estate scan
+
+The scan reads how every Jira project is set up, to see how far each is from the template. It only reads: the code can send the requests `--dry-run` lists and no others. The comparison with the template is not built yet, so for now a scan reads everything and stops as `partial`.
+
+```bash
+npm run estate:scan -- --full --dry-run       # checks the settings; no Jira, no database
+npm run estate:scan -- --full                 # every project
+npm run estate:scan -- --delta                # projects, and schemes not seen before
+npm run estate:scan -- --project DEMO --json scan.json
+```
+
+**Only the product owner runs it against Jira.** It has its own settings, `JIRA_DISCOVERY_*` in `.env.example`, and never uses the sync's. The account must see every project and its settings. A project hidden from it looks empty, so the scan leaves it as not assessed when its counts disagree.
+
+`JIRA_DISCOVERY_SCOPES` lists the scopes the token was given. The scan refuses to start when the list is empty or holds anything but `read:` scopes. This checks what you wrote there, **not what the token can really do**. Check the token itself when you make it.
+
+A run sends at most 5,000 requests (`lib/config/estate-scan.ts`). If it stops part-way, run the same command within 7 days to carry on. What Jira refuses is listed as not read. A delta cannot notice an edit inside a scheme it already knows, so run a full scan every week. Names, emails and descriptions of people are not stored, except the account id of a project's lead.
+
 ### Data source and clock
 
 Two build-time switches, read from the environment or `.env` (see `.env.example`):

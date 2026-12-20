@@ -133,8 +133,11 @@ Schema `estate`, in the next free migration: `scan_run` (with `kind`: full, delt
 - `npm run estate:scan`, with `--full`, `--delta`, `--project KEY`, `--dry-run` and `--json`. Anything that looks like a credential on the command line is refused, as in the other commands.
 - **Budget.** A maximum number of requests per run, from config. When it is reached the scan stops as `partial`, says what is left, and the next run carries on from there.
 - Each scheme is fetched once per scan, however many projects share it.
+- An answer about one scheme, field or project that cannot be used is recorded as not read too, or it would stop every later scan at the same place. Any other error from Jira, such as 503 or an odd project list, stops the scan as `partial`. A fault in our own code stops it as `failed`.
+- `--dry-run` checks the settings and lists what may be sent. It calls neither Jira nor the database.
+- `scheme.raw` holds only the parts of a reply the comparison uses, picked by name, so personal data is never written.
 - A 403 or 404 on one project or scheme records "not read" and goes on. A 401, or failure to list projects, fails the scan. An empty project list fails it too.
-- A delta re-reads the project list and scheme assignments, and fetches only schemes not seen before. It cannot notice an edit inside a known scheme, and its summary says so; the weekly full scan does.
+- A delta re-reads the project list and scheme assignments, and fetches only schemes not seen before. It cannot notice an edit inside a known scheme, and its summary says so; the weekly full scan does. Which projects a field context lists is an assignment, so it is read again too. Counts are copied when a project's issue count, last update and schemes are unchanged. A project that is not listed is kept as it was until a full scan.
 
 ## 9. Sample estate (08.3)
 

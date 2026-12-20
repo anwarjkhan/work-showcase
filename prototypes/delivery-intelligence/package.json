@@ -24,6 +24,7 @@
     "sync:jira": "node scripts/jira-sync.mjs",
     "sync:jira:dry": "node scripts/jira-sync.mjs --dry-run",
     "jira:sandbox-seed": "node scripts/jira-sandbox-seed.mjs",
+    "estate:scan": "node scripts/estate-scan.mjs",
     "import:portfolio": "node scripts/portfolio-import.mjs",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
