@@ -702,7 +702,7 @@ describe('the counts answer as the usage data says', () => {
 describe('personal data traps (E43)', () => {
   it('puts every marker in the raw replies', async () => {
     const d = await world();
-    expect(PERSONAL_MARKERS.length).toBeGreaterThanOrEqual(30);
+    expect(PERSONAL_MARKERS).toHaveLength(34);
     for (const m of PERSONAL_MARKERS) expect(d.text.includes(m.marker), `${m.kind}: ${m.marker}`).toBe(true);
     expect(new Set(PERSONAL_MARKERS.map((m) => m.kind))).toEqual(new Set(['display-name', 'email', 'avatar', 'board-name', 'board-location']));
   });
