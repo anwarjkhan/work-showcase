@@ -83,6 +83,7 @@ it('shows the values the Jira sync left empty in words on every slide and in the
   expect(of('portfolio-hubs')).toContain('0 cross-hub dependencies late');
   expect(of('outcome-summary')).toContain('has no reported status and is not accepted');
   expect(of('outcome-summary')).toContain('Not recorded');
+  expect(of('outcome-summary')).toContain('Total not computable: an outcome has no weight');
   expect(of('outcome-criteria')).toContain('Date not recorded, so it does not count');
   expect(of('outcome-evidence')).toContain('with no date');
   expect(renderToStaticMarkup(<DeckPreviewGrid deck={buildDeck(specs, ctx)} />).match(invalid)).toBeNull();

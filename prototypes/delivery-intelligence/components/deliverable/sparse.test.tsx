@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PageMetaProvider } from '@/components/shell/page-meta';
+import { HierarchyScreen } from '@/components/hierarchy/HierarchyScreen';
 import { PortfolioScreen } from '@/components/portfolio/PortfolioScreen';
 import { DemoStoreProvider } from '@/lib/store/provider';
 import { createDemoActions } from '@/lib/store/actions';
@@ -80,6 +81,7 @@ it('drafts a cited status without claiming a date or an on-track dependency', ()
 it('shows each value the Jira sync left empty in words, on every tab', () => {
   show(<DeliverableScreen id="td-1" />, emptyValuesBook);
   expect(document.body.textContent).toContain('1 outcome has no weight.');
+  expect(document.body.textContent).toMatch(/kinds of evidence: 0 held and passing; .*\d with no date/);
   const seen: Record<string, string> = {};
   for (const tab of screen.getAllByRole('tab')) {
     fireEvent.click(tab);
@@ -96,4 +98,12 @@ it('shows each value the Jira sync left empty in words, on every tab', () => {
   expect(on('RAID')).toContain('hub not recorded to hub not recorded');
   expect(on('Milestones')).toContain('Not recorded');
   expect(on('Milestones')).toContain('Not computable');
+});
+
+it('shows an outcome with no weight in words in the hierarchy', () => {
+  show(<HierarchyScreen />, emptyValuesBook);
+  for (const tab of screen.getAllByRole('tab', { name: /outcome/i })) fireEvent.click(tab);
+  fireEvent.keyDown(screen.getByRole('treeitem', { name: /Deliverable td-1/ }), { key: 'ArrowRight' });
+  expect(document.body.textContent).toContain('weight not recorded');
+  checkText();
 });

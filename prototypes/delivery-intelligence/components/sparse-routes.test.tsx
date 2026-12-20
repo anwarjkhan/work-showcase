@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { createDemoStore } from '@/lib/store/store';
 import { DemoStoreProvider } from '@/lib/store/provider';
 import { emptyValuesBook, sparseBook } from '@/lib/engine/sparse-fixture';
+import { evidence } from '@/lib/engine/test-fixtures';
 import { SideNav } from './shell/SideNav';
 import { PageMetaProvider } from './shell/page-meta';
 import { HierarchyScreen } from './hierarchy/HierarchyScreen';
@@ -100,4 +101,20 @@ it.each(Object.entries(routes))('shows the values the Jira sync left empty in wo
     expect(tiles).toContain('2 milestones with no date');
     expect(tiles).toContain('Regulatory milestones at risk1');
   }
+});
+
+it('does not offer the first gate on a validation with no date', () => {
+  const gate = (observedAt: string | null) =>
+    renderPage(<WorkflowScreen id="td-1" />, () => {
+      const data = sparseBook();
+      const run = data.pdlcRuns[0]!;
+      run.currentStage = 'ideation-requirements';
+      data.deliverables[0]!.pdlcStage = run.currentStage;
+      for (const r of run.stages[run.currentStage].reviews) r.state = r.roleId === 'product-manager' ? 'pending' : 'approved';
+      data.evidence.push(evidence('ev-rv', 'td-1', 'requirements-validation', { observedAt }));
+      return data;
+    }).querySelector('[data-testid="review-product-manager"]')!;
+  const blocked = (e: Element) => e.querySelector('[data-target="approve-review:product-manager"]')!.getAttribute('aria-disabled') === 'true';
+  expect(blocked(gate(null))).toBe(true);
+  expect(blocked(gate('2027-03-05T10:00:00.000Z'))).toBe(false);
 });

@@ -78,6 +78,21 @@ describe('evidence with no date', () => {
     expect(result.findings.find((f) => f.ruleId === 'R13')!.message).toContain('date not recorded');
   });
 
+  it('is not hidden by a dated pass of the same story or of the whole deliverable', () => {
+    for (const [kind, scope] of [['test-result', { workItemKey: 'S-2' }], ['release-checklist', {}]] as const) {
+      const { result } = run((d) => void d.evidence.push(evidence('ev-old', 'td-1', kind, { ...scope, result: 'fail', observedAt: null })));
+      expect(result.deliverables['td-1']!.readiness, kind).toMatchObject({ state: 'not-ready', failing: [kind] });
+    }
+  });
+
+  it('is named before a pending record of the same kind', () => {
+    const { result } = run((d) => {
+      d.evidence.find((e) => e.id === 'ev-test')!.result = 'pending';
+      d.evidence.push(evidence('ev-old', 'td-1', 'test-result', { workItemKey: 'S-1', observedAt: null }));
+    });
+    expect(result.deliverables['td-1']!.readiness.held.find((h) => h.kind === 'test-result')!.state).toBe('undated');
+  });
+
   it('does not replace or hide a dated record', () => {
     const { result } = run((d) => void d.evidence.push(evidence('zz-new', 'td-1', 'test-result', { workItemKey: 'S-2', observedAt: null })));
     expect(result.deliverables['td-1']!.readiness.held.find((h) => h.kind === 'test-result')).toMatchObject({ state: 'passing', evidenceId: 'ev-test' });

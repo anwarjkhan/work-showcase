@@ -47,7 +47,7 @@ export const releaseReadinessAgent: ScriptedAgent = {
         const rd = kit.results.deliverables[d.id]?.readiness;
         if (!rd) continue;
         counts[rd.state] += 1;
-        const ex = rd.missing.length + rd.failing.length + rd.stale.length + rd.blockingDependencyIds.length + (d.riskTier ? 0 : 1);
+        const ex = rd.missing.length + rd.failing.length + rd.stale.length + rd.held.filter((h) => h.state === 'undated').length + rd.blockingDependencyIds.length + (d.riskTier ? 0 : 1);
         exceptions += ex;
         if (rd.state === 'ready') continue;
         lines.push(kit.sentence(`${d.ref} ${quote(d.title)} is ${lowerFirst(terms.readiness[rd.state])}: ${rd.reasons.map((r) => softLower(r.message.replace(/\.$/, ''))).slice(0, 2).join('; ')}.`, [ref.deliverable(d.id), ...rd.reasons.flatMap((r) => r.refs)]));

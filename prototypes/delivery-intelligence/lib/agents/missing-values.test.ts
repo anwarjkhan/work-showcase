@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeAll } from '@/lib/engine';
-import { baseline, change, CLOCK, evidence, raid } from '@/lib/engine/test-fixtures';
+import { baseline, change, CLOCK, evidence, milestone, raid } from '@/lib/engine/test-fixtures';
 import { emptyValuesBook } from '@/lib/engine/sparse-fixture';
 import { checkEvidenceBeforeReview } from './governance';
 import { describeWorkflow } from './workflow';
@@ -190,6 +190,22 @@ describe('values the Jira sync left empty', () => {
   it('reports evidence with no date as an exception in the checklist and the control check', () => {
     expect(sentences(run('release-readiness', td1, book())).join('\n')).toContain('has no date, so it cannot be called current');
     expect(sentences(run('control-evidence-check', td1, book())).join('\n')).toContain('with no date');
+  });
+
+  it('counts undated evidence as an exception for one deliverable and for a portfolio', () => {
+    const one = change(baseline(), (d) => void (d.evidence.find((e) => e.id === 'ev-rel')!.observedAt = null));
+    expect(run('release-readiness', td1, one).summary).toContain('with 1 exception.');
+    const two = change(one, (d) => void d.deliverables.push({ ...structuredClone(d.deliverables[0]!), id: 'td-9', ref: 'TD-9', riskTier: null, epicKeys: [] }));
+    const before = change(two, (d) => void (d.evidence.find((e) => e.id === 'ev-rel')!.observedAt = CLOCK.now));
+    const total = (d: PortfolioData) => Number(/with (\d+) exception/.exec(sentences(run('release-readiness', { kind: 'portfolio' }, d)).join('\n'))![1]);
+    expect(total(two)).toBe(total(before) + 1);
+    expect(sentences(run('control-evidence-check', { kind: 'portfolio' }, two)).join('\n')).toContain('stale or undated control evidence');
+    expect(sentences(run('control-evidence-check', { kind: 'portfolio' }, before)).join('\n')).toContain('missing, failing or stale control evidence');
+  });
+
+  it('never names a milestone with no date as the next one', () => {
+    const data = change(baseline(), (d) => void (d.milestones = [milestone('ms-met', 'td-1', { date: null, status: 'met' })]));
+    expect(sentences(run('status-reporting', td1, data))).toContain(`No upcoming milestones are recorded for ${data.deliverables[0]!.ref}.`);
   });
 
   it('leaves no empty value in any agent output', () => {
