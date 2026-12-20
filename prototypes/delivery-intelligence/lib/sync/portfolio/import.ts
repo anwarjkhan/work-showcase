@@ -78,7 +78,8 @@ export async function importExtract(db: Database, feed: PortfolioFeed, options: 
         extractId,
         asOf: extract?.asOf,
         counts,
-        recordCount: status === 'succeeded' ? Object.values(counts).reduce((a, b) => a + b, 0) : 0,
+        // Loaded rows only: a name with a dot counts something else.
+        recordCount: Object.entries(counts).reduce((total, [k, v]) => total + (k.includes('.') ? 0 : v), 0),
         errors,
         findings,
       });
@@ -121,7 +122,6 @@ async function load(tx: Tx, extract: PortfolioExtract, confirmDeletions: string 
       'synthetic-conflict',
       'The synthetic demo already uses ' + taken.join(', ') + '. Use a separate migrated database for imports.',
     );
-  for (const [key, file] of Object.entries(files)) if (file) counts[key] = file.rows.length;
   for (const batch of batches(data.raw)) {
     await tx
       .insert(t.portfolioImport)
@@ -136,6 +136,12 @@ async function load(tx: Tx, extract: PortfolioExtract, confirmDeletions: string 
         })),
       );
   }
+  const unusable = rejectedFiles(data);
+  if (unusable.length)
+    return reject(
+      'rejected-rows',
+      `Too many rows failed their checks: ${unusable.join(', ')}. Nothing was loaded. Correct the extract and import it again.`,
+    );
   const reviewed = confirmDeletions === extractId ? await pausedFindings(tx, extractId) : undefined;
   const plan = await deletionPlan(tx, data, loadedLinks, !!files.portfolio_nodes, reviewed);
   findings.push(...plan.findings);
@@ -145,6 +151,31 @@ async function load(tx: Tx, extract: PortfolioExtract, confirmDeletions: string 
   }
   await writeSnapshot(tx, data, plan, people, extractId, startedAt);
   await applyPortfolioAssignments(tx);
+  const loaded = {
+    investment_requests: data.requests,
+    investment_request_links: data.links,
+    reported_status: data.history,
+    portfolio_nodes: data.nodes.filter((v) => !plan.jiraNodes.has(v.nodeRef)),
+  };
+  for (const [key, file] of Object.entries(files)) {
+    if (!file) continue;
+    counts[key] = loaded[key as keyof typeof loaded].length;
+    const skipped = file.rows.length - counts[key];
+    if (skipped) counts['skipped.' + key] = skipped;
+  }
+}
+
+/** The files with too many rejected rows to trust the rest, in words. A few bad rows only keep their old records. */
+function rejectedFiles(data: Batch) {
+  const { maxRejectedShare, maxRejectedRows } = PORTFOLIO_FEED;
+  const result: string[] = [];
+  for (const file of new Set(data.raw.map((r) => r.file))) {
+    const rows = data.raw.filter((r) => r.file === file);
+    const bad = rows.filter((r) => r.errors.length).length;
+    if (bad === rows.length || (bad > maxRejectedRows && bad > rows.length * maxRejectedShare))
+      result.push(`${bad} of ${rows.length} in ${file}`);
+  }
+  return result;
 }
 
 /** A ref is unique over every source and over deleted requests, so the two books cannot share one. */
@@ -275,6 +306,10 @@ async function writeSnapshot(
           batch.map((r) => r.id),
         ),
       );
+  // A node whose own row was rejected stays, but not under a parent that has gone. Jira's node takes over its children.
+  await tx.execute(sql`update core.pm_node child set parent_id=j.id, synced_at=${syncedAt}
+ from core.pm_node gone left join core.pm_node j on j.ref=gone.ref and j.source='jira' and j.deleted_at is null
+ where child.parent_id=gone.id and gone.deleted_at is not null and child.deleted_at is null and child.source=${source}`);
   for (const l of removed.links)
     await tx
       .update(link)

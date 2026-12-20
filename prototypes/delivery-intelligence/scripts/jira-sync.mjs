@@ -74,6 +74,9 @@ try {
     for (const f of result.findings) if (f.code === 'deletions' || f.code === 'retirements') console.log(f.message, f.issueKeys.join(', '));
     console.log(`Review these issues before rerunning --mode ${mode} with --confirm-deletions`, result.runId);
   }
+  if (result.status === 'succeeded')
+    for (const f of result.findings)
+      if (['records-retired', 'deliverable-retired', 'sprints-empty'].includes(f.code)) console.log(f.message, f.issueKeys?.join(', ') ?? '');
   if (result.status !== 'succeeded') process.exitCode = 1;
   if (values.json) {
     try {
