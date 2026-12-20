@@ -213,6 +213,12 @@ A small tag button in the top bar, next to the theme switch, hides the explanato
 
 With labels off these are hidden completely, not shrunk: provenance badges (Scripted agent, Simulated evidence, Simulated step, Planned, Computed from data, Sample data, reported), the page provenance pills in the top bar (replaced by one quiet "Prototype" marker), provenance columns and rows in tables and record panels, and explanatory notes, disclaimers and keyboard-hint lines. Notes are written with `DemoNote` (`components/ui`) and badges carry `di-demo-label`; one CSS rule in `app/globals.css` does the hiding. Section descriptions, status pills (RAG, readiness, severity, review state), figures, the guided demo bar, the sidebar line "Synthetic data for demonstration only" and the "Not measured yet" tags and page notice on Pilot evidence are content and always show. Exported slides are unaffected. A unit test fails if a known demo-note phrase is written outside `DemoNote`; the browser suite runs once with labels on and once with them off.
 
+### Section switches
+
+`lib/config/sections.ts` lists every screen and switchable part; `lib/config/section-switches.ts` says which are on; `lib/sections/evaluate.ts` is the one rule that decides what is visible. The profile is `NEXT_PUBLIC_SECTIONS_PROFILE`: `sample` (everything on; the default for a synthetic build), `production` (must be named for a `db` build; every entry starts off) or `test` (browser tests, synthetic data only). Any other value, or unset with `DATA_SOURCE=db`, stops the build. `NEXT_PUBLIC_SECTIONS_PREVIEW=1` lets the build show preview sections; nothing else can. An entry with no switch is off. A change takes effect at the next build.
+
+**Hiding is not access control.** In the static build a hidden screen's code and data are still in the files that are served. The switches decide what the app shows; they do not keep anyone from reading the files. The screens follow the switches from task 32.3 on.
+
 ### What the browser tests cover (`e2e/`)
 
 - Every route loads inside the shell with no console error, no failed request, no request leaving the machine and no horizontal overflow, at 1920 and 1366, including both dynamic routes for the two story deliverables and one other.

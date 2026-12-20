@@ -15,6 +15,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { dataSourceMode, loadDotEnv } from './data-source-alias.mjs';
+import { sectionsProfile } from './sections-profile.mjs';
 import { registerTsLoader } from './ts-loader.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,6 +27,14 @@ createRequire(import.meta.url)('./offline-guard.cjs');
 function fail(message) {
   console.error(`slides: ${message}`);
   process.exit(1);
+}
+
+// The section-switch profile must be valid here too (32.3 makes this command follow the switches).
+loadDotEnv(rootDir);
+try {
+  sectionsProfile(dataSourceMode());
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
 }
 
 // ---------------------------------------------------------------------------
