@@ -41,7 +41,7 @@ The template is the `target` profile in `lib/config/blueprint.ts`, made concrete
 1. **Theme** → maps to `PmNode` level `initiative` (optional grouping)
 2. **Initiative** → maps to `PmNode` level `programme` or `project`
 3. **Tech Deliverable** (Epic level) → `TechDeliverable`. Carries the Deliverable ID. Plain **Epics** carry the same Deliverable ID and roll up to it.
-4. **Story level:** Story, New Feature, Task, Bug, Improvement, Spike, Production Issue → `WorkItem`; **Outcome** → `Outcome`; **RAID** → `RaidItem`; **Dependency** → `Dependency`; **Milestone** → `Milestone`; **Evidence** → `Evidence`
+4. **Story level:** Story, New Feature, Task, Bug, Improvement, Spike, Production Issue → `WorkItem`; **Outcome** → `Outcome`; **RAID** → `RaidItem`; **Dependency** → `Dependency`; **Milestone** → `Milestone`; **Evidence** → `Evidence`. Template 0.3.0 also adds **Work Product** under a Tech Deliverable → `PdlcWorkProductState` (ingestion in task 11.5).
 5. **Sub-task level:** Sub-task → `WorkItem`; **Acceptance Criterion** (under an Outcome) → `AcceptanceCriterion`; **PDLC Review** (under a Tech Deliverable's stage) → `PdlcReviewDecision`
 
 ### Workflows
@@ -57,6 +57,7 @@ The template is the `target` profile in `lib/config/blueprint.ts`, made concrete
 | Risk | RAID | Identified → Assessed → Mitigating → Closed | Needs owner and mitigation due date |
 | Dependency | Dependency | Requested → Committed → In progress → Delivered (+ Blocked) | Committed needs a date |
 | Review | PDLC Review | Pending → Approved / Returned | Returned needs a reason |
+| Work Product | Work Product | To do → Drafted → Complete, reopen to Drafted | Creation requires Work Product Type. Completion requires Assignee and Document Link. |
 
 Status categories (To Do, In Progress, Done) map straight to `StatusCategory`. The sync reads category, not status name, so teams can rename statuses safely.
 
@@ -79,7 +80,9 @@ Status categories (To Do, In Progress, Done) map straight to `StatusCategory`. T
 | Weight | Number | Outcome | `Outcome.weight` |
 | Mandatory | Checkbox | Acceptance Criterion | `mandatory` |
 | Accepted By | User | Acceptance Criterion | `acceptedById` |
-| Review Role | Select (6 roles) | PDLC Review | `roleId` |
+| Work Product Type | Select from `PDLC_STAGES` work product labels | Work Product | Identifies the stage and `PdlcWorkProductState.id` |
+| Document Link | URL | Work Product | `PdlcWorkProductState.ref` |
+| Review Role | Select (4 roles) | PDLC Review | `roleId` |
 | PDLC Stage (at review) | Select (5 stages) | PDLC Review, Evidence | `stageId` |
 | Evidence Kind | Select (6 kinds) | Evidence | `Evidence.kind` |
 | Evidence Result | Select: pass, fail, pending | Evidence | `result` |

@@ -8,6 +8,7 @@ import { AddToSlides } from '@/components/slides/AddToSlides';
 import { ExportPack } from '@/components/slides/ExportPack';
 import { DemoNote, AvatarLabel, Badge, IconButton, MeasureTriple, RagPill, ReadinessPill, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
+import { NotRecorded } from '@/components/ui/NotRecorded';
 import { formatDate } from '@/lib/config/clock';
 import { stageDefinition } from '@/lib/config/pdlc';
 import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
@@ -106,7 +107,7 @@ function MeasureExplanations({ model }: { model: DeliverableModel }) {
   const ao = measures.acceptedOutcomes;
   const r = measures.readiness;
   const heldPassing = r.held.filter((h) => h.state === 'passing').length;
-  const tier = terms.riskTiers[r.riskTier];
+  const tier = r.riskTier && terms.riskTiers[r.riskTier];
   const parts = [
     r.failing.length > 0 ? `${r.failing.length} failing` : null,
     r.missing.length > 0 ? `${r.missing.length} missing` : null,
@@ -130,7 +131,7 @@ function MeasureExplanations({ model }: { model: DeliverableModel }) {
       <div className="flex items-start justify-between gap-3 p-4">
         <p className="text-xs leading-relaxed text-fg-muted">
           <strong className="font-semibold text-fg">Is there verified evidence it can be released.</strong>{' '}
-          {tier} requires {r.requiredEvidence.length} kinds of evidence: {heldPassing} held and passing
+          {tier ? `${tier} requires ${r.requiredEvidence.length} kinds of evidence: ${heldPassing} held and passing` : 'Record the risk tier to identify the required evidence'}
           {parts.length > 0 ? `; ${parts.join(', ')}` : ''}. Never a percentage.
         </p>
         <AddToSlides kind="td-readiness" scope={{ kind: 'deliverable', deliverableId: deliverable.id }} label={`the readiness slide for ${deliverable.ref}`} />
@@ -158,7 +159,7 @@ export function VerdictHeader({ model }: { model: DeliverableModel }) {
                 <span className="min-w-0 truncate">
                   {terms.hierarchy.investmentRequest} <span className="font-mono">{ir.ref}</span> · {ir.title}
                 </span>
-              ) : null}
+              ) : <span>{terms.hierarchy.investmentRequest} <NotRecorded /></span>}
               <span aria-hidden className="text-line-strong">/</span>
               {standalone ? (
                 <Badge tone="accent" size="sm" data-testid="route-marker">
@@ -171,17 +172,20 @@ export function VerdictHeader({ model }: { model: DeliverableModel }) {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1.5">
-              <MetaItem label="Owner">{owner ? <AvatarLabel initials={owner.initials} name={owner.name} size="sm" /> : 'Not named'}</MetaItem>
-              <MetaItem label="Pod">{pod?.name ?? 'No pod'}</MetaItem>
+              <MetaItem label="Owner">{owner ? <AvatarLabel initials={owner.initials} name={owner.name} size="sm" /> : <NotRecorded />}</MetaItem>
+              <MetaItem label="Pod">{pod?.name ?? <NotRecorded />}</MetaItem>
               <MetaItem label={hubs.length === 1 ? 'Hub' : 'Hubs'}>{hubs.map((h) => h.city).join(', ') || 'None'}</MetaItem>
               <MetaItem label={terms.app.lifecycleShort + ' stage'}>
                 <Link href={hrefs.workflow(d.id)} className={cx('rounded-xs hover:text-accent', FOCUS_RING)}>
                   {stage.order}. {stage.name}
                 </Link>
               </MetaItem>
-              <MetaItem label="Risk tier">{terms.riskTiers[d.riskTier]}</MetaItem>
+              <MetaItem label="Risk tier">{d.riskTier ? terms.riskTiers[d.riskTier] : <NotRecorded />}</MetaItem>
+              <MetaItem label="Template">{d.template ? terms.templates[d.template] : <NotRecorded />}</MetaItem>
               <MetaItem label="Planned">
-                {formatDate(d.plannedStart, { withYear: false })} to {formatDate(d.plannedEnd)}
+                {d.plannedStart && d.plannedEnd ? `${formatDate(d.plannedStart, { withYear: false })} to ${formatDate(d.plannedEnd)}`
+                  : d.plannedStart ? `Starts ${formatDate(d.plannedStart)} · End not recorded`
+                  : d.plannedEnd ? `Start not recorded · Ends ${formatDate(d.plannedEnd)}` : <NotRecorded />}
               </MetaItem>
             </div>
           </div>

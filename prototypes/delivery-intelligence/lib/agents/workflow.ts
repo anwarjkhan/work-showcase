@@ -54,7 +54,7 @@ export function updateStage(run: PdlcRun, stageId: PdlcStageId, fn: (s: PdlcStag
 export function setWorkProduct(stage: PdlcStageState, id: string, state: 'drafted' | 'complete', ref: PdlcStageState['workProducts'][number]['ref']): PdlcStageState {
   return {
     ...stage,
-    workProducts: stage.workProducts.map((wp) => (wp.id === id && !(wp.state === 'complete' && state === 'drafted') ? { ...wp, state, ref } : wp)),
+    workProducts: stage.workProducts.map((wp) => (wp.id === id && !wp.jira && !(wp.state === 'complete' && state === 'drafted') ? { ...wp, state, ref } : wp)),
   };
 }
 

@@ -58,7 +58,7 @@ export function weightedHealth(items: Array<{ rag: EvidenceRagStatus; weight: nu
   return { status: score >= HEALTH_RULE.redFrom ? 'red' : score >= HEALTH_RULE.amberFrom ? 'amber' : 'green', score };
 }
 
-export type ArcTone = 'late' | 'at-risk' | 'on-track' | 'delivered';
+export type ArcTone = 'late' | 'at-risk' | 'on-track' | 'unknown' | 'delivered';
 
 export interface DependencyView {
   dep: Dependency;
@@ -128,6 +128,7 @@ export interface GlobalModel {
 function arcTone(dep: Dependency, lateDays: number, clock: DemoClock): ArcTone {
   if (!isDependencyOpen(dep)) return 'delivered';
   if (isDependencyTroubled(dep, clock)) return 'late';
+  if (!dep.needBy && dep.status === 'on-track') return 'unknown';
   if (dep.status === 'at-risk' || lateDays > 0 || dep.committed === null) return 'at-risk';
   return 'on-track';
 }

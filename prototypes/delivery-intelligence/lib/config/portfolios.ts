@@ -218,9 +218,10 @@ export function portfoliosInScope(data: Pick<PortfolioData, 'portfolios'>, scope
 
 /** Deliverable ids in a scope, through each deliverable's investment request. */
 export function deliverablesInScope(data: Pick<PortfolioData, 'portfolios' | 'investmentRequests' | 'deliverables'>, scopeId: string): Set<string> {
+  if (scopeId === 'all') return new Set(data.deliverables.map((d) => d.id));
   const pf = portfoliosInScope(data, scopeId);
   const irs = new Set(data.investmentRequests.filter((ir) => pf.has(ir.portfolioId)).map((ir) => ir.id));
-  return new Set(data.deliverables.filter((d) => irs.has(d.investmentRequestId)).map((d) => d.id));
+  return new Set(data.deliverables.filter((d) => d.investmentRequestId !== null && irs.has(d.investmentRequestId)).map((d) => d.id));
 }
 
 /** Where the connection plan lives. */

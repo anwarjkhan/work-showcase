@@ -321,7 +321,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       );
       const allApproved = stageDefinition(stageId).reviews.every((role) => nextReviews.find((r) => r.roleId === role)?.state === 'approved');
       let next: typeof s = { ...s, reviews: nextReviews, status: decision === 'returned' ? 'returned' : allApproved ? 'approved' : 'in-review' };
-      if (allApproved) next = { ...next, workProducts: next.workProducts.map((wp) => (wp.state === 'drafted' ? { ...wp, state: 'complete' as const } : wp)) };
+      if (allApproved) next = { ...next, workProducts: next.workProducts.map((wp) => (wp.state === 'drafted' && !wp.jira ? { ...wp, state: 'complete' as const } : wp)) };
       return next;
     });
   }

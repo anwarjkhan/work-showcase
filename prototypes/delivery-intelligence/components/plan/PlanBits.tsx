@@ -32,8 +32,8 @@ export const planText = {
 };
 
 /** Reported / evidence-based RAG as two status shapes, outlined when they disagree. */
-export function MiniRag({ reported, evidence, disagrees, weighted }: { reported: RagStatus; evidence: EvidenceRagStatus; disagrees: boolean; weighted?: EvidenceRagStatus }) {
-  const label = `${terms.ragKinds.reported} ${terms.rag[reported]}, ${terms.ragKinds.evidence} ${terms.rag[evidence]}${weighted ? `, ${terms.ragKinds.weighted.toLowerCase()} by size ${terms.rag[weighted]}` : ''}${disagrees ? ' (disagreement)' : ''}`;
+export function MiniRag({ reported, evidence, disagrees, weighted }: { reported: RagStatus | null; evidence: EvidenceRagStatus; disagrees: boolean; weighted?: EvidenceRagStatus }) {
+  const label = `${terms.ragKinds.reported} ${reported ? terms.rag[reported] : 'Not recorded'}, ${terms.ragKinds.evidence} ${terms.rag[evidence]}${weighted ? `, ${terms.ragKinds.weighted.toLowerCase()} by size ${terms.rag[weighted]}` : ''}${disagrees ? ' (disagreement)' : ''}`;
   return (
     <span
       title={label}
@@ -43,7 +43,7 @@ export function MiniRag({ reported, evidence, disagrees, weighted }: { reported:
       )}
     >
       <span className="sr-only">{label}</span>
-      <StatusGlyph status={reported} className="size-3.5" />
+      <StatusGlyph status={reported ?? 'unknown'} className="size-3.5" />
       <span aria-hidden className="text-[10px] text-fg-subtle">/</span>
       <StatusGlyph status={evidence} className="size-3.5" />
       {weighted ? (

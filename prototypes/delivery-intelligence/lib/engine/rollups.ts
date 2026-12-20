@@ -126,7 +126,7 @@ export function computeHierarchyRollups(data: PortfolioData, result: EngineResul
   const investmentRequests: Record<string, HierarchyRollup> = {};
   for (const ir of data.investmentRequests) {
     const ids = ctx.deliverablesByRequest.get(ir.id) ?? [];
-    const reported = REPORTED_ORDER.find((r) => ids.some((id) => ctx.idx.deliverables.get(id)?.reportedRag === r)) ?? 'green';
+    const reported = REPORTED_ORDER.find((r) => ids.some((id) => ctx.idx.deliverables.get(id)?.reportedRag === r)) ?? null;
     investmentRequests[ir.id] = {
       ...rollupMeasures(result, ids),
       level: 'investment-request',

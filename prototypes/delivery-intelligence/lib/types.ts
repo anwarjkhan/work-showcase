@@ -214,12 +214,12 @@ export interface InvestmentRequest {
   ref: string;
   title: string;
   objective: string;
-  ownerId: string;
+  ownerId: string | null;
   activityRisk: ActivityRisk;
   /** `standalone` when activityRisk is `low`. */
   route: DeliveryRoute;
   /** Programme theme, e.g. "Counterparty credit risk". */
-  theme: string;
+  theme: string | null;
   status: 'proposed' | 'approved' | 'in-delivery' | 'closed';
   approvedOn: IsoDate | null;
 }
@@ -234,12 +234,12 @@ export interface PmNode {
   level: PmNodeLevel;
   /** Parent PmNode, or null at the top of the formal structure. */
   parentId: string | null;
-  investmentRequestId: string;
-  ownerId: string;
-  reportedRag: RagStatus;
-  reportedAt: IsoDate;
-  plannedStart: IsoDate;
-  plannedEnd: IsoDate;
+  investmentRequestId: string | null;
+  ownerId: string | null;
+  reportedRag: RagStatus | null;
+  reportedAt: IsoDate | null;
+  plannedStart: IsoDate | null;
+  plannedEnd: IsoDate | null;
 }
 
 /** The five PDLC stages, in order. Definitions in lib/config/pdlc.ts. */
@@ -294,22 +294,22 @@ export interface TechDeliverable {
   summary: string;
   /** Owning PmNode (formal route) or null (standalone route). */
   pmNodeId: string | null;
-  investmentRequestId: string;
+  investmentRequestId: string | null;
   /** One or more Epic keys. Each Epic belongs to exactly one deliverable. */
   epicKeys: string[];
-  template: TemplateId;
+  template: TemplateId | null;
   /** Book-of-record RAG. Never changed by an agent or an approval. */
-  reportedRag: RagStatus;
-  reportedAt: IsoDate;
+  reportedRag: RagStatus | null;
+  reportedAt: IsoDate | null;
   /** Commentary from the last portfolio-system update. */
   reportedCommentary: string;
   /** Stage as recorded in the portfolio system. The PdlcRun is authoritative inside the app; D5 keeps both in step. */
   pdlcStage: PdlcStageId;
-  riskTier: RiskTier;
+  riskTier: RiskTier | null;
   /** Hubs where the work sits; the first is the lead hub. */
   hubIds: string[];
-  podId: string;
-  ownerId: string;
+  podId: string | null;
+  ownerId: string | null;
   /**
    * The deliverable's Core Four: one named person per core role, with the date they joined.
    * Partial so gaps can be represented (rule R15); one person in two seats is also flagged (R15)
@@ -318,8 +318,8 @@ export interface TechDeliverable {
   coreTeam: Partial<Record<CoreRole, CoreTeamSeat>>;
   /** Governance mode (proposal change 5). Absent when the source does not carry it: shown as "Not set" and never flagged. */
   governance?: GovernanceModeRecord;
-  plannedStart: IsoDate;
-  plannedEnd: IsoDate;
+  plannedStart: IsoDate | null;
+  plannedEnd: IsoDate | null;
   /** Forecast end as recorded in the portfolio system; the engine computes its own forecast too. */
   reportedForecastEnd: IsoDate | null;
 }
@@ -338,9 +338,9 @@ export interface Outcome {
   description: string;
   /** Relative weight for the accepted-outcomes measure. May be 0 (then "not computable" if all are 0). */
   weight: number;
-  dueDate: IsoDate;
+  dueDate: IsoDate | null;
   reportedStatus: 'on-track' | 'at-risk' | 'off-track' | 'complete';
-  acceptanceOwnerId: string;
+  acceptanceOwnerId: string | null;
 }
 
 export type CriterionState = 'open' | 'accepted' | 'rejected';
@@ -478,7 +478,7 @@ export interface RaidItem {
   description: string;
   deliverableId: string;
   ownerId: string | null;
-  severity: Severity;
+  severity: Severity | null;
   status: RaidStatus;
   created: IsoDateTime;
   updated: IsoDateTime;
@@ -498,7 +498,7 @@ export interface Dependency {
   fromHubId: string;
   toHubId: string;
   /** Date the receiver needs it. */
-  needBy: IsoDate;
+  needBy: IsoDate | null;
   /** Date the provider has committed to; null when uncommitted. */
   committed: IsoDate | null;
   deliveredOn: IsoDate | null;
@@ -556,6 +556,8 @@ export interface PdlcWorkProductState {
   /** Matches a work product id in lib/config/pdlc.ts. */
   id: string;
   state: WorkProductState;
+  /** Jira source details. A document URL is external, unlike an internal EntityRef. */
+  jira?: { key: string; ownerId: string | null; documentLink: string | null };
   /** Draft or record that produced it. */
   ref: EntityRef | null;
 }
@@ -719,7 +721,7 @@ export interface Reason {
 export interface ReadinessAssessment {
   deliverableId: string;
   state: ReadinessState;
-  riskTier: RiskTier;
+  riskTier: RiskTier | null;
   requiredEvidence: EvidenceKind[];
   held: HeldEvidence[];
   missing: EvidenceKind[];
@@ -751,9 +753,9 @@ export interface DeliverableMeasures {
 
 export interface EvidenceRag {
   entity: EntityRef;
-  reported: RagStatus;
+  reported: RagStatus | null;
   evidence: EvidenceRagStatus;
-  /** True when reported and evidence-based RAG differ (and evidence is not `unknown`). */
+  /** True only when both statuses are known and differ. */
   disagrees: boolean;
   reasons: Reason[];
   /**
@@ -858,7 +860,7 @@ export interface RagCounts {
 export interface ProgrammeHealth {
   pmNodeId: string;
   deliverableIds: string[];
-  reported: RagStatus;
+  reported: RagStatus | null;
   evidence: EvidenceRagStatus;
   /** Evidence-based RAG counts of its deliverables. */
   deliverableRag: RagCounts;

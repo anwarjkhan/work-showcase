@@ -11,7 +11,7 @@ import type { AgentRunOutput, DraftSentence, EntityRef } from '@/lib/types';
 import { decisionsFor } from '../facts';
 import { AgentKit, softLower, date, listPhrases, lowerFirst, plural, quote, ref } from '../kit';
 import type { ScriptedAgent, ScriptedAgentInput } from '../types';
-import { ragPair } from './status-reporting';
+import { comparisonCount, noDisagreementText, ragPair } from './status-reporting';
 
 const meta = AGENT_CATALOGUE['executive-briefing'];
 const WINDOW_DAYS = 7;
@@ -53,7 +53,7 @@ export const executiveBriefingAgent: ScriptedAgent = {
     const newFails = newEvidence.filter((e) => e.result === 'fail');
     const newPasses = newEvidence.filter((e) => e.result === 'pass');
     const newRaid = raid.filter((r) => r.created.slice(0, 10) > since);
-    const turnedLate = deps.filter((d) => d.status !== 'delivered' && d.deliveredOn === null && d.needBy > since && d.needBy <= kit.today);
+    const turnedLate = deps.filter((d) => d.status !== 'delivered' && d.deliveredOn === null && d.needBy && d.needBy > since && d.needBy <= kit.today);
     kit.step(
       'compute',
       `Compared the last ${WINDOW_DAYS} days with the week before`,
@@ -117,12 +117,13 @@ export const executiveBriefingAgent: ScriptedAgent = {
     kit.section('Decisions needed', decisionSentences);
 
     // --- Where reported and evidence disagree
+    const comparable = comparisonCount(kit, ds);
     const order = kit.results.portfolio.disagreementDeliverableIds.filter((id) => ids.has(id));
-    kit.step('check', `Compared reported and evidence-based RAG for ${plural(ds.length, 'deliverable')}`, `${plural(order.length, 'disagreement')}.`, order.map(ref.deliverable));
+    kit.step('check', `Compared reported and evidence-based RAG for ${plural(comparable, 'deliverable')}`, `${plural(order.length, 'disagreement')}.`, order.map(ref.deliverable));
     const disagree: DraftSentence[] = [];
-    if (order.length === 0) disagree.push(kit.sentence(`Reported and evidence-based status agree across ${label}.`, ds.map((d) => ref.deliverable(d.id)), anchor));
+    if (order.length === 0) disagree.push(kit.sentence(noDisagreementText(comparable, ds.length, label), ds.map((d) => ref.deliverable(d.id)), anchor));
     else {
-      disagree.push(kit.sentence(`${plural(order.length, 'deliverable')} ${order.length === 1 ? 'is' : 'are'} reported in a better state than the evidence supports.`, order.map(ref.deliverable)));
+      disagree.push(kit.sentence(`${plural(order.length, 'deliverable')} ${order.length === 1 ? 'is' : 'are'} reported differently from the evidence.`, order.map(ref.deliverable)));
       for (const id of order.slice(0, 5)) {
         const rag = kit.results.deliverableRag[id];
         const d = kit.deliverable(id);

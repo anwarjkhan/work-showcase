@@ -12,7 +12,7 @@ import { RecordChip, useOpenRecord } from './records';
 export function EvidenceTab({ model }: { model: DeliverableModel }) {
   const open = useOpenRecord();
   const idx = usePortfolioIndex();
-  const tier = terms.riskTiers[model.deliverable.riskTier];
+  const tier = model.deliverable.riskTier && terms.riskTiers[model.deliverable.riskTier];
   const r = model.measures.readiness;
 
   const columns: Column<EvidenceRow>[] = [
@@ -71,9 +71,9 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <SectionHeading level={3} title={`Required versus held, ${tier}`} description="What the risk tier requires before release, and what is held, passing, failing, stale or missing today." />
+        <SectionHeading level={3} title={tier ? `Required versus held, ${tier}` : "Required versus held"} description="What the risk tier requires before release, and what is held, passing, failing, stale or missing today." />
         {model.matrix.length === 0 ? (
-          <EmptyState variant="inline" title="No required evidence is set for this tier" />
+          <EmptyState variant="inline" title={tier ? 'No required evidence is set for this tier' : 'Risk tier not recorded'} />
         ) : (
           <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3" data-testid="evidence-matrix">
             {model.matrix.map((m) => (
@@ -106,7 +106,7 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
             ? 'Every required kind is held and passing, so readiness is Ready.'
             : r.state === 'not-ready'
               ? 'Readiness is Not ready because at least one required kind is failing or a critical dependency is open.'
-              : 'Readiness is Unknown because required evidence is missing or stale. Unknown is never shown as ready.'}
+              : !tier ? 'Record a risk tier to determine the required evidence.' : 'Readiness is Unknown because required evidence is missing or stale. Unknown is never shown as ready.'}
         </p>
       </div>
 

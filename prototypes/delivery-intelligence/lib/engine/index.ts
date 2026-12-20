@@ -55,7 +55,7 @@ export { isClosed, workCompletionOf, sumWorkCompletion } from './work';
 export { outcomeAcceptance, acceptedOutcomesOf, isNamedHuman } from './acceptance';
 export { deliverableReadiness } from './readiness';
 export { currentEvidenceByKind, evidenceStaleness, type EvidenceStaleness } from './evidence';
-export { dependencyLateDays, isDependencyLate, isDependencyOpen, isDependencyTroubled } from './dependencies';
+export { dependencyLateDays, dependencyStatusLabel, dependencyTiming, isDependencyLate, isDependencyOpen, isDependencyTroubled } from './dependencies';
 
 // --- Findings and RAG --------------------------------------------------------
 export { RULES, RULE_IDS, runRules, compareFindings } from './findings';

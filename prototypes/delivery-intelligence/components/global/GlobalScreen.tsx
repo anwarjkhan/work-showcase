@@ -34,6 +34,7 @@ export function GlobalScreen() {
   // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
   const scoped = useScopedSnapshot();
   const data = scoped.data;
+  const unassigned = data.deliverables.filter(d => !d.hubIds.length);
   const results = scoped.results;
   const clock = useClock();
   const model = useMemo(() => buildGlobalModel(data, results, clock), [data, results, clock]);
@@ -117,6 +118,10 @@ export function GlobalScreen() {
   return (
     <div className="flex flex-col gap-6">
       <ScopeBanner />
+      {unassigned.length > 0 && <details className="di-card p-4 text-sm">
+        <summary className="cursor-pointer">Hub not recorded · {unassigned.length} {unassigned.length === 1 ? 'deliverable' : 'deliverables'} outside the map</summary>
+        <ul>{unassigned.map(d => <DeliverableRow key={d.id} id={d.id} lead={false} />)}</ul>
+      </details>}
       <SectionHeading
         eyebrow={`${model.totals.hubs} hubs · ${model.totals.continents} continents · ${model.totals.crossHub} cross-hub dependencies (${model.totals.crossContinent} cross-continent)`}
         title={headline}
@@ -268,7 +273,7 @@ function MapLegend({ metric, withinHub }: { metric: HubMetric; withinHub: number
         Pulse: status disagreement or late dependency
       </span>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {(['late', 'at-risk', 'on-track', 'delivered'] as ArcTone[]).map((t) => (
+        {(['late', 'at-risk', 'on-track', 'unknown', 'delivered'] as ArcTone[]).map((t) => (
           <span key={t} className="inline-flex items-center gap-1.5">
             <LineSample tone={t} /> {ARC_STYLE[t].label}
           </span>

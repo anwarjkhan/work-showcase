@@ -142,6 +142,7 @@ export function buildHierarchy(root: Rng, ref: Reference, catalogue: CatalogueSl
     let rag: RagStatus = 'green';
     const visit = (id: string): void => {
       for (const d of deliverables.filter((x) => x.pmNodeId === id)) {
+        if (!d.plannedStart || !d.plannedEnd || !d.reportedRag) throw new Error('Synthetic deliverables require a plan and status.');
         start = start === null ? d.plannedStart : minDate(start, d.plannedStart);
         end = end === null ? d.plannedEnd : maxDate(end, d.plannedEnd);
         if (RAG_ORDER[d.reportedRag] > RAG_ORDER[rag]) rag = d.reportedRag;

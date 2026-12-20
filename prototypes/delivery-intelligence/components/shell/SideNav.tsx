@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Radar } from 'lucide-react';
 import { clockMode, formatDate } from '@/lib/config/clock';
-import { NAV_GROUP_LABELS, ROUTES, routeForPath, type NavGroup } from '@/lib/config/routes';
+import { hrefs, NAV_GROUP_LABELS, ROUTES, routeForPath, type NavGroup } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
 import { getBundle } from '@/lib/data/bundle';
 import { useClock, useDemoState } from '@/lib/store';
@@ -18,7 +18,8 @@ export function SideNav() {
   const pathname = usePathname() ?? '/';
   const activeId = routeForPath(pathname)?.id;
   const clock = useClock();
-  const sourceKind = useDemoState((s) => s.data.meta.sourceKind);
+  const meta = useDemoState(s => s.data.meta);
+  const sourceKind = meta.sourceKind;
   const bundle = getBundle();
   const dataAsOf = useDemoState((s) => s.seed.meta.generatedAt);
 
@@ -46,12 +47,15 @@ export function SideNav() {
             <div className="mb-1.5 px-3 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-nav-muted">{NAV_GROUP_LABELS[group]}</div>
             <ul className="flex flex-col gap-0.5">
               {ROUTES.filter((r) => r.group === group).map((route) => {
+                if ((route.id === 'deliverable' && !meta.heroDeliverableId) || (route.id === 'workflow' && !meta.workflowDeliverableId)) return null;
+                const href = route.id === 'deliverable' ? hrefs.deliverable(meta.heroDeliverableId)
+                  : route.id === 'workflow' ? hrefs.workflow(meta.workflowDeliverableId) : route.navHref;
                 const Icon = NAV_ICONS[route.icon];
                 const active = route.id === activeId;
                 return (
                   <li key={route.id}>
                     <Link
-                      href={route.navHref}
+                      href={href}
                       aria-current={active ? 'page' : undefined}
                       data-testid={`nav-${route.id}`}
                       className={`group relative flex h-9 items-center gap-3 rounded-md px-3 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-nav-indicator ${

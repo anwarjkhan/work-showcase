@@ -13,14 +13,14 @@ import { shorten, TIMELINE_ROWS_ALONE, TIMELINE_ROWS_WITH_TOP, timelineLabelLine
 /** Label every scripted-agent document carries on the slide. */
 export const DRAFT_LABEL = 'Scripted agent draft';
 
-export function ragPair(reported: RagStatus, evidence: EvidenceRagStatus, reason?: string): Block {
+export function ragPair(reported: RagStatus | null, evidence: EvidenceRagStatus, reason?: string): Block {
   const block: Block = {
     type: 'rag-pair',
-    reported,
+    reported: reported ?? 'unknown',
     reportedText: `${terms.ragKinds.reported}: ${ragWord(reported)}`,
     evidence,
     evidenceText: `${terms.ragKinds.evidence}: ${ragWord(evidence)}`,
-    disagree: evidence !== 'unknown' && evidence !== reported,
+    disagree: reported !== null && evidence !== 'unknown' && evidence !== reported,
   };
   return reason ? { ...block, reason } : block;
 }
@@ -34,12 +34,12 @@ export const ragPairOf = (rag: EvidenceRag, reason?: string): Block => {
 
 export const measures = (v: { work: MeasureView; accepted: MeasureView; readiness: ReadinessView }): Block => ({ type: 'measures', work: v.work, accepted: v.accepted, readiness: v.readiness });
 
-export const ragCell = (s: EvidenceRagStatus): Cell => toned(ragWord(s), s);
+export const ragCell = (s: EvidenceRagStatus | null): Cell => toned(ragWord(s), s ?? 'neutral');
 
 export const readinessCell = (v: ReadinessView | null): Cell => (v ? toned(v.stateText, v.tone) : toned(terms.readiness.unknown, 'unknown'));
 
 const SEVERITY_TONE: Record<Severity, Tone> = { critical: 'red', high: 'amber', medium: 'neutral', low: 'neutral' };
-export const severityCell = (s: Severity): Cell => toned(terms.severity[s], SEVERITY_TONE[s]);
+export const severityCell = (s: Severity | null): Cell => s ? toned(terms.severity[s], SEVERITY_TONE[s]) : toned('Not recorded', 'neutral');
 
 /** Refs behind engine reasons: finding refs are replaced by the finding's subject and evidence records. */
 export function expandRefs(env: SlideEnv, refs: readonly EntityRef[]): EntityRef[] {

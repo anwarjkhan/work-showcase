@@ -54,8 +54,8 @@ function ActingAs() {
   const options = useMemo(() => {
     const coreIds = core.map((s) => s.personId).filter((x): x is string => !!x);
     const coreSet = new Set(coreIds);
-    const others = new Set<string>([PRESENTER_PERSON_ID, ...outcomes.map((o) => o.acceptanceOwnerId), d.ownerId, actingAs]);
-    for (const m of idx.pods.get(d.podId)?.memberIds.slice(0, 5) ?? []) others.add(m);
+    const others = new Set<string>([PRESENTER_PERSON_ID, ...outcomes.map((o) => o.acceptanceOwnerId), d.ownerId, actingAs].filter((id): id is string => id !== null));
+    for (const m of d.podId ? idx.pods.get(d.podId)?.memberIds.slice(0, 5) ?? [] : []) others.add(m);
     const lookup = (ids: Iterable<string>) => [...ids].map((pid) => idx.people.get(pid)).filter((p): p is NonNullable<typeof p> => !!p);
     return { core: lookup(new Set(coreIds)), others: lookup([...others].filter((x) => !coreSet.has(x))) };
   }, [core, d, outcomes, idx, actingAs]);
@@ -77,6 +77,7 @@ function ActingAs() {
           onChange={(e) => actions.setActingAs(e.target.value)}
           className={cx('h-7 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2 text-[12.5px] font-medium text-fg', FOCUS_RING)}
         >
+          {!me && <option value={actingAs} disabled>Choose a person</option>}
           <optgroup label={terms.coreTeam.name}>
             {options.core.map((p) => (
               <option key={p.id} value={p.id}>
@@ -96,7 +97,7 @@ function ActingAs() {
         </select>
       </label>
       <p className="text-[11px] leading-snug text-fg-subtle" data-testid="acting-as-note">
-        {me ? `${me.title}. ` : ''}
+        {me?.title ? `${me.title}. ` : ''}
         {myRoles.length > 0 ? `Holds ${myRoles.join(' and ')} on ${d.ref}.` : `Holds no ${terms.coreTeam.name} role on ${d.ref}; switch to a holder to decide a review.`}
         {next?.actAs ? ' The highlighted button switches to the right person for you.' : ''}
       </p>

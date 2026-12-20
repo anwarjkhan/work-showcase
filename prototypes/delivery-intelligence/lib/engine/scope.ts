@@ -20,7 +20,16 @@ export interface ScopedSnapshot {
 /** `data` filtered to the deliverables in `ids`, with every record that hangs off them. */
 export function scopeData(data: PortfolioData, ids: ReadonlySet<string>): PortfolioData {
   const deliverables = data.deliverables.filter((d) => ids.has(d.id));
-  const irIds = new Set(deliverables.map((d) => d.investmentRequestId));
+  const irIds = new Set(deliverables.flatMap((d) => d.investmentRequestId ? [d.investmentRequestId] : []));
+  const parents = new Map(data.pmNodes.map((n) => [n.id, n.parentId]));
+  const ancestors = new Set<string>();
+  for (const d of deliverables) {
+    let parent = d.pmNodeId;
+    while (parent && !ancestors.has(parent)) {
+      ancestors.add(parent);
+      parent = parents.get(parent) ?? null;
+    }
+  }
   const investmentRequests = data.investmentRequests.filter((ir) => irIds.has(ir.id));
   const portfolioIds = new Set(investmentRequests.map((ir) => ir.portfolioId));
   const outcomes = data.outcomes.filter((o) => ids.has(o.deliverableId));
@@ -45,7 +54,7 @@ export function scopeData(data: PortfolioData, ids: ReadonlySet<string>): Portfo
     ...data,
     portfolios: data.portfolios.filter((p) => portfolioIds.has(p.id)),
     investmentRequests,
-    pmNodes: data.pmNodes.filter((n) => irIds.has(n.investmentRequestId)),
+    pmNodes: data.pmNodes.filter((n) => ancestors.has(n.id) || (n.investmentRequestId !== null && irIds.has(n.investmentRequestId))),
     deliverables,
     outcomes,
     criteria: data.criteria.filter((c) => outcomeIds.has(c.outcomeId)),

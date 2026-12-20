@@ -26,13 +26,14 @@ import Link from 'next/link';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { Avatar, Drawer, KeyValue, ReadinessPill, RagPill, SeverityBadge, cx, type KeyValueItem } from '@/components/ui';
+import { NotRecorded } from '@/components/ui/NotRecorded';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { formatDate, daysBetween } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
 import { RULE_DESCRIPTIONS } from '@/lib/config/thresholds';
 import { hrefs } from '@/lib/config/routes';
 import { resolveRef } from '@/lib/agents';
-import { dependencyLateDays, evidenceStaleness, type EngineContext } from '@/lib/engine';
+import { dependencyLateDays, dependencyStatusLabel, evidenceStaleness, type EngineContext } from '@/lib/engine';
 import { recordState } from '@/lib/engine/evidence';
 import { useDemoState } from '@/lib/store';
 import type {
@@ -242,8 +243,8 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
         { label: 'Needed by', value: formatDate(x.needBy) },
         { label: 'Committed', value: d(x.committed) },
         { label: 'Delivered', value: d(x.deliveredOn) },
-        { label: 'Status', value: terms.dependencyStatus[x.status] },
-        { label: 'Days late', value: late > 0 ? `${late}` : 'Not late' },
+        { label: 'Status', value: dependencyStatusLabel(x) },
+        { label: 'Days late', value: !x.needBy ? 'Not computable' : late > 0 ? `${late}` : 'Not late' },
         { label: 'Critical', value: x.critical ? 'Yes' : 'No' },
         { label: 'Linked RAID item', value: x.raidKey ? <RecordChip to={{ kind: 'raid', id: idx.raid.get(x.raidKey)?.id ?? x.raidKey }} label={x.raidKey} /> : 'None' },
         { label: 'Origin', value: x.origin === 'agent-proposed' ? 'Proposed by a scripted agent' : terms.ragKinds.reported },
@@ -274,7 +275,7 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
         { label: 'Weight', value: x.weight },
         { label: 'Due', value: formatDate(x.dueDate) },
         { label: `Reported (${terms.systems['portfolio-system']})`, value: x.reportedStatus },
-        { label: 'Acceptance owner', value: <PersonValue person={idx.people.get(x.acceptanceOwnerId)} /> },
+        { label: 'Acceptance owner', value: x.acceptanceOwnerId ? <PersonValue person={idx.people.get(x.acceptanceOwnerId)} /> : <NotRecorded /> },
         { label: 'Accepted', value: m?.acceptance.accepted ? 'Yes' : `No: ${m?.acceptance.mandatoryAccepted ?? 0} of ${m?.acceptance.mandatoryCount ?? 0} mandatory acceptances accepted` },
         { label: terms.measures.workCompletion, value: m?.workCompletion.computable ? `${m.workCompletion.value.percent}% (${m.workCompletion.value.closedPoints} of ${m.workCompletion.value.totalPoints} points)` : terms.measures.notComputable },
       ];
@@ -344,7 +345,7 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
         <div className="flex flex-col gap-4">
           <p className="text-[13px] text-fg">{x.title}</p>
           <div className="flex flex-wrap items-center gap-3">
-            <RagPill status={x.reportedRag} size="sm" label={`${terms.ragKinds.reported} ${terms.rag[x.reportedRag]}`} />
+            <RagPill status={x.reportedRag} size="sm" label={`${terms.ragKinds.reported} ${x.reportedRag ? terms.rag[x.reportedRag] : 'Not recorded'}`} />
             {rag ? <RagPill status={rag.evidence} size="sm" label={`${terms.ragKinds.evidence} ${terms.rag[rag.evidence]}`} /> : null}
             {m ? <ReadinessPill state={m.readiness.state} size="sm" /> : null}
           </div>

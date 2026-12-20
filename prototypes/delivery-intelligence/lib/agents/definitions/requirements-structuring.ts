@@ -52,7 +52,7 @@ export const requirementsStructuringAgent: ScriptedAgent = {
 
 function structure(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
   const dRef = ref.deliverable(d.id);
-  const ir = kit.ctx.idx.investmentRequests.get(d.investmentRequestId);
+  const ir = d.investmentRequestId ? kit.ctx.idx.investmentRequests.get(d.investmentRequestId) : undefined;
   const outcomes = (kit.ctx.idx.outcomesByDeliverable.get(d.id) ?? []).slice().sort((a, b) => compareKeys(a.ref, b.ref));
   const epicKeys = kit.epics(d.id);
   const stories = kit.stories(d.id);
@@ -234,6 +234,11 @@ function structure(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
 
   const points = newItems.reduce((n, w) => n + (w.points ?? 0), 0);
   const beforePoints = items.reduce((n, w) => n + (w.points ?? 0), 0);
+  const riskTier = epic?.riskTier ?? d.riskTier;
+  if (!riskTier) {
+    kit.step('blocked', 'Risk tier not recorded', 'Record the risk tier before proposing new stories.', [ref.deliverable(d.id)]);
+    return kit.output('Story proposal blocked until a risk tier is recorded.');
+  }
   kit.propose({
     agentId: 'requirements-structuring',
     deliverableId: d.id,
@@ -244,7 +249,7 @@ function structure(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
     patch: { op: 'add-work-items', epicKey: target.key, items: newItems, criteria: newCriteria },
     beforeText: `${target.key}: ${plural(items.length, 'story-level item')}, ${beforePoints} points.`,
     afterText: `${target.key}: ${plural(items.length + newItems.length, 'story-level item')}, ${beforePoints + points} points; adds ${listPhrases(newItems.map((w) => w.key))} with ${plural(newCriteria.length, 'story acceptance', 'story acceptances')}.`,
-    riskTier: epic?.riskTier ?? d.riskTier,
+    riskTier,
     assigneeId: null,
   });
   kit.step('propose', `Proposed adding ${plural(newItems.length, 'story', 'stories')} (${points} points) to ${target.key}`, 'Needs approval by a named person before anything is written.', [ref.item(target.key)]);

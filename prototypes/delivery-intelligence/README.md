@@ -124,14 +124,63 @@ npm run e2e          # builds, serves out/ on port 4173, runs the Playwright bro
 
 By default the app does not use a database (see "Data source and clock" below). Phase 1 adds a Postgres 16 schema (`lib/db`), a writer that loads a snapshot into it, and `DbSource`, which reads it back; the contract test proves the round trip is identical to the synthetic source. The static export builds without a database. Docker is needed only for the database tests.
 
+The [missing-value guide](../../delivery/wp11/missing-values.md) covers incomplete records on every route and in slide exports. Run `npm test -- sparse work-products` for the focused checks. The Postgres suite also checks all 21 nullable fields and replays Jira Work Product changes.
+
+Run `npm run db:migrate` before using an existing database with this version. Migration `0002` adds Work Product issue keys, owners and document links. After a sync, open a deliverable’s workflow to inspect the products for each stage. A completed document does not count as passing release evidence.
+
 ```bash
 npm run db:up        # Postgres 16 in Docker on localhost:55432 (set DI_DB_PORT to use another port)
 npm run db:seed      # apply the migrations, then load the synthetic book (add: -- --functions treasury)
-npm run test:db      # the database tests in lib/db
+npm run test:db      # database and sync integration tests on a disposable database
 npm run db:down      # stop the container
 ```
 
 Copy `.env.example` to `.env` to set `DATABASE_URL` (the default matches `docker-compose.yml`; if you change the port, change it in both). `npm test` skips the database tests with a message when `DATABASE_URL` is not set. After a change to `lib/db/schema`, run `npm run db:generate` and commit the new migration; never edit a generated migration.
+
+### Import a sample portfolio extract
+
+Use a fresh local Postgres database and set `DATABASE_URL` as above. Run these commands from `prototypes/delivery-intelligence`. Keep imports separate from `db:seed`, which replaces the snapshot. The sample book and imports use overlapping references.
+
+```bash
+npm run db:migrate
+npm run import:portfolio -- lib/sync/portfolio/fixtures/pts-20261126-1730
+npm run import:portfolio -- lib/sync/portfolio/fixtures/pts-20261127-0900
+```
+
+The first extract contains ten requests. The second removes one and updates the reported status for TD-1001. An empty directory of people produces `unknown-email` warnings and leaves owners unset. The importer stores links and status history even if the corresponding Jira issues have yet to arrive. Jira sync reapplies those assignments when their targets arrive. A portfolio extract alone cannot populate the full application.
+
+Use `--json <file>` to save the result outside the extract folder. More than 10% missing from any supplied snapshot file pauses the load. Inspect the listed references before rerunning the same command with `--confirm-deletions <extract-id>`. A missing optional nodes file leaves existing nodes in place. The [phase 2 plan](../../delivery/phase-2/plan.md) lists the remaining checks.
+
+### Jira sync and sandbox checks
+
+Run these commands from `prototypes/delivery-intelligence` with Node 22.15 or newer. The seed preview works offline with no credentials or database.
+
+```bash
+npm run jira:sandbox-seed -- --dry-run --project DEMO
+npm test -- lib/sync/jira/sandbox-book.test.ts lib/sync/jira/run.test.ts
+```
+
+The preview prints logical field names, placeholder issue keys and transitions. Its [expected results](lib/sync/jira/sandbox-book.expected.json) describe the complete fixture book. Some invalid values, history and relationships need manual checks. See the [sandbox report](../../delivery/phase-2/build-report-2.5.md) for limitations.
+
+**Only the product owner runs the commands below against Jira.** Follow the [sandbox setup and review steps](../../delivery/phase-2/plan.md#4-setup-for-the-live-gate-and-pilot). Put credentials and scope in the ignored `.env` file using `.env.example`. Set `JIRA_TIME_ZONE` to the timezone used by Jira for the sync account's queries. The default is UTC. Set `JIRA_SITE_KIND=sandbox` for the sandbox directory. Optional `JIRA_SANDBOX_ACCOUNTS` is a JSON object mapping fixture account IDs to sandbox IDs. Unmapped user fields are omitted during seeding.
+
+The seed command writes to an empty sandbox project only. It checks both the site kind and exact cloud ID. Jira writes cannot be rolled back as a group. Inspect any partial run before proceeding.
+
+```bash
+npm run jira:sandbox-seed -- --project <KEY> --confirm-sandbox <cloud-id>
+```
+
+**`sync:jira:dry` reads Jira over the network.** It runs the normaliser without a database. The other sync commands read Jira and update Postgres. Use one migrated database per site, separate from the synthetic snapshot and database test suites. These share deliverable IDs with the fixture book.
+
+```bash
+npm run sync:jira:dry -- --json dry.json
+npm run db:migrate
+npm run sync:jira -- --mode backfill --json backfill.json
+npm run sync:jira -- --mode incremental
+npm run sync:jira -- --mode reconcile
+```
+
+The incremental search overlaps by five minutes. Reconcile fails on an empty list and pauses when a project loses more than five issues and over 10% of its live issues. Check permissions and review the printed keys before repeating with `--mode reconcile --confirm-deletions <paused-run-id>`. Additional losses require a new review. Keep JSON reports private as they can contain field values.
 
 ### Data source and clock
 

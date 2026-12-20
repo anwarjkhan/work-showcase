@@ -28,7 +28,7 @@ export function StageWorkspace() {
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] text-fg-subtle">Work products</span>
           {def.workProducts.map((wp) => (
-            <WorkProductChip key={wp.id} label={wp.label} state={cur.state.workProducts.find((x) => x.id === wp.id)?.state ?? 'missing'} />
+            <WorkProductChip key={wp.id} label={wp.label} product={cur.state.workProducts.find((x) => x.id === wp.id)} />
           ))}
         </div>
       </header>

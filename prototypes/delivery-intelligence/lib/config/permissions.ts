@@ -84,7 +84,7 @@ export function editorsOf(deliverable: TechDeliverable): { personId: string; gra
   for (const [role, s] of Object.entries(deliverable.coreTeam) as [CoreRole, { personId: string } | undefined][]) {
     if (s && !out.some((x) => x.personId === s.personId)) out.push({ personId: s.personId, grant: { kind: 'core-role', role } });
   }
-  if (!out.some((x) => x.personId === deliverable.ownerId)) out.push({ personId: deliverable.ownerId, grant: { kind: 'delivery-lead' } });
+  if (deliverable.ownerId && !out.some((x) => x.personId === deliverable.ownerId)) out.push({ personId: deliverable.ownerId, grant: { kind: 'delivery-lead' } });
   return out;
 }
 

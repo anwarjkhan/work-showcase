@@ -17,7 +17,6 @@ import type {
   IsoDate,
   PdlcStageId,
   Provenance,
-  RagStatus,
   ReadinessState,
   Severity,
 } from '@/lib/types';
@@ -274,7 +273,7 @@ export type CanvasItem =
 
 export type Block =
   | { type: 'kpis'; items: { label: string; value: string; caption?: string; tone?: Tone }[] }
-  | { type: 'rag-pair'; reported: RagStatus; reportedText: string; evidence: EvidenceRagStatus; evidenceText: string; disagree: boolean; reason?: string }
+  | { type: 'rag-pair'; reported: EvidenceRagStatus; reportedText: string; evidence: EvidenceRagStatus; evidenceText: string; disagree: boolean; reason?: string }
   | { type: 'measures'; work: MeasureView; accepted: MeasureView; readiness: ReadinessView }
   | { type: 'table'; columns: Column[]; rows: Cell[][]; emptyText?: string }
   | { type: 'bar' | 'stacked-bar'; categories: string[]; series: Series[]; unit?: string; horizontal?: boolean }

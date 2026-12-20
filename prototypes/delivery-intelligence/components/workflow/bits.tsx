@@ -4,7 +4,9 @@ import { CheckCircle2, CircleDashed, CircleDot, Clock3, FileWarning, Hourglass, 
 import type { ReactNode } from 'react';
 import { terms } from '@/lib/config/terminology';
 import { Badge } from '@/components/ui';
-import type { EvidenceHeldState, EvidenceResult, ReviewState, WorkProductState } from '@/lib/types';
+import { documentUrl } from '@/lib/work-product';
+import { useWorkflow } from './context';
+import type { PdlcWorkProductState, EvidenceHeldState, EvidenceResult, ReviewState, WorkProductState } from '@/lib/types';
 
 export function ResultBadge({ result }: { result: EvidenceResult | 'missing' }) {
   if (result === 'missing') return <Badge size="sm" tone="unknown" icon={<CircleDashed />}>{terms.evidenceHeld.missing}</Badge>;
@@ -51,13 +53,25 @@ export function ReviewStateBadge({ state }: { state: ReviewState }) {
 
 const WP_LABEL: Record<WorkProductState, string> = { missing: 'Missing', drafted: 'Drafted', complete: 'Complete' };
 
-export function WorkProductChip({ label, state }: { label: string; state: WorkProductState }) {
+export function WorkProductChip({ label, product }: { label: string; product?: PdlcWorkProductState }) {
+  const { person } = useWorkflow();
+  const state = product?.state ?? 'missing';
+  const jira = product?.jira;
+  const href = documentUrl(jira?.documentLink ?? null);
   const icon = state === 'complete' ? <CheckCircle2 /> : state === 'drafted' ? <CircleDot /> : <FileWarning />;
-  return (
+  const chip = (
     <Badge size="sm" tone={state === 'complete' ? 'green' : state === 'drafted' ? 'accent' : 'neutral'} icon={icon} title={`${label}: ${WP_LABEL[state]}`}>
       {label}
-      <span className="sr-only">: {WP_LABEL[state]}</span>
+      <span className={jira ? 'font-normal' : 'sr-only'}> · {WP_LABEL[state]}</span>
     </Badge>
+  );
+  if (!jira) return chip;
+  return (
+    <div className="flex flex-col gap-1 text-[11px] text-fg-muted">
+      {chip}
+      <span>{jira.key} · {person(jira.ownerId)?.name ?? 'Owner not recorded'}</span>
+      {href ? <a className="text-accent underline" href={href} target="_blank" rel="noopener noreferrer">Open {label}</a> : <span>Document link not recorded</span>}
+    </div>
   );
 }
 

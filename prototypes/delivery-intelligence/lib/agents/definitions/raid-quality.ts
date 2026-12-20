@@ -10,6 +10,7 @@
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { RULE_THRESHOLDS } from '@/lib/config/thresholds';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { titleSimilarity } from '@/lib/engine';
 import type { AgentRunOutput, RaidItem, Severity } from '@/lib/types';
 import { AgentKit, bySeverity, compareKeys, date, days, listPhrases, lowerFirst, plural, quote, ref } from '../kit';
@@ -49,13 +50,13 @@ export const raidQualityAgent: ScriptedAgent = {
     let count = 0;
     for (const r of noOwner) {
       const d = kit.deliverable(r.deliverableId);
-      if (!d) continue;
+      if (!d?.ownerId || !d.riskTier) continue;
       kit.propose({
         agentId: 'raid-quality',
         deliverableId: d.id,
         target: ref.raid(r.id),
         title: `Assign an owner to ${r.key}`,
-        rationale: `${terms.raidKinds[r.kind]} ${r.key} ${quote(r.title)} (${lowerFirst(terms.severity[r.severity])}) has no owner; ${kit.person(d.ownerId)} owns ${d.ref} and is accountable until it is delegated.`,
+        rationale: `${terms.raidKinds[r.kind]} ${r.key} ${quote(r.title)} (${lowerFirst(recordedLabel(terms.severity, r.severity))}) has no owner; ${kit.person(d.ownerId)} owns ${d.ref} and is accountable until it is delegated.`,
         evidence: [ref.raid(r.id), ref.deliverable(d.id), ref.person(d.ownerId)],
         patch: { op: 'set-field', entity: 'raid', id: r.id, field: 'ownerId', before: r.ownerId, after: d.ownerId },
         beforeText: 'Owner: none',
@@ -67,15 +68,15 @@ export const raidQualityAgent: ScriptedAgent = {
     }
     for (const r of noDate) {
       const d = kit.deliverable(r.deliverableId);
-      if (!d) continue;
+      if (!d?.riskTier || !r.severity) continue;
       let due = kit.plusDays(MITIGATION_DAYS[r.severity]);
-      let why = `${MITIGATION_DAYS[r.severity]} days for a ${lowerFirst(terms.severity[r.severity])} item`;
+      let why = `${MITIGATION_DAYS[r.severity]} days for a ${lowerFirst(recordedLabel(terms.severity, r.severity))} item`;
       const nextMs = (kit.ctx.milestonesByDeliverable.get(d.id) ?? []).filter((m) => m.status === 'planned' && m.date > kit.today).sort((a, b) => a.date.localeCompare(b.date))[0];
       if (nextMs && nextMs.date < due) {
         due = nextMs.date;
         why = `the date of ${quote(nextMs.title)}, the next milestone`;
       }
-      if (d.plannedEnd < due && d.plannedEnd > kit.today) {
+      if (d.plannedEnd && d.plannedEnd < due && d.plannedEnd > kit.today) {
         due = d.plannedEnd;
         why = `${d.ref}'s planned end`;
       }
@@ -119,7 +120,7 @@ export const raidQualityAgent: ScriptedAgent = {
     kit.step('compute', `Compared titles of open items within each deliverable`, `${plural(merges.length, 'likely duplicate')} at ${Math.round(RULE_THRESHOLDS.raidDuplicateSimilarity * 100)}% title overlap or more.`, merges.flatMap(([k, d]) => [ref.raid(k.id), ref.raid(d.id)]));
     for (const [keep, dup, sim] of merges) {
       const d = kit.deliverable(dup.deliverableId);
-      if (!d) continue;
+      if (!d?.riskTier) continue;
       kit.propose({
         agentId: 'raid-quality',
         deliverableId: d.id,
@@ -128,8 +129,8 @@ export const raidQualityAgent: ScriptedAgent = {
         rationale: `${dup.key} ${quote(dup.title)} and ${keep.key} ${quote(keep.title)} overlap by ${Math.round(sim * 100)}% of their title words; ${keep.key} was raised first on ${date(keep.created)}.`,
         evidence: [ref.raid(dup.id), ref.raid(keep.id)],
         patch: { op: 'merge-raid', keepId: keep.id, duplicateId: dup.id },
-        beforeText: `${dup.key} open (${lowerFirst(terms.severity[dup.severity])}); ${keep.key} open (${lowerFirst(terms.severity[keep.severity])})`,
-        afterText: `${dup.key} closed as a duplicate; ${keep.key} kept${bySeverity(dup, keep) < 0 ? ` at ${lowerFirst(terms.severity[dup.severity])} severity` : ''}`,
+        beforeText: `${dup.key} open (${lowerFirst(recordedLabel(terms.severity, dup.severity))}); ${keep.key} open (${lowerFirst(recordedLabel(terms.severity, keep.severity))})`,
+        afterText: `${dup.key} closed as a duplicate; ${keep.key} kept${bySeverity(dup, keep) < 0 ? ` at ${lowerFirst(recordedLabel(terms.severity, dup.severity))} severity` : ''}`,
         riskTier: d.riskTier,
         assigneeId: dup.ownerId,
       });

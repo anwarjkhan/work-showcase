@@ -31,7 +31,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
           <h3 className="di-eyebrow">Work products</h3>
           <div className="flex flex-wrap gap-1.5">
             {def.workProducts.map((wp) => (
-              <WorkProductChip key={wp.id} label={wp.label} state={stage.state.workProducts.find((x) => x.id === wp.id)?.state ?? 'missing'} />
+              <WorkProductChip key={wp.id} label={wp.label} product={stage.state.workProducts.find((x) => x.id === wp.id)} />
             ))}
           </div>
         </section>

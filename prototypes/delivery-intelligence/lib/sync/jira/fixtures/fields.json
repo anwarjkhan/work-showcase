@@ -1021,5 +1021,41 @@
       "customId": 10138,
       "items": "option"
     }
+  },
+  {
+    "id": "customfield_10139",
+    "key": "customfield_10139",
+    "name": "Work Product Type",
+    "custom": true,
+    "orderable": true,
+    "navigable": true,
+    "searchable": true,
+    "clauseNames": [
+      "cf[10139]",
+      "Work Product Type"
+    ],
+    "schema": {
+      "type": "option",
+      "custom": "com.atlassian.jira.plugin.system.customfieldtypes:select",
+      "customId": 10139
+    }
+  },
+  {
+    "id": "customfield_10140",
+    "key": "customfield_10140",
+    "name": "Document Link",
+    "custom": true,
+    "orderable": true,
+    "navigable": true,
+    "searchable": true,
+    "clauseNames": [
+      "cf[10140]",
+      "Document Link"
+    ],
+    "schema": {
+      "type": "string",
+      "custom": "com.atlassian.jira.plugin.system.customfieldtypes:url",
+      "customId": 10140
+    }
   }
 ]

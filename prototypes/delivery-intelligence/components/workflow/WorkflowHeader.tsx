@@ -9,6 +9,7 @@ import { GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { Badge, cx, MeasureTriple, RagPair } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { useDeliverableRag, usePortfolioData, usePortfolioIndex } from '@/lib/store';
@@ -19,8 +20,8 @@ export function WorkflowHeader({ celebrate, complete }: { celebrate: boolean; co
   const { deliverable: d, measures } = useWorkflow();
   const idx = usePortfolioIndex();
   const rag = useDeliverableRag(d.id);
-  const ir = idx.investmentRequests.get(d.investmentRequestId);
-  const pod = idx.pods.get(d.podId);
+  const ir = d.investmentRequestId ? idx.investmentRequests.get(d.investmentRequestId) : undefined;
+  const pod = d.podId ? idx.pods.get(d.podId) : undefined;
   const route = ir?.route ?? (d.pmNodeId ? 'formal' : 'standalone');
 
   return (
@@ -40,7 +41,7 @@ export function WorkflowHeader({ celebrate, complete }: { celebrate: boolean; co
           <Badge size="sm" tone={route === 'standalone' ? 'accent' : 'neutral'} icon={<GitBranch />}>
             {terms.routes[route]}
           </Badge>
-          <Badge size="sm" icon={<ShieldHalf />}>{terms.riskTiers[d.riskTier]}</Badge>
+          <Badge size="sm" icon={<ShieldHalf />}>{recordedLabel(terms.riskTiers, d.riskTier)}</Badge>
           <Badge
             size="sm"
             tone={d.governance && relaxedOnFlaggedTier(d.governance.mode, d.riskTier) ? 'amber' : 'neutral'}

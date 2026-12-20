@@ -74,7 +74,7 @@ export function Disagreements({ view }: { view: PortfolioView }) {
       }
     >
       {view.disagreements.length === 0 ? (
-        <p className="px-5 pb-5 text-sm text-fg-muted">No disagreements: reported and evidence-based status match everywhere the evidence is sufficient.</p>
+        <p className="px-5 pb-5 text-sm text-fg-muted">{view.comparableCount ? 'No disagreements among deliverables with both statuses available.' : 'There are no comparable statuses yet.'}</p>
       ) : (
         <ul className="divide-y divide-line border-t border-line" aria-label="Status disagreements">
           {view.disagreements.map((r) => (

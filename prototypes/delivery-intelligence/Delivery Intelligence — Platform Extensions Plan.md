@@ -2,13 +2,29 @@
 
 Draft, 19 December 2026. This file is an export of the working plan; diagrams are redrawn in Mermaid and the roadmap as a table. Names of internal systems and figures from internal data are left out of this public copy.
 
+## Development status
+
+Updated 20 December 2026 on `phase-2-read-sync` at `7352943`. **6 of 120 tasks are merged. The 114 open tasks include 15 implemented locally and awaiting review (05.1, 05.2, 09.4, 09.6 to 09.10, 09.12, 09.13 and 11.1 to 11.5).** The count covers the numbered tasks below. The approved [phase 1](../../delivery/phase-1/gate-pack-01.md) and [phase 3](../../delivery/phase-3/gate-pack-3.1.md) gates predate those tasks.
+
+| Build stage | Merged | Open | Next step |
+| --- | ---: | ---: | --- |
+| 1. Jira and portfolio import | 5 | 7 | Review the seven local changes together, including the sign-in paths, deletion guard and Jira/PTS ownership tests. |
+| 2. Pilot features and preparation | 1 | 31 | Review [WP11](../../delivery/wp11/missing-values.md), including migration `0002`, the slides and Work Product imports. Extend the sync locks (12.1), then schedule sync and reconciliation (12.2) and show freshness (12.3). |
+| 3. Server and automated checks | 0 | 12 | Design the server (16.1), then build the app schema (17.1 and 17.2) before the action routes (16.4). |
+| 4. Settings and section switches | 0 | 15 | Build the settings service, configuration checks and admin controls. |
+| 5. Access, rules, front door and scale | 0 | 19 | Design permission checks, register the rules and test loading by scope. |
+| 6. Automation and operations | 0 | 20 | Test write-back against simulated Jira and prepare monitoring and guides. |
+| At the firm | 0 | 10 | 01.2, 07.1, 14.1, 28.1 to 28.5, 30.2 and 31.1 need firm inputs. Approvals and live checks are tracked separately. |
+
+See [what to finish next](#what-to-finish-next) for task IDs and dependencies, the [phase 2 plan](../../delivery/phase-2/plan.md) for the sandbox gate and [build order](#build-order-now-then-at-the-firm) for the complete sequence.
+
 ## Recommendations at a glance
 
-Run the work as a short mobilisation and three releases: a read-only pilot on live data, then the managed platform, then governed automation. Build first on sample data, with the firm’s details left as configuration, because the firm’s environment is not available yet (see Build order). Once it is, mobilise (the code’s permanent home, accounts, approvals and a baseline), because approvals, not building, set the pace there. Start the estate discovery scanner as soon as its read-only account and the Jira client exist: it extends the template verifier already in the repository, and its results pick the pilots. Build the Jira integration, settings and rules engine in that order, because each needs the one before it. Layer the agent flavours on the rules engine, keeping reasoning models for free text and wording. Add the landing page as a thin signed-in front door inside the same app. Hold the knowledge graph: expose the graph already in Postgres first, and project it into Neo4j only when a stated trigger is met. Plan production readiness (access mirrored from Jira, engineering controls, operations and scale) as work packages in their own right, not a closing checklist. None of the extensions is built yet; sizes are planning estimates, not commitments.
+Run the work as a short mobilisation and three releases: a read-only pilot on live data, then the managed platform, then governed automation. Build first on sample data, with the firm’s details left as configuration, because the firm’s environment is not available yet (see Build order). Once it is, mobilise (the code’s permanent home, accounts, approvals and a baseline), because approvals, not building, set the pace there. Start the estate discovery scanner as soon as its read-only account and the Jira client exist: it extends the template verifier already in the repository, and its results pick the pilots. Build the Jira integration, settings and rules engine in that order, because each needs the one before it. Layer the agent flavours on the rules engine, keeping reasoning models for free text and wording. Add the landing page as a thin signed-in front door inside the same app. Hold the knowledge graph: expose the graph already in Postgres first, and project it into Neo4j only when a stated trigger is met. Plan production readiness (access mirrored from Jira, engineering controls, operations and scale) as work packages in their own right, not a closing checklist. The estimates cover the original scope. Re-estimate the remaining work after build stage 3.
 
 | # | Extension | Verdict | Why | Release | Rough size | Depends on |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Jira REST integration | Build, read-first | It is the point of the product; phases 2, 4 and 6 already cover it, and packet 2.1 is built | R1 read; R3 write-back | About 5.5 weeks (WP09, WP12, WP25) | Template built in a sandbox and signed off; service account; PTS answers; decision 1 |
+| 1 | Jira REST integration | Build, read-first | It is the point of the product; phases 2, 4 and 6 cover it. The read client and field resolver are in place | R1 read; R3 write-back | About 5.5 weeks (WP09, WP12, WP25) | Template built in a sandbox and signed off; service account; PTS answers; decision 1 |
 | 2 | Rules engine | Build in two layers | Thresholds and rule scope need changing without a release; detection rules and governance controls stay in code | R2 layer 1; R3 layer 2 | About 6 weeks (WP20, WP27) | Server runtime, settings, decision 4 |
 | 3 | Settings and administration | Build with 1 and 2 | Today every setting is a hand-edited TypeScript file; real use needs audited, role-gated changes, access mirrored from Jira, and a way to switch sections on in stages | R2; section switches start in R1 | About 7.5 weeks with the app schema, data access and section switches (WP17 to WP19, WP32) | Server runtime, single sign-on |
 | 4 | Landing front door | Build thin, inside the same app | Different audiences need different starting points; a separate website adds a deployable and a second sign-in for no gain | R2 | About 1.5 weeks (WP21) | Server runtime, sign-in |
@@ -17,7 +33,7 @@ Run the work as a short mobilisation and three releases: a read-only pilot on li
 | 7 | Agent flavours | Build on the rules engine | Most agents are rule-shaped; decision models give business-owned, explainable logic; reasoning through the firm’s agent platform only for free text and wording | R0 spike; R3 | About 6 weeks (WP07, WP26, WP28) | Rules engine layer 1, decisions 10 and 11, model risk route |
 | 8 | Foundations, production readiness and adoption (added in review) | Plan and fund as work packages | Approvals, the server runtime, access, operations, scale-out and adoption decide whether a pilot can become a service | R0 to R3 | About 20 weeks across 16 packages, plus rollout waves | Code home (decision 12), platform onboarding, approvals |
 
-End to end that is about 24 weeks from mobilisation to the end of release 3, against 16 to 18 in the first draft. The difference is work the first draft left out (mobilisation, approvals, access, operations, scale-out and adoption), not slower building. The building is split into 120 tasks, each given to the cheapest model that can do it safely ([Build breakdown and model handoffs](#build-breakdown-and-model-handoffs)). Seventeen decisions are listed under Risks, dependencies and decisions; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication).
+End to end that is about 24 weeks from mobilisation to the end of release 3, against 16 to 18 in the first draft. The difference is work the first draft left out (mobilisation, approvals, access, operations, scale-out and adoption), not slower building. The building is split into 120 tasks, each given to the cheapest model that can do it safely ([Build breakdown and model handoffs](#build-breakdown-and-model-handoffs)). Decisions 14 to 16 are settled. The first outstanding decisions for mobilisation are 12 (code home), 9 (discovery access) and 1 (Jira authentication).
 
 ## Starting point
 
@@ -25,9 +41,9 @@ Phases 1 and 3 are built, and their gates were approved on 19 December 2026, so 
 
 | Area | State on 19 December 2026 | Where | What it means for this plan |
 | --- | --- | --- | --- |
-| Phase 0: Jira template | PM Simplification 0.2.0 as code, with a generated admin build guide and a verifier that checks a sandbox’s exported configuration against it. Not yet built in a sandbox or signed off | lib/jira/ | The target manifest for discovery already exists, and the verifier is the comparison core to extend |
+| Phase 0: Jira template | [Template 0.3.0](../../delivery/phase-2/packet-05-work-product-template.md), guide and offline verifier are implemented locally. Sandbox verification and admin sign-off remain open | lib/jira/ | The target manifest for discovery already exists, and the verifier is the comparison core to extend |
 | Phase 1: schema and DbSource | Built, reviewed and approved: core and sync schemas; synthetic data round-trips identically in CI | lib/db/ | PR #2 was closed in its favour. The raw schema arrives with packet 2.3; the app schema (approvals, audit, write queue, credentials, settings) is not built |
-| Phase 2: read sync and CSV import | Packet 2.1 built and reviewed (Jira fixtures, CSV row checkers). Packets 2.2 to 2.5 designed. 2.2 to 2.4 can be built now on synthetic data; 2.5, the sandbox gate, waits on a Jira sandbox, a service account and answers from the PTS owner | delivery/phase-2/, lib/sync/ | The critical path to live data |
+| Phase 2: read sync and CSV import | Merged [2.1](../../delivery/phase-2/build-report-2.1.md) (fixtures and row checks), [2.2 A](../../delivery/phase-2/build-report-2.2a.md) (config, read client and field resolver) and the [2.4 parser](../../delivery/phase-2/build-report-2.4-parser.md). Migration `0001`, normalisation and portfolio imports work on samples. Jira sign-in, the Jira writer, sync commands and sandbox gate remain open | delivery/phase-2/, lib/sync/ | The critical path to live data |
 | Phase 3: app reads the database | Built, reviewed and approved: the app builds from a Postgres snapshot; fresh data needs a new build | lib/data/, lib/db/source.ts | 15-minute freshness comes with the server runtime, which the pilot uses from the start (decision 15) |
 | Engine and rules | Rules R1 to R17 (R17 flags a relaxed governance mode on T3 and T4) with parameters in one file; the sync design adds data-quality checks DQ1 to DQ8 | lib/engine/, lib/config/thresholds.ts | Rules engine layer 1 starts from this file |
 | Governance | Controls G1 to G6 in code | lib/agents/governance.ts, lib/config/risk-tiers.ts | G2 to G6 stay in code; only G1’s ceiling becomes a setting |
@@ -37,11 +53,15 @@ Phases 1 and 3 are built, and their gates were approved on 19 December 2026, so 
 
 ### Open items carried from the delivery records
 
-- **Work products (phase 2, decision 6 there):** no Jira issue type holds them, so every stage’s work products load as missing and readiness shows “not ready” for every real deliverable. Settled by decision 14: a Work Product issue type, built in stage 2.
-- **Missing values (phase 3):** DbSource refuses a database holding nulls until screens can show missing data honestly. Now WP11.
+- **Work products.** The local Jira reader maps template 0.3.0 Work Products to stage records. Fixture checks cover all three readiness states. Verify the document links, owners and stage assignments in the sandbox before the pilot.
+- **Missing values.** The [WP11 design](../../delivery/wp11/missing-values.md) covers screens, measures and rules. Locally, `DbSource` preserves the 21 nullable fields from migration `0001`. Local checks cover all routes, slide previews, exported PowerPoint files and speaker notes. Pilot acceptance is open.
 - **PTS answers:** the route and status values, whether request-to-Jira links can be exported, whether emails are in the extract, the reporting cadence, and the optional theme column.
-- **Concurrent loads (phase 1):** the writer is unsafe if two loads run at once, so scheduled sync needs a run lock (WP12).
+- **Concurrent loads.** The local Jira writer holds a Postgres advisory lock for each run and shares the portfolio lock during the merge. Extend locking to each project and feed before scheduling sync in WP12.
 - **Clock:** real time is UTC only; people in other hubs need local times, labelled with whose time they are.
+
+### Prototype backlog
+
+The [design backlog](DESIGN.md#15-backlog) also records work outside the 120 tasks. Confirm what relaxed governance can skip (B1) and the Core Four mapping (B6). The requirements workspace adapter (B2) and corporate slide master (B10) still need scope and scheduling. WP25 covers Jira writes. The portfolio outcome write in B15 still needs a separate integration decision.
 
 ## Book of work
 
@@ -76,8 +96,8 @@ The work runs as a mobilisation stage and three releases: 32 work packages and a
 | WP13 | Pilot access controls: a named pilot group only; issues with a security level excluded | R1 | Must | 0.5 | WP02 | Engineering lead |
 | WP14 | Pilot hosting: the server version on approved internal hosting | R1 | Must | 1 | WP02, WP03, WP16 | Platform engineer |
 | WP15 | Pilot acceptance: counts and sampled fields checked against Jira and PTS with pilot users | R1 | Must | 1 | WP12, WP14 | Pilot users, product owner |
-| WP16 | Server runtime and sign-in (phase 5) | R1 | Must | 2 | None to build; WP02 and identity-provider registration to go live | Agent delivery team |
-| WP17 | App schema (approvals, audit, write queue, credentials, settings, rule versions), and the spec’s database section re-baselined to the code | R2 | Must | 1 | WP16 | Opus design |
+| WP16 | Server runtime and sign-in (phase 5) | R1 | Must | 2 | 03.1 for design, 17.2 for action routes, WP02 and identity-provider registration to go live | Agent delivery team |
+| WP17 | App schema (approvals, audit, write queue, credentials, settings, rule versions), and the spec’s database section re-baselined to the code | R2 | Must | 1 | 16.1 for design. Build 17.2 before 16.4 in stage 3. | Opus design |
 | WP18 | Settings (section 3) | R2 | Must | 3.5 | WP16, WP17 | Agent delivery team |
 | WP19 | Data access mirroring: group-based project visibility from Jira permission schemes, enforced with row-level security | R2 | Must | 1.5 | WP16, WP08 | Engineering lead |
 | WP20 | Rules engine layer 1 and the rule registry (section 2) | R2 | Should | 3 | WP17, decision 4 | Agent delivery team |
@@ -94,7 +114,7 @@ The work runs as a mobilisation stage and three releases: 32 work packages and a
 | WP31 | Rollout waves to further functions | From R2 | Should | About 1 per wave | WP19, WP24 | Product owner |
 | WP32 | Sections and features: switch any part of the app on or off, everywhere or by portfolio (section 3) | R1 file-based; R2 in Settings | Must | 1.5 | None for R1; WP18 for R2 | Agent delivery team |
 
-Priorities are for the 24-week horizon: Must packages make the pilot safe and credible, Should packages make it a platform, and Could packages wait for evidence. The Neo4j projection stays outside the horizon until a section 5 trigger is met. Four decisions are needed now: 12 (code home), 9 (discovery account), 14 (work products) and 1 (Jira authentication, before real projects are read).
+Priorities are for the 24-week horizon: Must packages make the pilot safe and credible, Should packages make it a platform, and Could packages wait for evidence. The Neo4j projection stays outside the horizon until a section 5 trigger is met.
 
 The tasks inside each package, and the model that builds each one, are in [Build breakdown and model handoffs](#build-breakdown-and-model-handoffs).
 
@@ -175,7 +195,7 @@ Releases set the order at the firm: mobilise and discover first, live read-only 
 | --- | --- | --- | --- | --- | --- |
 | Mobilise | | Code home; accounts and sandbox; approvals started | Approvals land by about week 8 | Security sign-off for wider use | Rule-change process agreed |
 | Discovery · 6 | Verifier in code | Starts if its account is ready | Estate scan, gap reports, pilots chosen | Fix backlog by scheme, rescans | Waves tracked, conformance trend |
-| Jira and PTS · 1 | Packet 2.1 | Template signed off in a sandbox | **Phase 2 complete; live sync; pilot on live data** | First full function loaded | Write-back, dry run first |
+| Jira and PTS · 1 | 2.1, 2.2 part A and the 2.4 parser | Template signed off in a sandbox | **Phase 2 complete; live sync; pilot on live data** | First full function loaded | Write-back, dry run first |
 | Platform | Phases 1 and 3 | Environments, Postgres, CI/CD, secret store | Pilot hosting on the server version, with sign-in | Operations, scale-out | Service in run, rollout waves |
 | Admin · 3, 4 | | | Section switches, set in a file | Settings, data access mirroring, front door, section switches by portfolio | Agent settings, settings bundles |
 | Rules · 2 | R1 to R17 in code | Owners named; engine approval requested | | Layer 1 and registry, with preview and approval | Layer 2 decision tables |
@@ -212,10 +232,10 @@ The spec chose 3LO for production. This plan recommends a service account with c
 
 ### Connector design
 
-1. **Jira client**: one HTTP layer for auth, token refresh, retries with jitter, 429 handling from the rate-limit headers, and a points budget per run. Every request is logged against its sync run.
+1. **Jira client.** The read client handles retries, jitter and rate limits. The local build adds sign-in and token refresh (09.4) and records request counts per run (09.9). Add points budgeting in WP12.
 2. **Endpoint adapters**: search, issue bulk fetch, changelogs, fields, statuses, projects, users, boards and sprints (Agile API), and for write-back: comment, edit, transition, create.
 3. **Field resolver**: maps logical fields (Deliverable ID, Outcome ID, Pod, Core Four seats) to each site’s custom field ids through sync.field\_map, discovered on first run and editable in settings.
-4. **Normalizer**: raw to core in one transaction per project, matching on Jira’s stable numeric id so moved issues update in place.
+4. **Normaliser and writer.** Normalise all raw rows for the projects in the run. Update core in one transaction per run, matching on Jira’s stable numeric id and rewriting issue keys on moves.
 5. **Write executor**: drains app.jira\_write one request at a time, idempotent by key, at most 5 tries, never a write without an approval except an agent-run comment.
 
 ### Sync modes
@@ -237,7 +257,7 @@ The spec chose 3LO for production. This plan recommends a service account with c
 - Tests run against recorded fixtures and a sandbox site only; nothing in a test can reach production Jira.
 - Two loads never run at once: a run lock per project and per feed, because the phase 1 gate found the writer unsafe if two loads overlap (WP12).
 
-Effort: about 5.5 weeks. Completing phase 2 (the Jira client, normaliser and sync, the CSV importer and the sandbox gate) is about 2.5 weeks, including about 3 days for the client-credentials path and points budgeting (WP09). Live sync with a run lock is about 1 week (WP12), and write-back with its safeguards about 2 weeks (WP25). Packet 2.1, the Jira fixtures and CSV row checks, is already built. The write-back safeguards are set out under Production readiness.
+The original estimate was 5.5 weeks across WP09, WP12 and WP25. The merged client counts requests and handles retries. [Packet 2.2](../../delivery/phase-2/packet-2.2-jira-client.md) moves points budgeting to WP12. Confirm how the quota applies before load testing.
 
 ## 2. Rules engine
 
@@ -478,14 +498,14 @@ Effort: option A (the graph view and API, WP29) about 1.5 weeks once Jira data i
 
 ## 6. Jira estate discovery and template gap analysis
 
-Build a read-only scanner that fingerprints every project’s configuration, groups the projects that share one, and scores each group against the target template. Projects share schemes, so the effort is sized by distinct configurations, not by the thousands of projects. Much of the comparison core already exists: lib/jira/template.ts holds template 0.2.0 as code, and lib/jira/verify.ts checks one site’s exported configuration against it offline. The scanner needs only read access, so it starts as soon as its discovery account exists (decision 9) and the Jira client from packet 2.2 is built, in R0 if possible: its results pick the pilots and size the template rollout.
+Build a read-only scanner that fingerprints every project’s configuration, groups the projects that share one, and scores each group against the target template. Projects share schemes, so the effort is sized by distinct configurations, not by the thousands of projects. Much of the comparison core already exists: lib/jira/template.ts holds template 0.3.0 as code, and lib/jira/verify.ts checks one site’s exported configuration against it offline. The scanner needs only read access, so it starts as soon as its discovery account exists (decision 9) and the Jira client from packet 2.2 is built, in R0 if possible: its results pick the pilots and size the template rollout.
 
 ```mermaid
 flowchart TB
   crawl["Crawl<br/>Projects and schemes"] --> fingerprint["Fingerprint<br/>Normalise and hash"]
   fingerprint --> cluster["Cluster<br/>Projects sharing one"]
   cluster --> compare["Compare<br/>Score each dimension"]
-  tmpl["Template 0.2.0<br/>Code, then settings"] --> compare
+  tmpl["Target template 0.3.0<br/>Code, then settings"] --> compare
   compare -->|classify| conformant["Conformant<br/>Matches the template;<br/>enable in settings"]
   compare --> mappable["Mappable<br/>Onboard via maps,<br/>no Jira change"]
   compare --> remediable["Remediable<br/>Fix the scheme once,<br/>its projects follow"]
@@ -519,7 +539,7 @@ Most scheme endpoints need the Administer Jira global permission ([workflow sche
 
 ### The target template as a manifest
 
-The manifest already exists as code: PM Simplification 0.2.0 in lib/jira/template.ts, with its issue types, custom fields, workflows, link types, automations and sandbox tests, and a verifier that compares a site’s exported issue types, fields, statuses, link types and workflows against it. Discovery extends that verifier from one sandbox to the estate and turns pass or fail into a score per dimension. Once settings exist, the manifest moves into them as versioned data: required issue types and hierarchy levels; required fields per issue type with type and allowed values; per workflow, the statuses with their category and PDLC stage, the required transitions and validators; required link types; and what is optional. It also holds tolerances, such as status aliases (“Peer Review” counts as “In Review”) and equivalent fields by name and type, so near-misses are classed as mappable rather than failed. Automation rules the template relies on are checked from an admin’s export, or by hand, where the API cannot read them.
+The manifest already exists as code: PM Simplification 0.3.0 in lib/jira/template.ts, with its issue types, custom fields, workflows, link types, automations and sandbox tests, and a verifier that compares a site’s exported issue types, fields, statuses, link types and workflows against it. Discovery extends that verifier from one sandbox to the estate and turns pass or fail into a score per dimension. Once settings exist, the manifest moves into them as versioned data: required issue types and hierarchy levels; required fields per issue type with type and allowed values; per workflow, the statuses with their category and PDLC stage, the required transitions and validators; required link types; and what is optional. It also holds tolerances, such as status aliases (“Peer Review” counts as “In Review”) and equivalent fields by name and type, so near-misses are classed as mappable rather than failed. Automation rules the template relies on are checked from an admin’s export, or by hand, where the API cannot read them.
 
 ### How projects are classed
 
@@ -815,24 +835,26 @@ The spec’s handoff files and rules still apply. These are added:
 
 The spec keeps the schema and the normaliser for Opus. The phase 2 packets already refine that, and this plan follows them: Opus fixes the decisions and writes the cases, Sonnet builds to them, and Opus reviews the result. Credentials, access rules, approval checks and the code that writes to real Jira projects are never built by Sonnet. One task moves from the spec’s Opus list to Sonnet: the container configuration (02.1), because the platform engineer checks and deploys it.
 
-### What can start now
+### What to finish next
 
-This is build stage 1. The full order is under Sequencing, in Build order.
+**Complete on this branch** — [09.1](../../delivery/phase-2/packet-2.2-jira-client.md) specifies both Jira sign-in methods. [09.2, 09.3 and 09.5](../../delivery/phase-2/build-report-2.2a.md) cover site configuration, the read client and field resolution. [09.11 and 03.2](../../delivery/phase-2/build-report-2.4-parser.md) cover CSV parsing and the generated licence inventory. The inventory still needs the firm’s open-source review under WP03.
 
-Packets 2.2 to 2.4 use synthetic data only, so they need neither the sandbox nor the PTS answers. Only the sandbox gate (packet 2.5) does. Estate discovery also needs the Jira client from packet 2.2, so building the client early helps both.
-
-| Step | Tasks, up to three at a time | Model |
+| Integrated locally | Original worktree branch | Before merging |
 | --- | --- | --- |
-| 1 | 09.1: update packet 2.2 for both sign-in methods | Opus |
-| 2 | 09.2 site configuration, 09.3 Jira client and 09.5 field resolver, as one build | Sonnet |
-| 2 | 09.6 database changes | Sonnet |
-| 2 | 09.11 CSV parser and 03.2 component and licence list, as one build | Sonnet |
-| 3 | 09.4 sign-in to Jira | Opus |
-| 3 | 09.7 normaliser tests, then 09.8 normaliser by a different instance | Sonnet |
-| 3 | 09.12 portfolio importer | Sonnet |
-| 4 | 09.9 database writer and sync run, then 09.10 commands | Sonnet |
+| 09.4 Jira sign-in | `build/09.4` | Review both credential paths, token refresh, environment validation and tests for secrets in errors and logs. |
+| 09.6 Database changes | `build/09.6` | Migration `0001` is included locally. Review the fixes and Postgres contract results. |
+| 09.7 Normaliser tests | `build/09.7` | Review the case coverage and correction to the two sample count assertions in N80 and N81. |
+| 05.1 Work Product template | `build/05.1` | Review 0.3.0 together with [05.2 verification](../../delivery/phase-2/build-report-05.2.md). |
 
-The tables below group tasks by the release they serve. Build them in the order given under Build order. There, a need on a firm approval, platform or decision means “before firm use”, not “before building”.
+**Implemented locally** — [09.8](../../delivery/phase-2/build-report-2.3-normaliser.md) maps the Jira sample to core rows. [09.12](../../delivery/phase-2/build-report-2.4.md) loads portfolio extracts through `import:portfolio`. Both need independent review before integration.
+
+The [Jira writer, sync and commands](../../delivery/phase-2/build-report-2.3.md) (09.9 and 09.10) and [sandbox book](../../delivery/phase-2/build-report-2.5.md) (09.13) are also implemented locally. The sandbox gate remains open.
+
+1. Review the seven outstanding stage 1 tasks, including credential handling, restore and deletion behaviour and the PTS merge. Review the sandbox write paths independently before use.
+2. Review [11.1 to 11.5](../../delivery/wp11/missing-values.md) against the sparse sample and complete demo. Continue offline with the project and feed locks (12.1), scheduled runs (12.2) and freshness labels (12.3). The discovery scanner can also continue offline. The static app still defaults to synthetic data.
+3. In step B the product owner runs the sandbox gate, compares the results with the fixture book and records manual cases and workflow differences.
+
+The tables below group tasks by release. Follow the [build order](#build-order-now-then-at-the-firm) for implementation and repeat checks that need the firm’s systems or approval in steps A to E.
 
 ### R0 Mobilise: tasks
 
@@ -848,7 +870,7 @@ Most of R0 is done by people. Agents prepare drafts and evidence; they do not ap
 | 03.2 | A list of open-source components and licences, generated from the lockfile | Sonnet | None | The component count matches the lockfile and no licence is blank |
 | 04.1 | An inventory of the rules, data-quality checks and agents for model risk, each linked to its code | Sonnet | None | It lists R1 to R17, DQ1 to DQ8 and all nine agents |
 | 05.1 | Template 0.3.0 with the Work Product issue type | Opus | None | Template tests pass; the Jira admin agrees the change in step B |
-| 05.2 | Template tests, labels and build guide updated for 0.3.0 | Sonnet | 05.1 | The guide regenerates and the verifier passes on a sample export now, and on the sandbox export in step B |
+| 05.2 | Template verifier tests, sample exports and documentation for 0.3.0 | Sonnet | 05.1 | The guide regenerates and the verifier passes on a sample export now, and on the sandbox export in step B |
 | 06.1 | Templates for the decision log, the responsibilities table and the baseline timing sheet | Sonnet | None | The product owner can fill them in without asking what a field means |
 | 07.1 | Agent platform spike: one throwaway call and a note on the interface, data limits and cost | Opus | The platform team’s contact | Decision 11 can be taken from the note |
 
@@ -869,15 +891,15 @@ Most of R0 is done by people. Agents prepare drafts and evidence; they do not ap
 | 08.10 | The command that runs a scan, with its help text | Sonnet | 08.4, 08.6 | It behaves like the other sync commands and refuses a token as an argument |
 | **WP09** | **Phase 2 completion** (packets 2.2 to 2.5) | | | |
 | 09.1 | Packet 2.2 updated to cover an API token and client credentials | Opus | None; it covers both options in decision 1 | It adds the token endpoint to the allowed calls, and leak tests for both methods |
-| 09.2 | Site configuration without secrets, and the new lines in `.env.example` | Sonnet | 09.1 | Field names come from the template, and no site-specific value is committed |
+| 09.2 | Site configuration without secrets | Sonnet | 09.1 | Field names come from the template, and no site-specific value is committed |
 | 09.3 | The Jira client: paging, one request at a time, retries, rate limits and errors | Sonnet | 09.1 | Every behaviour in packet 2.2 has a passing test with no network |
-| 09.4 | Sign-in to Jira: reading credentials, fetching and refreshing tokens | Opus | 09.1, 09.3 | No token appears in any error, log line or serialised object |
+| 09.4 | Jira sign-in, token refresh, environment validation and `.env.example` (packet 2.2 part B) | Opus | 09.1, 09.3 | No token appears in any error, log line or serialised object |
 | 09.5 | Field resolver: Jira field names to field ids | Sonnet | 09.2 | Passes on both sample sites, and on missing, near-miss and duplicate names |
 | 09.6 | Migration 0001 and the matching changes to `DbSource` | Sonnet | Packet 2.3 | The phase 1 contract test passes, with only the expected value named in packet 2.3 changed |
-| 09.7 | Tests for every normaliser case, N01 to N82, written before the normaliser | Sonnet | Packet 2.3 | Each case has a test named by its id, and each fails for the right reason |
-| 09.8 | The normaliser, built by a different Sonnet instance from 09.7 | Sonnet | 09.6, 09.7 | Every case passes; two returned reviews send it to Opus |
-| 09.9 | The database writer and the sync run | Sonnet | 09.4, 09.5, 09.8 | Running it twice changes nothing, and a failed run leaves the last good data |
-| 09.10 | The `sync:jira` and `import:portfolio` commands | Sonnet | 09.9, 09.12 | The printed summary matches the expected text for each sample run |
+| 09.7 | Tests for cases N01 to N82 and conventions C1 to C22, written before the normaliser | Sonnet | Packet 2.3 | Each case has a test named by its id, and each fails for the right reason |
+| 09.8 | The normaliser, built by a different Sonnet instance from 09.7 | Sonnet | 09.6, 09.7 | Every case and convention passes. Two returned reviews send it to Opus. |
+| 09.9 | The database writer, Jira run lock, sync and reconcile deletion guard | Sonnet | 09.4, 09.5, 09.8 | Running it twice changes nothing, and a failed run leaves the last good data |
+| 09.10 | The `sync:jira`, `sync:jira:dry` and `import:portfolio` commands | Sonnet | 09.9, 09.12 | The printed summary matches the expected text for each sample run |
 | 09.11 | The CSV parser | Sonnet | Packet 2.4 | All the parser tests listed in packet 2.4 pass |
 | 09.12 | The portfolio feed and importer | Sonnet | 09.6, 09.11 | Each sample extract gives the result in packet 2.4’s table |
 | 09.13 | The sandbox seed script and expected results. It writes to the sandbox only, and only a person runs it | Sonnet | 09.9 | The reviewer has read every line that writes, and a dry run needs no network |
@@ -889,7 +911,7 @@ Most of R0 is done by people. Agents prepare drafts and evidence; they do not ap
 | 11.5 | Work products read from Jira | Sonnet, to Opus cases | 05.1, 09.8 | Readiness for a sample deliverable matches its expected result |
 | **WP12** | **Live sync** | | | |
 | 12.1 | The run lock for each project and feed | Sonnet, to Opus cases | 09.9 | Two runs started together never overlap, and a crashed run releases its lock |
-| 12.2 | Scheduled sync and the nightly reconcile | Sonnet | 12.1 | Deleted issues are marked as deleted, and come back if restored |
+| 12.2 | Scheduled sync, request points budget and nightly reconcile | Sonnet | 12.1 | Runs respect the agreed budget. Deleted issues are marked as deleted and come back if restored. |
 | 12.3 | Freshness and “stale” labels | Sonnet | 12.2 | Labels change at exactly 15 minutes in a test with a fixed clock |
 | **WP13 to WP15** | **Pilot access, hosting and acceptance** | | | |
 | 13.1 | Issues with a Jira security level left out when data is loaded | Opus | 09.8 | A restricted sample issue appears in no table, total or log |
@@ -901,16 +923,17 @@ Most of R0 is done by people. Agents prepare drafts and evidence; they do not ap
 | 32.2 | The list, the rule that works out what is on, and switches read from a file | Sonnet, to Opus cases | 32.1 | A test fails if a screen has no entry; Off everywhere always wins |
 | 32.3 | Navigation, links, screens, slides and the guided demo follow the switches | Sonnet | 32.2 | With each section hidden in turn, no link to it remains and no page breaks |
 
-### R2 Managed platform: tasks
-
-| Task | What it delivers | Built by | Needs | Done when |
-| --- | --- | --- | --- | --- |
 | **WP16** | **Server runtime and sign-in** | | | |
 | 16.1 | Design: routes, caching, sessions and what the server trusts | Opus | 03.1 | An independent review passes; InfoSec’s comments on 03.1 are answered before firm use |
 | 16.2 | Static export removed; pages load data on request | Sonnet | 16.1 | All the browser tests pass in both data modes |
 | 16.3 | Sign-in through any OIDC identity provider, set by configuration, with app roles from groups; a local test provider for development | Opus | 16.1 | Expired, forged and wrong-role sessions are all refused |
 | 16.4 | Server routes for the app’s actions, which run the existing governance checks on the server | Sonnet | 16.3, 17.2 | Every governance test also passes when the route is called directly |
 | 16.5 | Existing browser tests moved to a signed-in helper | Sonnet | 16.3 | The same number of tests run, with no assertion removed |
+
+### R2 Managed platform: tasks
+
+| Task | What it delivers | Built by | Needs | Done when |
+| --- | --- | --- | --- | --- |
 | **WP17** | **App schema** | | | |
 | 17.1 | Design: approvals, append-only audit, write queue, settings and rule versions | Opus | 16.1 | Every later package’s table is covered |
 | 17.2 | Migrations and types for that design | Sonnet | 17.1 | The app’s database role cannot update or delete an audit row |
@@ -1008,7 +1031,7 @@ People do the substance of WP04 (model risk), WP05 (building and signing off the
 
 ## Risks, dependencies and decisions
 
-Seventeen decisions shape the work, each needed by the point shown; four are needed now: 12 (code home), 9 (discovery access), 14 (work products) and 1 (Jira authentication). The highest-rated risks are approval lead times, code ownership, permission leakage, pilot credibility on real data, and how widely the templates vary. Ratings combine likelihood and impact: High needs action now, Medium is reviewed at each steering meeting, and Low is accepted with its mitigation.
+Of the 17 decisions below, 14, 15 and 16 are settled. Decisions 12, 9 and 1 are needed for the code move and account requests. Sample builds can continue while they are open. The highest-rated risks are approval lead times, code ownership, permission leakage, pilot credibility on real data, and how widely the templates vary. Ratings combine likelihood and impact: High needs action now, Medium is reviewed at each steering meeting, and Low is accepted with its mitigation.
 
 ### Decisions needed
 
@@ -1020,7 +1043,7 @@ Seventeen decisions shape the work, each needed by the point shown; four are nee
 | 4 | Who owns business rules, and the change process | Delivery Excellence or PMO as rule owners; four-eyes approval; change record per published version | Named owner per rule pack, approver from a different team; parameter changes as standard changes | R2 (WP20) |
 | 5 | Scope precedence | Most specific wins; or exclude always wins | Most specific wins, exclude wins at the same level | R2 (WP18) |
 | 6 | Front door placement | Home page of the same app; separate site | Same app | R2 (WP21) |
-| 7 | Identity provider integration | OIDC or SAML through the firm’s identity provider; role mapping from groups | OIDC, roles from groups; register the app in R0 | R2 (WP16) |
+| 7 | Identity provider integration | OIDC or SAML through the firm’s identity provider; role mapping from groups | OIDC, roles from groups; register the app in R0 | R1 (WP16) |
 | 8 | Graph store | Stay on the edge view; Neo4j Enterprise projection; Apache AGE | Edge view now; Neo4j Enterprise when a trigger is met, if the firm hosts or licenses it | After R3, on a trigger |
 | 9 | Discovery access | Separate read-only discovery account with admin-level read scopes; a Jira admin runs the scanner | Separate account, granular read scopes only, no write scopes | Now (WP08) |
 | 10 | Decision model format and engine | JDM on the GoRules ZEN engine now; wait for the corporate platform; typed tables read by a small evaluator | JDM behind the DecisionService interface; revisit when the corporate platform is known | R3 (WP26) |
@@ -1039,7 +1062,7 @@ Seventeen decisions shape the work, each needed by the point shown; four are nee
 | Approvals (platform onboarding, InfoSec, privacy, open source, model risk) take longer than the build | High | Releases slip week for week | Start every approval in R0 (WP02 to WP04); pilot only on components already approved; each new component (ZEN, Neo4j) has a fallback that needs none; lead times tracked at steering |
 | Ownership and home of code built in a personal repository are unclear | High | It cannot be deployed in the firm, or ownership is disputed later | Decision 12 now: agree ownership, then move the code into the firm’s source control before any firm data touches it |
 | Permission leakage through a roll-up, a graph edge or an agent fact pack | High | Data exposure; approvals withdrawn | Pilot limited to a cleared group; security-level issues excluded; mirrored access with row-level security (WP19); restricted nodes in the graph; fact-pack allow-lists |
-| Real deliverables show “not ready” because work products are missing and missing values are refused | High | Pilot users dismiss the numbers | WP11, including work products from Jira (11.5), before R1 exit; acceptance checks with pilot users (WP15) |
+| Incomplete pilot records hide evidence or leave readiness unknown | High | Pilot users dismiss the numbers | Review WP11, confirm Work Product mapping in the sandbox and compare readiness with pilot users (WP15) before R1 exit. |
 | Template variants are wider than expected | High | More remediation than planned | Discovery first; size by distinct configurations; the mappable class absorbs near-misses without Jira changes |
 | Poor source data, such as Epics without Deliverable IDs | High | Thin Jira side even after integration | Pick pilot projects that discovery classes as conformant or mappable; show data-quality findings from day one |
 | The build-time, in-browser engine does not stretch from one function to the estate | Medium; High at rollout | Slow pages, long builds, a failed rollout | Server-side engine with stored results and per-scope loading (WP24); a performance test before the first wave |
@@ -1070,7 +1093,7 @@ Seventeen decisions shape the work, each needed by the point shown; four are nee
 - Service accounts: a sync account with read scopes on the pilot projects, and a separate read-only discovery account with admin-level read scopes (R0).
 - The PTS owner’s answers and a first real extract (R1, WP10).
 - Pilot project keys and data from the product owner, informed by discovery (R1).
-- The app registered in the firm’s identity provider, with groups for app roles and data access (registered in R0, used in R2).
+- The app registered in the firm’s identity provider, with groups for app roles and data access (registered in R0, used from R1).
 - InfoSec, data protection and model risk reviews booked (R0 to R2).
 - A rule owner and a rule approver named for the first rule pack (R2).
 - The firm’s approved coding tools offering Sonnet and Opus once the code moves (WP01).
@@ -1092,6 +1115,7 @@ Reviewed on 19 December 2026 against the repository’s main branch at commit 1d
 | Build breakdown (added after the review) | 113 build tasks with a model, dependencies and a finishing check for each; handoff rules; Sonnet and Opus only (decision 16). WP08 and WP09 dependencies corrected: packets 2.2 to 2.4 do not need the sandbox, and discovery needs the Jira client | To give each task to the cheapest model that can do it safely, and to show what can start now |
 | Sections and features (added after the review) | WP32: a platform admin can hide any section, everywhere or by portfolio, to release features in stages. 7 tasks, decision 17 and one risk added | Requested by the product owner. Adds about 1.5 weeks of effort. Release dates are unchanged for now, but R2 is fuller, so check it at the R1 gate |
 | Build order (added after the review) | Building comes before mobilisation, in six stages on sample data, with the firm’s details as configuration. The static pilot is dropped, so server and sign-in (WP16) move to R1. Tasks 02.1, 02.2, 14.1, 16.1, 16.3, 24.4, 25.2 and 25.4 reworded; none added or removed | Requested by the product owner, who has no access to the firm’s environment yet |
+| Branch review at `7352943` | Checked merged tasks and four separate worktrees. Aligned the next steps with packets 05 and 2.2 to 2.5 and moved WP16 task rows to R1. | Typecheck, lint and the licence check passed. `npm test` passed 970 tests and skipped 19. `npm run test:db` passed all 55 on fresh Postgres 16 with migration `0000`. This does not verify the pending `0001` migration. |
 | Still open | The spec’s database section still describes the closed PR #2 schema; WP17 re-baselines it to main | Outside this plan; flagged so it is not missed |
 
 ## Sources

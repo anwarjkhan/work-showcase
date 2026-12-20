@@ -11,12 +11,13 @@
  * Both render whatever `components/demo/index.tsx` exports as `DemoControl` and
  * `DemoOverlay`. The committed stub exports components that render nothing.
  */
+import { useDemoState } from '@/lib/store';
 import { DemoControl, DemoOverlay } from '@/components/demo';
 
 export function DemoControlSlot() {
-  return <DemoControl />;
+  return useDemoState(s => s.data.meta.sourceKind === 'synthetic') ? <DemoControl /> : null;
 }
 
 export function DemoOverlaySlot() {
-  return <DemoOverlay />;
+  return useDemoState(s => s.data.meta.sourceKind === 'synthetic') ? <DemoOverlay /> : null;
 }

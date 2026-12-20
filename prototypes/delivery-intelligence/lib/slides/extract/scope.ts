@@ -109,7 +109,7 @@ export function scopePath(env: SlideEnv, scope: SlideScope): string {
   const addDeliverable = (deliverableId: string) => {
     const d = env.idx.deliverables.get(deliverableId);
     if (!d) return;
-    const ir = env.idx.investmentRequests.get(d.investmentRequestId);
+    const ir = d.investmentRequestId ? env.idx.investmentRequests.get(d.investmentRequestId) : undefined;
     if (ir) parts.push(ir.ref);
     if (d.pmNodeId) for (const n of nodeChain(env, d.pmNodeId)) parts.push(n.title);
     else parts.push(terms.routes.standalone);
@@ -122,7 +122,7 @@ export function scopePath(env: SlideEnv, scope: SlideScope): string {
       return `${terms.templates.target} · planned design for the ${terms.systems['work-tracker']} estate`;
     case 'pm-node': {
       const chain = nodeChain(env, scope.pmNodeId);
-      const ir = chain[0] ? env.idx.investmentRequests.get(chain[0].investmentRequestId) : undefined;
+      const ir = chain[0]?.investmentRequestId ? env.idx.investmentRequests.get(chain[0].investmentRequestId) : undefined;
       if (ir) parts.push(ir.ref);
       for (const n of chain) parts.push(n.title);
       break;

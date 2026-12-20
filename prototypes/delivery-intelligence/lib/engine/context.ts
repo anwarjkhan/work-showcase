@@ -175,7 +175,7 @@ export function buildContext(data: PortfolioData, clock: DemoClock): EngineConte
   const deliverablesByRequest = new Map<string, string[]>();
   for (const d of data.deliverables) {
     if (d.pmNodeId) push(directDeliverables, d.pmNodeId, d.id);
-    push(deliverablesByRequest, d.investmentRequestId, d.id);
+    if (d.investmentRequestId) push(deliverablesByRequest, d.investmentRequestId, d.id);
   }
   const deliverablesUnderPmNode = new Map<string, string[]>();
   const collect = (node: PmNode, seen: Set<string>): string[] => {

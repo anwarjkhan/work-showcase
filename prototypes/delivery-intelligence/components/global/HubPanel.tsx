@@ -17,13 +17,14 @@ const DEP_TONE: Record<DependencyView['tone'], 'red' | 'amber' | 'accent' | 'neu
   late: 'red',
   'at-risk': 'amber',
   'on-track': 'accent',
+  unknown: 'neutral',
   delivered: 'neutral',
 };
 
 /** Status word for the computed tone: a dependency the engine finds late reads "Late" even if reported "At risk". */
 export function toneStatus(view: DependencyView): DependencyStatus {
   if (view.tone === 'late') return view.dep.status === 'blocked' ? 'blocked' : 'late';
-  return view.tone;
+  return view.tone === 'unknown' ? view.dep.status : view.tone;
 }
 
 /** Dependency status as text plus a line sample matching the map's arc style. */
@@ -39,7 +40,7 @@ export function DependencyStatusBadge({ view }: { view: DependencyView }) {
         </svg>
       }
     >
-      {terms.dependencyStatus[toneStatus(view)]}
+      {view.tone === 'unknown' ? 'Timing unknown' : terms.dependencyStatus[toneStatus(view)]}
       {view.lateDays > 0 ? ` · ${view.lateDays}d` : ''}
     </Badge>
   );
@@ -326,14 +327,14 @@ export function HeroCallout({ view, onExit }: { view: DependencyView; onExit: ()
         </div>
         <IconButton label="Close dependency focus" icon={<X />} size="sm" onClick={onExit} />
       </div>
-      <div className="flex items-end gap-3">
+      {!view.dep.needBy ? <p>Need-by date not recorded. Days late cannot be calculated.</p> : <div className="flex items-end gap-3">
         <div className="font-display text-[44px] leading-none font-semibold text-status-red-fg tabular-nums">{view.lateDays}</div>
         <div className="pb-1 text-sm leading-tight text-status-red-fg">
           days late
           <br />
           <span className="text-xs text-fg-muted">past the receiver&apos;s need-by date</span>
         </div>
-      </div>
+      </div>}
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
         <div>
           <dt className="text-fg-subtle">Provider hub</dt>

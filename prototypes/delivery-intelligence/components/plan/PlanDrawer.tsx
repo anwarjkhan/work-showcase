@@ -8,6 +8,7 @@ import { RecordKey } from '@/components/records/RecordPanel';
 import { Badge, Drawer, KeyValue, MeasureTriple, RagPair, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { formatDate } from '@/lib/config/clock';
+import { dependencyStatusLabel, isDependencyOpen } from '@/lib/engine';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
 import type { Dependency, DependencyStatus } from '@/lib/types';
@@ -79,7 +80,7 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
       label: 'Forecast end',
       value: f ? (
         <span>
-          {formatDate(f.forecastEnd)} <span className={cx('text-xs font-semibold', f.slipDays > 0 ? 'text-status-red-fg' : 'text-fg-muted')}>{slipText(f.slipDays)}</span>
+          {formatDate(f.forecastEnd)} <span className={cx('text-xs font-semibold', f.slipDays > 0 ? 'text-status-red-fg' : 'text-fg-muted')}>{f.method === 'planned-fallback' ? 'Planned date only' : slipText(f.slipDays)}</span>
         </span>
       ) : (
         '—'
@@ -93,7 +94,7 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
           {formatDate(worstKnock.receiverEndWithDelay)} <span className="text-xs font-semibold text-status-amber-fg">{slipText(worstKnock.lateDays)}</span>
         </span>
       ) : (
-        'No late inputs'
+        info.incoming.some(dep => !dep.needBy && isDependencyOpen(dep)) ? 'Timing unknown' : 'No late inputs'
       ),
       hint: <ProvenanceBadge kind="computed" size="sm" />,
     },
@@ -119,13 +120,15 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
         <div className="flex items-start justify-between gap-3">
           <span className="text-[13px] font-medium text-fg">{dep.title}</span>
           <Badge tone={DEP_TONE[dep.status]} size="sm">
-            {terms.dependencyStatus[dep.status]}
+            {dependencyStatusLabel(dep)}
             {dep.critical ? ' · critical' : ''}
           </Badge>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
           {direction === 'in' ? <ArrowDownToLine aria-hidden className="size-3.5" /> : <ArrowUpFromLine aria-hidden className="size-3.5" />}
-          {other ? (
+          {other && !index.deliverables.has(other.id) ? (
+            <Link className="text-accent hover:underline" href={hrefs.deliverable(other.id)}>{other.ref} · Schedule incomplete</Link>
+          ) : other ? (
             <button type="button" onClick={() => onSelect(other.id)} className={cx('font-mono text-accent hover:underline', FOCUS_RING)}>
               {direction === 'in' ? 'from' : 'to'} {other.ref}
             </button>

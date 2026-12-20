@@ -63,6 +63,7 @@ export function PortfolioComparison() {
                 <td className="px-3 py-2.5 text-right tabular-nums">{n}</td>
                 <td className="px-3 py-2.5">
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {!n && <span className="text-fg-muted">No deliverables</span>}
                     {RAG_ORDER.filter((r) => s.evidenceRag[r] > 0).map((r) => (
                       <span key={r} className="inline-flex items-center gap-1 tabular-nums" title={terms.rag[r]}>
                         <StatusGlyph status={r} />
@@ -73,7 +74,7 @@ export function PortfolioComparison() {
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{s.disagreementDeliverableIds.length}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
-                  {s.readiness.ready} <span className="text-fg-muted">of {n}</span>
+                  {n ? <>{s.readiness.ready} <span className="text-fg-muted">of {n}</span></> : 'No deliverables'}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{s.findingsBySeverity.critical + s.findingsBySeverity.high}</td>
               </tr>

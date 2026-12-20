@@ -249,6 +249,7 @@ function ConnectorLayer({ state, window, rows, offsets, total, left, canvas, foc
   const deliverableRows = new Set(rows.filter((r) => r.kind === 'deliverable').map((r) => r.key));
   const paths = state.index.troubled
     .filter((d) => deliverableRows.has(d.fromDeliverableId) && deliverableRows.has(d.toDeliverableId) && focusIds.has(d.toDeliverableId))
+    .filter((dep): dep is typeof dep & { needBy: string } => dep.needBy !== null)
     .map((dep) => {
       const fromY = (offsets.get(dep.fromDeliverableId) ?? 0) + 22;
       const toY = (offsets.get(dep.toDeliverableId) ?? 0) + 22;
@@ -657,6 +658,7 @@ function DeliverableTrack({ id, state, window, selected, onSelect }: { id: strin
         );
       })}
       {inbound.map((dep) => {
+        if (!dep.needBy) return null;
         const x = dayCentre(window, dep.needBy);
         const late = index.knockOnByDependency.get(dep.id)?.lateDays ?? 0;
         return x >= 0 && x <= 1 ? (
@@ -715,6 +717,7 @@ function OutcomeTrack({ id, deliverableId, state, window }: { id: string; delive
   const info = state.index.deliverables.get(deliverableId);
   const o = info?.outcomes.find((x) => x.id === id);
   if (!info || !o) return null;
+  if (!o.dueDate) return <span className="absolute left-3 top-1 text-xs text-fg-muted">Due date not recorded</span>;
   const m = state.result.outcomes[id];
   const done = m?.workCompletion.computable ? m.workCompletion.value.ratio : 0;
   const accepted = m?.acceptance.accepted ?? false;

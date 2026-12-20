@@ -3,6 +3,8 @@
  * A dependency is open until delivered. Lateness is how far the expected
  * arrival (the later of the committed date and today) sits past need-by.
  */
+import { formatDate } from '@/lib/config/clock';
+import { terms } from '@/lib/config/terminology';
 import type { DemoClock, Dependency } from '@/lib/types';
 import { RULE_THRESHOLDS } from './constants';
 import { dayDiff } from './util';
@@ -11,9 +13,18 @@ export function isDependencyOpen(dep: Dependency): boolean {
   return dep.status !== 'delivered' && dep.deliveredOn === null;
 }
 
-/** Days past need-by for an open dependency (0 when not late or delivered). */
+/** The importer's default on-track value needs a date to support that claim. */
+export function dependencyStatusLabel(dep: Dependency): string {
+  return !dep.needBy && dep.status === 'on-track' ? 'Timing unknown' : terms.dependencyStatus[dep.status];
+}
+
+export function dependencyTiming(dep: Dependency): string {
+  return dep.needBy ? `needed by ${formatDate(dep.needBy)}` : 'need-by date not recorded';
+}
+
+/** Count only measurable days late. A zero without a need-by date cannot establish timeliness. */
 export function dependencyLateDays(dep: Dependency, clock: DemoClock): number {
-  if (!isDependencyOpen(dep)) return 0;
+  if (!isDependencyOpen(dep) || !dep.needBy) return 0;
   const byCommitment = dep.committed ? dayDiff(dep.needBy, dep.committed) : 0;
   const byToday = dayDiff(dep.needBy, clock.today);
   return Math.max(0, byCommitment, byToday);

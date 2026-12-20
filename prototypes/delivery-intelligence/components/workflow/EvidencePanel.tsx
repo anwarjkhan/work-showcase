@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { StageView } from '@/lib/agents/workflow';
 import { daysBetween } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { ProvenanceBadge } from '@/components/shell';
 import { DemoNote, Badge, Button, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
@@ -29,7 +30,7 @@ export function EvidencePanel() {
 
       <div className="flex flex-col gap-1.5 rounded-md border border-line bg-surface-2 p-2.5" data-testid="readiness-required">
         <div className="text-[11.5px] text-fg-muted">
-          {terms.measures.readiness} for {terms.riskTiers[rd.riskTier]} needs:
+          {rd.riskTier ? `${terms.measures.readiness} for ${terms.riskTiers[rd.riskTier]} needs` : 'Risk tier not recorded. Required evidence is unknown.'}
         </div>
         <ul className="flex flex-wrap gap-1">
           {rd.requiredEvidence.map((k) => {
@@ -108,9 +109,9 @@ function EvidenceRow({ item }: { item: StageView['evidence'][number] }) {
       <div className="text-[11px] text-fg-subtle">
         {gateRole
           ? `Needed before the ${terms.coreRoles[gateRole]}'s gate at every risk tier: ${lower(terms.evidenceResults.pass)}, ${lower(terms.evidenceResults.conditional)} or ${lower(terms.evidenceResults.fail)}`
-          : required
-            ? `Required for ${terms.riskTiers[deliverable.riskTier]}`
-            : `Not required for ${terms.riskTiers[deliverable.riskTier]}; recorded when the review asks for it`}
+          : !deliverable.riskTier ? 'Risk tier not recorded. Requirement unknown.' : required
+            ? `Required for ${recordedLabel(terms.riskTiers, deliverable.riskTier)}`
+            : `Not required for ${recordedLabel(terms.riskTiers, deliverable.riskTier)}; recorded when the review asks for it`}
       </div>
       {e ? (
         <div className="flex flex-col gap-1 rounded-sm bg-surface-2 px-2 py-1.5 text-[11.5px]">

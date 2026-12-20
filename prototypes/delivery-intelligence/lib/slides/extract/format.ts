@@ -22,14 +22,14 @@ import type { SlideEnv } from './common';
 
 export type Citation = SlideSpec['citations'][number];
 
-export const date = (d: string): string => formatDate(d);
+export const date = (d: string | null): string => formatDate(d);
 
 export function ragTone(s: EvidenceRagStatus): Tone {
   return s;
 }
 
-export function ragWord(s: EvidenceRagStatus): string {
-  return terms.rag[s];
+export function ragWord(s: EvidenceRagStatus | null): string {
+  return s ? terms.rag[s] : 'Not recorded';
 }
 
 const READINESS_TONE: Record<ReadinessState, Tone> = { ready: 'green', 'not-ready': 'red', unknown: 'unknown' };
@@ -74,7 +74,7 @@ export function acceptedView(m: Computable<AcceptedOutcomes> | undefined): Measu
 /** Readiness of one deliverable: a state with the held-evidence counts, never a percentage. */
 export function readinessView(r: ReadinessAssessment): ReadinessView {
   const count = (s: string) => r.held.filter((h) => h.state === s).length;
-  const parts = [`${count('passing')} of ${r.requiredEvidence.length} held, passing`];
+  const parts = r.riskTier ? [`${count('passing')} of ${r.requiredEvidence.length} held, passing`] : ['Risk tier not recorded'];
   if (count('failing') > 0) parts.push(`${count('failing')} failing`);
   if (count('missing') > 0) parts.push(`${count('missing')} missing`);
   if (count('stale') > 0) parts.push(`${count('stale')} stale`);
@@ -90,7 +90,7 @@ export function readinessRollupView(counts: MeasureRollup['readiness']): Readine
   return {
     label: terms.measures.readiness,
     state,
-    stateText: `${counts.ready} of ${total} ${terms.readiness.ready.toLowerCase()}`,
+    stateText: total ? `${counts.ready} of ${total} ${terms.readiness.ready.toLowerCase()}` : 'No deliverables',
     caption: `${counts['not-ready']} ${terms.readiness['not-ready'].toLowerCase()} · ${counts.unknown} ${terms.readiness.unknown.toLowerCase()}`,
     tone: 'neutral',
   };

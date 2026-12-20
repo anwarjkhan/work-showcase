@@ -19,6 +19,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   date as pgDate,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
@@ -93,7 +94,6 @@ export const hub = coreSchema.table(
     timeZone: text('time_zone').notNull(),
     ...entityColumns(),
   },
-  (t) => [unique('hub_position_uq').on(t.position)],
 );
 
 export const person = coreSchema.table(
@@ -110,9 +110,11 @@ export const person = coreSchema.table(
     podId: text('pod_id'),
     initials: text('initials').notNull(),
     accountId: text('account_id').unique(),
+    // Lower case, unique where set. Matches PTS owner emails to people.
+    email: text('email').unique(),
     ...entityColumns(),
   },
-  (t) => [unique('person_position_uq').on(t.position)],
+  (t) => [check('person_email_lower_ck', sql`${t.email} IS NULL OR ${t.email} = lower(${t.email})`)],
 );
 
 export const pod = coreSchema.table(
@@ -127,9 +129,10 @@ export const pod = coreSchema.table(
     leadId: text('lead_id')
       .notNull()
       .references(() => person.id),
+    // The Pod select option's value in Jira.
+    jiraOption: text('jira_option').unique(),
     ...entityColumns(),
   },
-  (t) => [unique('pod_position_uq').on(t.position)],
 );
 
 export const agentIdentity = coreSchema.table(
@@ -143,9 +146,10 @@ export const agentIdentity = coreSchema.table(
     accountableOwnerId: text('accountable_owner_id')
       .notNull()
       .references(() => person.id),
+    // The Jira app account the agent acts as.
+    accountId: text('account_id').unique(),
     ...entityColumns(),
   },
-  (t) => [unique('agent_identity_position_uq').on(t.position)],
 );
 
 export const podMember = coreSchema.table(
@@ -186,7 +190,6 @@ export const sprint = coreSchema.table(
     end: isoDate('end').notNull(),
     ...entityColumns(),
   },
-  (t) => [unique('sprint_position_uq').on(t.position)],
 );
 
 // ---------------------------------------------------------------------------
@@ -204,7 +207,6 @@ export const portfolio = coreSchema.table(
     functionId: text('function_id').notNull(),
     ...entityColumns(),
   },
-  (t) => [unique('portfolio_position_uq').on(t.position)],
 );
 
 export const investmentRequest = coreSchema.table(
@@ -218,18 +220,16 @@ export const investmentRequest = coreSchema.table(
     title: text('title').notNull(),
     objective: text('objective').notNull(),
     ownerId: text('owner_id')
-      .notNull()
       .references(() => person.id),
     activityRisk: activityRisk('activity_risk').notNull(),
     route: deliveryRoute('route').notNull(),
-    theme: text('theme').notNull(),
+    theme: text('theme'),
     status: investmentRequestStatus('status').notNull(),
     approvedOn: isoDate('approved_on'),
     jiraId: jiraId(),
     ...entityColumns(),
   },
   (t) => [
-    unique('investment_request_position_uq').on(t.position),
     check('investment_request_route_ck', sql`(${t.route} = 'standalone') = (${t.activityRisk} = 'low')`),
   ],
 );
@@ -243,43 +243,39 @@ export const pmNode = coreSchema.table(
     level: pmNodeLevel('level').notNull(),
     parentId: text('parent_id').references((): AnyPgColumn => pmNode.id),
     investmentRequestId: text('investment_request_id')
-      .notNull()
       .references(() => investmentRequest.id),
     ownerId: text('owner_id')
-      .notNull()
       .references(() => person.id),
-    reportedRag: ragStatus('reported_rag').notNull(),
-    reportedAt: isoDate('reported_at').notNull(),
-    plannedStart: isoDate('planned_start').notNull(),
-    plannedEnd: isoDate('planned_end').notNull(),
+    reportedRag: ragStatus('reported_rag'),
+    reportedAt: isoDate('reported_at'),
+    plannedStart: isoDate('planned_start'),
+    plannedEnd: isoDate('planned_end'),
     jiraId: jiraId(),
     ...entityColumns(),
   },
-  (t) => [unique('pm_node_position_uq').on(t.position), index('pm_node_parent_idx').on(t.parentId).where(live)],
+  (t) => [index('pm_node_parent_idx').on(t.parentId).where(live)],
 );
 
 export const deliverable = coreSchema.table(
   'deliverable',
   {
     id: text('id').primaryKey(),
-    ref: text('ref').notNull().unique(),
+    // Unique among live rows only (deliverable_ref_live_uq): an ID can be used again once its first issue is deleted.
+    ref: text('ref').notNull(),
     title: text('title').notNull(),
-    summary: text('summary').notNull(),
+    summary: text('summary').notNull().default(''),
     pmNodeId: text('pm_node_id').references(() => pmNode.id),
     investmentRequestId: text('investment_request_id')
-      .notNull()
       .references(() => investmentRequest.id),
-    template: templateId('template').notNull(),
-    reportedRag: ragStatus('reported_rag').notNull(),
-    reportedAt: isoDate('reported_at').notNull(),
-    reportedCommentary: text('reported_commentary').notNull(),
+    template: templateId('template'),
+    reportedRag: ragStatus('reported_rag'),
+    reportedAt: isoDate('reported_at'),
+    reportedCommentary: text('reported_commentary').notNull().default(''),
     pdlcStage: pdlcStageId('pdlc_stage').notNull(),
-    riskTier: riskTier('risk_tier').notNull(),
+    riskTier: riskTier('risk_tier'),
     podId: text('pod_id')
-      .notNull()
       .references(() => pod.id),
     ownerId: text('owner_id')
-      .notNull()
       .references(() => person.id),
     governanceMode: governanceMode('governance_mode'),
     governanceSetById: text('governance_set_by_id').references(() => person.id),
@@ -287,15 +283,15 @@ export const deliverable = coreSchema.table(
     advicePersonId: text('advice_person_id').references(() => person.id),
     adviceMode: governanceMode('advice_mode'),
     adviceOn: isoDate('advice_on'),
-    plannedStart: isoDate('planned_start').notNull(),
-    plannedEnd: isoDate('planned_end').notNull(),
+    plannedStart: isoDate('planned_start'),
+    plannedEnd: isoDate('planned_end'),
     reportedForecastEnd: isoDate('reported_forecast_end'),
     jiraId: jiraId(),
     ...entityColumns(),
   },
   (t) => [
-    unique('deliverable_position_uq').on(t.position),
     check('deliverable_ref_ck', sql`${t.ref} ~ '^TD-[0-9]+$'`),
+    uniqueIndex('deliverable_ref_live_uq').on(t.ref).where(live),
     check(
       'deliverable_governance_ck',
       sql`${t.governanceMode} IS NOT NULL OR (${t.governanceSetById} IS NULL AND ${t.governanceSetOn} IS NULL AND ${t.advicePersonId} IS NULL AND ${t.adviceMode} IS NULL AND ${t.adviceOn} IS NULL)`,
@@ -353,6 +349,54 @@ export const deliverableCoreSeat = coreSchema.table(
 );
 
 // ---------------------------------------------------------------------------
+// Portfolio feed tables (packet 2.4 writes them)
+// ---------------------------------------------------------------------------
+
+/** Which Jira or portfolio record an investment request funds. At most one live request per target. */
+export const investmentRequestLink = coreSchema.table(
+  'investment_request_link',
+  {
+    irId: text('ir_id')
+      .notNull()
+      .references(() => investmentRequest.id),
+    // 'initiative' | 'deliverable' | 'node'. A ref, not an FK: the target may not be in core yet.
+    targetType: text('target_type').notNull(),
+    targetRef: text('target_ref').notNull(),
+    source: rowSource('source').notNull(),
+    syncedAt: timestamptz('synced_at').notNull().defaultNow(),
+    deletedAt: timestamptz('deleted_at'),
+  },
+  (t) => [
+    primaryKey({ name: 'investment_request_link_pk', columns: [t.irId, t.targetType, t.targetRef] }),
+    check('investment_request_link_target_type_ck', sql`${t.targetType} IN ('initiative', 'deliverable', 'node')`),
+    uniqueIndex('investment_request_link_target_uq').on(t.targetType, t.targetRef).where(live),
+  ],
+);
+
+/** The reported status history from the portfolio feed: one row per target and period end. */
+export const reportedStatus = coreSchema.table(
+  'reported_status',
+  {
+    // 'investment_request' | 'initiative' | 'deliverable' | 'node'
+    targetType: text('target_type').notNull(),
+    targetRef: text('target_ref').notNull(),
+    periodEnd: isoDate('period_end').notNull(),
+    rag: ragStatus('rag').notNull(),
+    commentary: text('commentary'),
+    forecastEnd: isoDate('forecast_end'),
+    reportedById: text('reported_by_id').references(() => person.id),
+    reportedByEmail: text('reported_by_email').notNull(),
+    reportedAt: timestamptz('reported_at').notNull(),
+    extractId: text('extract_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'reported_status_pk', columns: [t.targetType, t.targetRef, t.periodEnd] }),
+    check('reported_status_target_type_ck', sql`${t.targetType} IN ('investment_request', 'initiative', 'deliverable', 'node')`),
+    check('reported_status_commentary_ck', sql`${t.rag} = 'green' OR length(btrim(coalesce(${t.commentary}, ''))) > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // 6.3 Delivery
 // ---------------------------------------------------------------------------
 
@@ -367,15 +411,14 @@ export const outcome = coreSchema.table(
     title: text('title').notNull(),
     description: text('description').notNull(),
     weight: doublePrecision('weight').notNull(),
-    dueDate: isoDate('due_date').notNull(),
+    dueDate: isoDate('due_date'),
     reportedStatus: outcomeReportedStatus('reported_status').notNull(),
     acceptanceOwnerId: text('acceptance_owner_id')
-      .notNull()
       .references(() => person.id),
     jiraId: jiraId(),
     ...entityColumns(),
   },
-  (t) => [unique('outcome_position_uq').on(t.position), index('outcome_deliverable_idx').on(t.deliverableId).where(live)],
+  (t) => [index('outcome_deliverable_idx').on(t.deliverableId).where(live)],
 );
 
 export const acceptanceCriterion = coreSchema.table(
@@ -396,7 +439,6 @@ export const acceptanceCriterion = coreSchema.table(
     ...entityColumns(),
   },
   (t) => [
-    unique('acceptance_criterion_position_uq').on(t.position),
     check(
       'acceptance_criterion_state_ck',
       sql`(${t.state} <> 'accepted' OR (${t.acceptedById} IS NOT NULL AND ${t.acceptedAt} IS NOT NULL)) AND (${t.state} <> 'rejected' OR (${t.rejectedById} IS NOT NULL AND ${t.rejectionReason} IS NOT NULL))`,
@@ -439,7 +481,6 @@ export const workItem = coreSchema.table(
     ...entityColumns(),
   },
   (t) => [
-    unique('work_item_position_uq').on(t.position),
     index('work_item_deliverable_status_idx').on(t.deliverableId, t.statusCategory).where(live),
     index('work_item_outcome_idx').on(t.outcomeId).where(live),
     index('work_item_sprint_idx').on(t.sprintId).where(live),
@@ -473,7 +514,6 @@ export const evidence = coreSchema.table(
     ...entityColumns(),
   },
   (t) => [
-    unique('evidence_position_uq').on(t.position),
     check('evidence_conditions_ck', sql`(${t.conditions} IS NOT NULL) = (${t.result} = 'conditional')`),
     index('evidence_deliverable_stage_idx').on(t.deliverableId, t.stageId).where(live),
     index('evidence_work_item_idx').on(t.workItemKey).where(live),
@@ -492,7 +532,7 @@ export const raidItem = coreSchema.table(
       .notNull()
       .references(() => deliverable.id),
     ownerId: text('owner_id').references(() => person.id),
-    severity: severity('severity').notNull(),
+    severity: severity('severity'),
     status: raidStatus('status').notNull(),
     created: timestamptz('created').notNull(),
     updated: timestamptz('updated').notNull(),
@@ -500,7 +540,7 @@ export const raidItem = coreSchema.table(
     jiraId: jiraId(),
     ...entityColumns(),
   },
-  (t) => [unique('raid_item_position_uq').on(t.position), index('raid_item_deliverable_status_idx').on(t.deliverableId, t.status).where(live)],
+  (t) => [index('raid_item_deliverable_status_idx').on(t.deliverableId, t.status).where(live)],
 );
 
 export const dependency = coreSchema.table(
@@ -520,7 +560,7 @@ export const dependency = coreSchema.table(
     toHubId: text('to_hub_id')
       .notNull()
       .references(() => hub.id),
-    needBy: isoDate('need_by').notNull(),
+    needBy: isoDate('need_by'),
     committed: isoDate('committed'),
     deliveredOn: isoDate('delivered_on'),
     status: dependencyStatus('status').notNull(),
@@ -532,7 +572,6 @@ export const dependency = coreSchema.table(
     ...entityColumns(),
   },
   (t) => [
-    unique('dependency_position_uq').on(t.position),
     index('dependency_from_idx').on(t.fromDeliverableId).where(live),
     index('dependency_to_idx').on(t.toDeliverableId).where(live),
   ],
@@ -552,7 +591,7 @@ export const milestone = coreSchema.table(
     jiraId: jiraId(),
     ...entityColumns(),
   },
-  (t) => [unique('milestone_position_uq').on(t.position), index('milestone_deliverable_date_idx').on(t.deliverableId, t.date).where(live)],
+  (t) => [index('milestone_deliverable_date_idx').on(t.deliverableId, t.date).where(live)],
 );
 
 export const milestoneOutcome = coreSchema.table(
@@ -598,7 +637,6 @@ export const pdlcRun = coreSchema.table(
     updatedAt: timestamptz('updated_at').notNull(),
     ...entityColumns(),
   },
-  (t) => [unique('pdlc_run_position_uq').on(t.position)],
 );
 
 export const pdlcStageState = coreSchema.table(
@@ -642,6 +680,9 @@ export const pdlcWorkProduct = coreSchema.table(
     // A work product id from lib/config/pdlc.ts.
     id: text('id').notNull(),
     state: workProductState('state').notNull(),
+    issueKey: text('issue_key'),
+    ownerId: text('owner_id').references(() => person.id),
+    documentLink: text('document_link'),
     refKind: entityKind('ref_kind'),
     refId: text('ref_id'),
   },

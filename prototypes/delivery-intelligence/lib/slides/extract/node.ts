@@ -76,7 +76,7 @@ export function nodeFacts(env: SlideEnv, nodeId: string): NodeFacts {
   const clock = env.extras.clock;
   return {
     node,
-    request: idx.investmentRequests.get(node.investmentRequestId),
+    request: node.investmentRequestId ? idx.investmentRequests.get(node.investmentRequestId) : undefined,
     chain: nodeChain(env, node.id),
     children: (eng.pmChildren.get(node.id) ?? []).map((child) => {
       const r = env.rollups.pmNodes[child.id];

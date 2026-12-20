@@ -81,7 +81,7 @@ export function DeliverableCard({ model, compact }: { model: CardModel; compact:
           </span>
         ) : null}
         {rag?.disagrees ? <Badge size="sm" tone="amber" icon={<GitCompareArrows />}>Disagreement</Badge> : null}
-        <Badge size="sm" tone="neutral">{terms.riskTiers[d.riskTier].split(' ')[0]}</Badge>
+        <Badge size="sm" tone="neutral">{d.riskTier ? terms.riskTiers[d.riskTier].split(' ')[0] : 'Risk tier not recorded'}</Badge>
         {model.standalone ? (
           <Badge size="sm" tone="accent" icon={<GitBranch />} title={terms.routes.standalone}>Standalone</Badge>
         ) : null}

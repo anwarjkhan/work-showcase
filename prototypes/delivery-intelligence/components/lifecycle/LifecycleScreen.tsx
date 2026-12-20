@@ -9,7 +9,6 @@ import { DemoNote, Badge, Card, Chip, cx, Section } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { hrefs } from '@/lib/config/routes';
-import { WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story';
 import { terms } from '@/lib/config/terminology';
 import { usePortfolioIndex, useScopedSnapshot } from '@/lib/store';
 import { ScopeBanner } from '@/components/shell/ScopeBanner';
@@ -26,6 +25,7 @@ export function LifecycleScreen() {
   const scoped = useScopedSnapshot();
   const data = scoped.data;
   const index = usePortfolioIndex();
+  const workflowId = data.deliverables.find(d => d.id === data.meta.workflowDeliverableId)?.id ?? data.deliverables[0]?.id;
   const results = scoped.results;
   const [programme, setProgramme] = useState('all');
   const [tiers, setTiers] = useState<RiskTier[]>([]);
@@ -44,7 +44,7 @@ export function LifecycleScreen() {
     v.cards.filter((c) => {
       if (programme === STANDALONE_FILTER && !c.standalone) return false;
       if (programme !== 'all' && programme !== STANDALONE_FILTER && c.programmeId !== programme) return false;
-      if (tiers.length > 0 && !tiers.includes(c.deliverable.riskTier)) return false;
+      if (tiers.length > 0 && (!c.deliverable.riskTier || !tiers.includes(c.deliverable.riskTier))) return false;
       if (disagreeOnly && !results.deliverableRag[c.deliverable.id]?.disagrees) return false;
       return true;
     }),
@@ -67,8 +67,8 @@ export function LifecycleScreen() {
         }
       >
         <div className="flex flex-col gap-4">
-          <Link
-            href={hrefs.workflow(WORKFLOW_DELIVERABLE_ID)}
+          {workflowId && <Link
+            href={hrefs.workflow(workflowId)}
             data-testid="walkthrough-link"
             className={cx(
               'group flex items-center justify-between gap-4 rounded-lg border border-accent-line bg-accent-soft px-5 py-4 text-accent hover:bg-selected',
@@ -85,7 +85,7 @@ export function LifecycleScreen() {
               </span>
             </span>
             <ArrowRight aria-hidden className="size-5 transition-transform group-hover:translate-x-1" />
-          </Link>
+          </Link>}
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2" role="group" aria-label="Filters">
             <label className="flex items-center gap-2 text-xs text-fg-muted">

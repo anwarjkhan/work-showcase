@@ -82,7 +82,7 @@ function ProgrammeLine({ p }: { p: ProgrammeRow }) {
         <div className="text-xs text-fg-muted tabular-nums">{p.rollup.deliverableIds.length} deliverables</div>
       </td>
       <td className="py-2.5 pr-3">
-        {p.reported && p.evidence ? <RagPair reported={p.reported} evidence={p.evidence} size="sm" /> : <span className="text-xs text-fg-subtle">No programme status</span>}
+        {p.evidence ? <RagPair reported={p.reported} evidence={p.evidence} size="sm" /> : <span className="text-xs text-fg-subtle">No programme status</span>}
       </td>
       <td className="py-2.5 pr-3"><MiniRag counts={p.ragCounts} /></td>
       <td className="py-2.5 pr-3 text-right text-[13px] font-semibold text-fg tabular-nums">{wc.computable ? `${wc.value.percent}%` : '–'}</td>

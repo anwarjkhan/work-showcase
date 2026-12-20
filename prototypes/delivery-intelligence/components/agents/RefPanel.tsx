@@ -14,6 +14,7 @@ import { resolveRef } from '@/lib/agents';
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { useDemoState } from '@/lib/store';
 import type {
   AcceptanceCriterion,
@@ -175,7 +176,7 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
         title: d.title,
         status: rag ? <RagPair reported={rag.reported} evidence={rag.evidence} size="sm" /> : undefined,
         items: [
-          { label: 'Risk tier', value: terms.riskTiers[d.riskTier] },
+          { label: 'Risk tier', value: recordedLabel(terms.riskTiers, d.riskTier) },
           { label: terms.measures.workCompletion, value: m?.workCompletion.computable ? `${m.workCompletion.value.percent}%` : terms.measures.notComputable },
           { label: terms.measures.acceptedOutcomes, value: m?.acceptedOutcomes.computable ? `${m.acceptedOutcomes.value.acceptedCount} of ${m.acceptedOutcomes.value.totalCount}` : terms.measures.notComputable },
           { label: terms.measures.readiness, value: m ? <ReadinessPill state={m.readiness.state} size="sm" /> : '—' },

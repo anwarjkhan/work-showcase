@@ -1,10 +1,10 @@
 /**
  * The `sync` Postgres schema: the snapshot header and the load runs.
- * `raw` arrives with the Jira sync (phase 2) and `app` with persistence (phase 5).
+ * `raw` is in raw.ts; `app` arrives with persistence (phase 5).
  */
 import { sql } from 'drizzle-orm';
-import { date as pgDate, index, integer, pgSchema, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
-import { metaSourceKind, sourceSystemId, syncStatus } from './enums';
+import { check, date as pgDate, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { metaSourceKind, rowSource, sourceSystemId, syncMode, syncStatus } from './enums';
 
 export const syncSchema = pgSchema('sync');
 
@@ -30,19 +30,66 @@ export const syncRun = syncSchema.table(
     id: uuid('id')
       .primaryKey()
       .default(sql`gen_random_uuid()`),
-    snapshotId: text('snapshot_id')
-      .notNull()
-      .references(() => snapshot.id),
+    // Null for Jira and CSV runs: they have no synthetic snapshot.
+    snapshotId: text('snapshot_id').references(() => snapshot.id),
     system: sourceSystemId('system').notNull(),
-    finishedAt: timestamptz('finished_at').notNull(),
-    recordCount: integer('record_count').notNull(),
+    // Null only while the run is running.
+    finishedAt: timestamptz('finished_at'),
+    recordCount: integer('record_count').notNull().default(0),
     status: syncStatus('status').notNull(),
-    position: integer('position').notNull(),
+    position: integer('position').notNull().default(0),
+    source: rowSource('source').notNull().default('synthetic'),
+    mode: syncMode('mode').notNull().default('seed'),
+    startedAt: timestamptz('started_at').notNull().defaultNow(),
+    counts: jsonb('counts').notNull().default(sql`'{}'::jsonb`),
+    errors: jsonb('errors').notNull().default(sql`'[]'::jsonb`),
+    findings: jsonb('findings').notNull().default(sql`'[]'::jsonb`),
+    /** The extract's `as_of` for CSV runs, the run start for Jira runs. */
+    asOf: timestamptz('as_of'),
+    extractId: text('extract_id'),
   },
   (t) => [
+    check('sync_run_finished_ck', sql`${t.finishedAt} IS NOT NULL OR ${t.status} = 'running'`),
     unique('sync_run_position_uq').on(t.snapshotId, t.position),
     index('sync_run_system_finished_idx')
       .on(t.system, t.finishedAt.desc())
       .where(sql`status = 'succeeded'`),
+    // The newest succeeded run of each source (the no-snapshot read in DbSource).
+    index('sync_run_source_finished_idx')
+      .on(t.source, t.finishedAt.desc())
+      .where(sql`status = 'succeeded'`),
   ],
+);
+
+/** Per project: the newest `updated` an incremental run has seen. */
+export const syncCursor = syncSchema.table('sync_cursor', {
+  projectKey: text('project_key').primaryKey(),
+  lastUpdated: timestamptz('last_updated').notNull(),
+});
+
+/** Logical field name to Jira field id, per site (cloud id). */
+export const fieldMap = syncSchema.table(
+  'field_map',
+  {
+    site: text('site').notNull(),
+    logicalName: text('logical_name').notNull(),
+    fieldId: text('field_id').notNull(),
+    fieldName: text('field_name').notNull(),
+    resolvedAt: timestamptz('resolved_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: 'field_map_pk', columns: [t.site, t.logicalName] })],
+);
+
+/** Jira status id to PDLC stage or domain status, per workflow and site. */
+export const statusMap = syncSchema.table(
+  'status_map',
+  {
+    site: text('site').notNull(),
+    statusId: text('status_id').notNull(),
+    statusName: text('status_name').notNull(),
+    workflow: text('workflow').notNull(),
+    mapsTo: text('maps_to').notNull(),
+    resolvedAt: timestamptz('resolved_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: 'status_map_pk', columns: [t.site, t.workflow, t.statusId] })],
 );

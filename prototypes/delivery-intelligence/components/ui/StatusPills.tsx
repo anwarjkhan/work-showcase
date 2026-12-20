@@ -4,6 +4,7 @@ import { terms } from '@/lib/config/terminology';
 import type { EvidenceRagStatus, RagStatus, ReadinessState, Severity, WeightedRag } from '@/lib/types';
 import { BADGE_SIZE } from './Badge';
 import { cx } from './cx';
+import { NotRecorded } from './NotRecorded';
 import { uiText } from './labels';
 import { RAG_ICON, READINESS_ICON, READINESS_TONE, SEVERITY_ICON, SEVERITY_TONE, TONE } from './status';
 
@@ -34,7 +35,7 @@ function Pill({ tone, Icon, size, label, className, title }: {
 }
 
 export interface RagPillProps {
-  status: EvidenceRagStatus;
+  status: EvidenceRagStatus | null;
   size?: PillSize;
   /** Override the visible text (rare). Defaults to the terminology label. */
   label?: string;
@@ -47,11 +48,12 @@ export interface RagPillProps {
  *   <RagPill status={deliverable.reportedRag} />
  */
 export function RagPill({ status, size = 'md', label, className }: RagPillProps) {
+  if (status === null) return <NotRecorded className={className} />;
   return <Pill tone={status} Icon={RAG_ICON[status]} size={size} label={label ?? terms.rag[status]} className={className} />;
 }
 
 export interface RagPairProps {
-  reported: RagStatus;
+  reported: RagStatus | null;
   evidence: EvidenceRagStatus;
   /** Defaults to: they differ and evidence is not unknown (same rule as the engine). */
   disagrees?: boolean;
@@ -68,7 +70,7 @@ export interface RagPairProps {
  *   <RagPair reported={rag.reported} evidence={rag.evidence} disagrees={rag.disagrees} />
  */
 export function RagPair({ reported, evidence, disagrees, layout = 'inline', size = 'md', className }: RagPairProps) {
-  const differs = disagrees ?? (evidence !== 'unknown' && evidence !== reported);
+  const differs = reported !== null && evidence !== 'unknown' && (disagrees ?? evidence !== reported);
   const flag = differs ? (
     <span className={cx('inline-flex items-center gap-1 text-[11px] font-semibold', TONE.amber.text)}>
       <GitCompareArrows aria-hidden className="size-3.5 text-status-amber" strokeWidth={2.2} />
@@ -160,6 +162,7 @@ export function ReadinessPill({ state, size = 'md', className }: { state: Readin
  *
  *   <SeverityBadge severity={finding.severity} />
  */
-export function SeverityBadge({ severity, size = 'md', className }: { severity: Severity; size?: PillSize; className?: string }) {
+export function SeverityBadge({ severity, size = 'md', className }: { severity: Severity | null; size?: PillSize; className?: string }) {
+  if (severity === null) return <NotRecorded className={className} />;
   return <Pill tone={SEVERITY_TONE[severity]} Icon={SEVERITY_ICON[severity]} size={size} label={terms.severity[severity]} className={className} />;
 }

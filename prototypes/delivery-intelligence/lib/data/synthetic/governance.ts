@@ -40,6 +40,7 @@ export function applyGovernance(deliverables: TechDeliverable[], runs: PdlcRun[]
     const pm = d.coreTeam['product-manager']?.personId ?? null;
     const riskLead = d.coreTeam['risk-lead']?.personId ?? null;
     const override = GOVERNANCE_OVERRIDES[d.id];
+    if (!d.riskTier) throw new Error('Synthetic deliverables require a risk tier.');
     const mode = override?.mode ?? defaultGovernanceMode(d.riskTier);
     d.governance = {
       mode,

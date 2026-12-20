@@ -9,6 +9,7 @@ import { hrefs } from '@/lib/config/routes';
 import { CORE_ROLE_SUMMARY, GATE_ROLE } from '@/lib/config/pdlc';
 import { StackedBar, chartColor } from '@/components/charts';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { AGENT_CATALOGUE } from '@/lib/agents';
 import type { GovernanceMode } from '@/lib/types';
 import type { CoreSeatRow, CoreSeatStatus, DeliverableModel } from './model';
@@ -110,7 +111,7 @@ function GovernancePanel({ model }: { model: DeliverableModel }) {
         {flagged && g ? (
           <span className="inline-flex items-center gap-1.5 font-medium text-status-amber-fg">
             <TriangleAlert aria-hidden className="size-3.5" />
-            {terms.riskTiers[d.riskTier]} work in {label(g.mode)} governance raises rule R17.
+            {recordedLabel(terms.riskTiers, d.riskTier)} work in {label(g.mode)} governance raises rule R17.
           </span>
         ) : null}
         <span>

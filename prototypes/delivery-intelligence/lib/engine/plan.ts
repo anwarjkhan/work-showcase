@@ -4,6 +4,7 @@
  * dependencies and milestones. Also the knock-on of late dependencies on the
  * receiving deliverables.
  */
+import { hasSchedule } from '@/lib/recorded';
 import type { Dependency, IsoDate, Milestone, PlanModel, PlanSpan, PmNode, WorkItem } from '@/lib/types';
 import { isStoryLevel, type EngineContext } from './context';
 import { dependencyLateDays, isDependencyOpen, isDependencyTroubled } from './dependencies';
@@ -17,7 +18,7 @@ const minDate = (dates: IsoDate[], fallback: IsoDate) => dates.reduce((a, b) => 
 /** Forecast per deliverable id (story-level work across all its Epics). */
 export function deliverableForecasts(ctx: EngineContext): Map<string, Forecast> {
   const out = new Map<string, Forecast>();
-  for (const d of ctx.data.deliverables) out.set(d.id, forecastEnd(ctx.storiesByDeliverable.get(d.id) ?? [], d.plannedEnd, ctx.clock, d.plannedStart));
+  for (const d of ctx.data.deliverables) if (d.plannedEnd) out.set(d.id, forecastEnd(ctx.storiesByDeliverable.get(d.id) ?? [], d.plannedEnd, ctx.clock, d.plannedStart ?? undefined));
   return out;
 }
 
@@ -49,10 +50,11 @@ export function dependencyKnockOn(ctx: EngineContext): KnockOn[] {
   for (const dep of ctx.data.dependencies) {
     if (!isDependencyTroubled(dep, ctx.clock)) continue;
     const receiver = ctx.idx.deliverables.get(dep.toDeliverableId);
-    if (!receiver) continue;
+    const needBy = dep.needBy;
+    if (!receiver?.plannedEnd || !needBy) continue;
     const late = dependencyLateDays(dep, ctx.clock);
     const affected = (ctx.milestonesByDeliverable.get(receiver.id) ?? [])
-      .filter((m: Milestone) => m.status === 'planned' && m.date >= dep.needBy)
+      .filter((m: Milestone) => m.status === 'planned' && m.date >= needBy)
       .map((m) => ({ milestoneId: m.id, date: m.date, shiftedTo: addDaysTo(m.date, late), regulatory: m.regulatory }));
     const downstream = (ctx.dependenciesFrom.get(receiver.id) ?? []).filter(isDependencyOpen).map((x) => x.id);
     const endWithDelay = addDaysTo(receiver.plannedEnd, late);
@@ -85,9 +87,9 @@ export function buildPlan(ctx: EngineContext, forecasts: Map<string, Forecast>):
   const spans: PlanSpan[] = [];
   const { data, idx } = ctx;
 
-  const deliverableSpan = (id: string, parentId: string): PlanSpan | null => {
+  const deliverableSpan = (id: string, parentId: string | null): PlanSpan | null => {
     const d = idx.deliverables.get(id);
-    if (!d) return null;
+    if (!d || !hasSchedule(d)) return null;
     const f = forecasts.get(id);
     const fEnd = f?.forecastEnd ?? d.plannedEnd;
     return {
@@ -106,7 +108,7 @@ export function buildPlan(ctx: EngineContext, forecasts: Map<string, Forecast>):
 
   const epicSpans = (deliverableId: string): PlanSpan[] => {
     const d = idx.deliverables.get(deliverableId);
-    if (!d) return [];
+    if (!d || !hasSchedule(d)) return [];
     return (ctx.epicsByDeliverable.get(deliverableId) ?? []).map((key) => {
       const epic = idx.workItems.get(key);
       const start = epic?.startDate ?? d.plannedStart;
@@ -128,63 +130,52 @@ export function buildPlan(ctx: EngineContext, forecasts: Map<string, Forecast>):
     });
   };
 
-  /** Adds a deliverable row and its Epics; returns the deliverable span. */
-  const addDeliverable = (id: string, parentId: string): PlanSpan | null => {
+  const addDeliverable = (id: string, parentId: string | null) => {
     const span = deliverableSpan(id, parentId);
-    if (!span) return null;
-    spans.push(span);
-    spans.push(...epicSpans(id));
-    return span;
+    if (span) spans.push(span, ...epicSpans(id));
   };
 
   const directDeliverables = (nodeId: string) => data.deliverables.filter((d) => d.pmNodeId === nodeId).map((d) => d.id);
 
-  /** Adds a PM node, its children and deliverables; returns the node span. */
-  const addNode = (node: PmNode, parentId: string, seen: Set<string>): PlanSpan | null => {
-    if (seen.has(node.id)) return null;
+  // Pass through undated nodes so every dated descendant contributes to its nearest plotted ancestor.
+  const seen = new Set<string>();
+  const addNode = (node: PmNode, parentId: string | null): void => {
+    if (seen.has(node.id)) return;
     seen.add(node.id);
     const at = spans.length;
-    const childSpans: PlanSpan[] = [];
-    for (const child of ctx.pmChildren.get(node.id) ?? []) {
-      const s = addNode(child, node.id, seen);
-      if (s) childSpans.push(s);
-    }
-    for (const id of directDeliverables(node.id)) {
-      const s = addDeliverable(id, node.id);
-      if (s) childSpans.push(s);
-    }
-    const fEnd = maxDate([node.plannedEnd, ...childSpans.map((s) => s.forecastEnd)], node.plannedEnd);
+    const { plannedStart, plannedEnd } = node;
+    const dated = plannedStart && plannedEnd && plannedStart <= plannedEnd;
+    const parent = dated ? node.id : parentId;
+    for (const child of ctx.pmChildren.get(node.id) ?? []) addNode(child, parent);
+    for (const id of directDeliverables(node.id)) addDeliverable(id, parent);
+    if (!dated) return;
+    const childSpans = spans.slice(at).filter((s) => s.parentId === node.id);
+    const fEnd = maxDate([plannedEnd, ...childSpans.map((s) => s.forecastEnd)], plannedEnd);
     const span: PlanSpan = {
       entity: { kind: 'pm-node', id: node.id },
       level: 'pm-node',
       parentId,
       label: node.title,
-      plannedStart: node.plannedStart,
-      plannedEnd: node.plannedEnd,
+      plannedStart,
+      plannedEnd,
       forecastEnd: fEnd,
-      slipDays: dayDiff(node.plannedEnd, fEnd),
+      slipDays: dayDiff(plannedEnd, fEnd),
       lateDependencyIds: unique(childSpans.flatMap((s) => s.lateDependencyIds)),
       milestoneIds: [],
     };
     spans.splice(at, 0, span);
-    return span;
   };
 
-  const seen = new Set<string>();
   for (const ir of data.investmentRequests) {
     const at = spans.length;
-    const childSpans: PlanSpan[] = [];
     const topNodes = (ctx.pmChildren.get(null) ?? []).filter((n) => n.investmentRequestId === ir.id);
-    for (const n of topNodes) {
-      const s = addNode(n, ir.id, seen);
-      if (s) childSpans.push(s);
-    }
+    for (const n of topNodes) addNode(n, ir.id);
     for (const d of data.deliverables) {
       if (d.investmentRequestId !== ir.id) continue;
       if (d.pmNodeId && idx.pmNodes.has(d.pmNodeId)) continue;
-      const s = addDeliverable(d.id, ir.id);
-      if (s) childSpans.push(s);
+      addDeliverable(d.id, ir.id);
     }
+    const childSpans = spans.slice(at).filter((s) => s.parentId === ir.id);
     if (childSpans.length === 0) continue;
     const plannedStart = minDate(childSpans.map((s) => s.plannedStart), ctx.clock.today);
     const plannedEnd = maxDate(childSpans.map((s) => s.plannedEnd), ctx.clock.today);
@@ -203,6 +194,10 @@ export function buildPlan(ctx: EngineContext, forecasts: Map<string, Forecast>):
     });
   }
 
+  // Jira can arrive before its investment request. Never invent a request or date.
+  for (const node of ctx.pmChildren.get(null) ?? []) addNode(node, null);
+  const plotted = new Set(spans.filter(s => s.level === 'deliverable').map(s => s.entity.id));
+  for (const d of data.deliverables) if (!plotted.has(d.id)) addDeliverable(d.id, null);
   const starts = spans.map((s) => s.plannedStart);
   const ends = spans.flatMap((s) => [s.plannedEnd, s.forecastEnd]);
   return {

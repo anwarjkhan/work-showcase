@@ -9,6 +9,7 @@ import type { WorkflowView } from '@/lib/agents/workflow';
 import { formatDate } from '@/lib/config/clock';
 import { GATE_ROLE, isPassing, PDLC_STAGES, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import type {
   AcceptanceCriterion,
   Actor,
@@ -206,7 +207,7 @@ export function deriveNextStep(input: NextStepInput): NextStep | null {
   for (const kind of stage.evidenceLeft) {
     if (Object.values(stage.evidenceBefore).includes(kind)) continue;
     if (!required.includes(kind) || heldState(measures, kind) === 'passing') continue;
-    return { target: `record:${kind}`, label: `Record the ${lower(terms.evidenceKinds[kind])}`, detail: `Evidence this stage leaves behind; ${terms.riskTiers[measures.readiness.riskTier]} requires it for readiness.`, tone: 'action' };
+    return { target: `record:${kind}`, label: `Record the ${lower(terms.evidenceKinds[kind])}`, detail: `Evidence this stage leaves behind; ${recordedLabel(terms.riskTiers, measures.readiness.riskTier)} requires it for readiness.`, tone: 'action' };
   }
 
   // 7. Forward.
@@ -237,6 +238,7 @@ function evidenceStep(kind: EvidenceKind, input: NextStepInput, failing: Evidenc
       if (acc.find((a) => a.outcomeId === o.id)?.accepted) continue;
       const open = (input.criteriaByOutcome.get(o.id) ?? []).filter((c) => c.mandatory && c.state !== 'accepted');
       const owner = o.acceptanceOwnerId;
+      if (!owner) continue;
       const as = owner !== actingAs ? { actAs: owner } : {};
       const by = owner !== actingAs ? ` as ${personName(owner)}, the ${terms.coreRoles['product-manager']}` : '';
       if (open.length > 0) {
@@ -252,7 +254,7 @@ function evidenceStep(kind: EvidenceKind, input: NextStepInput, failing: Evidenc
       return { target: `record-acceptance:${o.id}`, label: `Record business acceptance${by}`, detail: `${o.ref} is accepted only with a business acceptance record from its owner.`, tone: 'action', ...as };
     }
     const first = input.outcomes[0];
-    return first ? { target: `record-acceptance:${first.id}`, label: 'Record business acceptance', tone: 'action', ...(first.acceptanceOwnerId !== actingAs ? { actAs: first.acceptanceOwnerId } : {}) } : null;
+    return first?.acceptanceOwnerId ? { target: `record-acceptance:${first.id}`, label: 'Record business acceptance', tone: 'action', ...(first.acceptanceOwnerId !== actingAs ? { actAs: first.acceptanceOwnerId } : {}) } : null;
   }
   if (kind === 'release-checklist') return { target: 'record:release-checklist', label: 'Record the release checklist', detail: 'The last record readiness needs.', tone: 'action' };
   return { target: `record:${kind}`, label: `Record the ${lower(terms.evidenceKinds[kind])}`, tone: 'action' };

@@ -11,12 +11,12 @@ export const isEpicLevel = (w: WorkItem) => w.type === 'epic' || w.type === 'tec
 /** Lookups for the tree, built once per data snapshot. Children are only turned into rows on expand. */
 export interface TreeModel {
   requests: InvestmentRequest[];
-  pmRootsByRequest: Map<string, PmNode[]>;
+  pmRootsByRequest: Map<string | null, PmNode[]>;
   pmChildren: Map<string, PmNode[]>;
   /** Deliverables directly under a PmNode. */
   deliverablesByPm: Map<string, TechDeliverable[]>;
   /** Deliverables with no PmNode, by investment request (standalone route). */
-  standaloneByRequest: Map<string, TechDeliverable[]>;
+  standaloneByRequest: Map<string | null, TechDeliverable[]>;
   storiesByEpic: Map<string, WorkItem[]>;
   subTasksByParent: Map<string, WorkItem[]>;
   counts: {
@@ -42,18 +42,20 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
 }
 
 export function buildTreeModel(data: PortfolioData): TreeModel {
+  const requests = new Set(data.investmentRequests.map(r => r.id));
+  const requestKey = (id: string | null) => id && requests.has(id) ? id : null;
   const pmIds = new Set(data.pmNodes.map((p) => p.id));
-  const pmRootsByRequest = new Map<string, PmNode[]>();
+  const pmRootsByRequest = new Map<string | null, PmNode[]>();
   const pmChildren = new Map<string, PmNode[]>();
   for (const p of data.pmNodes) {
     if (p.parentId && pmIds.has(p.parentId)) push(pmChildren, p.parentId, p);
-    else push(pmRootsByRequest, p.investmentRequestId, p);
+    else push(pmRootsByRequest, requestKey(p.investmentRequestId), p);
   }
   const deliverablesByPm = new Map<string, TechDeliverable[]>();
-  const standaloneByRequest = new Map<string, TechDeliverable[]>();
+  const standaloneByRequest = new Map<string | null, TechDeliverable[]>();
   for (const d of data.deliverables) {
     if (d.pmNodeId && pmIds.has(d.pmNodeId)) push(deliverablesByPm, d.pmNodeId, d);
-    else push(standaloneByRequest, d.investmentRequestId, d);
+    else push(standaloneByRequest, requestKey(d.investmentRequestId), d);
   }
   const storiesByEpic = new Map<string, WorkItem[]>();
   const subTasksByParent = new Map<string, WorkItem[]>();

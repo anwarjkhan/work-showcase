@@ -1,6 +1,6 @@
 {
   "name": "PM Simplification",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "issueTypes": [
     {
       "id": "theme",
@@ -193,6 +193,17 @@
       ],
       "mapsTo": "PdlcReviewDecision",
       "purpose": "One Core Four role's decision at one stage. Created by automation, in the stage's order."
+    },
+    {
+      "id": "work-product",
+      "name": "Work Product",
+      "level": 0,
+      "standard": false,
+      "parents": [
+        "tech-deliverable"
+      ],
+      "mapsTo": "PdlcWorkProductState",
+      "purpose": "A document or record a PDLC stage expects, with an owner (the Assignee), a status and a link to where it lives. Created by people."
     },
     {
       "id": "sub-task",
@@ -807,6 +818,44 @@
       "writer": "people",
       "mapsTo": "Milestone.regulatory",
       "description": "Ticked for a regulatory milestone."
+    },
+    {
+      "key": "workProductType",
+      "name": "Work Product Type",
+      "kind": "select",
+      "on": [
+        "work-product"
+      ],
+      "options": [
+        "Problem statement",
+        "Outcomes with owners",
+        "Stories with acceptances",
+        "Solution design",
+        "Work mapped to outcomes",
+        "Test approach",
+        "Control mapping",
+        "Risk assessment",
+        "Built increment",
+        "Test results",
+        "Validation report",
+        "Business acceptance",
+        "Release checklist",
+        "Launch note"
+      ],
+      "writer": "people",
+      "mapsTo": "PdlcWorkProductState.id",
+      "description": "Which expected work product this is. Decides the PDLC stage it belongs to."
+    },
+    {
+      "key": "documentLink",
+      "name": "Document Link",
+      "kind": "url",
+      "on": [
+        "work-product"
+      ],
+      "writer": "people",
+      "mapsTo": "PdlcWorkProductState.ref",
+      "description": "Web address of the document, board or repository."
     }
   ],
   "systemFields": [
@@ -830,7 +879,8 @@
     },
     {
       "name": "Assignee",
-      "mapsTo": "assigneeId; RAID owner; review decider"
+      "mapsTo": "assigneeId; RAID owner; review decider",
+      "note": "Also the owner of a Work Product."
     }
   ],
   "workflows": [
@@ -1563,6 +1613,62 @@
         }
       ],
       "noGlobalTransitions": true
+    },
+    {
+      "id": "work-product",
+      "name": "Work Product",
+      "issueTypes": [
+        "work-product"
+      ],
+      "statuses": [
+        {
+          "name": "To do",
+          "category": "to-do",
+          "mapsTo": "WorkProductState 'missing'"
+        },
+        {
+          "name": "Drafted",
+          "category": "in-progress",
+          "mapsTo": "WorkProductState 'drafted'"
+        },
+        {
+          "name": "Complete",
+          "category": "done",
+          "mapsTo": "WorkProductState 'complete'"
+        }
+      ],
+      "transitions": [
+        {
+          "name": "Draft",
+          "from": "To do",
+          "to": "Drafted",
+          "rules": []
+        },
+        {
+          "name": "Complete",
+          "from": "Drafted",
+          "to": "Complete",
+          "rules": [
+            {
+              "enforcement": "validator",
+              "text": "Fields required: Assignee (the owner) and Document Link."
+            }
+          ]
+        },
+        {
+          "name": "Reopen",
+          "from": "Complete",
+          "to": "Drafted",
+          "rules": []
+        }
+      ],
+      "createRules": [
+        {
+          "enforcement": "validator",
+          "text": "Field required: Work Product Type."
+        }
+      ],
+      "noGlobalTransitions": true
     }
   ],
   "linkTypes": [
@@ -1887,6 +1993,21 @@
       "id": "T17",
       "steps": "Open a Tech Deliverable's edit screen.",
       "expect": "Reported RAG and Stage Gate Cleared are shown read-only or not at all; neither can be edited."
+    },
+    {
+      "id": "T18",
+      "steps": "Try to create a Work Product under a Tech Deliverable with no Work Product Type.",
+      "expect": "Refused: field required."
+    },
+    {
+      "id": "T19",
+      "steps": "Move a Work Product to Drafted, set its Assignee, leave Document Link empty and try Complete.",
+      "expect": "Refused: field required."
+    },
+    {
+      "id": "T20",
+      "steps": "Try to move a Work Product from To do straight to Complete.",
+      "expect": "No such transition (structure)."
     }
   ]
 }

@@ -9,7 +9,7 @@ import { terms } from '@/lib/config/terminology';
 import type { Finding, Milestone, WorkItem } from '@/lib/types';
 import { RULE_THRESHOLDS } from './constants';
 import { isEpic, isStoryLevel, type EngineContext } from './context';
-import { dependencyLateDays, isDependencyOpen, isDependencyTroubled } from './dependencies';
+import { dependencyLateDays, dependencyTiming, isDependencyOpen, isDependencyTroubled } from './dependencies';
 import { date, days, itemLabel, lowerFirst, pct, plural, portfolioSystem, quote, relativeDays } from './messages';
 import { finding, ref, type Rule } from './rule-kit';
 import { dayDiff, unique } from './util';
@@ -105,7 +105,7 @@ export const ruleR5: Rule = ({ ctx }) => {
       const provider = ctx.idx.deliverables.get(dep.fromDeliverableId);
       const hub = ctx.idx.hubs.get(dep.fromHubId);
       const late = dependencyLateDays(dep, ctx.clock);
-      const state = dep.status === 'blocked' ? lowerFirst(terms.dependencyStatus.blocked) : `${days(late)} late`;
+      const state = dep.status === 'blocked' ? lowerFirst(terms.dependencyStatus.blocked) : !dep.needBy ? 'late' : `${days(late)} late`;
       out.push(
         finding(
           ctx,
@@ -114,7 +114,7 @@ export const ruleR5: Rule = ({ ctx }) => {
           d.id,
           `${d.ref} is reported ${terms.rag.green} in ${portfolioSystem()}, but critical dependency ${quote(dep.title)}` +
             `${provider ? ` from ${provider.ref}` : ''}${hub ? ` (${hub.name})` : ''} is ${state} ` +
-            `(needed by ${date(dep.needBy)}${dep.committed ? `, committed for ${date(dep.committed)}` : ', no committed date'}).`,
+            `(${dependencyTiming(dep)}${dep.committed ? `, committed for ${date(dep.committed)}` : ', no committed date'}).`,
           [ref.dependency(dep.id), ...(dep.workItemKey ? [ref.item(dep.workItemKey)] : [])],
           dep.id,
         ),
@@ -127,7 +127,7 @@ export const ruleR5: Rule = ({ ctx }) => {
 export const ruleR6: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const dep of ctx.data.dependencies) {
-    if (!dep.committed || !isDependencyOpen(dep)) continue;
+    if (!dep.committed || !dep.needBy || !isDependencyOpen(dep)) continue;
     const gap = dayDiff(dep.needBy, dep.committed);
     if (gap <= 0) continue;
     const receiver = ctx.idx.deliverables.get(dep.toDeliverableId);

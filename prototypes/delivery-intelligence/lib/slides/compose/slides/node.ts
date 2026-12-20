@@ -4,6 +4,7 @@
  * `computeHierarchyRollups`.
  */
 import { addDays, daysBetween } from '@/lib/config/clock';
+import { hasDatedDeliverable } from '@/lib/recorded';
 import { terms } from '@/lib/config/terminology';
 import type { EntityRef, Severity, WeightedRag } from '@/lib/types';
 import { date, nodeFacts, plural, ragMix, verdictSentence, type NodeDeliverableLine, type NodeFacts } from '../../extract';
@@ -50,13 +51,14 @@ export const nodeOverview: SlideBuilder = (input) => {
       : table(
           [col('Field', 2), col('Value', 6, { maxChars: 80 })],
           [
-            ['Path', [f.request?.ref, ...f.chain.map((n) => n.title)].filter(Boolean).join(' › ')],
-            ['Owner', input.env.idx.people.get(f.node.ownerId)?.name ?? '—'],
+            ['Path', [f.request?.ref ?? 'Request not recorded', ...f.chain.map((n) => n.title)].filter(Boolean).join(' › ')],
+            ['Owner', f.node.ownerId ? input.env.idx.people.get(f.node.ownerId)?.name ?? '—' : 'Not recorded'],
             ['Route', route],
             ['Deliverables', String(f.deliverables.length)],
             [`${terms.hierarchy.outcome}s`, String(f.outcomeCount)],
             [`${terms.hierarchy.epic}s`, String(f.epicCount)],
-            ['Planned', `${date(f.node.plannedStart)} to ${date(f.node.plannedEnd)}`],
+            ['Planned start', date(f.node.plannedStart)],
+            ['Planned end', date(f.node.plannedEnd)],
           ],
         );
   const childText = children.length > 0 ? `${plural(children.length, terms.pmNodeLevels[children[0]?.node.level ?? 'project'].toLowerCase())}, ` : '';
@@ -117,7 +119,7 @@ export const nodePlan: SlideBuilder = (input) => {
   }
   const pushed = new Set(f.knockOn.flatMap((k) => k.affectedMilestones.map((m) => m.milestoneId)));
   const rows: TimelineRow[] = f.deliverables
-    .slice()
+    .filter(hasDatedDeliverable)
     .sort((a, b) => a.deliverable.plannedStart.localeCompare(b.deliverable.plannedStart) || a.deliverable.ref.localeCompare(b.deliverable.ref, 'en', { numeric: true }))
     .map((l) => {
       const d = l.deliverable;
@@ -142,9 +144,14 @@ export const nodePlan: SlideBuilder = (input) => {
         ...(k && k.lateDays > 0 ? { note: `+${k.lateDays}d knock-on from ${provider}` } : {}),
       };
     });
+  if (!rows.length) return [makeSlide(input, {
+    kind: 'node-plan', title: `${f.node.ref} has no complete schedules to plot`, layout: 'statement',
+    blocks: [at('main', callout('unknown', 'Each timeline bar needs a planned start and end in date order.'))],
+    say: 'No schedule is available for this timeline.', refs: [nRef(f)], provenance: ['reported'],
+  })];
   const dates = rows.flatMap((r) => [r.plannedStart, r.plannedEnd, r.projectedEnd ?? r.plannedEnd, ...(r.milestones ?? []).map((m) => m.date)]);
-  const start = addDays(dates.reduce((a, b) => (b < a ? b : a), f.node.plannedStart), -14);
-  const end = addDays(dates.reduce((a, b) => (b > a ? b : a), f.node.plannedEnd), 14);
+  const start = addDays(dates.reduce((a, b) => (b < a ? b : a), f.node.plannedStart ?? dates[0] ?? env.asOf), -14);
+  const end = addDays(dates.reduce((a, b) => (b > a ? b : a), f.node.plannedEnd ?? dates[0] ?? env.asOf), 14);
   const fitted = fitTimelineRows(rows, { start, end });
   const regulatory = f.milestones.filter((m) => m.regulatory && m.status !== 'met');
   const atRisk = regulatory.filter((m) => m.status === 'missed' || m.date < env.asOf || pushed.has(m.id));
@@ -171,7 +178,7 @@ export const nodePlan: SlideBuilder = (input) => {
         }),
         at('main', { type: 'timeline', window: { start, end }, today: env.asOf, rows: fitted.rows }),
       ],
-      say: `Planned bars for each deliverable under ${f.node.ref}, with forecast or knock-on ends where they differ and milestones marked; regulatory milestones are flagged.${rows.length > TIMELINE_ROWS_PER_SLIDE ? ' The timeline continues on the next slide.' : ''}`,
+      say: `Planned bars for dated deliverables under ${f.node.ref}, with forecast or knock-on ends where they differ and milestones marked; regulatory milestones are flagged.${rows.length > TIMELINE_ROWS_PER_SLIDE ? ' The timeline continues on the next slide.' : ''}`,
       refs: [nRef(f), ...dRefs(f.deliverables), ...f.milestones.map((m) => ({ kind: 'milestone' as const, id: m.id })), ...f.knockOn.map((k) => ({ kind: 'dependency' as const, id: k.dependencyId }))],
       provenance: ['computed', 'reported'],
       extraNotes: [...fitted.notes, ...(f.knockOn.length > 0 ? [`Knock-on:\n${f.knockOn.map((k) => `- ${k.explanation}`).join('\n')}`] : [])],
@@ -183,7 +190,7 @@ export const nodeRisks: SlideBuilder = (input) => {
   const f = factsOf(input);
   const { env } = input;
   const ref = (id: string) => env.idx.deliverables.get(id)?.ref ?? '?';
-  const openRaid = f.raid.filter((r) => r.status !== 'closed').sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || a.key.localeCompare(b.key, 'en', { numeric: true }));
+  const openRaid = f.raid.filter((r) => r.status !== 'closed').sort((a, b) => (b.severity ? SEV_RANK[b.severity] : 0) - (a.severity ? SEV_RANK[a.severity] : 0) || a.key.localeCompare(b.key, 'en', { numeric: true }));
   const rows: Cell[][] = [
     ...openRaid.map((r) => [r.key, terms.raidKinds[r.kind], ref(r.deliverableId), r.title, severityCell(r.severity), `${daysBetween(r.created, env.asOf)}d`]),
     ...f.troubledDependencies.map((d) => [
@@ -191,7 +198,7 @@ export const nodeRisks: SlideBuilder = (input) => {
       terms.raidKinds.dependency,
       `${ref(d.dependency.fromDeliverableId)} to ${ref(d.dependency.toDeliverableId)}`,
       d.dependency.title,
-      toned(d.dependency.status === 'blocked' ? terms.dependencyStatus.blocked : `${d.lateDays}d late`, 'red'),
+      toned(d.dependency.status === 'blocked' ? terms.dependencyStatus.blocked : !d.dependency.needBy ? 'Late' : `${d.lateDays}d late`, 'red'),
       '—',
     ]),
   ];
@@ -227,10 +234,11 @@ export const nodeRisks: SlideBuilder = (input) => {
 export const nodeDisagreements: SlideBuilder = (input) => {
   const f = factsOf(input);
   const n = f.disagreeing.length;
-  const title = n === 0 ? `${f.node.ref}: reported status matches evidence` : `${f.node.ref}: ${n} of ${f.deliverables.length} deliverables disagree with evidence`;
+  const comparable = f.deliverables.filter(l => l.rag?.reported && l.rag.evidence !== 'unknown').length;
+  const title = !comparable ? `${f.node.ref} has no comparable statuses` : `${f.node.ref} · ${n} of ${comparable} comparable statuses disagree`;
   const block =
     n === 0
-      ? callout('green', `${terms.ragKinds.reported} and ${terms.ragKinds.evidence.toLowerCase()} status agree for all ${plural(f.deliverables.length, 'deliverable')}, or evidence is too thin to judge.`)
+      ? callout(comparable && comparable === f.deliverables.length ? 'green' : 'unknown', comparable ? `No disagreements among ${comparable} comparable records. ${f.deliverables.length - comparable} could not be compared.` : 'No deliverables have both a reported status and enough evidence for comparison.')
       : table(
           [col(terms.hierarchy.deliverableShort, 5, { maxChars: 40 }), col(terms.pmNodeLevels.project, 3, { maxChars: 28 }), col(terms.ragKinds.reported, 2), col(terms.ragKinds.evidence, 2), col('Top reason', 8, { maxChars: 100 })],
           f.disagreeing.map((l) => [`${l.deliverable.ref} ${l.deliverable.title}`, l.parent?.title ?? terms.routes.standalone, ragCell(l.deliverable.reportedRag), ragCell(l.rag?.evidence ?? 'unknown'), l.rag?.reasons[0]?.message ?? '—']),

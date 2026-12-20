@@ -87,19 +87,19 @@ describe('referential integrity', () => {
   });
 
   it('resolves hierarchy and reference references', () => {
-    for (const ir of data.investmentRequests) expect(people.has(ir.ownerId)).toBe(true);
+    for (const ir of data.investmentRequests) expect(people.has(ir.ownerId!)).toBe(true);
     const nodes = ids(data.pmNodes);
     const requests = ids(data.investmentRequests);
     for (const n of data.pmNodes) {
-      expect(requests.has(n.investmentRequestId)).toBe(true);
-      expect(people.has(n.ownerId)).toBe(true);
+      expect(requests.has(n.investmentRequestId!)).toBe(true);
+      expect(people.has(n.ownerId!)).toBe(true);
       if (n.parentId) expect(nodes.has(n.parentId)).toBe(true);
     }
     for (const d of data.deliverables) {
-      expect(requests.has(d.investmentRequestId)).toBe(true);
+      expect(requests.has(d.investmentRequestId!)).toBe(true);
       if (d.pmNodeId) expect(nodes.has(d.pmNodeId)).toBe(true);
-      expect(pods.has(d.podId)).toBe(true);
-      expect(people.has(d.ownerId)).toBe(true);
+      expect(pods.has(d.podId!)).toBe(true);
+      expect(people.has(d.ownerId!)).toBe(true);
       for (const h of d.hubIds) expect(hubs.has(h)).toBe(true);
       for (const seat of Object.values(d.coreTeam)) expect(people.has(seat!.personId)).toBe(true);
       for (const k of d.epicKeys) expect(epicKeys.has(k)).toBe(true);
@@ -124,7 +124,7 @@ describe('referential integrity', () => {
   it('resolves outcome, criterion and work-item references', () => {
     for (const o of data.outcomes) {
       expect(deliverables.has(o.deliverableId)).toBe(true);
-      expect(people.has(o.acceptanceOwnerId)).toBe(true);
+      expect(people.has(o.acceptanceOwnerId!)).toBe(true);
     }
     for (const c of data.criteria) {
       expect(outcomes.has(c.outcomeId)).toBe(true);
@@ -209,9 +209,9 @@ describe('referential integrity', () => {
   it('spreads deliverables across stages, tiers and the year', () => {
     expect(new Set(data.deliverables.map((d) => d.pdlcStage)).size).toBe(5);
     expect(new Set(data.deliverables.map((d) => d.riskTier)).size).toBe(4);
-    expect(data.deliverables.some((d) => d.plannedEnd < DEMO_CLOCK.today)).toBe(true);
-    expect(data.deliverables.some((d) => d.plannedStart > DEMO_CLOCK.today)).toBe(true);
-    expect(data.deliverables.some((d) => d.plannedEnd >= '2027-10-01')).toBe(true);
+    expect(data.deliverables.some((d) => d.plannedEnd! < DEMO_CLOCK.today)).toBe(true);
+    expect(data.deliverables.some((d) => d.plannedStart! > DEMO_CLOCK.today)).toBe(true);
+    expect(data.deliverables.some((d) => d.plannedEnd! >= '2027-10-01')).toBe(true);
     expect(data.workItems.some((w) => w.assigneeType === 'agent' && !w.reviewerId)).toBe(true);
     expect(data.people.some((p) => p.id === PRESENTER_PERSON_ID)).toBe(true);
   });
@@ -253,7 +253,7 @@ describe('the pinned story records', () => {
     const dep = data.dependencies.find((d) => d.toDeliverableId === hero.id && d.status === 'late')!;
     const hubOf = (id: string) => data.hubs.find((h) => h.id === id)!;
     expect(hubOf(dep.fromHubId).continent).not.toBe(hubOf(dep.toHubId).continent);
-    expect((Date.parse(dep.committed!) - Date.parse(dep.needBy)) / 86_400_000).toBe(9);
+    expect((Date.parse(dep.committed!) - Date.parse(dep.needBy!)) / 86_400_000).toBe(9);
     const risk = data.raid.find((r) => r.deliverableId === hero.id && r.kind === 'risk')!;
     expect(Math.round((Date.parse(DEMO_CLOCK.today) - Date.parse(risk.updated.slice(0, 10))) / 86_400_000)).toBe(23);
     expect(result.deliverables[hero.id]!.workCompletion).toMatchObject({ computable: true, value: { percent: 82 } });
@@ -405,7 +405,7 @@ describe('forecast plausibility', () => {
   it('keeps every in-flight deliverable within 30 days of its planned end', () => {
     const inFlight = data.deliverables.filter((d) => {
       const m = result.deliverables[d.id]!.workCompletion;
-      return d.plannedStart <= DEMO_CLOCK.today && m.computable && m.value.closedPoints < m.value.totalPoints;
+      return d.plannedStart! <= DEMO_CLOCK.today && m.computable && m.value.closedPoints < m.value.totalPoints;
     });
     expect(inFlight.length).toBeGreaterThanOrEqual(10);
     for (const d of inFlight) {

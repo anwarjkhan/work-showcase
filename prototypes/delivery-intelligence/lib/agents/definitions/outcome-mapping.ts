@@ -61,6 +61,11 @@ export const outcomeMappingAgent: ScriptedAgent = {
         kit.finding('R9', 'low', ref.item(w.key), d.id, `${w.key} ${quote(w.summary)} has no ${terms.hierarchy.outcomeIdField} and no outcome of ${d.ref} is a credible match.`, [ref.deliverable(d.id)]);
         continue;
       }
+      const riskTier = kit.tierOf(d, w);
+      if (!riskTier) {
+        kit.step('blocked', 'Risk tier not recorded', `Record the risk tier before proposing a change to ${w.key}.`, [ref.item(w.key)]);
+        continue;
+      }
       const reasons: string[] = [];
       if (best.shared.length > 0) reasons.push(`it shares ${listPhrases(best.shared.map((t) => quote(t)))} with the outcome`);
       if (best.siblingKeys.length > 0) reasons.push(`${best.siblingKeys.length} of the mapped items in ${w.epicKey ?? 'its Epic'} carry ${best.outcome.ref}`);
@@ -75,7 +80,7 @@ export const outcomeMappingAgent: ScriptedAgent = {
         patch: { op: 'set-field', entity: 'work-item', id: w.key, field: 'outcomeId', before: w.outcomeId, after: best.outcome.id },
         beforeText: `${terms.hierarchy.outcomeIdField}: ${w.outcomeId ?? 'none'}`,
         afterText: `${terms.hierarchy.outcomeIdField}: ${best.outcome.ref} ${quote(best.outcome.title)}`,
-        riskTier: kit.tierOf(d, w),
+        riskTier,
         assigneeId: w.assigneeId,
       });
       proposed += 1;

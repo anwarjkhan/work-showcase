@@ -55,6 +55,8 @@ export const JIRA_CONFIG = {
   pollMinutes: 15,
   /** Each incremental run reads from the cursor minus this, to absorb clock skew. */
   overlapMinutes: 5,
+  /** Reconcile pauses above this fraction when more than five issues disappear. */
+  maxDeletionShare: 0.1,
   /** Hub for a person the directory does not know: the app's London hub. The run may replace it. */
   defaultHubId: 'hub-ldn',
   /** The model has no theme level, so a Theme becomes a programme node (N27). */

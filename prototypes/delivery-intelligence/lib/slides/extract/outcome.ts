@@ -64,7 +64,7 @@ export function outcomeFacts(env: SlideEnv, outcomeId: string): OutcomeFacts {
     outcome,
     deliverable: idx.deliverables.get(outcome.deliverableId),
     measures,
-    owner: idx.people.get(outcome.acceptanceOwnerId),
+    owner: outcome.acceptanceOwnerId ? idx.people.get(outcome.acceptanceOwnerId) : undefined,
     work: workView(measures.workCompletion),
     weight: { own: outcome.weight, total: siblings.reduce((sum, o) => sum + o.weight, 0) },
     criteria: (idx.criteriaByOutcome.get(outcome.id) ?? []).map((c, i) => ({

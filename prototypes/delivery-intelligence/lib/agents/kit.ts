@@ -138,7 +138,8 @@ const collator = new Intl.Collator('en', { numeric: true });
 export const compareKeys = (a: string, b: string) => collator.compare(a, b);
 
 const SEVERITY_RANK: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
-export const bySeverity = (a: { severity: Severity }, b: { severity: Severity }) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
+export const bySeverity = (a: { severity: Severity | null }, b: { severity: Severity | null }) =>
+  (b.severity ? SEVERITY_RANK[b.severity] : 0) - (a.severity ? SEVERITY_RANK[a.severity] : 0);
 
 /**
  * Everything an agent's `run` needs: the input, an engine context, the scope's
@@ -241,7 +242,7 @@ export class AgentKit {
     return this.ctx.epicsByDeliverable.get(deliverableId) ?? [];
   }
 
-  tierOf(d: TechDeliverable, item?: WorkItem | null): RiskTier {
+  tierOf(d: TechDeliverable, item?: WorkItem | null): RiskTier | null {
     return item?.riskTier ?? d.riskTier;
   }
 

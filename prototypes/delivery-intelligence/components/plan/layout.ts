@@ -4,6 +4,7 @@
  * datePosition, sprintFor); these functions only arrange the results into rows,
  * geometry and window summaries. No clock, no globals: unit-tested in layout.test.ts.
  */
+import { hasSchedule, type DatedDeliverable } from '@/lib/recorded';
 import { addDays, daysBetween, formatDate } from '@/lib/config/clock';
 import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
 import {
@@ -32,7 +33,6 @@ import type {
   PlanZoom,
   PortfolioData,
   Sprint,
-  TechDeliverable,
   WorkItem,
 } from '@/lib/types';
 
@@ -44,7 +44,7 @@ const inWindow = (date: IsoDate, w: Pick<PlanWindow, 'start' | 'end'>) => date >
 // ---------------------------------------------------------------------------
 
 export interface DeliverableInfo {
-  deliverable: TechDeliverable;
+  deliverable: DatedDeliverable;
   span: PlanSpan;
   forecast: Forecast | undefined;
   /** Knock-on of late or blocked dependencies this deliverable receives. */
@@ -72,6 +72,7 @@ export interface PlanIndex {
   /** Child spans by parent id (`null` for investment requests), in engine order. */
   children: Map<string | null, PlanSpan[]>;
   deliverables: Map<string, DeliverableInfo>;
+  unplotted: Map<string, Pick<DeliverableInfo, 'programmeIds' | 'regulatory'>>;
   /** Projected end of rollup rows (max of their deliverables' projected ends and their own forecast). */
   rollupProjectedEnd: Map<string, IsoDate>;
   /** Deliverable ids under each rollup row. */
@@ -148,10 +149,14 @@ export function buildPlanIndex({ data, result, forecasts, knockOn, clock }: Plan
   const shiftedMilestones = new Map<string, IsoDate>();
   for (const k of knockOn) for (const m of k.affectedMilestones) shiftedMilestones.set(m.milestoneId, later(shiftedMilestones.get(m.milestoneId) ?? m.shiftedTo, m.shiftedTo));
 
+  const unplotted: PlanIndex['unplotted'] = new Map();
   const deliverables = new Map<string, DeliverableInfo>();
   for (const d of data.deliverables) {
     const span = spans.get(d.id);
-    if (!span) continue;
+    if (!span || !hasSchedule(d)) {
+      unplotted.set(d.id, { programmeIds: programmeIdsOf(d.pmNodeId), regulatory: milestonesBy.get(d.id)?.some(m => m.regulatory) ?? false });
+      continue;
+    }
     const forecast = forecasts.get(d.id);
     const ko = knockOnBy.get(d.id) ?? [];
     const projectedEnd = ko.reduce((acc, k) => later(acc, k.receiverEndWithDelay), later(d.plannedEnd, forecast?.forecastEnd ?? span.forecastEnd));
@@ -166,7 +171,7 @@ export function buildPlanIndex({ data, result, forecasts, knockOn, clock }: Plan
       incoming: incomingBy.get(d.id) ?? [],
       outgoing: outgoingBy.get(d.id) ?? [],
       milestones,
-      outcomes: [...(outcomesBy.get(d.id) ?? [])].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.ref.localeCompare(b.ref)),
+      outcomes: [...(outcomesBy.get(d.id) ?? [])].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.ref.localeCompare(b.ref)),
       stories: storiesBy.get(d.id) ?? [],
       standalone: d.pmNodeId === null || !pmById.has(d.pmNodeId),
       regulatory: milestones.some((m) => m.regulatory),
@@ -195,6 +200,7 @@ export function buildPlanIndex({ data, result, forecasts, knockOn, clock }: Plan
     spans,
     children,
     deliverables,
+    unplotted,
     rollupProjectedEnd,
     descendants,
     troubled,
@@ -222,9 +228,9 @@ export function isFiltered(f: PlanFilters): boolean {
 }
 
 /** Deliverable ids that pass the filters. */
-export function filterDeliverables(index: PlanIndex, filters: PlanFilters, disagrees: (deliverableId: string) => boolean): Set<string> {
+export function filterDeliverables(index: PlanIndex, filters: PlanFilters, disagrees: (deliverableId: string) => boolean, unplotted = false): Set<string> {
   const out = new Set<string>();
-  for (const [id, info] of index.deliverables) {
+  for (const [id, info] of unplotted ? index.unplotted : index.deliverables) {
     if (filters.programmeId && !info.programmeIds.includes(filters.programmeId)) continue;
     if (filters.disagreementOnly && !disagrees(id)) continue;
     if (filters.regulatoryOnly && !info.regulatory) continue;
@@ -491,7 +497,7 @@ export function windowSummary(index: PlanIndex, window: Pick<PlanWindow, 'start'
     if (!visibleDeliverables.has(dep.toDeliverableId) && !visibleDeliverables.has(dep.fromDeliverableId)) continue;
     const receiver = index.deliverables.get(dep.toDeliverableId);
     if (!receiver) continue;
-    if (dep.needBy > window.end || receiver.deliverable.plannedEnd < window.start) continue;
+    if (!dep.needBy || dep.needBy > window.end || receiver.deliverable.plannedEnd < window.start) continue;
     lateDependencies.push(dep.id);
     worstLateDays = Math.max(worstLateDays, index.knockOnByDependency.get(dep.id)?.lateDays ?? 0);
   }

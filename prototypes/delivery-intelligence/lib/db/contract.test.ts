@@ -85,6 +85,10 @@ describe.skipIf(!url)('DbSource contract', () => {
     // A deliverable with a governance record, a full core team and several epics.
     const deliverable = source.deliverables.find((d) => d.governance && d.epicKeys.length > 1 && Object.keys(d.coreTeam).length === 4) ?? source.deliverables[3]!;
 
+    // The soft-deleted evidence must be listed on a stage, or the dropped-reference check below would pass emptily.
+    const listed = source.pdlcRuns.some((r) => Object.values(r.stages).some((s) => s.evidenceIds.includes(evidence.id)));
+    expect(listed).toBe(true);
+
     await handle.db.execute(sql`update core.work_item set deleted_at = now() where key = ${workItem.key}`);
     await handle.db.execute(sql`update core.evidence set deleted_at = now() where id = ${evidence.id}`);
     await handle.db.execute(sql`update core.deliverable set deleted_at = now() where id = ${deliverable.id}`);
@@ -98,6 +102,11 @@ describe.skipIf(!url)('DbSource contract', () => {
       workItems: source.workItems.filter((w) => w.key !== workItem.key),
       evidence: source.evidence.filter((e) => e.id !== evidence.id),
       deliverables: source.deliverables.filter((d) => d.id !== deliverable.id),
+      // A reference to a soft-deleted row that has a foreign key is dropped.
+      pdlcRuns: source.pdlcRuns.map((r) => ({
+        ...r,
+        stages: Object.fromEntries(Object.entries(r.stages).map(([id, st]) => [id, { ...st, evidenceIds: st.evidenceIds.filter((e) => e !== evidence.id) }])) as typeof r.stages,
+      })),
     });
   }, 60_000);
 

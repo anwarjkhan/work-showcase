@@ -45,7 +45,7 @@ export const ruleR12: Rule = ({ ctx }) => {
 export const ruleR13: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const d of ctx.data.deliverables) {
-    if (!requiredEvidenceFor(d.riskTier).includes('test-result')) continue;
+    if (!d.riskTier || !requiredEvidenceFor(d.riskTier).includes('test-result')) continue;
     for (const e of currentEvidenceByKind(ctx, d.id).get('test-result') ?? []) {
       if (e.result !== 'fail') continue;
       out.push(

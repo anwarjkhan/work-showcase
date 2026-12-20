@@ -6,7 +6,8 @@
  */
 import { stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
-import { dependencyLateDays, isClosed, isDependencyOpen, isDependencyTroubled, outstandingReviews } from '@/lib/engine';
+import { recordedLabel } from '@/lib/recorded';
+import { dependencyLateDays, dependencyStatusLabel, dependencyTiming, isClosed, isDependencyOpen, isDependencyTroubled, outstandingReviews } from '@/lib/engine';
 import type { Dependency, EntityRef, Milestone, RaidItem, TechDeliverable, WorkItem } from '@/lib/types';
 import { bySeverity, compareKeys, date, days, type AgentKit, listPhrases, lowerFirst, plural, quote, ref } from './kit';
 
@@ -66,7 +67,7 @@ export function raidSentence(kit: AgentKit, r: RaidItem): string {
   const owner = r.ownerId && kit.ctx.idx.people.has(r.ownerId) ? `owned by ${kit.person(r.ownerId)}` : 'with no owner';
   const due = r.mitigationDue ? `mitigation due ${date(r.mitigationDue)}` : 'no mitigation date';
   const idle = -kit.daysFromToday(r.updated);
-  return `${terms.raidKinds[r.kind]} ${r.key} ${quote(r.title)} (${lowerFirst(terms.severity[r.severity])}) is ${owner}, ${due}, last updated ${idle === 0 ? 'today' : `${days(idle)} ago`}.`;
+  return `${terms.raidKinds[r.kind]} ${r.key} ${quote(r.title)} (${lowerFirst(recordedLabel(terms.severity, r.severity))}) is ${owner}, ${due}, last updated ${idle === 0 ? 'today' : `${days(idle)} ago`}.`;
 }
 
 export function dependenciesInto(kit: AgentKit, d: TechDeliverable): Dependency[] {
@@ -79,12 +80,12 @@ export function dependencySentence(kit: AgentKit, dep: Dependency, perspective: 
   const late = dependencyLateDays(dep, kit.input.clock);
   const crit = dep.critical ? 'Critical dependency' : 'Dependency';
   const committed = dep.committed ? `committed ${date(dep.committed)}` : 'with no committed date';
-  const status = lowerFirst(terms.dependencyStatus[dep.status]);
+  const status = lowerFirst(dependencyStatusLabel(dep));
   const lateText = late > 0 ? `, ${days(late)} late` : '';
   if (perspective === 'receiver') {
-    return `${crit} ${quote(dep.title)} from ${provider?.ref ?? 'an unknown deliverable'} (${kit.hubName(dep.fromHubId)}) is ${status}: needed by ${date(dep.needBy)}, ${committed}${lateText}.`;
+    return `${crit} ${quote(dep.title)} from ${provider?.ref ?? 'an unknown deliverable'} (${kit.hubName(dep.fromHubId)}) is ${status}: ${dependencyTiming(dep)}, ${committed}${lateText}.`;
   }
-  return `${crit} ${quote(dep.title)} to ${receiver?.ref ?? 'an unknown deliverable'} (${kit.hubName(dep.toHubId)}) is ${status}: needed by ${date(dep.needBy)}, ${committed}${lateText}.`;
+  return `${crit} ${quote(dep.title)} to ${receiver?.ref ?? 'an unknown deliverable'} (${kit.hubName(dep.toHubId)}) is ${status}: ${dependencyTiming(dep)}, ${committed}${lateText}.`;
 }
 
 export function itemsDueSoon(kit: AgentKit, d: TechDeliverable, windowDays = 14): WorkItem[] {
@@ -131,7 +132,7 @@ export function decisionsFor(kit: AgentKit, d: TechDeliverable): Decision[] {
   }
   if (rag && rag.disagrees) {
     out.push({
-      text: `Confirm at the next update whether the reported ${terms.rag[rag.reported]} in ${terms.systems['portfolio-system']} still stands; the evidence says ${terms.rag[rag.evidence]}. This report does not change it.`,
+      text: `Confirm at the next update whether the reported ${recordedLabel(terms.rag, rag.reported)} in ${terms.systems['portfolio-system']} still stands; the evidence says ${terms.rag[rag.evidence]}. This report does not change it.`,
       refs: [ref.deliverable(d.id), ...rag.reasons.flatMap((r) => r.refs).slice(0, 4)],
       rank: 3,
     });
@@ -149,7 +150,7 @@ export function decisionsFor(kit: AgentKit, d: TechDeliverable): Decision[] {
   const unowned = openRaid(kit, d).filter((r) => (r.severity === 'critical' || r.severity === 'high') && (!r.ownerId || !kit.ctx.idx.people.has(r.ownerId)));
   if (unowned.length > 0) {
     out.push({
-      text: `Name an owner for ${listPhrases(unowned.map((r) => `${r.key} (${lowerFirst(terms.severity[r.severity])})`))}.`,
+      text: `Name an owner for ${listPhrases(unowned.map((r) => `${r.key} (${lowerFirst(recordedLabel(terms.severity, r.severity))})`))}.`,
       refs: unowned.map((r) => ref.raid(r.id)),
       rank: 5,
     });

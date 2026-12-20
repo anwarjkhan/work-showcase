@@ -27,7 +27,7 @@ export const ruleR4: Rule = ({ ctx }) => {
         'R4',
         ref.raid(r.id),
         r.deliverableId,
-        `${terms.raidKinds[r.kind]} ${r.key} ${quote(r.title)} (${terms.severity[r.severity]}) has ${listPhrases(problems)}.`,
+        `${terms.raidKinds[r.kind]} ${r.key} ${quote(r.title)} (${r.severity ? terms.severity[r.severity] : 'severity not recorded'}) has ${listPhrases(problems)}.`,
         r.ownerId && ctx.idx.people.has(r.ownerId) ? [ref.person(r.ownerId)] : [],
       ),
     );

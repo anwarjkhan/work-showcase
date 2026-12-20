@@ -11,7 +11,6 @@ import type {
   PdlcStageId,
   PortfolioSummary,
   ProgrammeHealth,
-  RagStatus,
   Severity,
   WorkShare,
 } from '@/lib/types';
@@ -36,7 +35,7 @@ export function buildPortfolioSummary(
   const measures = data.deliverables.map((d) => deliverables[d.id]).filter((m): m is DeliverableMeasures => m !== undefined);
 
   const reportedRag = { red: 0, amber: 0, green: 0, unknown: 0 };
-  for (const d of data.deliverables) reportedRag[d.reportedRag satisfies RagStatus]++;
+  for (const d of data.deliverables) reportedRag[d.reportedRag ?? 'unknown']++;
 
   const stageDistribution = perStage(() => 0);
   const stageWorkShare = perStage<WorkShare>(() => ({ human: 0, agent: 0, agentShare: 0 }));

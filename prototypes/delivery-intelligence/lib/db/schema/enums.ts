@@ -271,8 +271,11 @@ export const metaSourceKind = coreSchema.enum('meta_source_kind', META_SOURCE_KI
 export const ROW_SOURCE = ['synthetic', 'jira', 'portfolio-csv'] as const;
 export const rowSource = coreSchema.enum('row_source', ROW_SOURCE);
 
-export const SYNC_STATUS = ['running', 'succeeded', 'failed'] as const;
+export const SYNC_STATUS = ['running', 'succeeded', 'failed', 'paused', 'rejected'] as const;
 export const syncStatus = coreSchema.enum('sync_status', SYNC_STATUS);
+
+export const SYNC_MODE = ['seed', 'backfill', 'incremental', 'reconcile', 'import'] as const;
+export const syncMode = coreSchema.enum('sync_mode', SYNC_MODE);
 
 /** Every database enum with its TypeScript value list, for the `pg_enum` contract test. */
 export const ALL_ENUMS: ReadonlyArray<{ name: string; values: readonly string[] }> = [
@@ -314,4 +317,5 @@ export const ALL_ENUMS: ReadonlyArray<{ name: string; values: readonly string[] 
   metaSourceKind,
   rowSource,
   syncStatus,
+  syncMode,
 ].map((e) => ({ name: e.enumName, values: e.enumValues }));

@@ -10,13 +10,13 @@ import { requiredEvidenceFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import type { Evidence, EvidenceKind, HeldEvidence, ReadinessAssessment, Reason, TechDeliverable } from '@/lib/types';
 import type { EngineContext } from './context';
-import { dependencyLateDays, isDependencyOpen } from './dependencies';
+import { dependencyLateDays, dependencyStatusLabel, dependencyTiming, isDependencyOpen } from './dependencies';
 import { currentEvidenceByKind, evidenceStaleness, recordState, worseHeldState } from './evidence';
-import { date, days, evidenceKindLabel, listPhrases, lowerFirst, quote } from './messages';
+import { days, evidenceKindLabel, listPhrases, lowerFirst, quote } from './messages';
 import { toMs } from './util';
 
 export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): ReadinessAssessment {
-  const required = requiredEvidenceFor(d.riskTier);
+  const required = d.riskTier ? requiredEvidenceFor(d.riskTier) : [];
   const current = currentEvidenceByKind(ctx, d.id);
 
   const held: HeldEvidence[] = [];
@@ -73,11 +73,13 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
       code: 'critical-dependency-open',
       message:
         `Critical dependency ${quote(dep.title)}${provider ? ` from ${provider.ref}` : ''} is not yet delivered ` +
-        `(${lowerFirst(terms.dependencyStatus[dep.status])}, needed by ${date(dep.needBy)}${late > 0 ? `, ${days(late)} late` : ''}).`,
+        `(${lowerFirst(dependencyStatusLabel(dep))}, ${dependencyTiming(dep)}${late > 0 ? `, ${days(late)} late` : ''}).`,
       refs: [{ kind: 'dependency', id: dep.id }],
     });
   }
-  if (missing.length > 0) {
+  if (!d.riskTier) {
+    reasons.push({ code: 'missing-risk-tier', message: 'The risk tier is not recorded, so the required evidence cannot be determined.', refs: [{ kind: 'deliverable', id: d.id }] });
+  } else if (missing.length > 0) {
     reasons.push({
       code: 'evidence-missing',
       message: `Required evidence for ${terms.riskTiers[d.riskTier]} is missing: ${kindList(missing)}.`,
@@ -100,7 +102,7 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
   }
 
   const state: ReadinessAssessment['state'] =
-    failing.length > 0 || blocking.length > 0 ? 'not-ready' : missing.length + stale.length + pending.length > 0 ? 'unknown' : 'ready';
+    failing.length > 0 || blocking.length > 0 ? 'not-ready' : !d.riskTier || missing.length + stale.length + pending.length > 0 ? 'unknown' : 'ready';
 
   if (state === 'ready') {
     reasons.push({

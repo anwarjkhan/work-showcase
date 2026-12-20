@@ -102,7 +102,7 @@ function WorkflowBody({ id }: { id: string }) {
   }, []);
 
   const person = useCallback((pid: string | null | undefined) => (pid ? idx.people.get(pid) : undefined), [idx]);
-  const personName = useCallback((pid: string | null | undefined) => (pid ? (idx.people.get(pid)?.name ?? pid) : 'nobody'), [idx]);
+  const personName = useCallback((pid: string | null | undefined) => (pid ? (idx.people.get(pid)?.name ?? 'an unassigned viewer') : 'nobody'), [idx]);
 
   const walkthrough = id === WORKFLOW_DELIVERABLE_ID;
   const next = useMemo(

@@ -65,7 +65,7 @@ function applyUnchecked(data: PortfolioData, patch: ChangePatch, at: IsoDateTime
       const dup = data.raid.find((r) => r.id === patch.duplicateId);
       if (!keep || !dup) return { ok: false, reason: 'One of the RAID items no longer exists.' };
       if (dup.status === 'closed') return { ok: false, reason: `${dup.key} is already closed.` };
-      const severity = SEVERITY_RANK[dup.severity] > SEVERITY_RANK[keep.severity] ? dup.severity : keep.severity;
+      const severity = dup.severity && (!keep.severity || SEVERITY_RANK[dup.severity] > SEVERITY_RANK[keep.severity]) ? dup.severity : keep.severity;
       const raid = data.raid.map((r) => {
         if (r.id === dup.id) return { ...r, status: 'closed' as const, updated: at, description: `${r.description}${r.description ? ' ' : ''}Closed as a duplicate of ${keep.key}.`.trim() };
         if (r.id === keep.id) return { ...r, severity, updated: at };

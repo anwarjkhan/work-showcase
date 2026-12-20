@@ -6,7 +6,7 @@
  * parent is live. The snapshot script reads it before `next build`; the browser never does.
  */
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
-import type { PgTable } from 'drizzle-orm/pg-core';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type {
   AcceptanceCriterion,
   Actor,
@@ -57,6 +57,19 @@ function group<K, V>(rows: Iterable<V>, key: (row: V) => K): Map<K, V[]> {
   return out;
 }
 
+/** A successful run must have a finish timestamp. */
+function need<T>(table: string, column: string, id: string, value: T | null): T {
+  if (value === null) {
+    throw new Error(`DbSource: ${table}.${column} is null on row ${id}, but the app needs a value there. No snapshot was returned.`);
+  }
+  return value;
+}
+
+/** Keeps the references whose target is live: a list column with a foreign key never points at a soft-deleted row. */
+const keepLive = (ids: ReadonlySet<string>) => (id: string) => ids.has(id);
+
+const byRef = (a: { ref: string }, b: { ref: string }) => a.ref.localeCompare(b.ref, 'en', { numeric: true });
+
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 export class DbSource implements DataSource {
@@ -75,22 +88,43 @@ export class DbSource implements DataSource {
   }
 
   private async read(tx: Tx): Promise<PortfolioData> {
+    // Equal positions still read in a fixed order: by id, or by key for work items.
+    const tieBreak = (table: PgTable): PgColumn => ((table as unknown as { id?: PgColumn }).id ?? (table as unknown as { key: PgColumn }).key);
     const live = <T extends PgTable & { deletedAt: unknown; position: unknown }>(table: T) =>
       tx
         .select()
         .from(table as PgTable)
         .where(isNull((table as unknown as typeof t.hub).deletedAt))
-        .orderBy(asc((table as unknown as typeof t.hub).position));
+        .orderBy(asc((table as unknown as typeof t.hub).position), asc(tieBreak(table)));
 
     // ---- meta ----
     const snapshots = await tx.select().from(t.snapshot).orderBy(desc(t.snapshot.loadedAt));
     const snapshot = snapshots[0];
-    if (!snapshot) throw new Error('DbSource: sync.snapshot is empty. Load a snapshot first (npm run db:seed).');
-    const runs = await tx
-      .select()
-      .from(t.syncRun)
-      .where(and(eq(t.syncRun.snapshotId, snapshot.id), eq(t.syncRun.status, 'succeeded')))
-      .orderBy(asc(t.syncRun.position));
+    // Only the columns meta needs: a run's errors and findings can be large.
+    const runColumns = {
+      id: t.syncRun.id,
+      source: t.syncRun.source,
+      system: t.syncRun.system,
+      finishedAt: t.syncRun.finishedAt,
+      recordCount: t.syncRun.recordCount,
+      asOf: t.syncRun.asOf,
+    };
+    let runs: Array<{ id: string; source: 'synthetic' | 'jira' | 'portfolio-csv'; system: (typeof t.syncRun.$inferSelect)['system']; finishedAt: string | null; recordCount: number; asOf: string | null }>;
+    if (snapshot) {
+      runs = await tx
+        .select(runColumns)
+        .from(t.syncRun)
+        .where(and(eq(t.syncRun.snapshotId, snapshot.id), eq(t.syncRun.status, 'succeeded')))
+        .orderBy(asc(t.syncRun.position));
+    } else {
+      // No snapshot row (a database loaded only by Jira and CSV runs): the latest succeeded run of each source.
+      runs = await tx
+        .selectDistinctOn([t.syncRun.source], runColumns)
+        .from(t.syncRun)
+        .where(eq(t.syncRun.status, 'succeeded'))
+        .orderBy(asc(t.syncRun.source), desc(t.syncRun.finishedAt), asc(t.syncRun.id));
+      if (runs.length === 0) throw new Error('DbSource: sync.snapshot is empty and no sync run has succeeded. Load a snapshot first (npm run db:seed) or run a sync.');
+    }
 
     // ---- reference data ----
     const hubRows = (await live(t.hub)) as Array<typeof t.hub.$inferSelect>;
@@ -215,6 +249,12 @@ export class DbSource implements DataSource {
     const stagesByRun = group(stageRows, (r) => r.runId);
 
     // ---- assemble ----
+    const liveIds = (rows: Array<{ id: string }>) => new Set(rows.map((r) => r.id));
+    const livePeople = keepLive(liveIds(personRows));
+    const liveAgents = keepLive(liveIds(agentRows));
+    const liveHubs = keepLive(liveIds(hubRows));
+    const liveOutcomes = keepLive(liveIds(outcomeRows));
+    const liveEvidence = keepLive(liveIds(evidenceRows));
     const hubs: Hub[] = hubRows.map((h) => ({ id: h.id, name: h.name, city: h.city, country: h.country, continent: h.continent, latitude: h.latitude, longitude: h.longitude, timeZone: h.timeZone }));
     const people: Person[] = personRows.map((p) => ({ id: p.id, name: p.name, title: p.title, roles: [...p.roles], hubId: p.hubId, podId: p.podId, initials: p.initials }));
     const pods: Pod[] = podRows.map((p) => ({
@@ -222,8 +262,8 @@ export class DbSource implements DataSource {
       name: p.name,
       hubId: p.hubId,
       focus: p.focus,
-      memberIds: (members.get(p.id) ?? []).map((m) => m.personId),
-      agentIdentityIds: (podAgents.get(p.id) ?? []).map((a) => a.agentIdentityId),
+      memberIds: (members.get(p.id) ?? []).map((m) => m.personId).filter(livePeople),
+      agentIdentityIds: (podAgents.get(p.id) ?? []).map((a) => a.agentIdentityId).filter(liveAgents),
       leadId: p.leadId,
     }));
     const agentIdentities: AgentIdentity[] = agentRows.map((a) => ({ id: a.id, agentId: a.agentId, handle: a.handle, podId: a.podId, hubId: a.hubId, accountableOwnerId: a.accountableOwnerId }));
@@ -261,7 +301,7 @@ export class DbSource implements DataSource {
       const seatByRole = new Map((seats.get(d.id) ?? []).map((s) => [s.roleId, s]));
       for (const role of CORE_ROLE) {
         const seat = seatByRole.get(role);
-        if (seat) coreTeam[role] = { personId: seat.personId, joinedAt: seat.joinedAt };
+        if (seat && livePeople(seat.personId)) coreTeam[role] = { personId: seat.personId, joinedAt: seat.joinedAt };
       }
       const out: TechDeliverable = {
         id: d.id,
@@ -277,7 +317,7 @@ export class DbSource implements DataSource {
         reportedCommentary: d.reportedCommentary,
         pdlcStage: d.pdlcStage,
         riskTier: d.riskTier,
-        hubIds: (deliverableHubs.get(d.id) ?? []).map((h) => h.hubId),
+        hubIds: (deliverableHubs.get(d.id) ?? []).map((h) => h.hubId).filter(liveHubs),
         podId: d.podId,
         ownerId: d.ownerId,
         coreTeam,
@@ -401,7 +441,7 @@ export class DbSource implements DataSource {
       date: m.date,
       regulatory: m.regulatory,
       status: m.status,
-      outcomeIds: (milestoneOutcomes.get(m.id) ?? []).map((o) => o.outcomeId),
+      outcomeIds: (milestoneOutcomes.get(m.id) ?? []).map((o) => o.outcomeId).filter(liveOutcomes),
       workItemKeys: (milestoneItems.get(m.id) ?? []).map((w) => w.workItemKey),
     }));
 
@@ -415,7 +455,11 @@ export class DbSource implements DataSource {
         stages[stageId] = {
           stageId,
           status: s.status,
-          workProducts: (stageProducts.get(key) ?? []).map((w) => ({ id: w.id, state: w.state, ref: w.refKind !== null && w.refId !== null ? { kind: w.refKind, id: w.refId } : null })),
+          workProducts: (stageProducts.get(key) ?? []).map((w) => ({
+            id: w.id, state: w.state,
+            ref: w.refKind !== null && w.refId !== null ? { kind: w.refKind, id: w.refId } : null,
+            ...(w.issueKey ? { jira: { key: w.issueKey, ownerId: w.ownerId, documentLink: w.documentLink } } : {}),
+          })),
           reviews: (stageReviews.get(key) ?? []).map(
             (r): PdlcReviewState => ({
               roleId: r.roleId,
@@ -433,7 +477,7 @@ export class DbSource implements DataSource {
             }),
           ),
           agentRunIds: [...s.agentRunIds],
-          evidenceIds: (stageEvidence.get(key) ?? []).map((e) => e.evidenceId),
+          evidenceIds: (stageEvidence.get(key) ?? []).map((e) => e.evidenceId).filter(liveEvidence),
           enteredAt: isoOrNull(s.enteredAt),
           exitedAt: isoOrNull(s.exitedAt),
         };
@@ -455,17 +499,40 @@ export class DbSource implements DataSource {
       };
     });
 
-    return {
-      meta: {
+    // Only a running run has no finish time, and only succeeded runs are read here.
+    const finished = (r: (typeof runs)[number]) => need('sync.sync_run', 'finished_at', r.id, r.finishedAt);
+    const freshness = runs.map((r) => ({ system: r.system, lastSyncedAt: iso(finished(r)), recordCount: r.recordCount }));
+    let meta: PortfolioData['meta'];
+    if (snapshot) {
+      meta = {
         sourceId: snapshot.sourceId,
         sourceKind: snapshot.sourceKind,
         seed: snapshot.seed,
         generatedAt: iso(snapshot.generatedAt),
         asOf: snapshot.asOf,
-        freshness: runs.map((r) => ({ system: r.system, lastSyncedAt: iso(r.finishedAt), recordCount: r.recordCount })),
+        freshness,
         heroDeliverableId: snapshot.heroDeliverableId,
         workflowDeliverableId: snapshot.workflowDeliverableId,
-      },
+      };
+    } else {
+      // The Jira run speaks for the book; with no Jira run, the newest run does.
+      const primary = runs.find((r) => r.source === 'jira') ?? [...runs].sort((a, b) => finished(b).localeCompare(finished(a)))[0]!;
+      // The type needs ids: the first deliverable by ref (empty when there are none).
+      const first = [...deliverables].sort(byRef)[0]?.id ?? '';
+      meta = {
+        sourceId: primary.source,
+        sourceKind: 'jira',
+        seed: null,
+        generatedAt: iso(finished(primary)),
+        asOf: iso(primary.asOf ?? finished(primary)).slice(0, 10),
+        freshness,
+        heroDeliverableId: first,
+        workflowDeliverableId: first,
+      };
+    }
+
+    return {
+      meta,
       portfolios,
       investmentRequests,
       pmNodes,

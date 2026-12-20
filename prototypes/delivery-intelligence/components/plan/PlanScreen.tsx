@@ -2,6 +2,8 @@
 
 import { CalendarCheck2, CalendarClock, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleDot, Landmark, Link2Off, TrendingUp, Diamond } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { hrefs } from '@/lib/config/routes';
 import { RecordPanelProvider } from '@/components/records/RecordPanel';
 import { ScopeBanner } from '@/components/shell/ScopeBanner';
 import { useScope } from '@/lib/store';
@@ -94,7 +96,13 @@ export function PlanScreen() {
     [index],
   );
 
-  const insight = buildInsight(summary, knockOns.length, noun, title);
+  const unplotted = useMemo(() => {
+    const ids = filterDeliverables(index, filters, disagrees, true);
+    return data.deliverables.filter(d => scope.deliverableIds.has(d.id) && ids.has(d.id));
+  }, [index, filters, disagrees, scope.deliverableIds, data.deliverables]);
+  const insight = !visible.size && unplotted.length
+    ? { headline: 'No complete schedules to plot', detail: 'The timeline needs a planned start and end in date order. See the records below.' }
+    : buildInsight(summary, knockOns.length, noun, title);
 
   return (
     <RecordPanelProvider>
@@ -257,8 +265,21 @@ export function PlanScreen() {
           </div>
         </div>
 
+        {unplotted.length > 0 && (
+          <details className="border-t border-line p-4 text-sm" open={rows.length === 0} data-testid="unplotted-work">
+            <summary className="cursor-pointer font-medium">{plural(unplotted.length, 'deliverable')} without a valid date range</summary>
+            <ul className="mt-2 divide-y divide-line">
+              {unplotted.map(d => (
+                <li key={d.id} className="flex flex-wrap justify-between gap-2 py-2">
+                  <Link href={hrefs.deliverable(d.id)} className="text-accent hover:underline">{d.ref} · {d.title}</Link>
+                  <span className="text-fg-muted">Start · {d.plannedStart ? formatDate(d.plannedStart) : 'Not recorded'} · End · {d.plannedEnd ? formatDate(d.plannedEnd) : 'Not recorded'}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {rows.length === 0 ? (
-          <div className="px-6 py-16 text-center text-sm text-fg-muted">No deliverables match these filters.</div>
+          unplotted.length === 0 && <div className="px-6 py-16 text-center text-sm text-fg-muted">No deliverables match these filters.</div>
         ) : (
           <PlanTimeline
             state={state}

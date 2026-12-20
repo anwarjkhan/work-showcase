@@ -23,7 +23,7 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
   const { outcome, measures, criteria, acceptanceEvidence, accepted, gap } = row;
   const rep = REPORTED[outcome.reportedStatus];
   const wc = measures?.workCompletion;
-  const overdue = outcome.dueDate < today && !accepted;
+  const overdue = outcome.dueDate !== null && outcome.dueDate < today && !accepted;
   return (
     <Card
       padding="sm"
@@ -70,7 +70,7 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
               {measures?.acceptance.mandatoryAccepted ?? 0} of {measures?.acceptance.mandatoryCount ?? 0} mandatory acceptances
             </span>
           </div>
-          <span className="text-xs text-fg-subtle">Acceptance owner: {row.acceptanceOwner ?? 'Not named'}</span>
+          <span className="text-xs text-fg-subtle">Acceptance owner: {row.acceptanceOwner ?? 'Not recorded'}</span>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="di-eyebrow">{terms.measures.workCompletion} (items carrying this {terms.hierarchy.outcomeIdField})</span>

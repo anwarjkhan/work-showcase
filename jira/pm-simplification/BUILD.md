@@ -1,6 +1,6 @@
 # PM Simplification Jira template: admin build guide
 
-Template version 0.2.0. Generated from `prototypes/delivery-intelligence/lib/jira/template.ts` by `npm run jira:template -- guide`. Do not edit by hand; change the template and regenerate.
+Template version 0.3.0. Generated from `prototypes/delivery-intelligence/lib/jira/template.ts` by `npm run jira:template -- guide`. Do not edit by hand; change the template and regenerate.
 
 Build it in a **sandbox site first**, in a company-managed project. Phase 0 of the Jira Cloud data model spec closes when `npm run jira:template -- verify` passes against the sandbox exports and every sandbox test below behaves as written.
 
@@ -34,6 +34,7 @@ Reuse the standard types where your site has them. Add the rest, then place each
 | Milestone | Story level | Tech Deliverable | Create | Milestone | A dated point, regulatory or not, delivered by outcomes and work. |
 | Evidence | Story level | Tech Deliverable | Create | Evidence | A test result, review or checklist. Created by integrations only. |
 | PDLC Review | Story level | Tech Deliverable | Create | PdlcReviewDecision | One Core Four role's decision at one stage. Created by automation, in the stage's order. |
+| Work Product | Story level | Tech Deliverable | Create | PdlcWorkProductState | A document or record a PDLC stage expects, with an owner (the Assignee), a status and a link to where it lives. Created by people. |
 | Sub-task | Sub-task level | Story, New Feature, Task, Bug, Improvement, Spike, Production Issue | Reuse | WorkItem | Team-level breakdown. |
 | Acceptance Criterion | Sub-task level | Outcome | Create | AcceptanceCriterion | One testable criterion of an Outcome, accepted by a named person. |
 
@@ -82,8 +83,20 @@ Create each field once, with one context limited to the issue types listed. Sele
 | Committed | Date picker | Dependency |  | People | Dependency.committed |
 | Critical | Checkboxes (one option) | Dependency | Critical | People | Dependency.critical |
 | Regulatory | Checkboxes (one option) | Milestone | Regulatory | People | Milestone.regulatory |
+| Work Product Type | Select list (single choice) | Work Product | Problem statement; Outcomes with owners; Stories with acceptances; Solution design; Work mapped to outcomes; Test approach; Control mapping; Risk assessment; Built increment; Test results; Validation report; Business acceptance; Release checklist; Launch note | People | PdlcWorkProductState.id |
+| Document Link | URL | Work Product |  | People | PdlcWorkProductState.ref |
 
 **Outcome ID.** Jira Cloud has no built-in single-issue picker. Use a Short text field holding the Outcome's key (the check accepts it), or an approved app's issue picker if your site has one.
+
+**Work Product Type.** The option decides the PDLC stage, so a Work Product has no PDLC Stage field. Each option belongs to one stage:
+
+| Stage | Work Product Type options |
+| --- | --- |
+| Ideation & Requirements | Problem statement; Outcomes with owners; Stories with acceptances |
+| Design & Specifications | Solution design; Work mapped to outcomes; Test approach |
+| Risk, Control & Compliance Reviews | Control mapping; Risk assessment |
+| Build, Test & Validate | Built increment; Test results; Validation report |
+| Delivery & Launch | Business acceptance; Release checklist; Launch note |
 
 System fields the sync reads; put them on the screens of the types that use them:
 
@@ -91,7 +104,7 @@ System fields the sync reads; put them on the screens of the types that use them
 - **Due date**: plannedEnd, due; RAID mitigation due.
 - **Story point estimate**: WorkItem.points. Named "Story Points" in some sites. The sync accepts either.
 - **Sprint**: WorkItem.sprintId.
-- **Assignee**: assigneeId; RAID owner; review decider.
+- **Assignee**: assigneeId; RAID owner; review decider. Also the owner of a Work Product.
 
 ## 3. Statuses and workflows
 
@@ -296,6 +309,24 @@ Issue types: PDLC Review.
 | Approve | Pending | Approved | Only the assignee (the seat holder automation assigned) may move it. | condition |
 | Return | Pending | Returned | Only the assignee may move it. Return Reason is asked for and required. | condition, transition-screen |
 
+### Work Product workflow
+
+Issue types: Work Product.
+
+| Status | Category | Sync reads it as |
+| --- | --- | --- |
+| To do | To Do | WorkProductState 'missing' |
+| Drafted | In Progress | WorkProductState 'drafted' |
+| Complete | Done | WorkProductState 'complete' |
+
+On **Create**: Field required: Work Product Type. (validator)
+
+| Transition | From | To | Rule | How |
+| --- | --- | --- | --- | --- |
+| Draft | To do | Drafted |  |  |
+| Complete | Drafted | Complete | Fields required: Assignee (the owner) and Document Link. | validator |
+| Reopen | Complete | Drafted |  |  |
+
 **How, in the tables above.** *validator*: a transition validator, so Jira refuses the move. *condition*: a transition condition, so the button is hidden. *transition-screen*: the transition shows a screen with the field and a Field required validator. *automation*: a rule in step 6 moves the item back and comments; Jira cannot block these natively. *structure*: there is no such transition.
 
 ## 4. Issue link types
@@ -332,6 +363,7 @@ One screen scheme per issue type. Create and edit screens carry the fields peopl
 | Milestone | Regulatory |  |
 | Evidence | Evidence Conditions | PDLC Stage, Evidence Kind, Evidence Result, Source System, Source Reference, Observed At |
 | PDLC Review | (system fields only) | Review Role, PDLC Stage |
+| Work Product | Work Product Type, Document Link |  |
 | Sub-task | Assignee Type, Agent ID, Human Reviewer |  |
 | Acceptance Criterion | Mandatory | Accepted By |
 
@@ -455,6 +487,9 @@ Then, in `prototypes/delivery-intelligence`: `npm run jira:template -- verify --
 | T15 | Create an Evidence item as yourself (not the integration account). | A8 labels it evidence-not-from-integration. |
 | T16 | Commit a Dependency without a Committed date. | Refused: field required. |
 | T17 | Open a Tech Deliverable's edit screen. | Reported RAG and Stage Gate Cleared are shown read-only or not at all; neither can be edited. |
+| T18 | Try to create a Work Product under a Tech Deliverable with no Work Product Type. | Refused: field required. |
+| T19 | Move a Work Product to Drafted, set its Assignee, leave Document Link empty and try Complete. | Refused: field required. |
+| T20 | Try to move a Work Product from To do straight to Complete. | No such transition (structure). |
 
 ## 8. Where this departs from the spec
 
@@ -466,3 +501,4 @@ Then, in `prototypes/delivery-intelligence`: `npm run jira:template -- verify --
 - Added: Outcome Status (Outcome.reportedStatus has no other home), Source Reference on Evidence, Return Reason, Rejection Reason, a Milestone workflow and a one-status Evidence workflow.
 - Theme, Initiative and Epic use the Task workflow; Sub-task uses the Task workflow.
 - Gates that Jira cannot block natively (Outcome acceptance, evidence before Done, defect closure, agent acceptance) are automation rules that move the item back and comment. The engine flags the same conditions regardless.
+- Added: a Work Product type under the Tech Deliverable, with Work Product Type, Document Link and its own workflow. It has no PDLC Stage field, because the type decides the stage.

@@ -69,8 +69,8 @@ export function deliverableEvidenceRag(
   }
   const work = measures.deliverables[d.id]?.workCompletion;
   const workDone = work?.computable === true && work.value.closedPoints >= work.value.totalPoints;
-  const pastEnd = dayDiff(d.plannedEnd, ctx.clock.today);
-  if (pastEnd > 0 && !workDone) {
+  const pastEnd = d.plannedEnd ? dayDiff(d.plannedEnd, ctx.clock.today) : null;
+  if (pastEnd !== null && pastEnd > 0 && !workDone) {
     redReasons.push({
       code: 'missed-planned-end',
       message: `Planned end ${date(d.plannedEnd)} passed ${days(pastEnd)} ago with work still open.`,
@@ -79,8 +79,8 @@ export function deliverableEvidenceRag(
   }
 
   const amberReasons: Reason[] = findingReasons(amber, 'high-finding');
-  const reportAge = dayDiff(d.reportedAt, ctx.clock.today);
-  if (reportAge > RULE_THRESHOLDS.staleDataDays) {
+  const reportAge = d.reportedAt && d.reportedRag ? dayDiff(d.reportedAt, ctx.clock.today) : null;
+  if (reportAge !== null && reportAge > RULE_THRESHOLDS.staleDataDays) {
     amberReasons.push({
       code: 'stale-report',
       message: `The status in ${portfolioSystem()} was last updated on ${date(d.reportedAt)}, ${days(reportAge)} ago.`,
@@ -91,6 +91,9 @@ export function deliverableEvidenceRag(
   const stories = ctx.storiesByDeliverable.get(d.id) ?? [];
   const evidence = ctx.evidenceByDeliverable.get(d.id) ?? [];
   const tooLittle: Reason[] = [];
+  if (!d.plannedEnd || !d.riskTier) {
+    tooLittle.push({ code: 'incomplete-assessment', message: 'A planned end and risk tier are needed to rule out missed commitments and required evidence gaps.', refs: [{ kind: 'deliverable', id: d.id }] });
+  }
   if (stories.length < RAG_RULES.minWorkItemsForRag) {
     tooLittle.push({ code: 'no-work', message: `No story-level work is linked yet, so status cannot be judged from evidence.`, refs: [{ kind: 'deliverable', id: d.id }] });
   }
@@ -114,7 +117,7 @@ export function deliverableEvidenceRag(
     reasons = [
       {
         code: 'no-exceptions',
-        message: `No critical or high findings, no missed dates and the reported status is current.`,
+        message: reportAge === null ? 'No critical or high findings or missed dates. Report freshness cannot be assessed.' : 'No critical or high findings, no missed dates and the reported status is current.',
         refs: [{ kind: 'deliverable', id: d.id }],
       },
     ];
@@ -122,8 +125,8 @@ export function deliverableEvidenceRag(
   return withDisagreement({ kind: 'deliverable', id: d.id }, d.reportedRag, status, reasons);
 }
 
-function withDisagreement(entity: EntityRef, reported: RagStatus, evidence: EvidenceRagStatus, reasons: Reason[]): EvidenceRag {
-  return { entity, reported, evidence, disagrees: evidence !== 'unknown' && evidence !== reported, reasons };
+function withDisagreement(entity: EntityRef, reported: RagStatus | null, evidence: EvidenceRagStatus, reasons: Reason[]): EvidenceRag {
+  return { entity, reported, evidence, disagrees: reported !== null && evidence !== 'unknown' && evidence !== reported, reasons };
 }
 
 /** Worst status, ordering Red > Amber > Unknown > Green. Empty gives Unknown. */
@@ -169,7 +172,7 @@ export function weightedRag(deliverableIds: string[], rags: Record<string, Evide
  */
 export function rollupRag(
   entity: EntityRef,
-  reported: RagStatus,
+  reported: RagStatus | null,
   deliverableIds: string[],
   rags: Record<string, EvidenceRag>,
   deliverables: ReadonlyMap<string, TechDeliverable>,
@@ -207,7 +210,7 @@ const EVIDENCE_RANK: Record<EvidenceRagStatus, number> = { red: 2, amber: 1, gre
  */
 export function statusDisagreements(rags: Record<string, EvidenceRag>): string[] {
   return Object.values(rags)
-    .filter((r) => r.disagrees)
+    .filter((r): r is EvidenceRag & { reported: RagStatus } => r.disagrees && r.reported !== null)
     .sort((a, b) => {
       const gapA = EVIDENCE_RANK[a.evidence] - REPORTED_RANK[a.reported];
       const gapB = EVIDENCE_RANK[b.evidence] - REPORTED_RANK[b.reported];

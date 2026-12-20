@@ -7,6 +7,7 @@
  */
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { isClosed, rollupMeasures } from '@/lib/engine';
 import type { AgentRunOutput, DraftSentence, EntityRef, TechDeliverable } from '@/lib/types';
 import {
@@ -58,6 +59,12 @@ function missing(kit: AgentKit): AgentRunOutput {
 // One deliverable
 // ---------------------------------------------------------------------------
 
+function reportSummary(record: Pick<TechDeliverable, 'reportedRag' | 'reportedAt'>): string {
+  if (!record.reportedRag) return 'has no reported status';
+  const when = record.reportedAt ? `as of ${date(record.reportedAt)}` : 'with no report date recorded';
+  return `is reported ${terms.rag[record.reportedRag]} in ${PS()} ${when}`;
+}
+
 function deliverableStatus(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
   const dRef = ref.deliverable(d.id);
   const m = kit.results.deliverables[d.id];
@@ -70,7 +77,7 @@ function deliverableStatus(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
   const deps = dependenciesInto(kit, d);
   const findings = kit.engineFindings((f) => f.deliverableId === d.id);
 
-  kit.step('read', `Read ${d.ref} from ${PS()}`, `Reported ${terms.rag[d.reportedRag]} on ${date(d.reportedAt)}; ${plural(outcomes.length, 'outcome')}, ${plural(epics.length, 'Epic')} listed.`, [dRef]);
+  kit.step('read', `Read ${d.ref} from ${PS()}`, `${d.ref} ${reportSummary(d)}. ${plural(outcomes.length, 'outcome')}, ${plural(epics.length, 'Epic')} listed.`, [dRef]);
   kit.step(
     'read',
     `Read ${plural(epics.length, 'Epic')} and ${plural(stories.length, 'work item')} from ${terms.systems['work-tracker']}`,
@@ -84,26 +91,28 @@ function deliverableStatus(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
   kit.step('compute', 'Computed the three measures separately', measureLine(kit, d.id), [dRef]);
   kit.step(
     'check',
-    `Compared reported ${terms.rag[d.reportedRag]} with the evidence`,
+    d.reportedRag ? `Compared reported ${terms.rag[d.reportedRag]} with the evidence` : 'Checked the evidence without a reported status',
     rag ? `Evidence-based RAG is ${terms.rag[rag.evidence]}${rag.disagrees ? '; they disagree' : ''}. ${plural(findings.length, 'finding')} apply.` : 'No evidence-based RAG.',
     [dRef, ...findings.slice(0, 6).map((f) => ref.finding(f.id))],
   );
 
   // --- Headline
   const headline: DraftSentence[] = [];
-  headline.push(kit.sentence(`${d.ref} ${quote(d.title)} is in ${stageName(d)} and is reported ${terms.rag[d.reportedRag]} in ${PS()} as of ${date(d.reportedAt)}.`, [dRef]));
+  headline.push(kit.sentence(`${d.ref} ${quote(d.title)} is in ${stageName(d)} and ${reportSummary(d)}.`, [dRef]));
   if (rag) {
-    if (rag.disagrees) {
+    if (!rag.reported) {
+      headline.push(kit.sentence(`Evidence-based status is ${terms.rag[rag.evidence]}.`, [dRef, ...rag.reasons.flatMap((r) => r.refs)]));
+    } else if (rag.disagrees) {
       headline.push(
         kit.sentence(
-          `The evidence does not support the reported ${terms.rag[rag.reported]}: on the records it is ${terms.rag[rag.evidence]}.`,
+          `The evidence does not support the reported ${recordedLabel(terms.rag, rag.reported)}: on the records it is ${terms.rag[rag.evidence]}.`,
           [dRef, ...rag.reasons.flatMap((r) => r.refs)],
         ),
       );
     } else if (rag.evidence === 'unknown') {
-      headline.push(kit.sentence(`There is too little evidence to confirm the reported ${terms.rag[rag.reported]}.`, [dRef, ...rag.reasons.flatMap((r) => r.refs)]));
+      headline.push(kit.sentence(`There is too little evidence to confirm the reported ${recordedLabel(terms.rag, rag.reported)}.`, [dRef, ...rag.reasons.flatMap((r) => r.refs)]));
     } else {
-      headline.push(kit.sentence(`The evidence supports the reported ${terms.rag[rag.reported]}.`, [dRef, ...rag.reasons.flatMap((r) => r.refs)]));
+      headline.push(kit.sentence(`The evidence supports the reported ${recordedLabel(terms.rag, rag.reported)}.`, [dRef, ...rag.reasons.flatMap((r) => r.refs)]));
     }
     for (const r of rag.reasons.slice(0, 2)) headline.push(kit.sentence(r.message, r.refs, dRef));
   }
@@ -145,7 +154,7 @@ function deliverableStatus(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
       progress.push(kit.sentence(`Accepted outcomes are ${lowerFirst(terms.measures.notComputable)}: ${ao.detail}`, [dRef]));
     }
     const rd = m.readiness;
-    progress.push(kit.sentence(`Delivery readiness is ${terms.readiness[rd.state]} against the ${rd.requiredEvidence.length} evidence kinds ${terms.riskTiers[rd.riskTier]} requires.`, [dRef]));
+    progress.push(kit.sentence(!rd.riskTier ? `Delivery readiness is ${terms.readiness[rd.state]}. Risk tier is not recorded.` : `Delivery readiness is ${terms.readiness[rd.state]} against the ${rd.requiredEvidence.length} evidence kinds ${terms.riskTiers[rd.riskTier]} requires.`, [dRef]));
     for (const r of rd.reasons.slice(0, 3)) progress.push(kit.sentence(r.message, r.refs, dRef));
   }
   kit.section('Progress', progress);
@@ -217,7 +226,7 @@ function deliverableStatus(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
 
   kit.step('draft', `Drafted ${kit.sections.reduce((n, s) => n + s.sentences.length, 0)} cited sentences in ${kit.sections.length} sections`, 'Every sentence cites at least one record.', [dRef]);
 
-  const verdict = rag && rag.disagrees ? `reported ${terms.rag[rag.reported]}, evidence ${terms.rag[rag.evidence]}` : `reported ${terms.rag[d.reportedRag]}`;
+  const verdict = !d.reportedRag ? 'no reported status' : rag && rag.disagrees ? `reported ${recordedLabel(terms.rag, rag.reported)}, evidence ${terms.rag[rag.evidence]}` : `reported ${recordedLabel(terms.rag, d.reportedRag)}`;
   return kit.output(`Weekly status for ${d.ref} drafted (${verdict}).`, {
     kind: 'weekly-status',
     deliverableId: d.id,
@@ -256,18 +265,19 @@ function groupStatus(kit: AgentKit): AgentRunOutput {
   kit.step('read', `Read ${plural(stories.length, 'work item')} under ${plural(ds.reduce((n, d) => n + kit.epics(d.id).length, 0), 'Epic')}`, `${stories.filter(isClosed).length} closed.`);
   kit.step('compute', 'Rolled up the three measures', groupMeasureLine(roll), ids.slice(0, 10).map(ref.deliverable));
 
+  const comparable = comparisonCount(kit, ds);
   const disagree = ids.filter((id) => kit.results.deliverableRag[id]?.disagrees);
-  kit.step('check', `Compared reported and evidence-based RAG for ${plural(ds.length, 'deliverable')}`, `${plural(disagree.length, 'deliverable')} disagree.`, disagree.map(ref.deliverable));
+  kit.step('check', `Compared reported and evidence-based RAG for ${plural(comparable, 'deliverable')}`, `${plural(disagree.length, 'deliverable')} disagree.`, disagree.map(ref.deliverable));
 
   // --- Headline
   const headline: DraftSentence[] = [];
   if (node) {
     const nodeRag = kit.results.pmNodeRag[node.id];
-    headline.push(kit.sentence(`${terms.pmNodeLevels[node.level]} ${node.ref} ${quote(node.title)} is reported ${terms.rag[node.reportedRag]} in ${PS()} as of ${date(node.reportedAt)}.`, [anchor]));
+    headline.push(kit.sentence(`${terms.pmNodeLevels[node.level]} ${node.ref} ${quote(node.title)} ${reportSummary(node)}.`, [anchor]));
     if (nodeRag) {
       headline.push(
         nodeRag.disagrees
-          ? kit.sentence(`The evidence does not support the reported ${terms.rag[nodeRag.reported]}: across its ${plural(ds.length, 'deliverable')} it is ${terms.rag[nodeRag.evidence]}.`, [anchor, ...nodeRag.reasons.flatMap((r) => r.refs)])
+          ? kit.sentence(`The evidence does not support the reported ${recordedLabel(terms.rag, nodeRag.reported)}: across its ${plural(ds.length, 'deliverable')} it is ${terms.rag[nodeRag.evidence]}.`, [anchor, ...nodeRag.reasons.flatMap((r) => r.refs)])
           : kit.sentence(`The evidence-based RAG across its ${plural(ds.length, 'deliverable')} is ${terms.rag[nodeRag.evidence]}.`, [anchor, ...nodeRag.reasons.flatMap((r) => r.refs)]),
       );
     }
@@ -275,10 +285,10 @@ function groupStatus(kit: AgentKit): AgentRunOutput {
   headline.push(
     disagree.length > 0
       ? kit.sentence(
-          `${plural(disagree.length, 'deliverable')} ${disagree.length === 1 ? 'is' : 'are'} reported better than the evidence supports: ${listPhrases(disagree.slice(0, 6).map((id) => ragPair(kit, id)))}${disagree.length > 6 ? ' and others' : ''}.`,
+          `${plural(disagree.length, 'deliverable')} ${disagree.length === 1 ? 'is' : 'are'} reported differently from the evidence: ${listPhrases(disagree.slice(0, 6).map((id) => ragPair(kit, id)))}${disagree.length > 6 ? ' and others' : ''}.`,
           disagree.map(ref.deliverable),
         )
-      : kit.sentence(`Reported and evidence-based RAG agree for every deliverable in ${label}.`, ids.map(ref.deliverable), anchor),
+      : kit.sentence(noDisagreementText(comparable, ds.length, label), ids.map(ref.deliverable), anchor),
   );
   kit.section('Headline', headline);
 
@@ -369,11 +379,25 @@ function groupStatus(kit: AgentKit): AgentRunOutput {
   });
 }
 
+export function comparisonCount(kit: AgentKit, ds: readonly TechDeliverable[]) {
+  return ds.filter(d => {
+    const rag = kit.results.deliverableRag[d.id];
+    return rag?.reported && rag.evidence !== 'unknown';
+  }).length;
+}
+
+export function noDisagreementText(comparable: number, total: number, label: string) {
+  if (!comparable) return 'No deliverables have both a reported status and enough evidence for comparison.';
+  if (comparable < total) return `No disagreements among ${comparable} comparable statuses. ${total - comparable} could not be compared.`;
+  return `Reported and evidence-based status agree across ${label}.`;
+}
+
 export function ragPair(kit: AgentKit, id: string, withRef = true): string {
   const rag = kit.results.deliverableRag[id];
   const d = kit.deliverable(id);
   if (!rag || !d) return '';
-  return `${withRef ? `${d.ref} ` : ''}reported ${terms.rag[rag.reported]}, evidence ${terms.rag[rag.evidence]}`;
+  const reported = rag.reported ? `reported ${terms.rag[rag.reported]}` : 'no reported status';
+  return `${withRef ? `${d.ref} ` : ''}${reported}, evidence ${terms.rag[rag.evidence]}`;
 }
 
 function groupMeasureLine(roll: ReturnType<typeof rollupMeasures>): string {

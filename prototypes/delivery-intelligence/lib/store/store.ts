@@ -62,7 +62,7 @@ function initialState(seed: PortfolioData, clock: AppClock): DemoState {
     drafts: [],
     audit: [],
     actingAsPersonId: PRESENTER_PERSON_ID,
-    scopeId: DEFAULT_SCOPE_ID,
+    scopeId: seed.meta.sourceKind === 'jira' && seed.deliverables.some(d => !d.investmentRequestId) ? 'all' : DEFAULT_SCOPE_ID,
     revision: 0,
   };
 }

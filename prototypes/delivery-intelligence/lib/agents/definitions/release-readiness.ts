@@ -82,7 +82,8 @@ function checklist(kit: AgentKit, d: TechDeliverable): number {
   if (!m) return 0;
   const rd = m.readiness;
   const deps = dependenciesInto(kit, d).filter((x) => x.critical);
-  kit.step('check', `Checked ${plural(rd.requiredEvidence.length, 'required evidence kind')} for ${terms.riskTiers[d.riskTier]}`, listPhrases(rd.held.map((h) => `${lowerFirst(terms.evidenceKinds[h.kind])}: ${lowerFirst(terms.evidenceHeld[h.state])}`)) + '.', rd.held.flatMap((h) => (h.evidenceId ? [ref.evidence(h.evidenceId)] : [])));
+  if (!d.riskTier) kit.step('blocked', 'Risk tier not recorded', 'Required evidence cannot be determined.', [ref.deliverable(d.id)]);
+    else kit.step('check', `Checked ${plural(rd.requiredEvidence.length, 'required evidence kind')} for ${terms.riskTiers[d.riskTier]}`, listPhrases(rd.held.map((h) => `${lowerFirst(terms.evidenceKinds[h.kind])}: ${lowerFirst(terms.evidenceHeld[h.state])}`)) + '.', rd.held.flatMap((h) => (h.evidenceId ? [ref.evidence(h.evidenceId)] : [])));
   kit.step('check', `Checked ${plural(deps.length, 'open critical dependency', 'open critical dependencies')}`, deps.length > 0 ? listPhrases(deps.map((x) => quote(x.title))) : 'None open.', deps.map((x) => ref.dependency(x.id)));
 
   const items: DraftSentence[] = rd.held.map((h) => {

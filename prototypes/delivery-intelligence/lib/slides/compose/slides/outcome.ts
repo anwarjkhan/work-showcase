@@ -38,10 +38,10 @@ export const outcomeSummary: SlideBuilder = (input) => {
           type: 'kpis',
           items: [
             { label: terms.ragKinds.reported, value: outcomeStatusWord(o.reportedStatus), caption: terms.systems['portfolio-system'], tone: outcomeStatusTone(o.reportedStatus) },
-            { label: 'Acceptance', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, caption: `${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory acceptances`, tone: a.accepted ? 'green' : 'red' },
-            { label: 'Weight', value: `${f.weight.own} of ${f.weight.total}`, caption: `Across ${f.deliverable?.ref ?? 'the deliverable'}` },
-            { label: 'Due', value: date(o.dueDate), tone: !a.accepted && o.dueDate < input.env.asOf ? 'amber' : 'neutral' },
-            { label: 'Acceptance owner', value: f.owner?.name ?? 'Not named' },
+            { label: 'Acceptance', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, caption: a.mandatoryCount ? `${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory acceptances` : 'No mandatory criteria', tone: a.accepted ? 'green' : 'red' },
+            { label: 'Weight', value: f.weight.total ? `${f.weight.own} of ${f.weight.total}` : 'Not computable', caption: `Across ${f.deliverable?.ref ?? 'the deliverable'}` },
+            { label: 'Due', value: date(o.dueDate), tone: !a.accepted && o.dueDate && o.dueDate < input.env.asOf ? 'amber' : 'neutral' },
+            { label: 'Acceptance owner', value: f.owner?.name ?? 'Not recorded' },
             { label: f.work.label, value: f.work.value, caption: f.work.caption },
           ],
         }),
@@ -78,7 +78,7 @@ export const outcomeCriteria: SlideBuilder = (input) => {
           items: [
             { label: 'Mandatory accepted', value: `${a.mandatoryAccepted} of ${a.mandatoryCount}`, tone: a.mandatoryAccepted === a.mandatoryCount ? 'green' : 'red' },
             { label: terms.evidenceKinds['business-acceptance'], value: ba ? ba.sourceRef || 'Held' : 'None held', caption: ba ? `${terms.evidenceResults[ba.result]} · ${date(ba.observedAt)}` : undefined, tone: ba ? 'green' : 'red' },
-            { label: 'Acceptance owner', value: f.owner?.name ?? 'Not named' },
+            { label: 'Acceptance owner', value: f.owner?.name ?? 'Not recorded' },
             { label: 'Outcome', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, tone: a.accepted ? 'green' : 'red' },
           ],
         }),

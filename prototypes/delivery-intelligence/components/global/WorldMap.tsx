@@ -5,6 +5,7 @@ import { arc as d3arc, pie } from 'd3-shape';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useElementSize } from '@/components/charts';
 import { cx } from '@/components/ui';
+import { dependencyStatusLabel } from '@/lib/engine';
 import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
 import type { EvidenceRagStatus } from '@/lib/types';
@@ -22,6 +23,7 @@ const STATUS_VAR: Record<EvidenceRagStatus, string> = {
 export const ARC_STYLE: Record<ArcTone, { stroke: string; width: number; dash?: string; opacity: number; label: string }> = {
   late: { stroke: 'var(--di-status-red)', width: 3, opacity: 0.95, label: 'Late or blocked' },
   'at-risk': { stroke: 'var(--di-status-amber)', width: 2, dash: '7 4', opacity: 0.9, label: 'At risk' },
+  unknown: { stroke: 'var(--di-map-arc)', width: 1.4, dash: '2 4', opacity: 0.7, label: 'Timing unknown' },
   'on-track': { stroke: 'var(--di-map-arc)', width: 1.4, opacity: 0.55, label: 'On track' },
   delivered: { stroke: 'var(--di-chart-axis)', width: 1, dash: '1.5 3.5', opacity: 0.55, label: 'Delivered' },
 };
@@ -173,7 +175,7 @@ export function WorldMap({ model, arcs, metric, selectedHubId, onSelectHub, focu
     return [{ a, g: arcPath(p0, p1, radius(h0) + 2, radius(h1) + 4), len: Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) }];
   });
   // Late arcs on top, then at risk.
-  const toneRank: Record<ArcTone, number> = { delivered: 0, 'on-track': 1, 'at-risk': 2, late: 3 };
+  const toneRank: Record<ArcTone, number> = { delivered: 0, unknown: 1, 'on-track': 1, 'at-risk': 2, late: 3 };
   arcGeoms.sort((x, y) => toneRank[x.a.tone] - toneRank[y.a.tone] || Number(x.a.dep.id === focusDependencyId) - Number(y.a.dep.id === focusDependencyId));
 
   return (
@@ -430,7 +432,7 @@ export function WorldMap({ model, arcs, metric, selectedHubId, onSelectHub, focu
         <div className={cx('pointer-events-none absolute top-3 right-3 z-10 w-72 rounded-md border border-line bg-surface px-3 py-2 text-xs shadow-raised')} role="presentation">
           <div className="font-semibold text-title">{hoverDep.dep.title}</div>
           <div className="mt-0.5 text-fg-muted">
-            {model.hubById.get(hoverDep.dep.fromHubId)?.hub.name} → {model.hubById.get(hoverDep.dep.toHubId)?.hub.name} · {terms.dependencyStatus[hoverDep.dep.status]}
+            {model.hubById.get(hoverDep.dep.fromHubId)?.hub.name} → {model.hubById.get(hoverDep.dep.toHubId)?.hub.name} · {dependencyStatusLabel(hoverDep.dep)}
           </div>
           <div className="mt-0.5 text-fg-subtle tabular-nums">
             Need by {formatDate(hoverDep.dep.needBy)}

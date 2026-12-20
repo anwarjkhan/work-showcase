@@ -5,9 +5,11 @@
 import { AGENT_CATALOGUE } from '@/lib/agents';
 import { daysBetween } from '@/lib/config/clock';
 import { GOVERNANCE_MODES } from '@/lib/config/governance-modes';
+import { dependencyStatusLabel } from '@/lib/engine';
 import { stageDefinition } from '@/lib/config/pdlc';
 import { routeById } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import type { CoreRole, EntityRef, GovernanceMode, PdlcStageStatus, ReviewState, Severity } from '@/lib/types';
 import { date, personName, plural, type CoreSeatLine } from '../../extract';
 import type { Cell, StageView, Tone } from '../../types';
@@ -26,7 +28,7 @@ export const tdRaid: SlideBuilder = (input) => {
   const ref = f.deliverable.ref;
   const raid = f.raid
     .slice()
-    .sort((a, b) => Number(a.status === 'closed') - Number(b.status === 'closed') || SEV_RANK[b.severity] - SEV_RANK[a.severity] || a.key.localeCompare(b.key, 'en', { numeric: true }));
+    .sort((a, b) => Number(a.status === 'closed') - Number(b.status === 'closed') || (b.severity ? SEV_RANK[b.severity] : 0) - (a.severity ? SEV_RANK[a.severity] : 0) || a.key.localeCompare(b.key, 'en', { numeric: true }));
   const open = raid.filter((r) => r.status !== 'closed').length;
   const troubled = f.dependencies.filter((d) => d.troubled).length;
   // Open and mitigating items only, so the half-width table keeps room for its columns; closed items are listed in notes.
@@ -44,8 +46,8 @@ export const tdRaid: SlideBuilder = (input) => {
     d.direction === 'inbound' ? `In from ${d.other?.ref ?? '?'}` : `Out to ${d.other?.ref ?? '?'}`,
     d.dependency.title,
     date(d.dependency.needBy),
-    toned(terms.dependencyStatus[d.dependency.status], DEP_TONE[d.dependency.status] ?? 'neutral'),
-    d.lateDays > 0 ? `${d.lateDays}d` : '—',
+    toned(dependencyStatusLabel(d.dependency), !d.dependency.needBy && d.dependency.status === 'on-track' ? 'neutral' : DEP_TONE[d.dependency.status] ?? 'neutral'),
+    !d.dependency.needBy ? 'Unknown' : d.lateDays > 0 ? `${d.lateDays}d` : '—',
   ]);
   return [
     makeSlide(input, {
@@ -132,6 +134,12 @@ export const tdPdlc: SlideBuilder = (input) => {
     reviewsText(s.reviews),
     s.evidence.map((e) => `${terms.evidenceKinds[e.kind]}: ${e.result === 'missing' ? 'missing' : terms.evidenceResults[e.result].toLowerCase()}`).join('; ') || '—',
   ]);
+  const productNotes = wf.stages.flatMap(stage => stage.definition.workProducts.flatMap(def => {
+    const product = stage.state.workProducts.find(p => p.id === def.id);
+    if (!product?.jira) return [];
+    const { key, ownerId, documentLink } = product.jira;
+    return [`${stage.definition.name} · ${def.label} (${key}) · ${product.state} · ${personName(env, ownerId)} · ${documentLink ? 'Document linked' : 'Link not recorded'}`];
+  }));
   const backMoves = wf.run.moves.filter((m) => m.direction === 'back');
   return [
     makeSlide(input, {
@@ -142,7 +150,7 @@ export const tdPdlc: SlideBuilder = (input) => {
       say: `${title}. ${wf.forward.allowed ? 'It can move forward now.' : wf.forward.reason}`,
       refs: [{ kind: 'deliverable', id: f.deliverable.id }, ...wf.stages.flatMap((s) => s.evidence.flatMap((e) => (e.latest ? [{ kind: 'evidence' as const, id: e.latest.id }] : [])))],
       provenance: ['computed', 'reported'],
-      extraNotes: backMoves.length > 0 ? [`Moves back:\n${backMoves.map((m) => `- ${date(m.at)}: ${stageDefinition(m.from).name} to ${stageDefinition(m.to).name}. ${m.reason ?? ''}`.trim()).join('\n')}`] : [],
+      extraNotes: [...productNotes, ...(backMoves.length > 0 ? [`Moves back:\n${backMoves.map((m) => `- ${date(m.at)}: ${stageDefinition(m.from).name} to ${stageDefinition(m.to).name}. ${m.reason ?? ''}`.trim()).join('\n')}`] : [])],
     }),
   ];
 };
@@ -255,11 +263,12 @@ export const tdJiraMap: SlideBuilder = (input) => {
   const mismatches = epicRows.filter((r) => typeof r[2] !== 'string' && r[2]?.tone !== 'green').length;
   const path = [f.request?.ref, ...f.nodes.map((n) => n.ref)].filter(Boolean).join(' › ') || terms.routes.standalone;
   const ptsRows: Cell[][] = [
+    ...(!f.request ? [[terms.hierarchy.investmentRequest, 'Not recorded']] : []),
     [field, d.ref],
     ['Title', d.title],
     ['Path', path],
     [terms.ragKinds.reported, ragCell(d.reportedRag)],
-    ['Template', terms.templates[d.template]],
+    ['Template', recordedLabel(terms.templates, d.template)],
     [`${terms.hierarchy.outcome}s`, f.outcomes.map((o) => o.outcome.ref).join(', ') || 'None'],
   ];
   return [

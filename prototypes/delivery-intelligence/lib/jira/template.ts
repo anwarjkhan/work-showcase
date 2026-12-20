@@ -33,7 +33,7 @@ import type {
 } from '@/lib/types';
 
 export const TEMPLATE_NAME = 'PM Simplification';
-export const TEMPLATE_VERSION = '0.2.0';
+export const TEMPLATE_VERSION = '0.3.0';
 
 // ---------------------------------------------------------------------------
 // Issue types and hierarchy
@@ -68,6 +68,7 @@ export type IssueTypeId =
   | 'milestone'
   | 'evidence'
   | 'pdlc-review'
+  | 'work-product'
   | 'sub-task'
   | 'acceptance-criterion';
 
@@ -103,6 +104,7 @@ export const ISSUE_TYPES: readonly IssueTypeDefinition[] = [
   { id: 'milestone', name: 'Milestone', level: 0, standard: false, parents: ['tech-deliverable'], mapsTo: 'Milestone', purpose: 'A dated point, regulatory or not, delivered by outcomes and work.' },
   { id: 'evidence', name: 'Evidence', level: 0, standard: false, parents: ['tech-deliverable'], mapsTo: 'Evidence', purpose: 'A test result, review or checklist. Created by integrations only.' },
   { id: 'pdlc-review', name: 'PDLC Review', level: 0, standard: false, parents: ['tech-deliverable'], mapsTo: 'PdlcReviewDecision', purpose: 'One Core Four role\'s decision at one stage. Created by automation, in the stage\'s order.' },
+  { id: 'work-product', name: 'Work Product', level: 0, standard: false, parents: ['tech-deliverable'], mapsTo: 'PdlcWorkProductState', purpose: 'A document or record a PDLC stage expects, with an owner (the Assignee), a status and a link to where it lives. Created by people.' },
   { id: 'sub-task', name: 'Sub-task', level: -1, standard: true, parents: ['story', 'new-feature', 'task', 'bug', 'improvement', 'spike', 'production-issue'], mapsTo: 'WorkItem', purpose: 'Team-level breakdown.' },
   { id: 'acceptance-criterion', name: 'Acceptance Criterion', level: -1, standard: false, parents: ['outcome'], mapsTo: 'AcceptanceCriterion', purpose: 'One testable criterion of an Outcome, accepted by a named person.' },
 ];
@@ -116,7 +118,7 @@ export const STORY_LEVEL_WORK: readonly IssueTypeId[] = ['story', 'new-feature',
 // Custom fields
 // ---------------------------------------------------------------------------
 
-export type FieldKind = 'short-text' | 'paragraph' | 'select' | 'checkbox' | 'number' | 'date' | 'date-time' | 'user' | 'issue-picker';
+export type FieldKind = 'short-text' | 'paragraph' | 'select' | 'checkbox' | 'number' | 'date' | 'date-time' | 'user' | 'url' | 'issue-picker';
 
 /** Jira's `schema.custom` key for each kind, as `GET /rest/api/3/field` reports it. */
 export const FIELD_KIND_SCHEMA: Record<FieldKind, string[]> = {
@@ -128,6 +130,7 @@ export const FIELD_KIND_SCHEMA: Record<FieldKind, string[]> = {
   date: ['com.atlassian.jira.plugin.system.customfieldtypes:datepicker'],
   'date-time': ['com.atlassian.jira.plugin.system.customfieldtypes:datetime'],
   user: ['com.atlassian.jira.plugin.system.customfieldtypes:userpicker'],
+  url: ['com.atlassian.jira.plugin.system.customfieldtypes:url'],
   // Jira Cloud has no native issue picker; a single-issue picker comes from an app,
   // so the check accepts a short-text key as the fallback (see FIELD_NOTES).
   'issue-picker': ['com.atlassian.jira.plugin.system.customfieldtypes:textfield'],
@@ -142,6 +145,7 @@ export const FIELD_KIND_LABEL: Record<FieldKind, string> = {
   date: 'Date picker',
   'date-time': 'Date time picker',
   user: 'User picker (single user)',
+  url: 'URL',
   'issue-picker': 'Short text holding an issue key',
 };
 
@@ -213,6 +217,7 @@ export const CORE_ROLE_FIELD_NAMES = {
 } satisfies Record<CoreRole, string>;
 
 const STAGE_OPTIONS = PDLC_STAGES.map((s) => s.name);
+const WORK_PRODUCT_OPTIONS = PDLC_STAGES.flatMap((s) => s.workProducts.map((wp) => wp.label));
 
 export const CUSTOM_FIELDS: readonly FieldDefinition[] = [
   // Joins
@@ -271,6 +276,9 @@ export const CUSTOM_FIELDS: readonly FieldDefinition[] = [
   { key: 'committed', name: 'Committed', kind: 'date', on: ['dependency'], writer: 'people', mapsTo: 'Dependency.committed', description: 'The date the providing deliverable has committed to.' },
   { key: 'critical', name: 'Critical', kind: 'checkbox', on: ['dependency'], options: ['Critical'], writer: 'people', mapsTo: 'Dependency.critical', description: 'Ticked when the dependency is on the critical path.' },
   { key: 'regulatory', name: 'Regulatory', kind: 'checkbox', on: ['milestone'], options: ['Regulatory'], writer: 'people', mapsTo: 'Milestone.regulatory', description: 'Ticked for a regulatory milestone.' },
+  // Work products. No PDLC Stage field: the type already decides the stage.
+  { key: 'workProductType', name: 'Work Product Type', kind: 'select', on: ['work-product'], options: WORK_PRODUCT_OPTIONS, writer: 'people', mapsTo: 'PdlcWorkProductState.id', description: 'Which expected work product this is. Decides the PDLC stage it belongs to.' },
+  { key: 'documentLink', name: 'Document Link', kind: 'url', on: ['work-product'], writer: 'people', mapsTo: 'PdlcWorkProductState.ref', description: 'Web address of the document, board or repository.' },
 ];
 
 /** System fields the sync reads. Already in every site; listed so the guide puts them on screens. */
@@ -279,7 +287,7 @@ export const SYSTEM_FIELDS = [
   { name: 'Due date', mapsTo: 'plannedEnd, due; RAID mitigation due' },
   { name: 'Story point estimate', mapsTo: 'WorkItem.points', note: 'Named "Story Points" in some sites. The sync accepts either.' },
   { name: 'Sprint', mapsTo: 'WorkItem.sprintId' },
-  { name: 'Assignee', mapsTo: 'assigneeId; RAID owner; review decider' },
+  { name: 'Assignee', mapsTo: 'assigneeId; RAID owner; review decider', note: 'Also the owner of a Work Product.' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -548,6 +556,23 @@ export const WORKFLOWS: readonly WorkflowDefinition[] = [
     ],
     noGlobalTransitions: true,
   },
+  {
+    id: 'work-product',
+    name: 'Work Product',
+    issueTypes: ['work-product'],
+    statuses: [
+      { name: 'To do', category: 'to-do', mapsTo: "WorkProductState 'missing'" },
+      { name: 'Drafted', category: 'in-progress', mapsTo: "WorkProductState 'drafted'" },
+      { name: 'Complete', category: 'done', mapsTo: "WorkProductState 'complete'" },
+    ],
+    transitions: [
+      { name: 'Draft', from: 'To do', to: 'Drafted', rules: [] },
+      { name: 'Complete', from: 'Drafted', to: 'Complete', rules: [{ enforcement: 'validator', text: 'Fields required: Assignee (the owner) and Document Link.' }] },
+      { name: 'Reopen', from: 'Complete', to: 'Drafted', rules: [] },
+    ],
+    createRules: [{ enforcement: 'validator', text: 'Field required: Work Product Type.' }],
+    noGlobalTransitions: true,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -732,6 +757,9 @@ export const SANDBOX_TESTS: readonly SandboxTest[] = [
   { id: 'T15', steps: 'Create an Evidence item as yourself (not the integration account).', expect: 'A8 labels it evidence-not-from-integration.' },
   { id: 'T16', steps: 'Commit a Dependency without a Committed date.', expect: 'Refused: field required.' },
   { id: 'T17', steps: 'Open a Tech Deliverable\'s edit screen.', expect: 'Reported RAG and Stage Gate Cleared are shown read-only or not at all; neither can be edited.' },
+  { id: 'T18', steps: 'Try to create a Work Product under a Tech Deliverable with no Work Product Type.', expect: 'Refused: field required.' },
+  { id: 'T19', steps: 'Move a Work Product to Drafted, set its Assignee, leave Document Link empty and try Complete.', expect: 'Refused: field required.' },
+  { id: 'T20', steps: 'Try to move a Work Product from To do straight to Complete.', expect: 'No such transition (structure).' },
 ];
 
 /** The spec text this template changes, so the spec can be brought in line. */
@@ -744,4 +772,5 @@ export const SPEC_CHANGES: readonly string[] = [
   'Added: Outcome Status (Outcome.reportedStatus has no other home), Source Reference on Evidence, Return Reason, Rejection Reason, a Milestone workflow and a one-status Evidence workflow.',
   'Theme, Initiative and Epic use the Task workflow; Sub-task uses the Task workflow.',
   'Gates that Jira cannot block natively (Outcome acceptance, evidence before Done, defect closure, agent acceptance) are automation rules that move the item back and comment. The engine flags the same conditions regardless.',
+  'Added: a Work Product type under the Tech Deliverable, with Work Product Type, Document Link and its own workflow. It has no PDLC Stage field, because the type decides the stage.',
 ];

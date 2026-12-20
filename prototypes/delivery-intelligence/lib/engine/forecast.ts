@@ -95,7 +95,8 @@ export function forecastEnd(items: readonly WorkItem[], plannedEnd: IsoDate, clo
 
   if (total === 0) return fallback(`No estimated work is linked, so the forecast shows the planned end (${date(plannedEnd)}).`);
   if (remaining === 0) {
-    const end = lastResolved ? toDate(lastResolved) : clock.today;
+    if (!lastResolved) return fallback(`All estimated work is closed but the resolution date is not recorded, so the forecast is ${showingPlanned}.`);
+    const end = toDate(lastResolved);
     return {
       ...base,
       forecastEnd: end,
@@ -119,7 +120,7 @@ export function forecastEnd(items: readonly WorkItem[], plannedEnd: IsoDate, clo
     // Rounded down, so a share just under the gate never reads as the gate itself.
     return fallback(`Too early to forecast from throughput: ${Math.floor(ratio * 100)}% of work closed; ${showingPlanned}.`);
   }
-  if (recentItems < FORECAST_MIN_RECENT_CLOSED_ITEMS) {
+  if (recent === 0 || recentItems < FORECAST_MIN_RECENT_CLOSED_ITEMS) {
     return fallback(
       `Too little recent throughput to forecast: ${plural(recentItems, 'item')} closed in the last ${FORECAST_LOOKBACK_DAYS} days; ${showingPlanned}.`,
     );

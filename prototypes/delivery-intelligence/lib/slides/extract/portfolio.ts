@@ -58,6 +58,7 @@ export interface RegionLine {
 export interface PortfolioFacts {
   summary: PortfolioSummary;
   views: { work: MeasureView; accepted: MeasureView; readiness: ReadinessView };
+  comparable: number;
   disagreeing: NodeDeliverableLine[];
   programmes: ProgrammeLine[];
   rules: RuleLine[];
@@ -138,9 +139,9 @@ export function portfolioFacts(env: SlideEnv): PortfolioFacts {
 
   // This quarter.
   const q = quarterOf(extras.clock.today);
-  const due = data.deliverables.filter((d) => d.plannedEnd >= q.start && d.plannedEnd <= q.end).map(line);
+  const due = data.deliverables.filter((d) => d.plannedEnd && d.plannedEnd >= q.start && d.plannedEnd <= q.end).map(line);
   const slipping = data.deliverables
-    .filter((d) => d.plannedEnd <= q.end)
+    .filter((d) => d.plannedEnd && d.plannedEnd <= q.end)
     .map(line)
     .filter((l) => l.forecast !== undefined && (l.forecast.slipDays > 0 || l.forecast.atRisk) && l.forecast.method !== 'complete');
   const pushed = new Map<string, string>();
@@ -189,6 +190,10 @@ export function portfolioFacts(env: SlideEnv): PortfolioFacts {
       accepted: acceptedView(summary.acceptedOutcomes),
       readiness: readinessRollupView(summary.readiness),
     },
+    comparable: data.deliverables.filter(d => {
+      const rag = result.deliverableRag[d.id];
+      return rag?.reported && rag.evidence !== 'unknown';
+    }).length,
     disagreeing: summary.disagreementDeliverableIds.map(lineById).filter(isLine),
     programmes,
     rules,
