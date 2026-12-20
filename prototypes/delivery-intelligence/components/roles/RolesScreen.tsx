@@ -2,6 +2,7 @@
 
 import { ArrowRight, CheckCircle2, CircleDashed, Hourglass, ShieldCheck, UserRoundX, UsersRound, Clock3 } from 'lucide-react';
 import { SectionLink } from '@/components/sections/SectionLink';
+import { SectionGate, SectionPart, useView } from '@/components/sections/SectionGate';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Avatar, Badge, cx, DemoNote, EmptyState, Section, Tabs, type TabItem } from '@/components/ui';
 import { FOCUS_RING, TRANSITION } from '@/components/ui/cx';
@@ -23,6 +24,15 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** "By role": what each of the Core Four has waiting, coming up, and the seat gaps. */
 export function RolesScreen() {
+  return (
+    <SectionGate id="roles">
+      <RolesBody />
+    </SectionGate>
+  );
+}
+
+function RolesBody() {
+  const gapsShown = useView('roles.seat-gaps').visible;
   // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
   const scoped = useScopedSnapshot();
   const data = scoped.data;
@@ -78,7 +88,7 @@ export function RolesScreen() {
       >
         <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Confirmations waiting, by role" data-testid="role-counts">
           {CORE_ROLES.map((r) => (
-            <RoleCount key={r} roleId={r} selected={r === role} onSelect={() => choose(r, null)} waiting={boards[r].waiting.length} comingUp={boards[r].comingUp.length} gaps={seatGapCount(boards[r])} />
+            <RoleCount key={r} roleId={r} selected={r === role} onSelect={() => choose(r, null)} waiting={boards[r].waiting.length} comingUp={boards[r].comingUp.length} gaps={gapsShown ? seatGapCount(boards[r]) : null} />
           ))}
         </ul>
 
@@ -104,7 +114,7 @@ export function RolesScreen() {
           <p className="text-[13px] text-fg-muted" aria-live="polite" data-testid="role-summary">
             {validPerson && personRow ? `${personRow.name} as ${terms.coreRoles[role]}: ` : `${terms.coreRoles[role]}s: `}
             <strong className="font-semibold text-title">{plural(view.waiting.length, role === GATE_ROLE ? 'gate' : 'confirmation')} waiting</strong>
-            {`, ${view.comingUp.length} coming up, ${plural(seatGapCount(view), 'seat gap')}.`}
+            {gapsShown ? `, ${view.comingUp.length} coming up, ${plural(seatGapCount(view), 'seat gap')}.` : `, ${view.comingUp.length} coming up.`}
           </p>
         </div>
       </Section>
@@ -136,6 +146,7 @@ export function RolesScreen() {
         )}
       </Section>
 
+      <SectionPart id="roles.seat-gaps">
       <Section data-testid="roles-seat-gaps" title="Seat gaps" description={`Deliverables where the ${terms.coreRoles[role]} seat is not named or held twice, and findings about work that started before the ${terms.coreTeam.name} was complete (rule R16).`}>
         {view.gaps.length === 0 ? (
           <EmptyState variant="inline" title="No seat gaps for this role" description={`Every deliverable has a distinct ${terms.coreRoles[role]} named${validPerson ? ' for this person' : ''}.`} />
@@ -147,6 +158,7 @@ export function RolesScreen() {
           </ul>
         )}
       </Section>
+      </SectionPart>
 
       <DemoNote as="p" className="text-xs text-fg-subtle" data-testid="roles-note">
         The Core Four, their seats and the reviews are sample data held in this prototype. The lists are computed from it on the demo clock and update as reviews are decided.
@@ -155,7 +167,7 @@ export function RolesScreen() {
   );
 }
 
-function RoleCount({ roleId, selected, onSelect, waiting, comingUp, gaps }: { roleId: CoreRole; selected: boolean; onSelect: () => void; waiting: number; comingUp: number; gaps: number }) {
+function RoleCount({ roleId, selected, onSelect, waiting, comingUp, gaps }: { roleId: CoreRole; selected: boolean; onSelect: () => void; waiting: number; comingUp: number; gaps: number | null }) {
   const gate = roleId === GATE_ROLE;
   return (
     <li>
@@ -178,7 +190,7 @@ function RoleCount({ roleId, selected, onSelect, waiting, comingUp, gaps }: { ro
           <span className="text-[12.5px] text-fg-muted">{gate ? (waiting === 1 ? 'gate waiting' : 'gates waiting') : waiting === 1 ? 'confirmation waiting' : 'confirmations waiting'}</span>
         </span>
         <span className="text-[11.5px] text-fg-subtle">
-          {comingUp} coming up · {plural(gaps, 'seat gap')}
+          {comingUp} coming up{gaps === null ? '' : ` · ${plural(gaps, 'seat gap')}`}
         </span>
       </button>
     </li>

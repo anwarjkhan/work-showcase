@@ -2,6 +2,7 @@
 
 import { ArrowRight, Footprints, Info } from 'lucide-react';
 import { SectionLink } from '@/components/sections/SectionLink';
+import { SectionGate, SectionPart } from '@/components/sections/SectionGate';
 import { Fragment, useMemo, useState } from 'react';
 import { ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
@@ -21,6 +22,14 @@ import { buildLifecycleView, STANDALONE_FILTER } from './stage-model';
 const TIERS: RiskTier[] = ['T1', 'T2', 'T3', 'T4'];
 
 export function LifecycleScreen() {
+  return (
+    <SectionGate id="lifecycle">
+      <LifecycleBody />
+    </SectionGate>
+  );
+}
+
+function LifecycleBody() {
   // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
   const scoped = useScopedSnapshot();
   const data = scoped.data;
@@ -129,7 +138,9 @@ export function LifecycleScreen() {
         </div>
       </Section>
 
-      <CrossCuttingBand />
+      <SectionPart id="lifecycle.cross-cutting">
+        <CrossCuttingBand />
+      </SectionPart>
 
       <DemoNote as="div">
         <Card data-testid="lifecycle-note"
