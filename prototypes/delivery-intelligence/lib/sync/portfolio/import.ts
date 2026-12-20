@@ -1,120 +1,219 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { PORTFOLIO_FEED } from '@/lib/config/portfolio-feed';
 import { DELIVERY_PORTFOLIOS } from '@/lib/data/synthetic/catalogue';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { applyPortfolioAssignments } from '@/lib/db/upsert';
-import type { PortfolioFeed } from './feed';
-import { validate, type ImportError, type Finding } from './validate';
+import type { PortfolioExtract, PortfolioFeed } from './feed';
+import { linkKey, requestId, validate, type Finding, type ImportError } from './validate';
 
 const source = 'portfolio-csv';
-const requestId = (ref: string) => 'pts-' + ref;
 const nodeId = (ref: string) => 'pts-node-' + ref;
-const linkKey = (v: { irId: string; targetType: string; targetRef: string }) => JSON.stringify([v.irId, v.targetType, v.targetRef]);
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 type Batch = ReturnType<typeof validate>;
-type Options = { now: string | Date | (() => Date | string | number); confirmDeletions?: string };
+type LoadedLink = typeof t.investmentRequestLink.$inferSelect;
+interface Options {
+  now: string | Date | (() => Date | string | number);
+  /** The id of an extract whose last run paused. Exactly the records that run lists may go. */
+  confirmDeletions?: string;
+}
+const isDeletion = (f: Finding) => f.code === 'deletions' || f.code === 'deletion-threshold';
 
 function* batches<T>(values: T[]) {
   for (let i = 0; i < values.length; i += 500) yield values.slice(i, i + 500);
 }
 
+interface ImportResult {
+  runId: string;
+  extractId: string | null;
+  status: 'succeeded' | 'rejected' | 'paused' | 'failed';
+  counts: Record<string, number>;
+  errors: ImportError[];
+  findings: Finding[];
+}
+
 /** Serialise the order check and writes, including the run record, for this single feed. */
-export async function importExtract(db: Database, feed: PortfolioFeed, options: Options) {
+export async function importExtract(db: Database, feed: PortfolioFeed, options: Options): Promise<ImportResult> {
   const clock = () => new Date(typeof options.now === 'function' ? options.now() : options.now).toISOString();
   const startedAt = clock();
   const result = await feed.read();
-  const runId = randomUUID();
-  const errors: ImportError[] = [];
-  const findings: Finding[] = [];
-  const counts: Record<string, number> = {};
-  return db.transaction(async (tx) => {
+  const extract = result.ok ? result.extract : null;
+  const run: ImportResult = {
+    runId: randomUUID(),
+    extractId: extract?.extractId ?? null,
+    status: 'succeeded',
+    counts: {},
+    errors: [],
+    findings: [],
+  };
+  let unexpected: { error: unknown } | undefined;
+  await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(727202)`);
-    const extract = result.ok ? result.extract : null;
-    const extractId = extract?.extractId ?? null;
-    async function finish(status: 'succeeded' | 'rejected' | 'paused', problem?: ImportError) {
-      if (problem) errors.push(problem);
-      const recordCount = status === 'succeeded' ? Object.values(counts).reduce((a, b) => a + b, 0) : 0;
-      await tx
-        .insert(t.syncRun)
-        .values({
-          id: runId,
-          startedAt,
-          finishedAt: clock(),
-          source,
-          mode: 'import',
-          system: 'portfolio-system',
-          status,
-          extractId,
-          asOf: extract?.asOf,
-          counts,
-          recordCount,
-          errors,
-          findings,
-        });
-      return { runId, extractId, status, counts, errors, findings };
+    // A savepoint keeps the run record even if a write fails, as in the Jira run.
+    try {
+      await tx.transaction(async (inner) => {
+        if (result.ok) return load(inner, result.extract, options.confirmDeletions, startedAt, run);
+        run.status = 'rejected';
+        run.errors.push({ code: result.code, message: result.message, details: result.details });
+      });
+    } catch (error) {
+      unexpected = { error };
+      run.status = 'failed';
+      run.counts = {};
+      // The message of a database error holds the statement and its values.
+      run.errors = [{ code: error instanceof Error ? error.constructor.name : 'Error', message: 'unexpected error' }];
     }
-    if (!result.ok) return finish('rejected', { code: result.code, message: result.message, details: result.details });
-    const { asOf, files, notes } = result.extract;
-    const succeeded = and(eq(t.syncRun.source, source), eq(t.syncRun.status, 'succeeded'));
-    const [duplicate] = await tx
-      .select({ id: t.syncRun.id })
-      .from(t.syncRun)
-      .where(and(succeeded, eq(t.syncRun.extractId, result.extract.extractId)))
-      .limit(1);
-    if (duplicate) return finish('rejected', { code: 'duplicate', message: 'This extract has already been loaded.' });
-    const [last] = await tx.select({ asOf: t.syncRun.asOf }).from(t.syncRun).where(succeeded).orderBy(desc(t.syncRun.asOf)).limit(1);
-    if (last?.asOf && Date.parse(last.asOf) > Date.parse(asOf))
-      return finish('rejected', { code: 'order', message: 'This extract predates the last successful load.' });
-    for (const message of notes) findings.push({ code: 'unknown-column', message });
-    const people = new Map(
-      (await tx.select({ id: t.person.id, email: t.person.email }).from(t.person).where(isNull(t.person.deletedAt))).flatMap((p) =>
-        p.email ? [[p.email, p.id] as const] : [],
-      ),
-    );
-    const data = validate(result.extract, people, errors, findings);
-    for (const [key, file] of Object.entries(files)) if (file) counts[key] = file.rows.length;
-    for (const batch of batches(data.raw)) {
-      await tx
-        .insert(t.portfolioImport)
-        .values(
-          batch.map((r) => ({
-            extractId: result.extract.extractId,
-            syncRunId: runId,
-            file: r.file,
-            rowNumber: r.rowNumber,
-            row: r.row,
-            error: r.errors.length ? r.errors : null,
-          })),
-        );
-    }
-    const removed = await deletionPlan(tx, data, !!files.portfolio_nodes);
-    for (const change of removed.pauses) findings.push(change);
-    if (removed.pauses.length && options.confirmDeletions !== extractId) return finish('paused');
-    await writeSnapshot(tx, data, removed, people, result.extract.extractId, startedAt);
-    await applyPortfolioAssignments(tx);
-    return finish('succeeded');
+    const { runId, extractId, status, counts, errors, findings } = run;
+    await tx
+      .insert(t.syncRun)
+      .values({
+        id: runId,
+        startedAt,
+        finishedAt: clock(),
+        source,
+        mode: 'import',
+        system: 'portfolio-system',
+        status,
+        extractId,
+        asOf: extract?.asOf,
+        counts,
+        recordCount: status === 'succeeded' ? Object.values(counts).reduce((a, b) => a + b, 0) : 0,
+        errors,
+        findings,
+      });
   });
+  if (unexpected) throw unexpected.error;
+  return run;
 }
 
-async function deletionPlan(tx: Tx, data: Batch, hasNodes: boolean) {
-  const pauses: Finding[] = [];
-  function missing<T>(file: string, previous: T[], current: Set<string>, key: (r: T) => string) {
-    const deleted = previous.filter((r) => !current.has(key(r)));
-    if (deleted.length > previous.length * PORTFOLIO_FEED.maxDeletionShare)
-      pauses.push({ code: 'deletion-threshold', message: file + ' would lose more than 10% of its records.', refs: deleted.map(key) });
-    return deleted;
+/** Checks and writes one extract. It sets the status on `run`; anything but `succeeded` leaves core as it was. */
+async function load(tx: Tx, extract: PortfolioExtract, confirmDeletions: string | undefined, startedAt: string, run: ImportResult) {
+  const { extractId, asOf, files, notes } = extract;
+  const { errors, findings, counts } = run;
+  function reject(code: string, message: string) {
+    run.status = 'rejected';
+    errors.unshift({ code, message });
   }
-  const requests = await tx
-    .select({ id: t.investmentRequest.id, ref: t.investmentRequest.ref })
-    .from(t.investmentRequest)
-    .where(and(eq(t.investmentRequest.source, source), isNull(t.investmentRequest.deletedAt)));
-  const links = await tx
+  const succeeded = and(eq(t.syncRun.source, source), eq(t.syncRun.status, 'succeeded'));
+  const [duplicate] = await tx
+    .select({ id: t.syncRun.id })
+    .from(t.syncRun)
+    .where(and(succeeded, eq(t.syncRun.extractId, extractId)))
+    .limit(1);
+  if (duplicate) return reject('duplicate', 'This extract has already been loaded.');
+  const [last] = await tx.select({ asOf: t.syncRun.asOf }).from(t.syncRun).where(succeeded).orderBy(desc(t.syncRun.asOf)).limit(1);
+  if (last?.asOf && Date.parse(last.asOf) > Date.parse(asOf)) return reject('order', 'This extract predates the last successful load.');
+  for (const message of notes) findings.push({ code: 'unknown-column', message });
+  const people = new Map(
+    (await tx.select({ id: t.person.id, email: t.person.email }).from(t.person).where(isNull(t.person.deletedAt))).flatMap((p) =>
+      p.email ? [[p.email, p.id] as const] : [],
+    ),
+  );
+  const loadedLinks = await tx
     .select()
     .from(t.investmentRequestLink)
     .where(and(eq(t.investmentRequestLink.source, source), isNull(t.investmentRequestLink.deletedAt)));
-  const nodes = hasNodes
+  const data = validate(extract, people, errors, findings, loadedLinks);
+  const taken = await syntheticRefs(tx, data);
+  if (taken.length)
+    return reject(
+      'synthetic-conflict',
+      'The synthetic demo already uses ' + taken.join(', ') + '. Use a separate migrated database for imports.',
+    );
+  for (const [key, file] of Object.entries(files)) if (file) counts[key] = file.rows.length;
+  for (const batch of batches(data.raw)) {
+    await tx
+      .insert(t.portfolioImport)
+      .values(
+        batch.map((r) => ({
+          extractId,
+          syncRunId: run.runId,
+          file: r.file,
+          rowNumber: r.rowNumber,
+          row: r.row,
+          error: r.errors.length ? r.errors : null,
+        })),
+      );
+  }
+  const reviewed = confirmDeletions === extractId ? await pausedFindings(tx, extractId) : undefined;
+  const plan = await deletionPlan(tx, data, loadedLinks, !!files.portfolio_nodes, reviewed);
+  findings.push(...plan.findings);
+  if (plan.pause) {
+    run.status = 'paused';
+    return;
+  }
+  await writeSnapshot(tx, data, plan, people, extractId, startedAt);
+  await applyPortfolioAssignments(tx);
+}
+
+/** A ref is unique over every source and over deleted requests, so the two books cannot share one. */
+async function syntheticRefs(tx: Tx, data: Batch) {
+  const requests = new Set(data.requests.map((v) => v.irRef));
+  const nodes = new Set(data.nodes.map((v) => v.nodeRef));
+  const ir = await tx.select({ ref: t.investmentRequest.ref }).from(t.investmentRequest).where(ne(t.investmentRequest.source, source));
+  const pm = await tx
+    .select({ ref: t.pmNode.ref })
+    .from(t.pmNode)
+    .where(and(eq(t.pmNode.source, 'synthetic'), isNull(t.pmNode.deletedAt)));
+  return [...ir.filter((v) => requests.has(v.ref)), ...pm.filter((v) => nodes.has(v.ref))].map((v) => v.ref).sort();
+}
+
+/** What the newest paused run of this extract listed. Undefined when none paused, and then nothing is confirmed. */
+async function pausedFindings(tx: Tx, extractId: string) {
+  const [paused] = await tx
+    .select({ findings: t.syncRun.findings })
+    .from(t.syncRun)
+    .where(and(eq(t.syncRun.source, source), eq(t.syncRun.status, 'paused'), eq(t.syncRun.extractId, extractId)))
+    .orderBy(desc(t.syncRun.startedAt), desc(t.syncRun.finishedAt))
+    .limit(1);
+  return paused?.findings as Finding[] | undefined;
+}
+
+/**
+ * The records that leave core. A record whose row was rejected is still in the file, so it stays. A row
+ * without a readable ref could stand for any record, so then nothing leaves because of that file.
+ */
+async function deletionPlan(tx: Tx, data: Batch, loadedLinks: LoadedLink[], hasNodes: boolean, reviewed: Finding[] | undefined) {
+  const findings: Finding[] = [];
+  const listings: Finding[] = [];
+  let pause = false;
+  function missing<T>(
+    file: 'investment_requests' | 'investment_request_links' | 'portfolio_nodes',
+    previous: T[],
+    written: Set<string>,
+    key: (r: T) => string,
+    superseded: (r: T) => boolean = () => false,
+  ) {
+    const { present, unreadable } = data.refs[file];
+    const deleted = previous.filter((r) => superseded(r) || (!unreadable.length && !present.has(key(r))));
+    const gone = new Set(deleted);
+    const kept = previous.filter((r) => !gone.has(r) && present.has(key(r)) && !written.has(key(r))).map(key);
+    if (unreadable.length)
+      findings.push({
+        code: 'deletions-skipped',
+        file,
+        message: `Nothing was deleted because of ${file}.csv: the ref cannot be read on line ${unreadable.join(', ')}.`,
+      });
+    if (kept.length)
+      findings.push({ code: 'kept-rejected', file, message: `Records of ${file}.csv stay as they were because their rows were rejected.`, refs: kept });
+    const large = deleted.length > previous.length * PORTFOLIO_FEED.maxDeletionShare;
+    if (deleted.length)
+      listings.push({
+        code: large ? 'deletion-threshold' : 'deletions',
+        file,
+        message: large ? file + ' would lose more than 10% of its records.' : file + ' would lose records.',
+        refs: deleted.map(key),
+      });
+    const listed = new Set(reviewed?.filter((f) => f.file === file).flatMap((f) => (isDeletion(f) ? (f.refs ?? []) : [])));
+    if (reviewed ? deleted.some((r) => !listed.has(key(r))) : large) pause = true;
+    return deleted;
+  }
+  const loadedRequests = await tx
+    .select({ id: t.investmentRequest.id, ref: t.investmentRequest.ref })
+    .from(t.investmentRequest)
+    .where(and(eq(t.investmentRequest.source, source), isNull(t.investmentRequest.deletedAt)));
+  const loadedNodes = hasNodes
     ? await tx
         .select({ id: t.pmNode.id, ref: t.pmNode.ref })
         .from(t.pmNode)
@@ -128,18 +227,22 @@ async function deletionPlan(tx: Tx, data: Batch, hasNodes: boolean) {
         .where(and(eq(t.pmNode.source, 'jira'), isNull(t.pmNode.deletedAt)))
     ).map((n) => [n.ref, n.id]),
   );
-  return {
-    pauses,
-    jiraNodes,
-    requests: missing('investment_requests', requests, new Set(data.requests.map((v) => v.irRef)), (v) => v.ref),
-    links: missing('investment_request_links', links, new Set(data.links.map((v) => linkKey({ ...v, irId: requestId(v.irRef) }))), linkKey),
-    nodes: missing(
-      'portfolio_nodes',
-      nodes,
-      new Set(data.nodes.filter((v) => !jiraNodes.has(v.nodeRef)).map((v) => v.nodeRef)),
-      (v) => v.ref,
-    ),
-  };
+  const requests = missing('investment_requests', loadedRequests, new Set(data.requests.map((v) => v.irRef)), (v) => v.ref);
+  const withdrawn = new Set(requests.map((r) => r.id));
+  const written = new Set(data.links.map((v) => linkKey({ ...v, irId: requestId(v.irRef) })));
+  // A link goes with its request, whatever the links file says.
+  const links = missing('investment_request_links', loadedLinks, written, linkKey, (l) => withdrawn.has(l.irId));
+  const readable = !data.refs.portfolio_nodes.unreadable.length;
+  const nodes = missing(
+    'portfolio_nodes',
+    loadedNodes,
+    new Set(data.nodes.map((v) => v.nodeRef)),
+    (v) => v.ref,
+    (v) => readable && jiraNodes.has(v.ref),
+  );
+  // Every file is listed, so that a confirmation can cover all of them.
+  if (pause || reviewed) findings.push(...listings);
+  return { pause, findings, jiraNodes, requests, links, nodes };
 }
 
 async function writeSnapshot(

@@ -1,4 +1,4 @@
-import { eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import * as t from './schema';
 import type { NormaliserInput, NormaliserOutput, KeyChange } from '../sync/jira/normalise/types';
@@ -7,6 +7,11 @@ import type { Database } from './client';
 /** Reapply PTS-owned columns after importing a snapshot or inserting Jira targets.
  * Late targets can arrive after the CSV. Retain the link and status history even
  * when no target matches yet. Call inside the writer's transaction.
+ *
+ * A status comes only from the stored history of the record's present ref. Without one, the RAG and
+ * its date are cleared: nothing but the PTS writes them. Commentary and forecast are also Jira fields, and
+ * the Jira writer has already put Jira's values there (it skips them only when the ref has history),
+ * so they stay.
  */
 export async function applyPortfolioAssignments(db: Pick<Database, 'execute'>) {
   await db.execute(sql`
@@ -18,13 +23,13 @@ export async function applyPortfolioAssignments(db: Pick<Database, 'execute'>) {
     where target_type = 'deliverable' order by target_ref,period_end desc
   )
   update core.deliverable d set investment_request_id=l.ir_id,
-    reported_rag=coalesce(s.rag,d.reported_rag),
-    reported_at=coalesce((s.reported_at at time zone 'UTC')::date,d.reported_at),
+    reported_rag=s.rag,
+    reported_at=(s.reported_at at time zone 'UTC')::date,
     reported_commentary=case when s.target_ref is null then d.reported_commentary else coalesce(s.commentary,'') end,
     reported_forecast_end=case when s.target_ref is null then d.reported_forecast_end else s.forecast_end end
   from targets t left join core.investment_request_link l on l.target_ref=t.target_ref and l.target_type=t.target_type and l.deleted_at is null
   left join latest s on s.target_ref=t.target_ref
-  where d.id=t.id and (l.ir_id is not null or d.investment_request_id is not null or s.target_ref is not null)
+  where d.id=t.id and (l.ir_id is not null or d.investment_request_id is not null or s.target_ref is not null or d.reported_rag is not null or d.reported_at is not null)
  `);
   await db.execute(sql`
   with targets as (
@@ -40,10 +45,10 @@ export async function applyPortfolioAssignments(db: Pick<Database, 'execute'>) {
     select distinct on (t.id) t.id,s.rag,s.reported_at from targets t join core.reported_status s using(target_type,target_ref)
     order by t.id,s.period_end desc,s.reported_at desc,t.target_type
   )
-  update core.pm_node n set investment_request_id=a.ir_id,reported_rag=coalesce(s.rag,n.reported_rag),
-    reported_at=coalesce((s.reported_at at time zone 'UTC')::date,n.reported_at)
+  update core.pm_node n set investment_request_id=a.ir_id,reported_rag=s.rag,
+    reported_at=(s.reported_at at time zone 'UTC')::date
   from (select distinct id from targets) t left join assignments a using(id) left join latest s using(id)
-  where n.id=t.id and (a.ir_id is not null or n.investment_request_id is not null or s.rag is not null)
+  where n.id=t.id and (a.ir_id is not null or n.investment_request_id is not null or s.rag is not null or n.reported_rag is not null or n.reported_at is not null)
  `);
 }
 
@@ -54,9 +59,11 @@ type WriterOptions = {
   projectKeys: string[];
 };
 
-/** Work item keys also appear on records outside the projects being refreshed. */
-async function rename(db: Database, { from, to, jiraId }: KeyChange) {
-  await db.execute(sql`update core.work_item set key=${to} where source='jira' and jira_id=${jiraId} and key=${from}`);
+/** Work item keys also appear on records outside the projects being refreshed. All changes apply at once,
+ * because two issues can swap keys. */
+async function rename(db: Database, changes: KeyChange[]) {
+  if (!changes.length) return;
+  const map = sql`json_to_recordset(${JSON.stringify(changes)}::json) as m("from" text, "to" text)`;
   for (const [table, column] of [
     ['work_item', 'parent_key'],
     ['work_item', 'epic_key'],
@@ -66,29 +73,92 @@ async function rename(db: Database, { from, to, jiraId }: KeyChange) {
     ['dependency', 'raid_key'],
   ] as const) {
     const field = sql.identifier(column);
-    await db.execute(sql`update core.${sql.identifier(table)} set ${field}=${to} where source='jira' and ${field}=${from}`);
+    await db.execute(sql`update core.${sql.identifier(table)} x set ${field}=m."to" from ${map} where x.source='jira' and x.${field}=m."from"`);
   }
-  await db.execute(sql`update core.deliverable_epic e set epic_key=${to} from core.deliverable d
- where e.deliverable_id=d.id and d.source='jira' and e.epic_key=${from}`);
-  await db.execute(sql`update core.milestone_work_item w set work_item_key=${to} from core.milestone m
- where w.milestone_id=m.id and m.source='jira' and w.work_item_key=${from}`);
+  await db.execute(sql`update core.milestone_work_item w set work_item_key=m."to" from core.milestone s, ${map}
+ where w.milestone_id=s.id and s.source='jira' and w.work_item_key=m."from"`);
+  // An Epic key is unique here, so free the old and the new keys before writing the new ones.
+  const jiraEpics = sql`e.deliverable_id in (select id from core.deliverable where source='jira')`;
+  await db.execute(sql`update core.deliverable_epic e set epic_key='#'||e.epic_key from ${map} where ${jiraEpics} and e.epic_key=m."from"`);
+  await db.execute(sql`delete from core.deliverable_epic e using ${map} where ${jiraEpics} and e.epic_key=m."to"`);
+  await db.execute(sql`update core.deliverable_epic e set epic_key=m."to" from ${map} where ${jiraEpics} and e.epic_key='#'||m."from"`);
+}
+
+/** Keys and outcome refs are unique over deleted rows too. Where a key now belongs to another issue, the old
+ * holder gives it up. If that holder is still live, it gets its own new key when its row is written below. */
+async function releaseKeys(db: Database, rows: NormaliserOutput['rows']) {
+  for (const [table, column, owners] of [
+    ['work_item', 'key', rows.workItem.map((r) => ({ id: r.jiraId, key: r.key }))],
+    ['raid_item', 'key', rows.raidItem.map((r) => ({ id: r.jiraId, key: r.key }))],
+    ['outcome', 'ref', rows.outcome.map((r) => ({ id: r.jiraId, key: r.ref }))],
+  ] as const) {
+    const field = sql.identifier(column);
+    await db.execute(sql`update core.${sql.identifier(table)} x set ${field}=x.${field}||'#'||x.jira_id
+ from json_to_recordset(${JSON.stringify(owners)}::json) as o(id bigint, key text)
+ where x.source='jira' and x.${field}=o.key and x.jira_id<>o.id`);
+  }
+}
+
+/** The tables whose rows each stand for one issue, by their name in the normaliser's output. */
+const issueTables = {
+  deliverable: t.deliverable,
+  pmNode: t.pmNode,
+  workItem: t.workItem,
+  outcome: t.outcome,
+  acceptanceCriterion: t.acceptanceCriterion,
+  evidence: t.evidence,
+  milestone: t.milestone,
+  raidItem: t.raidItem,
+  dependency: t.dependency,
+} as const;
+/** The records a row cannot exist without. */
+const parentIds: Partial<Record<keyof typeof issueTables, SQL<string[]>>> = {
+  outcome: sql`array[deliverable_id]`,
+  acceptanceCriterion: sql`array[outcome_id]`,
+  evidence: sql`array[deliverable_id]`,
+  milestone: sql`array[deliverable_id]`,
+  raidItem: sql`array[deliverable_id]`,
+  dependency: sql`array[from_deliverable_id, to_deliverable_id]`,
+};
+
+/**
+ * The live rows this output leaves out although raw still holds their issue as live, by table.
+ * A row that goes because its deliverable or outcome was deleted in Jira is not one of them: the
+ * reconcile guard has already dealt with that deletion.
+ */
+export async function plannedRetirements(db: Database, output: NormaliserOutput, projectKeys: string[]) {
+  const deleted = await db.select({ id: t.jiraIssue.jiraId }).from(t.jiraIssue).where(isNotNull(t.jiraIssue.deletedAt));
+  const gone = new Set(deleted.map((v) => 'jira-' + v.id));
+  const parents = new Map<string, string[]>();
+  const orphaned = (ids: string[]): boolean => ids.some((id) => gone.has(id) || orphaned(parents.get(id) ?? []));
+  const result: { table: string; live: number; retired: { id: number; key: string; ref?: string }[] }[] = [];
+  for (const [name, entry] of Object.entries(issueTables)) {
+    const table = entry as typeof t.deliverable;
+    const rows = await db
+      .select({
+        id: t.jiraIssue.jiraId,
+        key: t.jiraIssue.key,
+        deletedAt: t.jiraIssue.deletedAt,
+        parents: parentIds[name as keyof typeof issueTables] ?? sql<string[]>`array[]::text[]`,
+        ...(name === 'deliverable' ? { ref: table.ref } : {}),
+      })
+      .from(table)
+      .innerJoin(t.jiraIssue, eq(t.jiraIssue.jiraId, table.jiraId))
+      .where(and(eq(table.source, 'jira'), isNull(table.deletedAt), inArray(t.jiraIssue.projectKey, projectKeys)))
+      .orderBy(t.jiraIssue.jiraId);
+    for (const row of rows) parents.set('jira-' + row.id, row.parents);
+    const kept = new Set(output.rows[name as keyof typeof issueTables].map((row) => row.jiraId));
+    const retired = rows.filter((row) => !row.deletedAt && !kept.has(row.id) && !orphaned(row.parents));
+    result.push({ table: name, live: rows.length, retired: retired.map(({ id, key, ref }) => ({ id, key, ref })) });
+  }
+  return result;
 }
 
 /** Release live refs (including swaps) and remove stale child rows. Only rows
  * emitted again below become live. The intermediate state is never committed. */
 async function retireScope(db: Database, { projectKeys, now }: WriterOptions) {
   const ids = db.select({ id: t.jiraIssue.jiraId }).from(t.jiraIssue).where(inArray(t.jiraIssue.projectKey, projectKeys));
-  for (const table of [
-    t.deliverable,
-    t.pmNode,
-    t.workItem,
-    t.outcome,
-    t.acceptanceCriterion,
-    t.evidence,
-    t.milestone,
-    t.raidItem,
-    t.dependency,
-  ]) {
+  for (const table of Object.values(issueTables)) {
     await db.execute(sql`update ${table} set deleted_at=${now}
  where source='jira' and deleted_at is null and jira_id in (${ids})`);
   }
@@ -138,9 +208,10 @@ export async function upsertJiraRows(db: Database, output: NormaliserOutput, opt
   const { rows } = output;
   const { now } = options;
   return db.transaction(async (tx) => {
-    for (const change of output.keyChanges) await rename(tx, change);
+    await rename(tx, output.keyChanges);
     if (options.mode === 'reconcile' && !output.inScopeJiraIds?.length) throw Error('Cannot write an empty reconcile scope.');
     await retireScope(tx, options);
+    await releaseKeys(tx, rows);
     // An epic can move from a deliverable outside this refresh to one inside it.
     const epicKeys = rows.deliverableEpic.map((e) => e.epicKey);
     for (let i = 0; i < epicKeys.length; i += 500) {

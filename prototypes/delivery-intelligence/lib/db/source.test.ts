@@ -67,7 +67,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       expect(read).toStrictEqual(expected);
       await writePortfolio(handle.db, read);
       expect(await new DbSource(handle.db).load()).toStrictEqual(expected);
-    }, 60_000);
+    }, 240_000);
 
     it('writes and reads back a Jira work product with its issue key, owner and document link', async () => {
       const book = structuredClone(source);
@@ -87,14 +87,14 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       const byId = new Map(Object.values(products).flatMap((s) => s.workProducts).map((w) => [w.id, w]));
       expect(byId.get(linked!.id)!.jira).toEqual({ key: 'DEMO-501', ownerId, documentLink: 'https://docs.example.com/DEMO-501' });
       expect(byId.get(unlinked!.id)!.jira).toEqual({ key: 'DEMO-502', ownerId: null, documentLink: null });
-    }, 60_000);
+    }, 240_000);
 
     it('still reads a null where the app allows one', async () => {
       await reset();
       await handle.db.execute(sql`update core.investment_request set approved_on = null where id = ${source.investmentRequests[0]!.id}`);
       const read = await new DbSource(handle.db).load();
       expect(read.investmentRequests[0]!.approvedOn).toBeNull();
-    }, 60_000);
+    }, 240_000);
   });
 
   describe('no sync.snapshot row', () => {
@@ -137,7 +137,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       });
       // The rest of the book is read as before.
       expect({ ...read, meta: source.meta }).toStrictEqual(source);
-    }, 60_000);
+    }, 240_000);
 
     it('uses the newest run when no Jira run has succeeded, and fails clearly when none has', async () => {
       await withoutSnapshot();
@@ -149,12 +149,12 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
 
       await handle.db.execute(sql`update sync.sync_run set status = 'paused'`);
       await expect(new DbSource(handle.db).load()).rejects.toThrow(/sync\.snapshot is empty/);
-    }, 60_000);
+    }, 240_000);
 
     it('still reads the snapshot when there is one', async () => {
       await reset();
       expect((await new DbSource(handle.db).load()).meta).toStrictEqual(source.meta);
-    }, 60_000);
+    }, 240_000);
   });
 
   describe('sync_run finish time', () => {
@@ -168,7 +168,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       await insert('running', null);
       const r = await handle.db.execute<{ record_count: number; position: number }>(sql`select record_count, position from sync.sync_run where finished_at is null`);
       expect(r.rows).toEqual([{ record_count: 0, position: 0 }]);
-    }, 60_000);
+    }, 240_000);
 
     it('refuses a run that is not running and has no finish time', async () => {
       await reset();
@@ -176,7 +176,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
         await expect(insert(status, null), status).rejects.toMatchObject({ cause: { constraint: 'sync_run_finished_ck' } });
       }
       await expect(insert('failed', '2026-12-01T00:00:00Z')).resolves.toBeDefined();
-    }, 60_000);
+    }, 240_000);
   });
 
   describe('the full-replace writer', () => {
@@ -194,7 +194,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
         sql`select (select count(*) from core.investment_request_link)::int as link, (select count(*) from core.reported_status)::int as status`,
       );
       expect(n.rows[0]).toEqual({ link: 0, status: 0 });
-    }, 60_000);
+    }, 240_000);
   });
 
   describe('references to soft-deleted rows', () => {
@@ -208,7 +208,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       const readStage = read.pdlcRuns.find((r) => r.id === run.id)!.stages[stage.stageId];
       expect(readStage.evidenceIds).toEqual(stage.evidenceIds.filter((id) => id !== gone));
       expect(read.evidence.map((e) => e.id)).not.toContain(gone);
-    }, 60_000);
+    }, 240_000);
 
     it('drops a pod member and a milestone outcome that are soft-deleted', async () => {
       await reset();
@@ -221,7 +221,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       const read = await new DbSource(handle.db).load();
       expect(read.pods.find((p) => p.id === pod.id)!.memberIds).toEqual(pod.memberIds.filter((id) => id !== member));
       expect(read.milestones.find((m) => m.id === milestone.id)!.outcomeIds).toEqual(milestone.outcomeIds.filter((id) => id !== outcomeId));
-    }, 60_000);
+    }, 240_000);
 
     it('drops a pod agent identity, a deliverable hub and a core-team seat that are soft-deleted', async () => {
       await reset();
@@ -240,7 +240,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       expect(readDeliverable.coreTeam).not.toHaveProperty(role);
       const expectedTeam = Object.fromEntries(Object.entries(deliverable.coreTeam).filter(([, s]) => s.personId !== seat!.personId));
       expect(readDeliverable.coreTeam).toEqual(expectedTeam);
-    }, 60_000);
+    }, 240_000);
 
     it('keeps a reference that has no foreign key, so the rules can report it', async () => {
       await reset();
@@ -248,7 +248,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       await handle.db.execute(sql`update core.outcome set deleted_at = now() where id = ${item.outcomeId}`);
       const read = await new DbSource(handle.db).load();
       expect(read.workItems.find((w) => w.key === item.key)!.outcomeId).toBe(item.outcomeId);
-    }, 60_000);
+    }, 240_000);
   });
 
   describe('equal positions', () => {
@@ -261,6 +261,6 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
       expect(tail).toEqual([a, b, c]);
       // They sort after every hub that kept a smaller position.
       expect(read.hubs.slice(-3).map((h) => h.id)).toEqual([a, b, c]);
-    }, 60_000);
+    }, 240_000);
   });
 });

@@ -18,6 +18,8 @@ export default defineConfig({
     ],
   },
   test: {
+    // Database test files take turns, and emptying the tables is slow while every other test runs.
+    hookTimeout: 60_000,
     // Logic tests run in Node; a test that renders React can opt in with
     // `// @vitest-environment jsdom` at the top of the file.
     environment: 'node',

@@ -208,7 +208,7 @@ describe.skipIf(!url)('the snapshot writer', () => {
     handle = createDb(url);
     await migrate(handle.db, { migrationsFolder: path.join(rootDir, 'lib/db/migrations') });
     dir = mkdtempSync(path.join(tmpdir(), 'di-snapshot-'));
-  }, 60_000);
+  }, 240_000);
 
   afterAll(async () => {
     await handle?.close();
@@ -231,7 +231,7 @@ describe.skipIf(!url)('the snapshot writer', () => {
     expect(readdirSync(dir).sort()).toEqual(['bundle.ts', 'meta.json']);
     expect(meta.onRequest).toEqual([]);
     expect(() => written.bundle.loadFunction?.('treasury')).toThrow(/cannot load "treasury"/);
-  }, 60_000);
+  }, 240_000);
 
   it('holds a function back as a loadable slice when asked', async () => {
     await writePortfolio(handle.db, createSyntheticPortfolio(DEFAULT_SEED, { functions: ['treasury'] }));
@@ -248,7 +248,7 @@ describe.skipIf(!url)('the snapshot writer', () => {
     } finally {
       rmSync(held, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 240_000);
 
   it('on an empty database throws a clear error and writes nothing', async () => {
     await writePortfolio(handle.db, createSyntheticPortfolio(DEFAULT_SEED));
@@ -261,5 +261,5 @@ describe.skipIf(!url)('the snapshot writer', () => {
     } finally {
       rmSync(empty, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 240_000);
 });

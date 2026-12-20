@@ -32,7 +32,7 @@ const dry = values['dry-run'],
   confirmDeletions = values['confirm-deletions'];
 if (
   (dry ? mode !== undefined : !['backfill', 'incremental', 'reconcile'].includes(mode)) ||
-  (confirmDeletions !== undefined && (!confirmDeletions || mode !== 'reconcile'))
+  (confirmDeletions !== undefined && (!confirmDeletions || dry))
 )
   fail(usage);
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -61,7 +61,6 @@ try {
     directory,
     config: JIRA_CONFIG,
     now: Date.now,
-    timeZone: process.env.JIRA_TIME_ZONE || 'UTC',
   };
   if (!dry && !process.env.DATABASE_URL) fail('DATABASE_URL is required for a database sync.');
   if (!dry) handle = createDb();
@@ -72,8 +71,8 @@ try {
   console.log('Findings', byCode(result.findings));
   if (result.status === 'failed') for (const e of result.errors) console.error(e.message);
   if (result.status === 'paused') {
-    for (const f of result.findings) if (f.code === 'deletions') console.log(f.message, f.issueKeys.join(', '));
-    console.log('Review these issues before rerunning reconcile with --confirm-deletions', result.runId);
+    for (const f of result.findings) if (f.code === 'deletions' || f.code === 'retirements') console.log(f.message, f.issueKeys.join(', '));
+    console.log(`Review these issues before rerunning --mode ${mode} with --confirm-deletions`, result.runId);
   }
   if (result.status !== 'succeeded') process.exitCode = 1;
   if (values.json) {

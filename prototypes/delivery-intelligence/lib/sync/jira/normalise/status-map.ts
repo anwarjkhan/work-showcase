@@ -13,19 +13,25 @@ const meanings = new Map<string, Record<string, string>>([
   ['review', { Pending: 'pending', Approved: 'approved', Returned: 'returned' }],
 ]);
 
-/** Names are compared whatever their case: Jira admins can rename a status with different capitals. */
-const byLowerName = (mapping: Record<string, string>) => Object.fromEntries(Object.entries(mapping).map(([name, meaning]) => [name.toLowerCase(), meaning]));
+const norm = (name: string) => name.trim().toLowerCase();
+
+/** The names of the statuses the template needs and the site does not have. Case does not matter. */
+export function missingStatuses(statuses: readonly JiraStatus[]): string[] {
+  const present = new Set(statuses.map((s) => norm(s.name)));
+  const required = new Set(WORKFLOWS.flatMap((w) => w.statuses.map((s) => s.name)));
+  return [...required].filter((name) => !present.has(norm(name)));
+}
 
 /** A status can mean different things in different workflows on the same site. */
 export function buildStatusMap(statuses: readonly JiraStatus[]): StatusMapEntry[] {
   const result: StatusMapEntry[] = [];
   for (const workflow of WORKFLOWS) {
-    const raw = meanings.get(workflow.id);
-    if (!raw) continue;
-    const mapping = byLowerName(raw);
+    const mapping = meanings.get(workflow.id);
+    if (!mapping) continue;
     for (const status of statuses) {
-      const mapsTo = mapping[status.name.toLowerCase()];
-      if (mapsTo && workflow.statuses.some((s) => s.name.toLowerCase() === status.name.toLowerCase())) {
+      const name = workflow.statuses.find((s) => norm(s.name) === norm(status.name))?.name;
+      const mapsTo = name && mapping[name];
+      if (mapsTo) {
         result.push({ workflow: workflow.id, statusId: status.id, statusName: status.name, mapsTo });
       }
     }

@@ -119,12 +119,72 @@ export async function loadIssues(db: Database, projects: string[]) {
   return rows.map((r) => r.payload as JiraIssue);
 }
 
+/**
+ * A key names one issue. When this run fetched an issue whose key a stored one still holds, the stored one is
+ * gone: its project was recreated, or it moved away. (A stored issue that only changed its key was fetched too.)
+ */
+export async function dropReusedKeys(db: Database, projects: string[], fetched: ReadonlyMap<string, JiraIssue>, deletedAt: string) {
+  const live = await db
+    .select({ id: t.jiraIssue.jiraId, key: t.jiraIssue.key })
+    .from(t.jiraIssue)
+    .where(and(inArray(t.jiraIssue.projectKey, projects), isNull(t.jiraIssue.deletedAt)))
+    .orderBy(t.jiraIssue.jiraId);
+  const holders = new Map<string, number>();
+  for (const { id, key } of live) {
+    if (!fetched.has(String(id))) continue;
+    if (holders.has(key)) throw new JiraError(`Jira returned two issues with the key ${key}. Retry the run.`);
+    holders.set(key, id);
+  }
+  const replaced = live.filter((row) => holders.has(row.key) && holders.get(row.key) !== row.id);
+  for (const group of batches(replaced))
+    await db
+      .update(t.jiraIssue)
+      .set({ deletedAt })
+      .where(
+        inArray(
+          t.jiraIssue.jiraId,
+          group.map((row) => row.id),
+        ),
+      );
+  return replaced;
+}
+
+/** The users and sprints of earlier runs, in the shape Jira sends them. */
+export async function storedUsers(db: Database, accounts: string[]): Promise<JiraUser[]> {
+  const wanted = new Set(accounts);
+  const rows = await db.select().from(t.jiraUser).orderBy(t.jiraUser.accountId);
+  return rows
+    .filter((u) => wanted.has(u.accountId))
+    .map(({ accountId, displayName, active, accountType, email }) => ({
+      accountId,
+      displayName,
+      active,
+      accountType: accountType as JiraAccountType,
+      emailAddress: email ?? undefined,
+    }));
+}
+
+export async function storedSprints(db: Database, boardIds?: number[]): Promise<JiraSprint[]> {
+  const iso = (value: string | null) => (value ? new Date(value).toISOString() : undefined);
+  const rows = await db.select().from(t.jiraSprint).orderBy(t.jiraSprint.sprintId);
+  return rows
+    .filter((s) => !boardIds || boardIds.includes(s.boardId))
+    .map((s) => ({
+      id: s.sprintId,
+      name: s.name,
+      state: s.state as JiraSprint['state'],
+      originBoardId: s.boardId,
+      startDate: iso(s.start),
+      endDate: iso(s.end),
+    }));
+}
+
 export async function writeLinks(db: Database, issues: JiraIssue[], projectKeys: string[]) {
   const scoped = db.select({ id: t.jiraIssue.jiraId }).from(t.jiraIssue).where(inArray(t.jiraIssue.projectKey, projectKeys));
   await db.execute(sql`delete from raw.jira_issue_link where inward_issue_id in (${scoped}) or outward_issue_id in (${scoped})`);
   const links = new Map<number, typeof t.jiraIssueLink.$inferInsert>();
   for (const issue of issues)
-    for (const link of issue.fields.issuelinks) {
+    for (const link of issue.fields.issuelinks ?? []) {
       const linkId = numericId(link.id);
       links.set(linkId, {
         linkId,
