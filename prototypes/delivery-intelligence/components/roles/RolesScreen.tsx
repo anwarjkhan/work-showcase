@@ -148,7 +148,7 @@ export function RolesScreen() {
         )}
       </Section>
 
-      <DemoNote as="p" className="text-xs text-fg-subtle">
+      <DemoNote as="p" className="text-xs text-fg-subtle" data-testid="roles-note">
         The Core Four, their seats and the reviews are sample data held in this prototype. The lists are computed from it on the demo clock and update as reviews are decided.
       </DemoNote>
     </div>

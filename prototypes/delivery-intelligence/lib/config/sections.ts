@@ -140,7 +140,7 @@ const part = (id: PartSectionId, label: string, parent: SectionId | null, needs:
 });
 
 const PARTS: SectionDefinition[] = [
-  part('portfolio.disagreements', 'Home: where reported status and evidence disagree', 'portfolio', [], { root: 'disagreements', ids: ['disagreement-row'] }),
+  part('portfolio.disagreements', 'Home: where reported status and evidence disagree', 'portfolio', [], { root: 'disagreements-block', ids: ['disagreements', 'disagreement-row'] }),
   part('portfolio.shape', 'Home: hierarchy counts', 'portfolio', [], { root: 'hierarchy-counts', ids: ['count-requests', 'count-nodes', 'count-deliverables', 'count-epics', 'count-outcomes'] }),
   part('portfolio.programmes', 'Home: health by programme', 'portfolio', [], { root: 'programme-health', ids: ['programme-row'] }),
   part('portfolio.stages', 'Home: work across the lifecycle', 'portfolio', ['lifecycle'], { root: 'stage-distribution' }),
@@ -160,7 +160,7 @@ const PARTS: SectionDefinition[] = [
     ids: ['core-four', 'pod-governance-mode', 'work-share', 'pod-core-team', 'pod-governance', 'pod-card', 'pod-people', 'pod-agents'],
     prefixes: ['core-seat-', 'core-seat-name-', 'core-seat-status-'],
   }),
-  part('deliverable.why', 'Deliverable: why the evidence says this', 'deliverable', [], { root: 'why-evidence', ids: ['findings-list'] }),
+  part('deliverable.why', 'Deliverable: why the evidence says this', 'deliverable', [], { root: 'why-evidence-block', ids: ['why-evidence', 'findings-list'] }),
   part('deliverable.status-report', 'Deliverable: status report', 'deliverable', ['agent.status-reporting'], { root: 'status-section', ids: ['status-draft', 'draft-status', 'copy-status', 'agent-steps'] }),
 
   part('plan.totals', 'Plan: totals', 'plan', [], { root: 'plan-summary' }),
@@ -179,8 +179,8 @@ const PARTS: SectionDefinition[] = [
 
   part('agents.catalogue', 'Agent centre: catalogue', 'agents', [], { root: 'agents-catalogue-section', ids: ['agent-catalogue', 'governance-summary'], prefixes: ['agent-card-'] }),
   part('agents.run', 'Agent centre: run console', 'agents', [], {
-    root: 'run-console',
-    ids: ['run-body', 'run-button', 'run-result', 'run-findings', 'run-summary', 'run-view', 'agent-select', 'skip-button', 'portfolio-findings-count'],
+    root: 'agents-run',
+    ids: ['run-console', 'run-body', 'run-button', 'run-result', 'run-findings', 'run-summary', 'run-view', 'agent-select', 'skip-button', 'portfolio-findings-count'],
     prefixes: ['preset-'],
   }),
 
@@ -305,13 +305,13 @@ export const NOT_SWITCHABLE: Readonly<Record<string, string>> = Object.fromEntri
   ...group(BODY, ['about-data-volumes', 'about-register', 'about-built', 'about-plugging-in', 'about-limits']),
   ...group(BODY, ['blueprint-templates', 'blueprint-hierarchy-section', 'blueprint-mapping-section', 'blueprint-fields-section', 'blueprint-governance-section', 'blueprint-autonomy-section', 'blueprint-rollout-section', 'blueprint-current-hierarchy', 'blueprint-target-additions', 'blueprint-rollout-today', 'blueprint-rollout-waves']),
   ...group(BODY, ['evidence-measures', 'evidence-baseline', 'evidence-gathering', 'evidence-pilot-shape', 'evidence-ask', 'evidence-criteria']),
-  ...group(BODY, ['global-headline', 'global-overview', 'hub-not-recorded', 'deliverable-detail-switcher', 'deliverable-records', 'roles-section-person', 'roles-section-waiting', 'roles-section-coming']),
+  ...group(BODY, ['about-intro', 'blueprint-intro', 'evidence-intro', 'global-controls', 'roles-note', 'workflow-stage-board', 'global-headline', 'global-overview', 'hub-not-recorded', 'deliverable-detail-switcher', 'deliverable-records', 'roles-section-person', 'roles-section-waiting', 'roles-section-coming']),
   ...group(GROUP, ['book-shape']),
   ...group(HEADLINE, ['home-headline', 'rag-distribution', 'headline-sentence', 'disagreement-count', 'accepted-count', 'measure-accepted', 'measure-readiness', 'measure-work', 'work-percent', 'rag-evidence', 'rag-reported', 'missing-reports', 'weighted-rag', 'verdict', 'verdict-sentence', 'rag-pair', 'readiness-reasons', 'route-marker', 'programme-path', 'workflow-measures']),
   ...group(FRESHNESS, ['data-freshness']),
   ...group('Summary strip of the Agent centre: it goes with the screen.', ['agents-headline', 'headline-decided', 'headline-findings', 'headline-pending', 'headline-refused']),
   ...group(DECISION, ['agents-workspace', 'approval-queue', 'queue-body', 'queue-group', 'proposal-card', 'approve-button', 'approve-blocked-reason', 'reject-button', 'bulk-approve', 'attempt-approve', 'before-value', 'after-value', 'auto-applied-note', 'advisory-note', 'pending-count', 'governance-refusal', 'persona-select', 'persona-switch']),
-  ...group(APPROVAL, ['effect-strip', 'effect-portfolio-findings']),
+  ...group(APPROVAL, ['agents-queue', 'effect-strip', 'effect-portfolio-findings']),
   ...group(DECISION, ['workflow-header', 'business-acceptance', 'review-panel', 'review-progress', 'acting-as', 'acting-as-note', 'evidence-panel', 'readiness-required', 'simulate-work', 'governance-mode', 'governance-mode-advice', 'governance-mode-advise', 'governance-mode-flag', 'governance-mode-select', 'governance-mode-set', 'governance-mode-set-by', 'governance-mode-value', 'workflow-governance-mode', 'workflow-notice', 'move-bar', 'move-back', 'move-back-offer', 'move-forward', 'forward-reason', 'deliverable-switcher']),
   ...group(BOARD, ['stage-rail', 'rail-move-back', 'stage-workspace', 'next-step', 'next-step-label', 'stage-drawer-work-products', 'stage-drawer-agent-assists', 'stage-drawer-core-four', 'stage-drawer-evidence', 'stage-drawer-moves']),
   ...group(AUDIT, ['agents-audit', 'audit-trail', 'audit-list', 'audit-event', 'run-history']),
@@ -319,7 +319,7 @@ export const NOT_SWITCHABLE: Readonly<Record<string, string>> = Object.fromEntri
   ...group('The role queues are the body of the By role screen; only the seat gaps are a part.', ['role-summary', 'role-counts', 'role-person', 'role-item', 'role-waiting', 'role-coming']),
   ...group(SHELL, ['labels-toggle', 'portfolio-menu', 'portfolio-preview', 'portfolio-preview-load', 'portfolio-preview-load-note', 'portfolio-preview-note', 'portfolio-preview-parent', 'portfolio-preview-return', 'portfolio-preview-status', 'portfolio-switcher', 'portfolio-switcher-name', 'portfolio-switcher-parent', 'scope-banner', 'scope-banner-count', 'scope-banner-name', 'scope-banner-partial', 'scope-banner-reset', 'page-title', 'prototype-marker', 'topbar-eyebrow', 'unloaded-deliverable', 'unloaded-deliverable-load']),
   ...group('Resets the local demo state: it must always be reachable.', ['reset-demo']),
-  ...group(SLIDE_TOOL, ['add-to-slides', 'slide-hover-preview', 'basket-button', 'basket-clear', 'basket-count', 'basket-down', 'basket-export', 'basket-footer-text', 'basket-item', 'basket-item-title', 'basket-list', 'basket-live', 'basket-name', 'basket-remove', 'basket-thumb', 'basket-toast', 'basket-up', 'entity-list', 'entity-option', 'entity-search', 'export-pack', 'export-pack-go', 'pack-preview', 'export-done', 'export-status', 'order-item', 'order-list', 'opt-narrative', 'opt-outcome-summaries', 'opt-role-queue', 'opt-topn', 'opt-verdicts', 'slide-viewer', 'viewer-next', 'viewer-prev', 'viewer-title', 'builder-error', 'builder-export', 'builder-footer-text', 'builder-problem', 'deck-name', 'deck-preview', 'kind-list', 'dialog-footer', 'slides-section-build', 'slides-basket-card', 'slides-section-preview']),
+  ...group(SLIDE_TOOL, ['add-to-slides', 'slide-hover-preview', 'basket-button', 'basket-clear', 'basket-count', 'basket-down', 'basket-export', 'basket-footer-text', 'basket-item', 'basket-item-title', 'basket-list', 'basket-live', 'basket-name', 'basket-remove', 'basket-thumb', 'basket-toast', 'basket-up', 'entity-list', 'entity-option', 'entity-search', 'export-pack', 'export-pack-go', 'pack-preview', 'export-done', 'export-status', 'order-item', 'order-list', 'opt-narrative', 'opt-outcome-summaries', 'opt-role-queue', 'opt-topn', 'opt-verdicts', 'slide-viewer', 'viewer-next', 'viewer-prev', 'viewer-title', 'builder-error', 'builder-export', 'builder-footer-text', 'builder-problem', 'deck-name', 'deck-preview', 'kind-list', 'dialog-footer', 'slides-builder', 'slides-section-build', 'slides-basket-card', 'slides-section-preview']),
 ]);
 
 /**

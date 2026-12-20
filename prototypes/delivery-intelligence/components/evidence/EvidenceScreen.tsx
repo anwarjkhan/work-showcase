@@ -121,7 +121,7 @@ export function EvidenceScreen() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="evidence-screen">
-      <div className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      <div data-testid="evidence-intro" className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           {anythingMeasured()
             ? 'This is what we measure, and this is the ask. Each chart says how far the pilot has measured it.'

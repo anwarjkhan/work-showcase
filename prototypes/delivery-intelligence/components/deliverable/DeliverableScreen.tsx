@@ -96,7 +96,7 @@ export function DeliverableScreen({ id }: { id: string }) {
         <h2 className="sr-only">Verdict for {d.ref}</h2>
         <DeliverableSwitcher model={model} />
         <VerdictHeader model={model} />
-        <div id="why-evidence-wrap" tabIndex={-1} className="scroll-mt-20 outline-none">
+        <div id="why-evidence-wrap" data-testid="why-evidence-block" tabIndex={-1} className="scroll-mt-20 outline-none">
           <WhyEvidence model={model} />
         </div>
 

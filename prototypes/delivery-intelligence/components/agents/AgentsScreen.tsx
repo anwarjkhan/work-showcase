@@ -328,7 +328,7 @@ export function AgentsScreen() {
             }
           />
           <div className="grid grid-cols-1 gap-4 2xl:h-[calc(100vh-var(--di-topbar-height)-40px)] 2xl:min-h-[720px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <div className="flex min-h-0 flex-col max-2xl:max-h-[880px]">
+            <div className="flex min-h-0 flex-col max-2xl:max-h-[880px]" data-testid="agents-run">
               <RunConsole
                 data={data}
                 agentId={ui.agentId}
@@ -350,7 +350,7 @@ export function AgentsScreen() {
                 portfolioFindings={results.findings.length}
               />
             </div>
-            <div className="flex min-h-0 flex-col max-2xl:max-h-[880px]">
+            <div className="flex min-h-0 flex-col max-2xl:max-h-[880px]" data-testid="agents-queue">
               <ApprovalQueue
                 data={data}
                 proposals={proposals}

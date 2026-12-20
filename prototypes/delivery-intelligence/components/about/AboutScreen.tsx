@@ -61,7 +61,7 @@ export function AboutScreen() {
   const epics = data.workItems.filter((w) => w.type === 'epic' || w.type === 'tech-deliverable').length;
   return (
     <div className="flex flex-col gap-8" data-testid="about-screen">
-      <div className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      <div data-testid="about-intro" className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           An honest account of this build: what is calculated, what is scripted, what is sample data, and what is still only a plan.
         </p>

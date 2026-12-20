@@ -12,9 +12,9 @@ import { Headline } from './Headline';
 import type { PortfolioView as View } from './model';
 import { RagDistribution } from './RagDistribution';
 
-function Reveal({ children, i }: { children: ReactNode; i: number }) {
+function Reveal({ children, i, testId }: { children: ReactNode; i: number; testId?: string }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: i * 0.06, ease: [0.16, 1, 0.3, 1] }}>
+    <motion.div data-testid={testId} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: i * 0.06, ease: [0.16, 1, 0.3, 1] }}>
       {children}
     </motion.div>
   );
@@ -36,7 +36,7 @@ export function PortfolioView({ view }: { view: View }) {
         </Reveal>
       </section>
 
-      <Reveal i={2}>
+      <Reveal i={2} testId="disagreements-block">
         <Disagreements view={view} />
       </Reveal>
 

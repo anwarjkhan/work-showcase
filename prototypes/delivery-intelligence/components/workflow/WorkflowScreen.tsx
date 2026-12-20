@@ -194,7 +194,7 @@ function WorkflowBody({ id }: { id: string }) {
   return (
     <WorkflowContext.Provider value={ctx}>
       <div className="flex flex-col gap-8" data-testid="workflow-screen" data-deliverable={id} data-stage={view?.run.currentStage}>
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3" data-testid="workflow-stage-board">
           <WorkflowHeader celebrate={celebrate} complete={complete} />
           <StageRail />
           {walkthrough || next ? <NextStepStrip celebrate={celebrate} /> : null}

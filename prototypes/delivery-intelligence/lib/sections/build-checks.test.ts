@@ -36,6 +36,42 @@ describe('the build and the slide command really make the section checks', () =>
     expect(text).toMatch(/await checkSectionSwitches\(profile\)/);
   });
 
+  it('the database browser run names the sample profile, and the docs and example name a profile for a db build', () => {
+    expect(read('scripts/e2e-db.mjs')).toMatch(/DATA_SOURCE: 'db'[^}]*NEXT_PUBLIC_SECTIONS_PROFILE: 'sample'/);
+    expect(read('README.md')).toMatch(/DATA_SOURCE=db NEXT_PUBLIC_SECTIONS_PROFILE=production npm run build/);
+    expect(read('.env.example')).toMatch(/^NEXT_PUBLIC_SECTIONS_PROFILE=/m);
+    expect(read('.env.example')).toMatch(/^NEXT_PUBLIC_SECTIONS_PREVIEW=/m);
+  });
+
+  it('unit tests pin both section settings to empty, so the shell cannot change them', () => {
+    expect(process.env.NEXT_PUBLIC_SECTIONS_PROFILE).toBe('');
+    expect(process.env.NEXT_PUBLIC_SECTIONS_PREVIEW).toBe('');
+    expect(read('vitest.config.ts')).toMatch(/NEXT_PUBLIC_SECTIONS_PROFILE: ''.*NEXT_PUBLIC_SECTIONS_PREVIEW: ''/);
+  });
+
+  it('the table check really rejects a bad table, for the build and for the slide command', () => {
+    const code = `
+      import path from 'node:path';
+      import { registerTsLoader } from './scripts/ts-loader.mjs';
+      import { checkSectionSwitches } from './scripts/sections-check.mjs';
+      registerTsLoader(process.cwd(), (m) => { throw new Error(m); });
+      const { SECTION_SWITCHES } = await import('@/lib/config/section-switches');
+      SECTION_SWITCHES.production.portfolio = { state: 'off' };
+      SECTION_SWITCHES.production['slide.cover'] = { state: 'off' };
+      SECTION_SWITCHES.production.plan = { state: 'chosen', portfolios: ['pf-misspelt'] };
+      try { await checkSectionSwitches('production'); console.log('NO ERROR'); } catch (e) { console.log(e.message); }
+    `;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: root, encoding: 'utf8' });
+    expect(r.stdout).toContain('"portfolio" is always on');
+    expect(r.stdout).toContain('"slide.cover" is fixed');
+    expect(r.stdout).toContain('"plan" names the unknown portfolio "pf-misspelt"');
+    expect(r.stdout).not.toContain('NO ERROR');
+  });
+
+  it('scripts/sections-check.mjs awaits the check when run by the build', () => {
+    expect(read('scripts/sections-check.mjs')).toMatch(/await checkSectionSwitches\(profile\)/);
+  });
+
   it('the table check passes for the default build and for each profile that may be used with sample data', () => {
     for (const profile of ['', 'sample', 'production', 'test']) {
       const r = run('scripts/sections-check.mjs', { NEXT_PUBLIC_SECTIONS_PROFILE: profile });

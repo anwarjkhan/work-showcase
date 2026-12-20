@@ -136,7 +136,7 @@ export function SlidesScreen() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="slides-screen">
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]" data-testid="slides-builder">
         <Section data-testid="slides-section-build" title="What to build" description="Slides are built from the same data and results the screens show, as editable PowerPoint.">
           <div className="flex min-w-0 flex-col gap-4">
             <div role="group" aria-label="Build from" className="flex flex-wrap items-center gap-1.5">
