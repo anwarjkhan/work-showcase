@@ -5,8 +5,9 @@
 | Tasks | 08.1 (this design), then 08.2 to 08.10 |
 | Designed by | Opus (orchestrator) |
 | Build model | Sonnet. 08.3 (sample estate) and 08.5/08.6 (the code it tests) go to different instances |
-| Review | A fresh Opus instance reviews this design before 08.2 starts, and each build after it |
+| Review | Design reviewed by a separate Opus instance on 20 December 2026 and corrected. Each build is reviewed after it |
 | App folder | `prototypes/delivery-intelligence`; code in `lib/estate` |
+| Leave alone | `lib/config/estate.ts` holds the blueprint's placeholder projects. `lib/estate` never imports it |
 | Order | 08.2 and 08.3 together; 08.4 and 08.5; 08.6; then 08.7 to 08.10 |
 
 ## 1. Goal
@@ -15,23 +16,27 @@ Read the configuration of every Jira project, group the projects that share one,
 
 ## 2. What is read
 
-The scanner has its own client with its own allow-list, separate from the sync client, so the sync never gains these endpoints. It reuses the sync client's queue, retries, limits and errors.
+The scanner has its own client with its own allow-list, separate from the sync client, so the sync never gains these endpoints. The queue, retries and limits are private to `createJiraClient` today: extract `createJiraTransport(options, allowList)` and build both clients on it. Add `status` to `JiraAuthError`, because 401 and 403 are handled differently here. The existing client tests stay unchanged.
 
-| Reads | Endpoints (all read-only) |
-|---|---|
-| Projects | `GET /rest/api/3/project/search`, with the insight expansion for issue count and last update; live and archived |
-| Issue types and their schemes | `GET /rest/api/3/issuetype`, `/issuetypescheme`, `/issuetypescheme/mapping`, `/issuetypescheme/project` |
-| Workflows | `GET /rest/api/3/workflowscheme/project`, `/workflowscheme/{id}`, `/workflows/search`, `/status` |
-| Fields | `GET /rest/api/3/field`, `/field/{id}/context` with its issue type and project mappings and its options |
-| Screens | `GET /rest/api/3/issuetypescreenscheme` with its mapping and project lists, `/screenscheme`, and each screen's tabs and fields |
-| Links, boards | `GET /rest/api/3/issueLinkType`, `GET /rest/agile/1.0/board` |
-| Usage | `POST /rest/api/3/search/approximate-count` |
+| Reads | Endpoints | Notes |
+|---|---|---|
+| Projects | `GET /rest/api/3/project/search` | Pages of 100, `status=live&status=archived` (live only by default), `expand=insight,lead`. `status` and `insight` are experimental: when absent, not read |
+| Issue types | `GET /issuetype`, `/issuetypescheme`, `/issuetypescheme/mapping`, `/issuetypescheme/project` | Every `/project` association read needs project ids: send 50 at a time |
+| Workflows | `GET /workflowscheme/project` (not paged), `/workflowscheme/{id}`, `/workflows/search` | The Default Workflow Scheme has no id: use the scheme given inline, under the key `default`. An issue type with no mapping uses the scheme's default workflow. Statuses come from here, not `/status`, which shows only what the account can browse |
+| Fields | `GET /field/search?type=custom`, `/field/{id}/context` with its issue type and project mappings and options | A field can have several contexts in one project: take them together |
+| Which fields a project has | `GET /config/fieldschemes/projects`, `/config/fieldschemes/{id}/fields` | Experimental. A field not associated with the project is missing, whatever its context. If unreadable, fields are not read. Do not use `/fieldconfiguration*`: it is deprecated |
+| Screens | `GET /issuetypescreenscheme` with its mapping and project lists, `/screenscheme`, each screen's tabs and fields | An issue type with no mapping uses the `default` entry. A missing create or edit screen uses the default screen |
+| Links | `GET /issueLinkType` | |
+| Boards | `GET /rest/agile/1.0/board` | Information only. Not in the fingerprint, scores or class |
+| Usage | `POST /search/approximate-count` | Only for projects that are not Incompatible, and only for Deliverable ID (Epics), Outcome ID, Pod, Risk Tier and the four Core Four seats. The screen says counts are approximate |
 
-The 08.4 builder checks each path, its paging and its scope against Atlassian's public documentation before coding it, and records the page and date. If a path has changed, it reports that rather than guessing. Only `search/approximate-count` is a POST; a test proves that no other method or path can pass.
+Paths are under `/rest/api/3` unless shown. They were checked against Atlassian's published API description on 20 December 2026. The 08.4 builder checks them again before coding, records the page and date, and reports a change rather than guessing. Only `search/approximate-count` is a POST; a test proves that no other method or path can pass.
+
+**Permissions.** These reads need a Jira administrator's view, and Browse Projects everywhere, or a hidden project looks empty. If a project's insight reports issues but its count is 0, usage is not read and the project is Not assessed. Use granular `read:` scopes only, listed for each endpoint. The classic scopes for schemes and screens (`manage:…`) also allow writing: the command refuses to run when `JIRA_DISCOVERY_SCOPES` is missing or names a `manage:` or `write:` scope. Say plainly in the README that this checks what the operator states, not what the token holds.
 
 Credentials come from their own variables, `JIRA_DISCOVERY_*`, read the same way as the sync's. They never fall back to the sync's.
 
-**Personal data.** Store no names or emails. Of a project's lead, keep only the account id.
+**Personal data.** Replies carry the lead, who archived a project, who last changed a workflow, and boards named after people. Reduce every user object to its account id **before** storing raw JSON, and never store the location of a board that belongs to a user.
 
 ## 3. From raw configuration to a comparable one
 
@@ -41,9 +46,11 @@ Credentials come from their own variables, `JIRA_DISCOVERY_*`, read the same way
 - `issueTypes`: name and level
 - `workflows`: for each issue type, its statuses (name and category) and transitions (from, to, global)
 - `fields`: for each field that could stand for a template field (section 5), its name, kind, options, the issue types in its context for this project, and the issue types whose create or edit screen shows it
-- `linkTypes`: name, inward, outward (the same for the whole site)
+- `linkTypes`: name, inward, outward, only for those that could stand for a template link type (section 5). Link types belong to the whole site, so any other one would change every fingerprint
 
-**Fingerprint.** SHA-256 of the canonical JSON of `ResolvedConfig`, with keys and lists sorted, plus a format version and the template version. Order, ids, descriptions and scheme names never change it. A status's category does. Names are compared exactly here: `Peer review` and `Peer Review` are two configurations, because each needs its own map.
+**Team-managed projects** get no configuration and no fingerprint. They are counted separately.
+
+**Fingerprint.** SHA-256 of the canonical JSON of `ResolvedConfig`, with keys and lists sorted, plus a format version and the template version. Raise the format version when the aliases or matching rules change. A field named in an approved map is always included. Order, ids, descriptions and scheme names never change it. A status's category does. Names are compared exactly here: `Peer review` and `Peer Review` are two configurations, because each needs its own map.
 
 Unrelated custom fields are left out, so they do not split groups. A group is shown as `cfg-` and the shortest prefix of at least 4 characters that is unique in the scan.
 
@@ -53,10 +60,20 @@ Unrelated custom fields are left out, so they do not split groups. A group is sh
 
 Seven dimensions: issue types, hierarchy, fields, workflows, links, screens, usage. The table on screen shows the five in the mockup; the detail panel shows all seven.
 
-- Each required item scores 1 when it matches, 0.75 when a map absorbs the difference, and 0 when it is missing or wrong.
+- Each item scores 1 when it matches, 0.75 when a map absorbs the difference, and 0 when it is missing or wrong. These are the items:
+
+| Dimension | Items |
+|---|---|
+| Issue types | One for each required type (18). Optional types are never scored. A required type that is absent is one item at 0 here and is skipped everywhere else |
+| Hierarchy | One for each required type present: 1 at the template's level, else 0 |
+| Fields | One for each template field with at least one required type present. Its score is the **lowest** of: name, kind, association with the project, a context for every such type, and options. Extra options are ignored, a missing option is 0, and an empty option list in the template accepts any |
+| Workflows | For each required type present: one for each template status, and one for each template transition whose two statuses were both found. Transitions that touch a missing status are skipped, and the initial transition is ignored. Where the template sets `noGlobalTransitions`, each extra transition adds an item at 0. Where it does not, a global transition to a status satisfies every required transition to it, and each extra status adds an item at 0.75 |
+| Links | One for each template link type (4): name, inward and outward together |
+| Screens | One for each present field that **people** write: 1 if it is on the create or edit screen of every required type present, else 0. Fields written by automation, integrations, the PTS feed or a transition belong on neither, so they are not counted |
+
 - Score = 100 × total ÷ number of items, **rounded down**, so 100 always means everything matches.
 - An item nobody could read makes its dimension "not read": no score and no guess.
-- Usage is per project: the share of required fields filled on at least half of the issues they apply to. It is reported as a gap and never changes the class. With no issues to measure it is "not measured", not 0.
+- Usage is per project, for the fields in section 2: the share filled on at least half of the issues they apply to. There is a gap when 2 × filled is less than the total. It is reported as a gap and never changes the class. With no issues to measure it is "not measured", not 0.
 - Automations, validators and conditions are listed as "check by hand". They are not scored, and the screen says so.
 
 ## 5. When a difference can be absorbed
@@ -67,10 +84,10 @@ Seven dimensions: issue types, hierarchy, fields, workflows, links, screens, usa
 | Same words | Equal once case, spaces and punctuation are ignored, and an accepted kind | Absorbed; a map is suggested |
 | Alias | Listed in `lib/estate/aliases.ts`, for example status `Peer Review` for `In review` | Absorbed; a map is suggested |
 | Approved | A map a person approved for this configuration | Absorbed |
-| Similar | One or two letters different, in names of at least 6 letters, same kind | **Not absorbed.** Shown as "may be the same"; counts only once approved |
+| Similar | Edit distance 1 or 2 once case, spaces and punctuation are ignored, both names at least 6 letters, same kind | **Not absorbed.** Shown as "may be the same"; counts only once approved |
 | Wrong kind or category | Right name, wrong field kind or status category | Wrong: needs a Jira change |
 
-If two fields or statuses could stand for one template item, nothing is absorbed and both are listed. An issue type outside the template is absorbed ("the sync leaves it out") when it has issues, and ignored when it has none. A suggestion never applies itself.
+An exact match beats the others. If several fields or statuses could then stand for one template item, nothing is absorbed and all are listed. Two fields with the same exact name are wrong, because the sync refuses them. One field can stand for only one template item. An issue type outside the template affects neither the score nor the class of a configuration; section 6 covers the project. A suggestion never applies itself.
 
 ## 6. Classes
 
@@ -78,13 +95,14 @@ The first rule that fits wins. Each class carries its reasons.
 
 | Order | Class | Rule |
 |---|---|---|
-| 1 | Incompatible | Team-managed; or archived; or no issues at all; or last updated more than 365 days before the scan; or it has issues but none at Epic level |
-| 2 | Not assessed | Any required dimension could not be read |
+| 1 | Incompatible | Judged only on facts that were read. Team-managed; or archived; or no issues at all; or last updated more than 365 days before the scan, counting UTC calendar dates; or it has issues but none of a type at hierarchy level 1 |
+| 2 | Not assessed | Any dimension except usage, the issue count or the Epic count could not be read |
 | 3 | Remediable | At least one required item is missing or wrong and no map absorbs it |
 | 4 | Mappable | Every difference is absorbed, and there is at least one |
 | 5 | Conformant | Every required item matches |
 
 - "Not assessed" is added to the plan's four classes. Without it, a permission error would look like a missing field, or worse, like a pass.
+- A project in a Conformant configuration that has issues of an extra type is Mappable: the sync leaves those issues out.
 - Rules about activity and Epics belong to the project; the rest belong to the configuration. So a configuration shows the class of its setup and, beside it, how many of its projects are set aside and why. Headline counts use the project's class and add up to the projects scanned.
 - For an issue type the project does not have, its workflow, fields and screens are not scored again. One missing type is one gap, not twenty.
 - A workflow is compared by shape, not by its name. Transitions are compared after absorbed status names are applied. An extra transition, or one from any status, is wrong where the template allows none, because it gets round a gate.
@@ -92,10 +110,13 @@ The first rule that fits wins. Each class carries its reasons.
 
 ## 7. Storage (08.2)
 
-Schema `estate`, in the next free migration: `scan_run`, `project`, `scheme` (raw JSON and content hash), `project_scheme`, `configuration`, `project_configuration`, `gap`, `usage_count`, `suggested_map` (with who approved it and when).
+Schema `estate`, in the next free migration: `scan_run` (with `kind`: full, delta or project), `scan_unit` (run, kind, external id, state), `project`, `scheme` (raw JSON and content hash), `project_scheme`, `configuration`, `project_configuration`, `dimension_score` (total, number of items, not read), `gap`, `usage_count`, `suggested_map` and, apart from it, `approved_map` (who and when).
 
 - A scan writes under its own run id. Readers use the newest **complete** scan, so a failed or partial one never replaces it.
-- Scan status: `running`, `complete`, `partial`, `failed`. Two scans never run together.
+- `scan_unit` is how a partial scan carries on, under the same run id, for up to 7 days. After that a new one starts.
+- A delta copies unchanged rows forward into its own run. A `--project` scan is never the current view.
+- Scan status: `running`, `complete`, `partial`, `failed`. Two scans never run together: use a Postgres advisory lock, so a crashed scan does not block the next.
+- Approving a map works out the class again from the stored configuration, without a new scan.
 - Only a complete full scan can mark a project as gone. A partial one never does.
 - Approved maps outlive scans. They are tied to the configuration and the item, and lapse when the fingerprint changes.
 
@@ -114,10 +135,11 @@ About 60 invented projects across 4 silos (project category), sharing about 15 c
 ## 10. Screen, exports and suggestions (08.7 to 08.9)
 
 - The screen follows `docs/designs/html/05-estate-discovery.html`, with the app's own components and theme, marked as sample data. It adds "Not assessed" as a class and a detail panel for a configuration.
-- It is for platform admins. Until sign-in exists it has a section entry (packet 32), `preview` in both profiles.
+- It is for platform admins. Until sign-in exists it has a section entry (packet 32): `preview` in `sample`, and no entry in `production`, which means off. Its tests build with `NEXT_PUBLIC_SECTIONS_PREVIEW=1`.
+- Where the mockup lists an Incompatible configuration, show projects only. The template is 0.3.0.
 - "Rescan now" and "Approve" appear disabled with the reason in the static app; they need the server. "Export gap report" works.
 - Percentages are shown rounded, and the counts beside them always add up.
-- Exports: `gaps.csv` (one row per configuration and gap) and `fix-backlog.csv` (one row per scheme and fix, with the projects it helps, most first). UTF-8, quoted, and any cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe, because project names come from outside and spreadsheets run formulas.
+- Exports: `gaps.csv` (one row per configuration and gap) and `fix-backlog.csv` (one row per fix and the thing to change, with the projects it helps, most first). The thing to change is a scheme, a screen, a field context or the site, because contexts and link types belong to no scheme. UTF-8, quoted, and any cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe, because project names come from outside and spreadsheets run formulas.
 
 ## 11. Cases
 
@@ -135,8 +157,8 @@ One test for each, named by its id.
 | E08 | E07 with that map approved | Mappable |
 | E09 | `deliverable-id` and `DELIVERABLE ID`, no exact one | Remediable, both listed |
 | E10 | The exact field, but no context for Epic in this project | Remediable |
-| E11 | The exact field, on no create or edit screen | Remediable, in the screens dimension |
-| E12 | An extra issue type with 5 issues, then with none | Mappable, then Conformant |
+| E11 | A field written by people, on no create or edit screen; then a field written by automation | Remediable, in the screens dimension; then no gap |
+| E12 | Two projects with one configuration and an extra issue type: one has 5 issues of it, the other none | Configuration Conformant; projects Mappable and Conformant |
 | E13 | Team-managed, otherwise perfect | Incompatible |
 | E14 | Archived, otherwise perfect | Incompatible |
 | E15 | Last updated 365 days before the scan, then 366 | Conformant, then Incompatible |
@@ -144,10 +166,10 @@ One test for each, named by its id.
 | E17 | 403 on the workflow scheme | Not assessed, never Remediable or Conformant |
 | E18 | E17, and archived | Incompatible |
 | E19 | The Evidence type is missing | Remediable with one gap, not one for each field |
-| E20 | The PDLC workflow with a transition from any status | Remediable |
+| E20 | The PDLC workflow with a transition from any status | Remediable, workflows below 100 |
 | E21 | The template's workflow under another name | Conformant |
 | E22 | No Theme or Initiative level | Conformant, with a note |
-| E23 | 199 of 200 items match | Score 99, not 100 |
+| E23 | The scoring function with 199 of 200 items matching | 99, not 100 |
 | E24 | Deliverable ID present but filled on 49%, then 50%, of Epics | A usage gap, then none; class unchanged |
 | E25 | E01 with every list in another order and other ids | Same fingerprint |
 | E26 | E01 with one status category changed; one transition removed; one context changed | Three different fingerprints |
@@ -161,6 +183,14 @@ One test for each, named by its id.
 | E34 | A project named `=HYPERLINK("x")` | The exported cell starts with an apostrophe |
 | E35 | Any request not in section 2 | Refused before it is sent |
 | E36 | An approved map, then the fingerprint changes | The map lapses and is suggested again |
+| E38 | A missing field and an unreadable workflow | Not assessed |
+| E39 | The issue count could not be read | Not assessed |
+| E40 | Insight reports 40 issues and the count says 0 | Not assessed |
+| E41 | A new link type unrelated to the template is added to the site | No fingerprint changes |
+| E42 | `JIRA_DISCOVERY_SCOPES` missing, or with `manage:jira-configuration` | Refuses to start |
+| E43 | Raw replies with names, emails and a user's board | None of them in any table |
+| E44 | A `--project` scan after a full one | The current view is still the full scan |
+| E45 | Two custom fields both named exactly `Deliverable ID` | Remediable, both listed |
 | E37 | The whole sample estate | Class counts equal the hand-worked file and add up to the projects scanned |
 
 ## 12. Done when
