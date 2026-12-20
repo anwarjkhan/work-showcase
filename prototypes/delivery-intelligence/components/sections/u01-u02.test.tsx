@@ -67,7 +67,11 @@ describe('U01 each switchable screen hidden in turn', () => {
       if (def.id === 'workflow') expect(hasId(own, 'not-available') || hasId(own, 'workflow-decision-view')).toBe(true);
       else expect(hasId(own, 'not-available'), `${def.id} own page`).toBe(true);
 
-      const docs = [renderPage(<SideNav />, m, switches), ...LINK_CARRIERS.filter((c) => c !== def.id).map((c) => renderPage(SCREEN_ELEMENT[c]!(), m, switches))];
+      const nav = renderPage(<SideNav />, m, switches);
+      expect(hasId(nav, `nav-${def.id}`), `nav entry for ${def.id}`).toBe(false);
+      // No empty row is left in the navigation where the entry was.
+      for (const li of nav.querySelectorAll('li')) expect((li.textContent ?? '').trim(), 'empty navigation row').not.toBe('');
+      const docs = [nav, ...LINK_CARRIERS.filter((c) => c !== def.id).map((c) => renderPage(SCREEN_ELEMENT[c]!(), m, switches))];
       for (const doc of docs) {
         for (const href of hrefsOf(doc)) {
           const t = targetOfHref(href);

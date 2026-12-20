@@ -398,6 +398,16 @@ describe('U12 a hidden tab in the address', () => {
 });
 
 describe('no count includes left-out portfolios', () => {
+  it('the portfolio comparison lists only the portfolios it includes', () => {
+    const switches = exceptPortfolios('portfolio.comparison', ['pf-ccr']);
+    const m = mountStore(switches, undefined, 'all');
+    const doc = renderPage(<PortfolioScreen />, m, switches);
+    const rows = [...doc.querySelectorAll('[data-testid="portfolio-comparison-row"]')].map((r) => r.getAttribute('data-portfolio-id'));
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows).not.toContain('pf-ccr');
+    const full = renderPage(<PortfolioScreen />, mountStore(ALL_ON, undefined, 'all'), ALL_ON);
+    expect([...full.querySelectorAll('[data-testid="portfolio-comparison-row"]')].map((r) => r.getAttribute('data-portfolio-id'))).toContain('pf-ccr');
+  });
   it('Home headline counts only the portfolios included, for one, several and all', () => {
     for (const left of [['pf-ccr'], ['pf-ccr', 'pf-mrc'], ['pf-ccr', 'pf-mrc', 'pf-rdp', 'pf-ledger']]) {
       const switches = exceptPortfolios('portfolio.shape', left);
