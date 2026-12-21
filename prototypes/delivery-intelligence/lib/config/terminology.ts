@@ -219,6 +219,8 @@ export const baseTerminology = {
     approved: 'Approved',
     returned: 'Returned',
   } satisfies Record<PdlcStageStatus, string>,
+  /** A past stage whose reviews are not all approved now. */
+  pdlcStagePassed: { refused: 'Moved on although returned', unapproved: 'Moved on without approval' },
   reviewStates: {
     'not-requested': 'Not requested',
     pending: 'Pending',

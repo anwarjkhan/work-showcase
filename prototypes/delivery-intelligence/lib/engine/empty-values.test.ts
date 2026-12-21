@@ -63,6 +63,18 @@ describe('evidence with no date', () => {
     expect(acceptance.reasons[0]!.message).toContain('has no date, so it does not count as passing');
   });
 
+  it.each<[string, string | null, boolean]>([
+    ['later than the pass', '2027-03-06T10:00:00.000Z', false],
+    ['with no date', null, false],
+    ['earlier than the pass', '2027-03-01T10:00:00.000Z', true],
+  ])('a failing business acceptance %s decides whether the outcome is accepted', (_name, observedAt, accepted) => {
+    const { result } = run((d) => void d.evidence.push(evidence('ev-ba-fail', 'td-1', 'business-acceptance', { outcomeId: 'oc-1', result: 'fail', observedAt })));
+    const acceptance = result.outcomes['oc-1']!.acceptance;
+    expect(acceptance.accepted).toBe(accepted);
+    expect(codes(acceptance)).toEqual(accepted ? [] : ['business-acceptance-failed']);
+    expect(result.outcomes['oc-2']!.acceptance.accepted).toBe(true);
+  });
+
   it('is held but neither passing nor stale, so readiness is unknown', () => {
     const { result } = run((d) => void (d.evidence.find((e) => e.id === 'ev-test')!.observedAt = null));
     const readiness = result.deliverables['td-1']!.readiness;

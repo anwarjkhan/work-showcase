@@ -107,3 +107,18 @@ it('shows an outcome with no weight in words in the hierarchy', () => {
   expect(document.body.textContent).toContain('weight not recorded');
   checkText();
 });
+
+it.each<[string | null, boolean]>([
+  [null, false],
+  ['2027-03-05T10:00:00.000Z', true],
+])('the evidence tab shows a pass observed at %s as green: %s', (observedAt, green) => {
+  show(<DeliverableScreen id="td-1" />, () => {
+    const data = sparseBook();
+    for (const e of data.evidence) Object.assign(e, { result: 'pass', observedAt });
+    return data;
+  });
+  fireEvent.click(screen.getByRole('tab', { name: /evidence/i }));
+  const passes = screen.getAllByText('Pass');
+  expect(passes.length).toBeGreaterThan(0);
+  expect(passes.some((p) => p.closest('[class*="status-green"]'))).toBe(green);
+});

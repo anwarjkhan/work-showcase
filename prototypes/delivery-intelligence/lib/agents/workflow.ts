@@ -130,6 +130,11 @@ export interface StageView {
   definition: PdlcStageDefinition;
   state: PdlcStageState;
   current: boolean;
+  /**
+   * For a stage the work has moved on from: `approved` only when every review is approved now. Jira lets a stage move
+   * on without that, and a past decision can be withdrawn. Null for the current stage and for one not passed.
+   */
+  passed: 'approved' | 'refused' | 'unapproved' | null;
   /** Agent that assists the stage (run it with `runStageAgent`). */
   agentId: AgentId | null;
   reviews: ReviewView[];
@@ -228,7 +233,7 @@ export function describeWorkflow(data: PortfolioData, results: EngineResult, del
   const people = new Map(data.people.map((p) => [p.id, p.name]));
   const nameOf = (id: string | null) => (id ? (people.get(id) ?? id) : null);
   const simulate = checkSimulateWorkClosed(data, deliverableId);
-  const stages = PDLC_STAGES.map((def) => {
+  const stages = PDLC_STAGES.map((def): StageView => {
     const state = run.stages[def.id];
     const firstOpen = state.reviews.findIndex((r) => r.state !== 'approved');
     const current = run.currentStage === def.id;
@@ -270,6 +275,14 @@ export function describeWorkflow(data: PortfolioData, results: EngineResult, del
       definition: def,
       state,
       current,
+      passed:
+        current || state.status !== 'approved'
+          ? null
+          : reviews.some((r) => r.state === 'returned')
+            ? 'refused'
+            : reviews.every((r) => r.state === 'approved')
+              ? 'approved'
+              : 'unapproved',
       agentId: stageAgentId(def.id),
       reviews,
       evidence: stageEvidenceKinds(def).map((kind) => {

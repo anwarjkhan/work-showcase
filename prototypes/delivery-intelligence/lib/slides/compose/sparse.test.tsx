@@ -86,5 +86,20 @@ it('shows the values the Jira sync left empty in words on every slide and in the
   expect(of('outcome-summary')).toContain('Total not computable: an outcome has no weight');
   expect(of('outcome-criteria')).toContain('Date not recorded, so it does not count');
   expect(of('outcome-evidence')).toContain('with no date');
+  // Every passing record in this book has no date, and no milestone at risk can be told from one with no date.
+  expect(of('outcome-evidence')).toContain('"Pass"');
+  expect(of('outcome-evidence')).not.toContain('"green"');
   expect(renderToStaticMarkup(<DeckPreviewGrid deck={buildDeck(specs, ctx)} />).match(invalid)).toBeNull();
 }, 30000);
+
+it.each([
+  ['planned', 'unknown'],
+  ['met', 'green'],
+] as const)('a %s regulatory milestone with no date makes "Regulatory at risk" %s', (status, tone) => {
+  const data = emptyValuesBook();
+  data.milestones = data.milestones.filter((m) => m.id === 'ms-plan');
+  data.milestones[0]!.status = status;
+  const ctx = { data, result: computeAll(data, CLOCK), clock: CLOCK };
+  const text = JSON.stringify(buildSlides({ kind: 'pm-node', pmNodeId: 'pm-1' }, ['node-plan'], ctx));
+  expect(text).toContain(`"label":"Regulatory at risk","value":"0","tone":"${tone}"`);
+});

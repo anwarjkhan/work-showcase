@@ -74,7 +74,8 @@ export function StageRail() {
 function RailStage({ stage, onOpen, personName }: { stage: StageView; onOpen: () => void; personName: (id: string | null | undefined) => string }) {
   const { person } = useWorkflow();
   const { definition: def, state, current } = stage;
-  const approved = state.status === 'approved';
+  const approved = stage.passed === 'approved';
+  const unapproved = stage.passed === 'unapproved' || stage.passed === 'refused' ? stage.passed : null;
   const returned = state.status === 'returned';
   const approvedReviews = stage.reviews.filter((r) => r.state === 'approved');
   const gateDecision = stage.reviews.find((r) => r.gate)?.decisions.filter((d) => d.decision === 'approved').at(-1);
@@ -88,6 +89,8 @@ function RailStage({ stage, onOpen, personName }: { stage: StageView; onOpen: ()
     line = nextOpen ? `Current · ${approvedReviews.length} of ${total} done · ${nextOpen.gate ? 'gate' : nextOpen.roleShort} next` : `Current · all ${total} done`;
   } else if (approved) {
     line = `${lastApproval ? `Gate: ${personName(lastApproval.reviewerId).split(' ')[0]}` : 'Approved'} · ${total} of ${total} · ${held.length} record${held.length === 1 ? '' : 's'}`;
+  } else if (unapproved) {
+    line = `${terms.pdlcStagePassed[unapproved]} · ${approvedReviews.length} of ${total}`;
   } else if (returned) {
     line = 'Returned for rework';
   } else {
@@ -112,7 +115,7 @@ function RailStage({ stage, onOpen, personName }: { stage: StageView; onOpen: ()
       <span
         className={cx(
           'inline-flex size-7 shrink-0 items-center justify-center rounded-full border text-[12px] font-semibold',
-          current ? 'border-accent bg-accent text-on-accent' : approved ? 'border-status-green-line bg-status-green-soft text-status-green' : returned ? 'border-status-amber-line bg-status-amber-soft text-status-amber-fg' : 'border-line-strong bg-surface text-fg-subtle',
+          current ? 'border-accent bg-accent text-on-accent' : approved ? 'border-status-green-line bg-status-green-soft text-status-green' : returned || unapproved ? 'border-status-amber-line bg-status-amber-soft text-status-amber-fg' : 'border-line-strong bg-surface text-fg-subtle',
         )}
       >
         {approved && !current ? <Check aria-hidden className="size-3.5" strokeWidth={3} /> : returned && !current ? <Undo2 aria-hidden className="size-3.5" /> : def.order}
@@ -121,9 +124,9 @@ function RailStage({ stage, onOpen, personName }: { stage: StageView; onOpen: ()
         <span className={cx('truncate text-[12.5px] font-semibold', current ? 'text-title' : 'text-fg')}>{def.shortName}</span>
         <span className="flex min-w-0 items-center gap-1 truncate text-[11px] text-fg-muted">
           {approved && !current && lastApproval ? <Avatar size="xs" initials={person(lastApproval.reviewerId)?.initials ?? '?'} name={personName(lastApproval.reviewerId)} className="!size-4 !text-[8px]" /> : null}
-          <span className="truncate" title={stage.reviews.map((r) => `${r.roleShort}: ${r.state === 'approved' ? 'done' : 'open'}`).join(' · ')}>{line}</span>
+          <span className="truncate" title={stage.reviews.map((r) => `${r.roleShort}: ${r.state === 'approved' ? 'done' : r.state === 'returned' ? 'returned' : 'open'}`).join(' · ')}>{line}</span>
         </span>
-        {(current || approved) && total > 1 ? (
+        {(current || approved || unapproved) && total > 1 ? (
           <span aria-hidden className="mt-0.5 flex gap-0.5" data-testid={`rail-dots-${def.id}`}>
             {stage.reviews.map((r) => (
               <span key={r.roleId} className={cx('h-1 min-w-0 flex-1 rounded-pill', r.state === 'approved' ? 'bg-status-green' : r.next && current ? 'bg-accent' : 'bg-line-strong')} />

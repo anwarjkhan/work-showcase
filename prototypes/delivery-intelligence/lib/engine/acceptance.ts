@@ -1,7 +1,8 @@
 /**
  * Measure 2, accepted outcomes. An outcome is accepted only when every
  * mandatory acceptance is accepted by a named human AND a passing
- * business-acceptance evidence record with a date exists for it. An outcome with
+ * business-acceptance evidence record with a date exists for it, with no failing
+ * record after it or with no date. An outcome with
  * no reported status is never accepted. Work completion and readiness play no
  * part. The deliverable figure is accepted weight / total weight, and it is not
  * computable when any outcome has no weight.
@@ -9,6 +10,7 @@
 import { terms } from '@/lib/config/terminology';
 import type { AcceptedOutcomes, Computable, Outcome, OutcomeAcceptance, Reason } from '@/lib/types';
 import type { EngineContext } from './context';
+import { latestRecord } from './evidence';
 import { evidenceKindLabel, lowerFirst, plural, quote } from './messages';
 import { computable, notComputable, toPercent } from './util';
 
@@ -21,9 +23,10 @@ export function outcomeAcceptance(ctx: EngineContext, outcome: Outcome): Outcome
   const criteria = ctx.idx.criteriaByOutcome.get(outcome.id) ?? [];
   const mandatory = criteria.filter((c) => c.mandatory);
   const acceptedByHuman = mandatory.filter((c) => c.state === 'accepted' && isNamedHuman(ctx, c.acceptedById));
-  const passes = (ctx.evidenceByDeliverable.get(outcome.deliverableId) ?? []).filter(
-    (e) => e.kind === 'business-acceptance' && e.result === 'pass' && ctx.resolveOutcome(e.outcomeId)?.id === outcome.id,
+  const records = (ctx.evidenceByDeliverable.get(outcome.deliverableId) ?? []).filter(
+    (e) => e.kind === 'business-acceptance' && ctx.resolveOutcome(e.outcomeId)?.id === outcome.id,
   );
+  const passes = records.filter((e) => e.result === 'pass');
   // A pass with no date cannot be called current, so it proves nothing yet.
   const businessEvidence = passes.filter((e) => e.observedAt !== null);
 
@@ -56,6 +59,14 @@ export function outcomeAcceptance(ctx: EngineContext, outcome: Outcome): Outcome
         ? `The ${evidenceKindLabel('business-acceptance')} record for ${quote(outcome.title)} has no date, so it does not count as passing.`
         : `No passing ${evidenceKindLabel('business-acceptance')} record is held for ${quote(outcome.title)}.`,
       refs: [outcomeRef, ...passes.map((e) => ({ kind: 'evidence' as const, id: e.id }))],
+    });
+  }
+  const latest = latestRecord(records);
+  if (businessEvidence.length > 0 && latest?.result === 'fail') {
+    reasons.push({
+      code: 'business-acceptance-failed',
+      message: `A failing ${evidenceKindLabel('business-acceptance')} record for ${quote(outcome.title)} ${latest.observedAt ? 'is later than the passing one' : 'has no date, so nothing shows it was cleared'}.`,
+      refs: [outcomeRef, { kind: 'evidence', id: latest.id }],
     });
   }
   if (outcome.reportedStatus === null) {

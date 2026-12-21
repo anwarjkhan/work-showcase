@@ -69,3 +69,20 @@ Findings 19 and 21 are left as they are, as the review decided.
 - Evidence whose kind, result, source or reference is missing or unknown is still left out and reported (C6). So evidence with a renamed "Fail" option is an error, not a failing record. The review did not ask for a change. It deserves a decision before real data is read.
 - A run still stops when Jira sends an issue with no project, updated time or type (`newest` in `raw.ts`). That is the earlier safety choice, before the normaliser.
 - The migration number 0003 is also used on another branch. The orchestrator renumbers it at the merge.
+
+## Second round: the findings of the second review
+
+Built on the branch after it was merged with `fix/sync-2`. The rule throughout: where automation and a person disagree, a person's refusal stands until a person changes it.
+
+| Finding | What changed |
+|---|---|
+| A past stage looked approved although a review was open or returned | `StageView.passed` in `lib/agents/workflow.ts`. The stage rail and the lifecycle slide show the tick, the count and the approver only when every review is approved now. Otherwise they say "Moved on without approval" or "Moved on although returned" |
+| A bot could clear a refusal | `reviewHistory` keeps the review `returned` and reports it (C27) |
+| Two Review issues for one stage and role | A later return by a person on the older issue wins, with `DQ11` (C20) |
+| A new round with no role or stage left the old approvals standing | The approvals it may replace are `pending`, with `DQ11` (C20). With no stage, the deliverable's present stage is used |
+| One odd record stopped the run | Odd history entries are left out and reported. Odd accounts, sprints and links are stored with what is usable |
+| An outcome stayed accepted after a later failing business acceptance | `acceptance.ts` adds the reason `business-acceptance-failed`. A failure with no date also counts |
+| An undated pass was green in the reference panel and on the evidence slide | Both show it as unknown |
+| Four breaks no test noticed | Tests added |
+
+**Known limits.** An odd history entry cannot be stored, so only a run that reads the issue again reports it. An account with no id still stops the run: the client refuses that answer on purpose. An account with no type counts as an app until Jira says otherwise, so its decisions do not count and are reported.

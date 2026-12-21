@@ -142,6 +142,18 @@ export function reviewHistory(c: Context) {
   const issues = c.issues
     .filter((i) => c.type(i) === 'pdlc-review')
     .sort((a, b) => Date.parse(a.fields.created) - Date.parse(b.fields.created));
+  const currentStage = new Map(c.rows.pdlcRun.map((r) => [r.id, r.currentStage]));
+  /** When a person last changed each issue behind a slot (or when it was created), and whether that return stands. */
+  const settled = new Map<Event['review'], { issue: JiraIssue; at: number; returned: boolean }[]>();
+  /** An unreadable review may be a new round. An approval it may replace no longer counts, and the app shows it as pending. */
+  function doubt(i: JiraIssue, runId: string, stageId: string | undefined, roleId: string | undefined) {
+    const open = c.rows.pdlcReview.filter(
+      (r) => r.runId === runId && r.state === 'approved' && r.stageId === (stageId ?? currentStage.get(runId)) && (!roleId || r.roleId === roleId),
+    );
+    if (!open.length || c.status(i, 'review') === 'approved') return;
+    for (const r of open) r.state = 'pending';
+    c.finding('DQ11', [i.key], 'is a review whose stage and role cannot both be read, so the approvals it may replace are shown as pending');
+  }
   function read(i: JiraIssue) {
     const parent = c.parent(i);
     if (!parent || !runs.has(idOf(parent))) {
@@ -156,20 +168,38 @@ export function reviewHistory(c: Context) {
       for (const k of empty) c.error(i, 'missing-required', k);
       if (!empty.length) c.error(i, 'unknown-option', stage ? 'reviewRole' : 'pdlcStage');
       c.skip('pdlcReview');
+      doubt(i, idOf(parent), stage?.id, role);
       return;
     }
     const state = c.status(i, 'review');
     const decision = state === 'approved' || state === 'returned' ? state : 'pending';
     // A decision is a person's. Automation, an agent or a gap in the history does not decide a gate.
     const decider = decision !== 'pending' && c.person(c.decision(i)?.author);
-    if (decision !== 'pending' && !decider)
-      c.error(i, 'missing-required', 'reviewer', null, 'is ' + i.fields.status.name + ' but its history names no person who decided it, so the review stays pending');
     const changes = c.history(i).filter((h) => c.change(h, 'status'));
-    review.state = decider ? decision : 'pending';
+    const byPerson = changes.findLast((h) => c.person(h.author));
+    const last = byPerson && c.change(byPerson, 'status')!;
+    const refused = !!last && c.status(i, 'review', last.to ?? null, words(last)) === 'returned';
+    if (refused && !decider)
+      c.error(i, 'missing-required', 'reviewer', null, 'was returned by a person and then changed by an account that is not one, so the return stands');
+    else if (decision !== 'pending' && !decider)
+      c.error(i, 'missing-required', 'reviewer', null, 'is ' + i.fields.status.name + ' but its history names no person who decided it, so the review stays pending');
+    review.state = decider ? decision : refused ? 'returned' : 'pending';
+    settled.set(review, [
+      ...(settled.get(review) ?? []),
+      { issue: i, at: Date.parse(byPerson?.created ?? i.fields.created), returned: review.state === 'returned' },
+    ]);
     c.used.add(i.id);
     events.push({ issue: i, review }, ...changes.map((h) => ({ h, issue: i, review })));
   }
   for (const i of issues) c.attempt(i, () => read(i));
+  // The issue created last decides the state, unless a person returned an older one after that.
+  for (const [review, list] of settled) {
+    const newest = list.at(-1)!;
+    const refusal = list.find((e) => e.returned && e.at > newest.at);
+    if (!refusal || review.state === 'returned') continue;
+    review.state = 'returned';
+    c.finding('DQ11', [refusal.issue.key, newest.issue.key], 'are reviews of one stage and role, and a person returned the older one last, so the review is returned');
+  }
   const decided = new Set<string>();
   const positions = new Map<string, number>();
   const timeOf = (e: Event) => Date.parse(e.h?.created ?? e.issue.fields.created);

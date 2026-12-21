@@ -143,7 +143,7 @@ export const outcomeEvidence: SlideBuilder = (input) => {
     l.evidence.sourceRef || '—',
     terms.evidenceKinds[l.evidence.kind],
     l.evidence.title,
-    toned(terms.evidenceResults[l.evidence.result], l.evidence.result === 'pass' ? 'green' : l.evidence.result === 'fail' ? 'red' : 'unknown'),
+    toned(terms.evidenceResults[l.evidence.result], l.evidence.result === 'pass' && l.evidence.observedAt ? 'green' : l.evidence.result === 'fail' ? 'red' : 'unknown'),
     date(l.evidence.observedAt),
     !l.evidence.observedAt ? toned(terms.evidenceHeld.undated, 'unknown') : l.stale ? toned(`Stale: ${l.changedItemKey ?? 'work'} changed ${l.workChangedAt ? date(l.workChangedAt) : ''}`.trim(), 'amber') : 'Current',
     terms.systems[l.evidence.source],

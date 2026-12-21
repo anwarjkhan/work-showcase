@@ -16,7 +16,7 @@ import { importExtract } from '../portfolio/import';
 import { createJiraClient } from './client';
 import * as fx from './fixtures';
 import { JiraError } from './errors';
-import { ACCT, edit, fixtureIssue, option, productIssue, RUN_AT } from './normalise/test-input';
+import { ACCT, allFixtureIssues, edit, fixtureIssue, option, productIssue, RUN_AT } from './normalise/test-input';
 import { sandboxDirectory, sandboxIssues, expectedBook, byCode } from './sandbox-book';
 import type { JiraChangelogHistory, JiraIssue, JiraSprint } from './types';
 import { dryRunJira, runJiraSync } from './run';
@@ -304,6 +304,31 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       expect((await live()).filter((v) => v.outcomeId).map((v) => v.outcomeId)).toEqual(['XYZ-5', 'XYZ-5']);
       state.issues = [];
     }
+  });
+  it('finishes when Jira returns odd history entries, accounts, sprints and links, and reports the history', async () => {
+    const { client, state } = fake();
+    const entry = fx.changelogs.pages[0]!.issueChangeLogs[0]!.changeHistories[0]!;
+    const odd = [null, { ...entry, id: 'x' }, { ...entry, id: '98002', created: 'soon' }] as unknown as JiraChangelogHistory[];
+    state.histories = [{ issueId: '20040', changeHistories: odd }];
+    const [first, second] = state.users.values;
+    state.users.values = [{ accountId: first!.accountId }, second] as unknown as typeof state.users.values;
+    state.sprints.values[0] = { ...state.sprints.values[0]!, name: null, startDate: 'soon', endDate: 'later' } as unknown as JiraSprint;
+    const badLinks = fixtureIssue('DEMO-20');
+    badLinks.fields.issuelinks = [null, { id: 'x', type: { name: 'Evidences' }, outwardIssue: { id: 'y', key: 'DEMO-9' } }] as unknown as typeof badLinks.fields.issuelinks;
+    const notAList = fixtureIssue('DEMO-21');
+    notAList.fields.issuelinks = {} as unknown as typeof notAList.fields.issuelinks;
+    state.issues = [...allFixtureIssues().filter((i) => !['DEMO-20', 'DEMO-21'].includes(i.key)), badLinks, notAList];
+
+    const result = await run(client);
+    expect(result.status, JSON.stringify(result.errors.slice(0, 3))).toBe('succeeded');
+    // Two unreadable entries on one issue are one line.
+    const about = (result.errors as { code: string; issueKey?: string; field?: string }[]).filter((e) => e.issueKey === 'DEMO-40' && e.field?.startsWith('changelog')).map((e) => e.code + '|' + e.field);
+    expect(about.sort()).toEqual(['invalid-date|changelog.created', 'unreadable|changelog']);
+    expect(await db.select().from(t.jiraUser).where(eq(t.jiraUser.accountId, first!.accountId))).toMatchObject([{ displayName: '', accountType: 'app', active: false }]);
+    expect((await db.select().from(t.jiraSprint)).find((s) => s.sprintId === state.sprints.values[0]!.id)).toMatchObject({ name: `Sprint ${state.sprints.values[0]!.id}`, start: null, end: null });
+    expect((await db.select().from(t.jiraChangelog)).some((h) => h.historyId === 98002)).toBe(false);
+    // The next run has nothing new to read and must not trip over anything that was kept.
+    expect((await run(client, 'incremental')).status).toBe('succeeded');
   });
   it('stores the values Jira leaves empty as empty, and counts Jira issues, not rows', async () => {
     const { client, state } = fake();

@@ -136,7 +136,7 @@ export interface SyncError {
   message: string;
 }
 
-export type DataQualityCode = 'DQ1' | 'DQ2' | 'DQ3' | 'DQ4' | 'DQ5' | 'DQ6' | 'DQ7' | 'DQ8' | 'DQ9' | 'DQ10';
+export type DataQualityCode = 'DQ1' | 'DQ2' | 'DQ3' | 'DQ4' | 'DQ5' | 'DQ6' | 'DQ7' | 'DQ8' | 'DQ9' | 'DQ10' | 'DQ11';
 
 /** One data-quality finding. Goes to `sync_run.findings`. */
 export interface DataQualityFinding {

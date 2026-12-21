@@ -21,6 +21,7 @@ import {
   numericId,
   saveAccounts,
   saveHistories,
+  usableUsers,
   storedSprints,
   storedUsers,
   writeLinks,
@@ -421,7 +422,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   const changelogs = db ? await saveHistories(db, histories, projectKeys) : histories;
   const sprints = clean(await readSprints(db, options, result.findings));
   const accounts = accountIds([issues, ...changelogs.values()]);
-  const users = clean(await readUsers(db, client, accounts, result.findings));
+  const users = usableUsers(clean(await readUsers(db, client, accounts, result.findings)));
   const reference = options.directory ?? defaultDirectory(config.defaultHubId);
   if (db) {
     await writeLinks(db, issues, projectKeys);

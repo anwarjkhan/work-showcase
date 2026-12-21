@@ -161,8 +161,9 @@ export function createContext(input: NormaliserInput) {
     if (known) return known;
     const entries = new Map<string, JiraChangelogHistory>();
     for (const given of input.changelogs.get(i.id) ?? []) {
-      const h = clean(given);
-      if (!validInstant(h.created)) error(i, 'invalid-date', 'changelog.created', h.created);
+      const h = clean(given) as JiraChangelogHistory | null | undefined;
+      if (!h || !/^\d+$/.test(String(h.id))) error(i, 'unreadable', 'changelog', null, 'has a history entry that cannot be read, so it was left out');
+      else if (!validInstant(h.created)) error(i, 'invalid-date', 'changelog.created', h.created);
       else entries.set(h.id, Array.isArray(h.items) ? h : { ...h, items: [] });
     }
     const list = [...entries.values()].sort(byTime);

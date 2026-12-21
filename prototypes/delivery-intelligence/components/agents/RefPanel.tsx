@@ -203,7 +203,7 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
     }
     case 'evidence': {
       const e = record as Evidence;
-      const tone = e.result === 'pass' ? 'green' : e.result === 'fail' ? 'red' : e.result === 'conditional' ? 'amber' : 'unknown';
+      const tone = e.result === 'pass' && e.observedAt ? 'green' : e.result === 'fail' ? 'red' : e.result === 'conditional' ? 'amber' : 'unknown';
       return {
         title: e.title,
         status: <Badge size="sm" tone={tone}>{terms.evidenceResults[e.result]}</Badge>,

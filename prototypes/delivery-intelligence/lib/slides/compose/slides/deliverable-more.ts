@@ -106,11 +106,12 @@ export const tdPdlc: SlideBuilder = (input) => {
   };
   const stages: StageView[] = wf.stages.map((s, i) => {
     const state = s.current ? 'current' : i < currentIndex ? 'done' : 'not-started';
-    const approvedBy = s.reviews.flatMap((r) => r.decisions.filter((d) => d.decision === 'approved').map((d) => personName(env, d.reviewerId)));
+    // Only a review that is approved now names an approver, and only the last one: earlier decisions were replaced.
+    const approvedBy = s.reviews.flatMap((r) => r.decisions.filter((d) => r.state === 'approved' && d.decision === 'approved').slice(-1).map((d) => personName(env, d.reviewerId)));
     const held = s.evidence.filter((e) => e.latest).length;
     const detail =
       state === 'done'
-        ? `${approvedBy.length > 0 ? `Approved by ${[...new Set(approvedBy)].join(', ')}` : STAGE_STATUS[s.state.status]} · ${plural(held, 'record')}`
+        ? `${s.passed === 'unapproved' || s.passed === 'refused' ? terms.pdlcStagePassed[s.passed] : approvedBy.length > 0 ? `Approved by ${[...new Set(approvedBy)].join(', ')}` : STAGE_STATUS[s.state.status]} · ${plural(held, 'record')}`
         : state === 'current'
           ? s.reviews.filter((r) => r.state !== 'approved').map(reviewText).join('; ') || 'Reviews approved'
           : // The card already says "Not started"; repeating it read twice in PowerPoint (B11).
@@ -130,7 +131,7 @@ export const tdPdlc: SlideBuilder = (input) => {
   const title = candidates.find((t) => t.length <= TITLE_TARGET) ?? (candidates.at(-1) as string);
   const rows: Cell[][] = wf.stages.map((s) => [
     s.definition.name,
-    STAGE_STATUS[s.state.status],
+    s.passed === 'unapproved' || s.passed === 'refused' ? terms.pdlcStagePassed[s.passed] : STAGE_STATUS[s.state.status],
     reviewsText(s.reviews),
     s.evidence.map((e) => `${terms.evidenceKinds[e.kind]}: ${e.result === 'missing' ? 'missing' : e.result === 'undated' ? 'date not recorded' : terms.evidenceResults[e.result].toLowerCase()}`).join('; ') || '—',
   ]);
