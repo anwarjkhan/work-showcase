@@ -94,6 +94,12 @@ export function deliverableIdsFor(data: BookShape, scopeId: string, view: Sectio
   return new Set([...base].filter((id) => deliverableIncluded(data, view, id)));
 }
 
+/** The deliverables of the whole book that every one of the entries includes. */
+export function bookIdsFor(data: BookShape, config: SectionsConfig, ids: readonly SectionId[]): ReadonlySet<string> {
+  const views = ids.map((id) => evaluateForBook(id, config, data));
+  return new Set(data.deliverables.filter((d) => views.every((v) => deliverableIncluded(data, v, d.id))).map((d) => d.id));
+}
+
 /** A stable key for a view: what it includes, so cached snapshots never collide. */
 export function viewKey(view: SectionView | null): string {
   if (!view) return '';

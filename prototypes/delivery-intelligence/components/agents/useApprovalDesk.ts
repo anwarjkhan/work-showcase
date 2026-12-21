@@ -6,7 +6,8 @@
  * decision is made by the same code with the same governance checks wherever it is made (work packet 32, section 5).
  *
  * Local state is tagged with the first audit event it was written under; when the store is reset that event
- * disappears and the desk falls back to its initial state (no stale refusal or effect).
+ * disappears and the desk falls back to its initial state (no stale refusal or effect). State written before
+ * there was any event (a filter chosen before the first run) is kept when the first one arrives.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useActingAs, useDemoActions, useDemoState, useDemoStore, usePortfolioData, useProposals } from '@/lib/store';
@@ -34,7 +35,8 @@ export interface ApprovalDesk {
   onActAs: (id: string) => void;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
-  onBulkApprove: (runId: string) => void;
+  /** Approves the proposals given, which are those the queue lists and this person may approve. Never any other. */
+  onBulkApprove: (runId: string, ids: readonly string[]) => void;
   /** Forgets the effect strip (a new run starts). */
   clearEffect: () => void;
 }
@@ -49,7 +51,7 @@ export function useApprovalDesk({ agentId, initialFilter = 'open' }: { agentId: 
   const [raw, setRaw] = useState<DeskState>(() => ({ marker: undefined, refusals: {}, effect: null, filter: initialFilter }));
   // A reset (or the first render) invalidates local state; derive the effective state.
   const fresh = useCallback((marker: AuditEvent | undefined, filter: QueueFilter): DeskState => ({ marker, refusals: {}, effect: null, filter }), []);
-  const state = raw.marker === firstAudit ? raw : fresh(firstAudit, initialFilter);
+  const state = raw.marker === firstAudit ? raw : raw.marker === undefined ? { ...raw, marker: firstAudit } : fresh(firstAudit, initialFilter);
   if (state !== raw) setRaw(state);
 
   /** Writes local state, keeping it valid across store changes made by the same handler. */
@@ -57,7 +59,7 @@ export function useApprovalDesk({ agentId, initialFilter = 'open' }: { agentId: 
     (before: AuditEvent | undefined, patch: (d: DeskState) => Partial<DeskState>) => {
       const after = store.getState().audit[0];
       setRaw((prev) => {
-        const base = prev.marker === before ? prev : fresh(before, initialFilter);
+        const base = prev.marker === before || prev.marker === undefined ? prev : fresh(before, initialFilter);
         return { ...base, ...patch(base), marker: after };
       });
     },
@@ -106,11 +108,11 @@ export function useApprovalDesk({ agentId, initialFilter = 'open' }: { agentId: 
     write(m0, (u) => (r.ok ? {} : { refusals: { ...u.refusals, [id]: r.reason } }));
   };
 
-  const onBulkApprove = (runId: string) => {
+  const onBulkApprove = (runId: string, ids: readonly string[]) => {
     const s0 = store.getState();
     const m0 = s0.audit[0];
     const me = s0.actingAsPersonId;
-    const targets = s0.proposals.filter((p) => p.runId === runId && p.status === 'pending');
+    const targets = s0.proposals.filter((p) => ids.includes(p.id) && p.runId === runId && p.status === 'pending');
     const deliverables = [...new Set(targets.map((p) => p.deliverableId))];
     const dId = deliverables.length === 1 ? (deliverables[0] ?? null) : null;
     const before = snapshot(s0.results, dId);

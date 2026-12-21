@@ -3,8 +3,9 @@
 import { useMemo } from 'react';
 import { computeHierarchyRollups, computePlanExtras } from '@/lib/engine';
 import { deliverableIncluded } from '@/lib/sections/scope';
-import { useSection } from '@/lib/sections/hooks';
+import { useBookSection } from '@/lib/sections/hooks';
 import { useClock, useEngineResult, usePortfolioData } from '@/lib/store';
+import type { Dependency } from '@/lib/types';
 import { buildPlanIndex } from './layout';
 
 /**
@@ -12,25 +13,25 @@ import { buildPlanIndex } from './layout';
  * result and clock objects only change identity when the store changes, so the
  * memo keys are effectively the revision.
  *
- * Forecasts and knock-on read the whole book: a late input from another portfolio still counts. What the
- * dependencies part leaves out is taken out of the data before anything is computed, so no connector, tile,
- * knock-on or dependency row can show it. A dependency stays when its receiver is included.
+ * Everything here is computed on the whole book: a late input from another portfolio still counts, and no
+ * switch changes a forecast. `dependencyShown` is for display only: the connectors, the late tile, the
+ * knock-on block and the dependency rows ask it. A dependency is shown when its receiver's portfolio is
+ * included, whatever the scope in the switcher.
  */
 export function usePlanIndex() {
-  const book = usePortfolioData();
-  const depsView = useSection('plan.dependencies');
-  const data = useMemo(() => {
-    const kept = book.dependencies.filter((d) => deliverableIncluded(book, depsView, d.toDeliverableId));
-    return kept.length === book.dependencies.length ? book : { ...book, dependencies: kept };
-  }, [book, depsView]);
+  const data = usePortfolioData();
+  const depsView = useBookSection('plan.dependencies');
   const result = useEngineResult();
   const clock = useClock();
   return useMemo(() => {
     const { forecasts, knockOn } = computePlanExtras(data, clock);
     const index = buildPlanIndex({ data, result, forecasts, knockOn, clock });
     const rollups = computeHierarchyRollups(data, result);
-    return { data, result, clock, index, rollups, knockOn };
-  }, [data, result, clock]);
+    /** Are the dependencies this deliverable receives shown? */
+    const inputsShown = (deliverableId: string) => deliverableIncluded(data, depsView, deliverableId);
+    const dependencyShown = (d: Dependency) => inputsShown(d.toDeliverableId);
+    return { data, result, clock, index, rollups, knockOn, inputsShown, dependencyShown };
+  }, [data, result, clock, depsView]);
 }
 
 export type PlanState = ReturnType<typeof usePlanIndex>;

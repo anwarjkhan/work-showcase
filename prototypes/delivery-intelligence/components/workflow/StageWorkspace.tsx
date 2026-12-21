@@ -6,14 +6,14 @@ import { AgentPanel } from './AgentPanel';
 import { useWorkflow } from './context';
 import { EvidencePanel } from './EvidencePanel';
 import { MoveBar } from './MoveBar';
-import { SectionPart, useView } from '@/components/sections/SectionGate';
+import { SectionPart } from '@/components/sections/SectionGate';
 import { ReviewPanel } from './ReviewPanel';
 import { WorkProductChip } from './bits';
 
 /** The current stage: agent assists, the Core Four review, evidence recorded, then move. */
-export function StageWorkspace({ decisionOnly = false }: { decisionOnly?: boolean }) {
-  const { view, notice, clearNotice, id } = useWorkflow();
-  const agentsShown = useView('workflow.agents', id).visible && !decisionOnly;
+export function StageWorkspace() {
+  // In the decision view the workflow screen is hidden, and the agent panel, being part of it, with it.
+  const { view, notice, clearNotice, id, agentPanel: agentsShown } = useWorkflow();
   const cur = view.stages.find((s) => s.current)!;
   const def = cur.definition;
 

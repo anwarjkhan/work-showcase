@@ -10,7 +10,8 @@
  * `#scope=pm-node:<id>&pack=programme`, `#basket`.
  */
 import { FileDown } from 'lucide-react';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { BookLeavesOut } from '@/components/sections/LeavesOut';
 import { SectionGate } from '@/components/sections/SectionGate';
 import { DemoNote, Badge, Button, Card, Chip, EmptyState, Section } from '@/components/ui';
 import { cx, FOCUS_RING } from '@/components/ui/cx';
@@ -76,7 +77,9 @@ function SlidesBody() {
         (t.scope.kind === 'pm-node' && data.pmNodes.some((n) => n.id === (t.scope as { pmNodeId: string }).pmNodeId)) ||
         (t.scope.kind === 'deliverable' && data.deliverables.some((d) => d.id === (t.scope as { deliverableId: string }).deliverableId)) ||
         (t.scope.kind === 'outcome' && data.outcomes.some((o) => o.id === (t.scope as { outcomeId: string }).outcomeId));
-      if (exists) {
+      if (exists && ctx.gate && !ctx.gate.shown(t.scope, ctx)) {
+        setChoice((c) => ({ ...c, problem: 'Slides about that record are not available here.' }));
+      } else if (exists) {
         const accepted = packsFor(t.scope, ctx);
         const pack = t.pack && accepted.includes(t.pack) ? t.pack : defaultPackFor(t.scope, ctx);
         setChoice({ mode: 'pack', scope: t.scope, type: scopeTypeOf(t.scope, data), pack, picked: [], problem: t.pack && !accepted.includes(t.pack) ? `The ${PACKS[t.pack].title.toLowerCase()} does not take this scope; showing the ${PACKS[pack].title.toLowerCase()}.` : null });
@@ -87,15 +90,16 @@ function SlidesBody() {
   }
 
   const types = SCOPE_TYPES;
-  // Records whose slides are hidden are not offered.
-  const options_ = useMemo(
-    () =>
-      entityOptions(data, choice.type).filter((o) => {
+  // Records whose slides are hidden are not offered, and never chosen for the presenter.
+  const recordsOf = useCallback(
+    (type: ScopeType) =>
+      entityOptions(data, type).filter((o) => {
         const s = parseScopeKey(o.key);
         return !s || !ctx.gate || ctx.gate.shown(s, ctx);
       }),
-    [data, choice.type, ctx],
+    [data, ctx],
   );
+  const options_ = useMemo(() => recordsOf(choice.type), [recordsOf, choice.type]);
   const chosenKey = scopeKey(choice.scope);
   const packs = packsFor(choice.scope, ctx);
   const kinds = availableKinds(choice.scope).filter((k) => !ctx.gate || ctx.gate.allowed(k, choice.scope, ctx));
@@ -110,7 +114,7 @@ function SlidesBody() {
 
   const selectType = (type: ScopeType) => {
     if (type === choice.type) return;
-    const first = entityOptions(data, type)[0];
+    const first = recordsOf(type)[0];
     const next = SINGLE_SCOPES[type] ?? null;
     setChoice((c) => ({ ...c, type, scope: next ?? c.scope, pack: next ? defaultPackFor(next, ctx) : c.pack, picked: [], problem: null, mode: c.mode === 'basket' ? 'pack' : c.mode }));
     if (!next && first) selectEntity(first.key, type);
@@ -161,6 +165,7 @@ function SlidesBody() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="slides-screen">
+      <BookLeavesOut />
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]" data-testid="slides-builder">
         <Section data-testid="slides-section-build" title="What to build" description="Slides are built from the same data and results the screens show, as editable PowerPoint.">
           <div className="flex min-w-0 flex-col gap-4">

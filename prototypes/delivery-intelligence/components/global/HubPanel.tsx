@@ -8,6 +8,7 @@ import { AvatarStack, Badge, Button, IconButton, RagPair, RagPill, ReadinessPill
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { useSection } from '@/lib/sections/hooks';
 import { usePortfolioIndex, useEngineResult } from '@/lib/store';
 import type { DependencyStatus } from '@/lib/types';
 import { ARC_STYLE } from './WorldMap';
@@ -261,6 +262,7 @@ export function HubDetail({ hub, onClose }: { hub: HubView; onClose: () => void 
 
 /** Shown in the panel when no hub is selected: where to look first. */
 export function GlobalOverview({ model, onSelectHub, onShowHero, focusLabel }: { model: GlobalModel; onSelectHub: (id: string) => void; onShowHero: () => void; focusLabel: string }) {
+  const listShown = useSection('global.list').visible;
   const attention = model.hubs.filter((h) => h.attention).sort((a, b) => b.lateDependencyIds.length - a.lateDependencyIds.length || b.disagreementIds.length - a.disagreementIds.length);
   const late = model.dependencies.filter((d) => d.crossHub && (d.tone === 'late' || d.tone === 'at-risk')).sort((a, b) => Number(b.tone === 'late') - Number(a.tone === 'late') || b.lateDays - a.lateDays);
   return (
@@ -272,7 +274,7 @@ export function GlobalOverview({ model, onSelectHub, onShowHero, focusLabel }: {
         <h3 className="font-display text-lg leading-tight font-semibold text-title">
           {model.totals.attentionHubs} of {model.totals.hubs} hubs need attention
         </h3>
-        <p className="mt-1 text-xs text-fg-muted">Select a hub on the map, in this list or in the list view to see its pods, deliverables and dependencies.</p>
+        <p className="mt-1 text-xs text-fg-muted">Select a hub on the map{listShown ? ', in this list or in the list view' : ' or in this list'} to see its pods, deliverables and dependencies.</p>
       </header>
       {model.heroDependency ? (
         <Button variant="secondary" size="sm" onClick={onShowHero} className="self-start">

@@ -99,6 +99,7 @@ function PackDialog({ scope, packId, label, onClose }: { scope: SlideScope; pack
             variant="primary"
             icon={<FileDown />}
             loading={exp.state.phase === 'busy'}
+            disabled={preview.deck?.slides.length === 0}
             data-testid="export-pack-go"
             data-autofocus
             onClick={() => exp.run(() => preview.deck ?? buildPackDeck(pack, scope, toPackOptions(options, pack), ctx))}

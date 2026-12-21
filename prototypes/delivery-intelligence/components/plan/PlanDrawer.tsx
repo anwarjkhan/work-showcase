@@ -36,7 +36,7 @@ function Block({ title, children, aside }: { title: string; children: ReactNode;
   );
 }
 
-export function PlanDrawer({ state, deliverableId, onClose, onSelect, dependencies = true }: { state: PlanState; deliverableId: string | null; onClose: () => void; onSelect: (id: string) => void; dependencies?: boolean }) {
+export function PlanDrawer({ state, deliverableId, onClose, onSelect }: { state: PlanState; deliverableId: string | null; onClose: () => void; onSelect: (id: string) => void }) {
   const info = deliverableId ? state.index.deliverables.get(deliverableId) : undefined;
   return (
     <Drawer
@@ -58,16 +58,18 @@ export function PlanDrawer({ state, deliverableId, onClose, onSelect, dependenci
         ) : null
       }
     >
-      {info ? <DrawerBody state={state} id={info.deliverable.id} onSelect={onSelect} dependencies={dependencies} /> : null}
+      {info ? <DrawerBody state={state} id={info.deliverable.id} onSelect={onSelect} /> : null}
     </Drawer>
   );
 }
 
-function DrawerBody({ state, id, onSelect, dependencies }: { state: PlanState; id: string; onSelect: (id: string) => void; dependencies: boolean }) {
+function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onSelect: (id: string) => void }) {
   const { index, result, clock, data } = state;
   const info = index.deliverables.get(id);
   if (!info) return null;
   const d = info.deliverable;
+  const inputsShown = state.inputsShown(id);
+  const outgoing = info.outgoing.filter(state.dependencyShown);
   const measures = result.deliverables[id];
   const rag = result.deliverableRag[id];
   const f = info.forecast;
@@ -88,7 +90,7 @@ function DrawerBody({ state, id, onSelect, dependencies }: { state: PlanState; i
       ),
       hint: <ProvenanceBadge kind="computed" size="sm" />,
     },
-    ...(dependencies ? [{
+    ...(inputsShown ? [{
       label: 'With dependency delay',
       value: worstKnock ? (
         <span>
@@ -226,15 +228,16 @@ function DrawerBody({ state, id, onSelect, dependencies }: { state: PlanState; i
         )}
       </Block>
 
-      {dependencies ? (
-        <>
-          <Block title={`Incoming dependencies (${info.incoming.length})`}>
-            {info.incoming.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{info.incoming.map((x) => depRow(x, 'in'))}</ul>}
-          </Block>
-          <Block title={`Outgoing dependencies (${info.outgoing.length})`}>
-            {info.outgoing.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{info.outgoing.map((x) => depRow(x, 'out'))}</ul>}
-          </Block>
-        </>
+      {inputsShown ? (
+        <Block title={`Incoming dependencies (${info.incoming.length})`}>
+          {info.incoming.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{info.incoming.map((x) => depRow(x, 'in'))}</ul>}
+        </Block>
+      ) : null}
+      {inputsShown || outgoing.length > 0 ? (
+        <Block title={`Outgoing dependencies (${outgoing.length})`}>
+          {info.outgoing.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{outgoing.map((x) => depRow(x, 'out'))}</ul>}
+          {outgoing.length < info.outgoing.length ? <p className="text-xs text-fg-muted">{info.outgoing.length - outgoing.length} more to portfolios left out of this view.</p> : null}
+        </Block>
       ) : null}
     </div>
   );

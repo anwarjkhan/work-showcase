@@ -8,6 +8,7 @@ import { Badge, Card, DataTable, EmptyState, Section, SeverityBadge, StatTile, c
 import { RULE_DESCRIPTIONS, RULE_SEVERITY } from '@/lib/config/thresholds';
 import { terms } from '@/lib/config/terminology';
 import { useBookSnapshot } from '@/lib/store';
+import { BookLeavesOut } from '@/components/sections/LeavesOut';
 import { SectionGate } from '@/components/sections/SectionGate';
 import type { RuleId, Severity } from '@/lib/types';
 import { formatDate } from '@/lib/config/clock';
@@ -130,6 +131,7 @@ function EvidenceBody() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="evidence-screen">
+      <BookLeavesOut />
       <div data-testid="evidence-intro" className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           {anythingMeasured()

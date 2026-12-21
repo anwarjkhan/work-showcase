@@ -468,7 +468,7 @@ export interface WindowSummary {
   worstLateDays: number;
 }
 
-export function windowSummary(index: PlanIndex, window: Pick<PlanWindow, 'start' | 'end'>, visibleDeliverables: ReadonlySet<string>, clock: DemoClock): WindowSummary {
+export function windowSummary(index: PlanIndex, window: Pick<PlanWindow, 'start' | 'end'>, visibleDeliverables: ReadonlySet<string>, clock: DemoClock, dependencyShown: (d: Dependency) => boolean = () => true): WindowSummary {
   const deliverablesDue: string[] = [];
   const slippingDeliverables: string[] = [];
   const leavingWindow: string[] = [];
@@ -498,13 +498,14 @@ export function windowSummary(index: PlanIndex, window: Pick<PlanWindow, 'start'
   let worstLateDays = 0;
   for (const dep of index.troubled) {
     if (!visibleDeliverables.has(dep.toDeliverableId) && !visibleDeliverables.has(dep.fromDeliverableId)) continue;
+    if (!dependencyShown(dep)) continue;
     const receiver = index.deliverables.get(dep.toDeliverableId);
     if (!receiver) continue;
     if (!dep.needBy) {
       undatedLateDependencies.push(dep.id);
       continue;
     }
-    if ( dep.needBy > window.end || receiver.deliverable.plannedEnd < window.start) continue;
+    if (dep.needBy > window.end || receiver.deliverable.plannedEnd < window.start) continue;
     lateDependencies.push(dep.id);
     worstLateDays = Math.max(worstLateDays, index.knockOnByDependency.get(dep.id)?.lateDays ?? 0);
   }

@@ -124,7 +124,7 @@ export function AuditTrail({ audit, runs, data }: { audit: AuditEvent[]; runs: A
 
 export function RunHistory({ runs, proposals, data, activeRunId, onReopen, personName }: { runs: AgentRun[]; proposals: ProposedChange[]; data: PortfolioData; activeRunId: string | null; /** Without it there is no Reopen button (the Approvals screen). */ onReopen?: (id: string) => void; personName: (id: string) => string }) {
   if (runs.length === 0) {
-    return <EmptyState icon={<History />} variant="inline" title="No runs yet" description="Every run is kept here for the session; reopen one to see its steps and result again." />;
+    return <EmptyState icon={<History />} variant="inline" title="No runs yet" description={`Every run is kept here for the session${onReopen ? '; reopen one to see its steps and result again' : ''}.`} />;
   }
   return (
     <div className="overflow-x-auto rounded-md border border-line" data-testid="run-history">

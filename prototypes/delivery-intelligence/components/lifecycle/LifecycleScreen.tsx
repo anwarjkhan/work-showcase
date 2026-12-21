@@ -8,6 +8,8 @@ import { ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import { DemoNote, Badge, Card, Chip, cx, Section } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
+import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
+import { useSectionFor, useShownAgents } from '@/lib/sections/hooks';
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
@@ -36,6 +38,10 @@ function LifecycleBody() {
   const index = usePortfolioIndex();
   const workflowId = data.deliverables.find(d => d.id === data.meta.workflowDeliverableId)?.id ?? data.deliverables[0]?.id;
   const results = scoped.results;
+  // The text names agents only where they are offered.
+  const agents = useShownAgents('scope');
+  const stageAgentsShown = agents.some((id) => AGENT_CATALOGUE[id].stages.length > 0);
+  const workflowAgentShown = useSectionFor('workflow.agents', workflowId ?? '').visible && stageAgentsShown;
   const [programme, setProgramme] = useState('all');
   const [tiers, setTiers] = useState<RiskTier[]>([]);
   const [disagreeOnly, setDisagreeOnly] = useState(false);
@@ -67,7 +73,7 @@ function LifecycleBody() {
       <ScopeBanner />
       <Section data-testid="lifecycle-model"
         title={terms.app.lifecycleModel}
-        description="Agents assist, the Core Four review (the Product Manager decides each gate), evidence is recorded. Work moves forward and back between neighbouring stages; it is iterative, not a waterfall."
+        description={`${stageAgentsShown ? 'Agents assist, the' : 'The'} Core Four review (the Product Manager decides each gate), evidence is recorded. Work moves forward and back between neighbouring stages; it is iterative, not a waterfall.`}
         actions={
           <>
             <AddToSlides kind="portfolio-stages" scope={{ kind: 'portfolio' }} label="the lifecycle board" />
@@ -90,7 +96,7 @@ function LifecycleBody() {
               <span>
                 <span className="block font-display text-[15px] font-semibold">Walk a deliverable through the lifecycle</span>
                 <span className="block text-[12.5px] text-fg-muted">
-                  Run the stage agent, take the Core Four through their confirmations, record evidence and move between stages.
+                  {workflowAgentShown ? 'Run the stage agent, take' : 'Take'} the Core Four through their confirmations, record evidence and move between stages.
                 </span>
               </span>
             </span>

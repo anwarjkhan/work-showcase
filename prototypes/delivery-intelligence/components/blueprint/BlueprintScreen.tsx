@@ -1,5 +1,6 @@
 'use client';
 
+import { BookLeavesOut } from '@/components/sections/LeavesOut';
 import { SectionGate } from '@/components/sections/SectionGate';
 import { SectionLink } from '@/components/sections/SectionLink';
 import { ArrowLeftRight, Bot, Eye, HandHelping, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
@@ -44,6 +45,7 @@ function BlueprintBody() {
   const tracker = terms.systems['work-tracker'];
   return (
     <div className="flex flex-col gap-8" data-testid="blueprint-screen">
+      <BookLeavesOut />
       <div data-testid="blueprint-intro" className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           We own the {tracker} templates for a large project estate, so we can make the new model real. This is the target template.

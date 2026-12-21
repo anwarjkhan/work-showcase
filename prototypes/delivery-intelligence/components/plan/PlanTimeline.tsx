@@ -248,7 +248,7 @@ function ConnectorLayer({ state, window, rows, offsets, total, left, canvas, foc
   const reduce = useReducedMotion();
   const deliverableRows = new Set(rows.filter((r) => r.kind === 'deliverable').map((r) => r.key));
   const paths = state.index.troubled
-    .filter((d) => deliverableRows.has(d.fromDeliverableId) && deliverableRows.has(d.toDeliverableId) && focusIds.has(d.toDeliverableId))
+    .filter((d) => state.dependencyShown(d) && deliverableRows.has(d.fromDeliverableId) && deliverableRows.has(d.toDeliverableId) && focusIds.has(d.toDeliverableId))
     .filter((dep): dep is typeof dep & { needBy: string } => dep.needBy !== null)
     .map((dep) => {
       const fromY = (offsets.get(dep.fromDeliverableId) ?? 0) + 22;
@@ -581,8 +581,8 @@ function DeliverableTrack({ id, state, window, selected, onSelect }: { id: strin
   const endX = furthestX.left + furthestX.width;
   const anyClippedEnd = (ghost?.clippedEnd ?? false) || (slipG?.clippedEnd ?? false) || g.clippedEnd;
 
-  const inbound = index.troubled.filter((x) => x.toDeliverableId === id);
-  const outbound = index.troubled.filter((x) => x.fromDeliverableId === id);
+  const inbound = index.troubled.filter((x) => x.toDeliverableId === id && state.dependencyShown(x));
+  const outbound = index.troubled.filter((x) => x.fromDeliverableId === id && state.dependencyShown(x));
 
   const tooltip = (
     <span className="flex flex-col gap-1">

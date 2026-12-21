@@ -6,6 +6,7 @@
  * Hiding is not access control: hidden code and data still ship in the files.
  */
 import { useCallback, useMemo } from 'react';
+import { AGENT_IDS } from '@/lib/agents/catalogue';
 import { ROUTES, type RouteId } from '@/lib/config/routes';
 import { SECTIONS, type SectionId } from '@/lib/config/sections';
 import { useSectionScope, useSectionsConfig } from './context';
@@ -13,8 +14,8 @@ import { useActingAs, useEngineResult, usePortfolioData, useProposals, useScope,
 import { waitingDecisions, type WaitingDecisions } from './decisions';
 import type { SectionView } from './evaluate';
 import { targetOfHref, type HrefTarget } from './href';
-import { deliverableIncluded, evaluateFacts, evaluateForBook, evaluateForDeliverable, evaluateInScope, scopeFacts, type SectionsConfig } from './scope';
-import type { PortfolioData } from '@/lib/types';
+import { evaluateFacts, evaluateForBook, evaluateForDeliverable, evaluateInScope, scopeFacts, type SectionsConfig } from './scope';
+import type { AgentId, PortfolioData } from '@/lib/types';
 
 /** The view of one entry for the current scope. */
 export function useSection(id: SectionId): SectionView {
@@ -28,6 +29,13 @@ export function useBookSection(id: SectionId): SectionView {
   return evaluateForBook(id, useSectionsConfig(), usePortfolioData());
 }
 
+/** A test for any entry: is it shown somewhere in the whole loaded book? */
+export function useBookVisible(): (id: SectionId) => boolean {
+  const data = usePortfolioData();
+  const config = useSectionsConfig();
+  return useCallback((id) => evaluateForBook(id, config, data).visible, [data, config]);
+}
+
 /** The view of one entry for one deliverable: judged by that deliverable's own portfolio, not the scope chosen in the switcher. */
 export function useSectionFor(id: SectionId, deliverableId: string): SectionView {
   return evaluateForDeliverable(id, useSectionsConfig(), usePortfolioData(), deliverableId);
@@ -38,6 +46,21 @@ export function useDeliverableAllowed(id: SectionId): (deliverableId: string) =>
   const data = usePortfolioData();
   const config = useSectionsConfig();
   return useCallback((deliverableId: string) => evaluateForDeliverable(id, config, data, deliverableId).visible, [id, config, data]);
+}
+
+/** The agents that may be offered: in the scope in view, or (`book`) somewhere in the whole book, as the Agent centre lists them. */
+export function useShownAgents(where: 'scope' | 'book'): AgentId[] {
+  const data = usePortfolioData();
+  const scopeId = useScopeId();
+  const config = useSectionsConfig();
+  return useMemo(() => AGENT_IDS.filter((id) => evaluateInScope(`agent.${id}`, config, data, where === 'book' ? 'all' : scopeId).visible), [where, data, scopeId, config]);
+}
+
+/** May this agent be offered for this deliverable? Judged by the deliverable's own portfolio. */
+export function useAgentAllowed(deliverableId: string): (agentId: AgentId) => boolean {
+  const data = usePortfolioData();
+  const config = useSectionsConfig();
+  return useCallback((agentId) => evaluateForDeliverable(`agent.${agentId}`, config, data, deliverableId).visible, [config, data, deliverableId]);
 }
 
 /** Visible when the address leads to a screen or part that is shown (a fragment or another site always is). Pure; no hook. */
@@ -98,18 +121,18 @@ export function useScreenViews(): Record<RouteId, SectionView> {
 }
 
 /**
- * Which deliverable the "Deliverable detail" and "PDLC workflow" navigation items open: the pinned one when its
- * portfolio is included, else the first included one, else none (then the item is not offered).
+ * Which deliverable the "Deliverable detail" and "PDLC workflow" navigation items open: the pinned one when its own
+ * portfolio is included (whatever the scope in the switcher), else the first included one, those in the scope first,
+ * else none (then the item is not offered).
  */
 export function useNavDeliverable(screen: 'deliverable' | 'workflow', pinnedId: string | null | undefined): string | null {
   const data = usePortfolioData();
-  const view = useSection(screen);
+  const allowed = useDeliverableAllowed(screen);
+  const inScope = useScope(null).deliverableIds;
   return useMemo(() => {
-    if (!view.visible) return null;
-    const ok = (id: string) => deliverableIncluded(data, view, id);
-    if (pinnedId && data.deliverables.some((d) => d.id === pinnedId) && ok(pinnedId)) return pinnedId;
-    return data.deliverables.find((d) => ok(d.id))?.id ?? null;
-  }, [data, view, pinnedId]);
+    const included = data.deliverables.filter((d) => allowed(d.id));
+    return (included.find((d) => d.id === pinnedId) ?? included.find((d) => inScope.has(d.id)) ?? included[0])?.id ?? null;
+  }, [data, allowed, inScope, pinnedId]);
 }
 
 /**
@@ -117,8 +140,16 @@ export function useNavDeliverable(screen: 'deliverable' | 'workflow', pinnedId: 
  * "deliverables in no portfolio") that the screen or any shown part of it leaves out. Empty when nothing is.
  */
 export function useLeftOut(): string[] {
+  return useLeftOutOf(useScopeId());
+}
+
+/** The same for a screen that reads the whole book whatever the scope. */
+export function useBookLeftOut(): string[] {
+  return useLeftOutOf('all');
+}
+
+function useLeftOutOf(scopeId: string): string[] {
   const data = usePortfolioData();
-  const scopeId = useScopeId();
   const config = useSectionsConfig();
   const nearest = useSectionScope();
   return useMemo(() => {

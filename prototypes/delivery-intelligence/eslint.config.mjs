@@ -16,7 +16,7 @@ export default defineConfig([
   },
   {
     // Work packet 32: navigation goes through the section helpers.
-    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}'],
+    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'lib/**/*.tsx'],
     ignores: ['components/sections/**', 'app/not-found.tsx', '**/*.test.{ts,tsx}'],
     plugins: { sections },
     rules: { 'sections/no-raw-navigation': 'error' },

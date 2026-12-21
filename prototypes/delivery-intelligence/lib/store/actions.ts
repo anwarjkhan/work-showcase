@@ -37,7 +37,7 @@ import { buildScopeTree, isSelectable } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
 import { canMoveBack, canMoveForward } from '@/lib/engine';
 import { scopeSnapshot } from '@/lib/engine/scope';
-import { deliverableIdsFor, evaluateForBook, evaluateForDeliverable } from '@/lib/sections/scope';
+import { bookIdsFor, evaluateForBook, evaluateForDeliverable } from '@/lib/sections/scope';
 import type {
   AcceptanceCriterion,
   ActionResult,
@@ -206,11 +206,15 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     const who = requirePerson(state.data, by, 'start an agent run');
     if (!who.ok) return blocked(who, by, { kind: 'agent-run', id: agentId });
     // A hidden agent does not run, by any route (the Agent centre, a deliverable's status report, a stage's agent).
-    // One that is shown for only some portfolios reads only those: the run sees the book without the others.
+    // A run about one deliverable is judged by that deliverable's portfolio and reads the whole book, as the
+    // deliverable's own page does. A run across the portfolio or a programme reads only the portfolios that both
+    // the agent and the run console (the one place it starts from) include.
     const entry = `agent.${agentId}` as const;
-    const allowed = scope.kind === 'deliverable' || scope.kind === 'pdlc-stage' ? evaluateForDeliverable(entry, store.sections, state.data, scope.deliverableId) : evaluateForBook(entry, store.sections, state.data);
+    const aboutOne = scope.kind === 'deliverable' || scope.kind === 'pdlc-stage';
+    const allowed = aboutOne ? evaluateForDeliverable(entry, store.sections, state.data, scope.deliverableId) : evaluateForBook(entry, store.sections, state.data);
     if (!allowed.visible) return fail(`${agent.name} is not available.`);
-    const readable = deliverableIdsFor(state.data, 'all', allowed);
+    const consoleShown = evaluateForBook('agents.run', store.sections, state.data).visible;
+    const readable = bookIdsFor(state.data, store.sections, aboutOne ? [] : consoleShown ? [entry, 'agents.run'] : [entry]);
     const view = readable.size === state.data.deliverables.length ? state : { ...state, ...scopeSnapshot(state.data, state.results, readable, state.clock) };
     const scopeProblem = checkScope(agent, scope, view.data);
     if (scopeProblem) return fail(scopeProblem);

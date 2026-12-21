@@ -7,7 +7,8 @@ import { hrefs } from '@/lib/config/routes';
 import { RecordPanelProvider } from '@/components/records/RecordPanel';
 import { SectionGate, SectionPart } from '@/components/sections/SectionGate';
 import { ScopeBanner } from '@/components/shell/ScopeBanner';
-import { useSection } from '@/lib/sections/hooks';
+import { useBookSection, useSection } from '@/lib/sections/hooks';
+import { deliverableIncluded } from '@/lib/sections/scope';
 import { useScope } from '@/lib/store';
 import { ProvenanceBadge, ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
@@ -51,14 +52,16 @@ export function PlanScreen() {
 
 function PlanBody() {
   // Forecasts and knock-on use the whole book (a late input from another portfolio still counts); rows follow the scope.
-  // Each part (totals, timeline, dependencies) narrows to the portfolios it includes.
+  // The totals and the timeline narrow to the portfolios they include. Dependencies are narrowed one by one, by
+  // the portfolio that receives them (`dependencyShown`); the headline always counts them all.
   const state = usePlanIndex();
   const totals = useScope('plan.totals');
   const timeline = useScope('plan.timeline');
-  const dependencies = useScope('plan.dependencies');
+  const scope = useScope(null);
   const totalsShown = useSection('plan.totals').visible;
   const dependenciesShown = useSection('plan.dependencies').visible;
-  const { index, clock, data, result } = state;
+  const timelineBook = useBookSection('plan.timeline');
+  const { index, clock, data, result, dependencyShown } = state;
   const sprints = data.sprints;
 
   const [zoom, setZoom] = useState<PlanZoom>('quarter');
@@ -76,16 +79,25 @@ function PlanBody() {
   const visibleIn = (ids: ReadonlySet<string>) => new Set([...filterDeliverables(index, filters, disagrees)].filter((id) => ids.has(id)));
   const visible = useMemo(() => visibleIn(timeline.deliverableIds), [index, filters, disagrees, timeline.deliverableIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const visibleTotals = useMemo(() => visibleIn(totals.deliverableIds), [index, filters, disagrees, totals.deliverableIds]); // eslint-disable-line react-hooks/exhaustive-deps
-  const visibleDeps = useMemo(() => visibleIn(dependencies.deliverableIds), [index, filters, disagrees, dependencies.deliverableIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visibleDeps = useMemo(() => visibleIn(scope.deliverableIds), [index, filters, disagrees, scope.deliverableIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => buildRows(index, { expanded, visibleDeliverables: visible, zoom, sprintId: sprint?.id ?? null }), [index, expanded, visible, zoom, sprint]);
   const summary = useMemo(() => windowSummary(index, window, visibleTotals, clock), [index, window, visibleTotals, clock]);
-  const depsSummary = useMemo(() => windowSummary(index, window, visibleDeps, clock), [index, window, visibleDeps, clock]);
+  const depsSummary = useMemo(() => windowSummary(index, window, visibleDeps, clock, dependencyShown), [index, window, visibleDeps, clock, dependencyShown]);
+  // Late dependencies left out of view are counted, so none goes missing in silence.
+  const lateElsewhere = useMemo(() => {
+    const all = windowSummary(index, window, visibleDeps, clock);
+    return all.lateDependencies.length + all.undatedLateDependencies.length - depsSummary.lateDependencies.length - depsSummary.undatedLateDependencies.length;
+  }, [index, window, visibleDeps, clock, depsSummary]);
   const knockOns = useMemo(() => windowKnockOns(index, depsSummary, window), [index, depsSummary, window]);
+  const allKnockOns = useMemo(() => windowKnockOns(index, summary, window), [index, summary, window]);
+  // Every programme of the book, less those whose deliverables the timeline leaves out altogether.
   const programmes = useMemo(() => {
-    const inScope = new Set(timeline.deliverableIds);
-    const has = (p: string) => [...index.deliverables, ...index.unplotted].some(([id, info]) => inScope.has(id) && info.programmeIds.includes(p));
-    return index.programmes.filter((p) => has(p.id));
-  }, [index, timeline.deliverableIds]);
+    const all = [...index.deliverables, ...index.unplotted];
+    return index.programmes.filter((p) => {
+      const own = all.filter(([, info]) => info.programmeIds.includes(p.id));
+      return own.length === 0 || own.some(([id]) => deliverableIncluded(data, timelineBook, id));
+    });
+  }, [index, data, timelineBook]);
 
   const changeZoom = (z: string) => {
     setAnchor(zoomAnchor(window, clock.today));
@@ -125,7 +137,7 @@ function PlanBody() {
     ? { headline: title, detail: '' }
     : !visible.size && unplotted.length
       ? { headline: 'No complete schedules to plot', detail: 'The timeline needs a planned start and end in date order. See the records below.' }
-      : buildInsight(summary, knockOns.length, noun, title);
+      : buildInsight(summary, allKnockOns.length, noun, title);
 
   return (
     <RecordPanelProvider>
@@ -179,7 +191,7 @@ function PlanBody() {
               label="Late dependencies"
               value={depsSummary.lateDependencies.length + depsSummary.undatedLateDependencies.length}
               icon={<Link2Off />}
-              caption={lateDependencyCaption(depsSummary, noun)}
+              caption={lateDependencyCaption(depsSummary, noun, lateElsewhere)}
             />
           ) : null}
         </div>
@@ -328,7 +340,7 @@ function PlanBody() {
       </section>
       </SectionPart>
 
-      <PlanDrawer state={state} deliverableId={selectedId} onClose={() => setSelectedId(null)} onSelect={reveal} dependencies={dependenciesShown} />
+      <PlanDrawer state={state} deliverableId={selectedId} onClose={() => setSelectedId(null)} onSelect={reveal} />
     </div>
     </RecordPanelProvider>
   );
@@ -341,11 +353,14 @@ function regulatoryCaption(state: ReturnType<typeof usePlanIndex>, ids: string[]
   return `${d.ref} “${first.title}”${ids.length > 1 ? ` and ${ids.length - 1} more` : ''}`;
 }
 
-function lateDependencyCaption(s: ReturnType<typeof windowSummary>, noun: string): string {
+function lateDependencyCaption(s: ReturnType<typeof windowSummary>, noun: string, elsewhere: number): string {
   const undated = s.undatedLateDependencies.length;
-  const untimed = undated ? `${undated} with no need-by date` : '';
-  if (s.lateDependencies.length) return `Worst ${s.worstLateDays} days past need-by${untimed ? `; ${untimed}` : ''}`;
-  return untimed || `None affecting this ${noun}`;
+  const parts = [
+    s.lateDependencies.length ? `Worst ${s.worstLateDays} days past need-by` : '',
+    undated ? `${undated} with no need-by date` : '',
+    elsewhere ? `${elsewhere} more to portfolios left out of this view` : '',
+  ].filter(Boolean);
+  return parts.join('; ') || `None affecting this ${noun}`;
 }
 
 function buildInsight(s: ReturnType<typeof windowSummary>, knockOnCount: number, noun: string, title: string) {
@@ -384,7 +399,7 @@ function Legend({ dependencies }: { dependencies: boolean }) {
       )}
       {item(<span className="inline-block h-2.5 w-8 rounded-xs border border-dashed border-accent bg-accent-soft" />, planText.standalone)}
       {item(<span className="inline-block h-2.5 w-6 rounded-r-xs border border-status-red" style={{ backgroundImage: 'repeating-linear-gradient(135deg, var(--di-status-red) 0 2px, transparent 2px 6px)' }} />, planText.forecastSlip)}
-      {dependencies ? item(<span className="inline-block h-2.5 w-8 rounded-xs border-[1.5px] border-dashed border-status-amber" />, `${planText.knockOn} (shifted)`) : null}
+      {item(<span className="inline-block h-2.5 w-8 rounded-xs border-[1.5px] border-dashed border-status-amber" />, `${planText.knockOn} (shifted)`)}
       {item(<Diamond aria-hidden className="size-3 fill-current text-fg-muted" />, 'Milestone')}
       {item(
         <span className="inline-flex items-center gap-0.5">

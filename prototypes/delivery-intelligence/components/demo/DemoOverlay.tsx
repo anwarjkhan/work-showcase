@@ -85,7 +85,8 @@ export function DemoOverlay() {
   const step = useMemo(() => resolveDemoStep(DEMO_STEPS[shownIndex] ?? DEMO_STEPS[0]!, tokens), [shownIndex, tokens]);
   const stepElapsed = useElapsed(state.stepStartedAt, state.running);
   const totalElapsed = useElapsed(state.runStartedAt, state.running);
-  const running = state.running;
+  // Running and shown: its part is on, and at least two steps are left.
+  const running = state.running && ctl.partShown && ctl.offered;
   const collapsed = state.collapsed;
   const total = ctl.count;
   const position = ctl.position;
@@ -149,7 +150,7 @@ export function DemoOverlay() {
     };
   }, [running, height]);
 
-  if (!running || !ctl.partShown) return null;
+  if (!running) return null;
 
   const pathOnly = step.href.split('#')[0] ?? '/';
   const normalised = pathname.endsWith('/') ? pathname : `${pathname}/`;

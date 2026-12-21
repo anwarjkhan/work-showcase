@@ -4,14 +4,15 @@
  *
  * A slide is judged by its subject: a deliverable or an outcome by its portfolio, a programme or project by the
  * portfolios beneath it, and a portfolio or blueprint slide by the scope in use (the command uses the whole
- * loaded book). A portfolio slide is built from the book narrowed to what its own entry includes.
+ * loaded book). A slide is built from the book less what its own entry leaves out; as with everything on, its
+ * records come from the whole book and its totals and lists of findings from the scope in use.
  */
 import type { SlideKind, SlideScope } from '@/lib/slides/types';
 import type { SlideGate } from '@/lib/slides/extract/common';
-import { scopeSnapshot } from '@/lib/engine/scope';
+import { scopeData, scopeSnapshot } from '@/lib/engine/scope';
 import type { DemoClock, PortfolioData } from '@/lib/types';
 import type { SectionView } from './evaluate';
-import { deliverableFacts, deliverableIdsFor, deliverablePortfolios, evaluateFacts, scopeFacts, type ScopeFacts, type SectionsConfig } from './scope';
+import { bookIdsFor, deliverableFacts, deliverableIdsFor, deliverablePortfolios, evaluateFacts, scopeFacts, type ScopeFacts, type SectionsConfig } from './scope';
 
 /** The deliverables beneath a programme or project node (the node itself included in the walk). */
 function deliverablesUnder(data: PortfolioData, nodeId: string): string[] {
@@ -59,8 +60,7 @@ export function makeSlideGate(config: SectionsConfig, scopeId: string, clock: De
       // With nothing left out the context is the caller's own, so everything on gives today's slides.
       if (!view.visible || (view.leftOut.size === 0 && (view.includesUnassigned || !facts.hasUnassigned))) return ctx;
       const ids = deliverableIdsFor(ctx.data, scope.kind === 'portfolio' || scope.kind === 'blueprint' ? scopeId : 'all', view);
-      const snap = scopeSnapshot(ctx.data, ctx.result, ids, clock);
-      return { ...ctx, data: snap.data, result: snap.results };
+      return { ...ctx, data: scopeData(ctx.data, bookIdsFor(ctx.data, config, [`slide.${kind}`])), result: scopeSnapshot(ctx.data, ctx.result, ids, clock).results };
     },
   };
 }

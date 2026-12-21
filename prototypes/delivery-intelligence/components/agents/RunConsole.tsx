@@ -4,7 +4,7 @@ import { BookOpenCheck, CheckCheck, CircleSlash, FastForward, Play, Sparkles } f
 import { useState, type ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { DemoNote, Badge, Button, EmptyState, ProgressBar, SeverityBadge, Tabs, TabPanel, Timeline, cx, type TimelineStep } from '@/components/ui';
-import { AGENT_CATALOGUE, AGENT_IDS, runFindings, runScopeOf, type AgentRunScope, type PlaybackView } from '@/lib/agents';
+import { AGENT_CATALOGUE, runFindings, runScopeOf, type AgentRunScope, type PlaybackView } from '@/lib/agents';
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
 import type { AgentId, AgentRun, AgentStepKind, PortfolioData, ProposalStatus, ProposedChange, StatusDraft } from '@/lib/types';
@@ -30,6 +30,9 @@ const SELECT =
 
 export interface RunConsoleProps {
   data: PortfolioData;
+  /** The agents offered, and the part of the book the chosen one may run on (the scopes to pick from). */
+  agents: readonly AgentId[];
+  choices: PortfolioData;
   agentId: AgentId;
   scope: AgentRunScope;
   onAgentChange: (id: AgentId) => void;
@@ -52,11 +55,11 @@ export interface RunConsoleProps {
 }
 
 export function RunConsole(props: RunConsoleProps) {
-  const { data, agentId, scope, onAgentChange, onScopeChange, presets, onPreset, onRun, runBlockedReason, runError, run, playback, playing, onSkip } = props;
+  const { agents, choices, agentId, scope, onAgentChange, onScopeChange, presets, onPreset, onRun, runBlockedReason, runError, run, playback, playing, onSkip } = props;
   const kinds = consoleScopeKinds(agentId);
-  const stageAgents = AGENT_IDS.filter((id) => AGENT_CATALOGUE[id].stages.length > 0);
-  const cross = AGENT_IDS.filter((id) => AGENT_CATALOGUE[id].stages.length === 0);
-  const programmes = programmeOptions(data);
+  const stageAgents = agents.filter((id) => AGENT_CATALOGUE[id].stages.length > 0);
+  const cross = agents.filter((id) => AGENT_CATALOGUE[id].stages.length === 0);
+  const programmes = programmeOptions(choices);
   const presetActive = (p: Preset) => p.agentId === agentId && scopeKey(p.scope) === scopeKey(scope);
 
   return (
@@ -75,20 +78,24 @@ export function RunConsole(props: RunConsoleProps) {
           <label className="flex min-w-0 flex-[1_1_210px] flex-col gap-1">
             <span className="text-[11px] font-medium text-fg-muted">Agent</span>
             <select className={SELECT} value={agentId} onChange={(e) => onAgentChange(e.target.value as AgentId)} data-testid="agent-select">
-              <optgroup label="By PDLC stage">
-                {stageAgents.map((id) => (
-                  <option key={id} value={id}>
-                    {AGENT_CATALOGUE[id].name} ({AGENT_CATALOGUE[id].stages.map((s) => PDLC_STAGES.find((x) => x.id === s)?.shortName).join(', ')})
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Cross-cutting">
-                {cross.map((id) => (
-                  <option key={id} value={id}>
-                    {AGENT_CATALOGUE[id].name}
-                  </option>
-                ))}
-              </optgroup>
+              {stageAgents.length > 0 ? (
+                <optgroup label="By PDLC stage">
+                  {stageAgents.map((id) => (
+                    <option key={id} value={id}>
+                      {AGENT_CATALOGUE[id].name} ({AGENT_CATALOGUE[id].stages.map((s) => PDLC_STAGES.find((x) => x.id === s)?.shortName).join(', ')})
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {cross.length > 0 ? (
+                <optgroup label="Cross-cutting">
+                  {cross.map((id) => (
+                    <option key={id} value={id}>
+                      {AGENT_CATALOGUE[id].name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
             </select>
           </label>
           <fieldset className="flex flex-col gap-1">
@@ -104,7 +111,7 @@ export function RunConsole(props: RunConsoleProps) {
                     aria-pressed={on}
                     disabled={!allowed}
                     title={allowed ? undefined : `${AGENT_CATALOGUE[agentId].name} does not run on a ${SCOPE_KIND_LABEL[k].toLowerCase()} scope.`}
-                    onClick={() => onScopeChange(scopeOfKind(agentId, k, data))}
+                    onClick={() => onScopeChange(scopeOfKind(agentId, k, choices))}
                     className={cx(
                       'h-7 rounded-sm px-2.5 text-xs font-medium transition-colors focus-visible:shadow-focus focus-visible:outline-none',
                       on ? 'bg-surface text-title shadow-card ring-1 ring-line' : 'text-fg-muted hover:text-fg',
@@ -132,7 +139,7 @@ export function RunConsole(props: RunConsoleProps) {
             <label className="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
               <span className="text-[11px] font-medium text-fg-muted">{terms.hierarchy.deliverableShort}</span>
               <select className={SELECT} value={scope.deliverableId} onChange={(e) => onScopeChange({ kind: 'deliverable', deliverableId: e.target.value })}>
-                {data.deliverables.map((d) => (
+                {choices.deliverables.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.ref} {d.title}
                   </option>

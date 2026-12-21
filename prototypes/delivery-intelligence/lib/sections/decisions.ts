@@ -4,7 +4,7 @@
  * Approvals screen, Home and the navigation can offer them.
  */
 import { describeWorkflow, type NextReviewStep, type WorkflowView } from '@/lib/agents/workflow';
-import type { EngineResult, PortfolioData, ProposedChange } from '@/lib/types';
+import type { EngineResult, PdlcStageId, PortfolioData, ProposedChange } from '@/lib/types';
 import { evaluateForDeliverable, evaluateInScope, type SectionsConfig } from './scope';
 
 export interface WaitingReview {
@@ -13,6 +13,14 @@ export interface WaitingReview {
   /** The review is blocked (empty seat, one person in two seats): listed with its reason. */
   blocked: string | null;
   /** The workflow screen is hidden for this deliverable's portfolio, so the decision is only reachable here. */
+  ownScreenHidden: boolean;
+}
+
+/** Every review of the stage is approved, so the deliverable waits for somebody to move it on. */
+export interface WaitingMove {
+  deliverableId: string;
+  to: PdlcStageId;
+  /** As for a review: with the workflow screen hidden, the move is only reachable from the Approvals screen. */
   ownScreenHidden: boolean;
 }
 
@@ -25,6 +33,8 @@ export interface WaitingProposal {
 export interface WaitingDecisions {
   proposals: WaitingProposal[];
   reviews: WaitingReview[];
+  /** Deliverables ready to move forward (approving a gate does not move the stage by itself). */
+  moves: WaitingMove[];
   /** Decisions whose own screen is hidden: what Home counts. */
   hiddenCount: number;
 }
@@ -35,8 +45,8 @@ export function decisionViewOpen(view: Pick<WorkflowView, 'nextReview' | 'forwar
 }
 
 /**
- * Every decision waiting for the deliverables in `ids`: proposals waiting for a named approver, and reviews
- * waiting on the current stage of each deliverable.
+ * Every decision waiting for the deliverables in `ids`: proposals waiting for a named approver, reviews waiting
+ * on the current stage of each deliverable, and deliverables ready to move forward.
  */
 export function waitingDecisions(
   data: PortfolioData,
@@ -55,12 +65,15 @@ export function waitingDecisions(
       ownScreenHidden: proposal.deliverableId === null ? agentsHiddenForScope : !evaluateForDeliverable('agents', config, data, proposal.deliverableId).visible,
     }));
   const reviews: WaitingReview[] = [];
+  const moves: WaitingMove[] = [];
   for (const d of data.deliverables) {
     if (!ids.has(d.id)) continue;
     const view = describeWorkflow(data, results, d.id, actingAs);
-    if (!view?.nextReview) continue;
-    reviews.push({ deliverableId: d.id, step: view.nextReview, blocked: view.nextReview.blocked, ownScreenHidden: !evaluateForDeliverable('workflow', config, data, d.id).visible });
+    if (!view) continue;
+    const ownScreenHidden = !evaluateForDeliverable('workflow', config, data, d.id).visible;
+    if (view.nextReview) reviews.push({ deliverableId: d.id, step: view.nextReview, blocked: view.nextReview.blocked, ownScreenHidden });
+    else if (view.forward.allowed && view.forward.to) moves.push({ deliverableId: d.id, to: view.forward.to, ownScreenHidden });
   }
-  const hiddenCount = waitingProposals.filter((p) => p.ownScreenHidden).length + reviews.filter((r) => r.ownScreenHidden).length;
-  return { proposals: waitingProposals, reviews, hiddenCount };
+  const hiddenCount = [...waitingProposals, ...reviews, ...moves].filter((w) => w.ownScreenHidden).length;
+  return { proposals: waitingProposals, reviews, moves, hiddenCount };
 }

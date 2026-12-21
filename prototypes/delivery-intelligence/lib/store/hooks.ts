@@ -35,7 +35,7 @@ import type {
 import type { SectionId } from '@/lib/config/sections';
 import { useSectionScope, useSectionsConfig } from '@/lib/sections/context';
 import type { SectionView } from '@/lib/sections/evaluate';
-import { bookFacts, deliverableIdsFor, evaluateForBook, evaluateInScope, leftOutNames, scopeFacts, viewKey } from '@/lib/sections/scope';
+import { bookIdsFor, deliverableIdsFor, evaluateInScope, leftOutNames, scopeFacts, viewKey } from '@/lib/sections/scope';
 import type { DemoActions } from './actions';
 import { indexPortfolio, type PortfolioIndex } from './indexes';
 import { useStoreContext } from './provider';
@@ -185,24 +185,32 @@ export function useScopedSnapshot(sectionId?: SectionId | null): ScopedSnapshot 
  * For lists and totals that read the whole loaded book (the Agent centre, the plan index, the hierarchy explorer):
  * the book with what the section leaves out removed. With nothing left out it is the book itself, unchanged.
  */
-export function useBookSnapshot(sectionId?: SectionId | null): ScopedSnapshot {
+export function useBookSnapshot(sectionId?: SectionId): ScopedSnapshot {
+  const target = useNarrowingSection(sectionId);
+  return useBookOf()(target ? [target] : []);
+}
+
+/** The same for what several entries all include: the console of one agent reads what the console and that agent allow. */
+export function useBookOf(): (ids: readonly SectionId[]) => ScopedSnapshot {
   const data = usePortfolioData();
   const results = useEngineResult();
   const clock = useClock();
   const config = useSectionsConfig();
-  const target = useNarrowingSection(sectionId);
-  const view = target ? evaluateForBook(target, config, data) : null;
-  const ids = deliverableIdsFor(data, 'all', view);
-  let byId = snapshotCache.get(results);
-  if (!byId) snapshotCache.set(results, (byId = new Map()));
-  const key = `book|${viewKey(view)}`;
-  let snap = byId.get(key);
-  if (!snap) {
-    const nothingLeftOut = view === null || (view.visible && view.leftOut.size === 0 && view.includesUnassigned === bookFacts(data).hasUnassigned);
-    snap = nothingLeftOut ? { data, results, deliverableIds: ids } : scopeSnapshot(data, results, ids, clock);
-    byId.set(key, snap);
-  }
-  return snap;
+  return useCallback(
+    (ids) => {
+      const included = bookIdsFor(data, config, ids);
+      let byId = snapshotCache.get(results);
+      if (!byId) snapshotCache.set(results, (byId = new Map()));
+      const key = `book|${[...included].join(',')}`;
+      let snap = byId.get(key);
+      if (!snap) {
+        snap = included.size === data.deliverables.length ? { data, results, deliverableIds: included } : scopeSnapshot(data, results, included, clock);
+        byId.set(key, snap);
+      }
+      return snap;
+    },
+    [data, results, clock, config],
+  );
 }
 
 // --- By id ----------------------------------------------------------------------

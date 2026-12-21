@@ -12,7 +12,7 @@ import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
 import type { PmNodeLevel, PortfolioData } from '@/lib/types';
 import { catalogueEntry, kindsForScopeKind, PACKS, packAcceptsScope, packForNodeLevel, PACK_IDS } from '../catalogue';
-import { assertScope, scopeName, scopeRef, slideEnv, type SlideContext, type SlideEnv } from '../extract';
+import { assertScope, scopeKey, scopeName, scopeRef, slideEnv, type SlideContext, type SlideEnv } from '../extract';
 import type { DeckSpec, PackId, PackOptions, SlideKind, SlideScope, SlideSpec } from '../types';
 import type { BuildInput } from './kit';
 import { capTables, paginate } from './paginate';
@@ -75,7 +75,7 @@ function build(ctx: SlideContext, planned: PlannedSlide[], options: PackOptions,
   const envFor = (p: PlannedSlide): SlideEnv => {
     const narrowed = ctx.gate ? ctx.gate.contextFor(p.kind, p.scope, ctx) : ctx;
     if (narrowed === ctx) return env;
-    const key = `${narrowed.data.deliverables.map((d) => d.id).join(',')}`;
+    const key = `${scopeKey(p.scope)}|${narrowed.data.deliverables.map((d) => d.id).join(',')}`;
     let hit = envs.get(key);
     if (!hit) envs.set(key, (hit = slideEnv(narrowed)));
     return hit;
@@ -115,10 +115,13 @@ function allowedOnly(ctx: SlideContext, planned: PlannedSlide[]): PlannedSlide[]
   return gate ? planned.filter((p) => gate.allowed(p.kind, p.scope, ctx)) : planned;
 }
 
-/** The ordered slides of a pack after its options are applied. */
-/** The ordered slides of a pack after its options and the section switches are applied. */
+/** The slides that only frame a pack: with nothing else left there is no pack to make. */
+const FRAME: readonly SlideKind[] = ['cover', 'contents', 'how-to-read', 'record-index'];
+
+/** The ordered slides of a pack after its options and the section switches are applied; none when only its frame would be left. */
 export function planPack(packId: PackId, scope: SlideScope, options: PackOptions, ctx: SlideContext): PlannedSlide[] {
-  return allowedOnly(ctx, planPackAll(packId, scope, options, ctx));
+  const planned = allowedOnly(ctx, planPackAll(packId, scope, options, ctx));
+  return planned.every((p) => FRAME.includes(p.kind)) ? [] : planned;
 }
 
 /** How many slides of a pack the section switches leave out (the pack says so). */

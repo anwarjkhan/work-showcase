@@ -33,6 +33,7 @@ export function RolesScreen() {
 
 function RolesBody() {
   const gapsShown = useView('roles.seat-gaps').visible;
+  const workflowShown = useView('workflow').visible;
   // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
   const scoped = useScopedSnapshot();
   const data = scoped.data;
@@ -121,7 +122,7 @@ function RolesBody() {
 
       <Section data-testid="roles-section-waiting"
         title="Waiting on you"
-        description={`Reviews where ${validPerson && personRow ? personRow.name : `a ${terms.coreRoles[role]}`} is the next to decide. Open the workflow with the persona already switched.`}
+        description={`Reviews where ${validPerson && personRow ? personRow.name : `a ${terms.coreRoles[role]}`} is the next to decide.${workflowShown ? ' Open the workflow with the persona already switched.' : ''}`}
       >
         {view.waiting.length === 0 ? (
           <EmptyState variant="inline" title="Nothing is waiting" description={`No deliverable is waiting on ${validPerson && personRow ? personRow.name : `a ${terms.coreRoles[role]}`} right now.`} />

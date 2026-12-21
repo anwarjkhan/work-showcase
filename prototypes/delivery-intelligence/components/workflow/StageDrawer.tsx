@@ -5,6 +5,7 @@ import { stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
 import { ProvenanceBadge } from '@/components/shell';
 import { AvatarLabel, Badge, cx, Drawer } from '@/components/ui';
+import { useAgentAllowed } from '@/lib/sections/hooks';
 import { useAgentRuns } from '@/lib/store';
 import type { PdlcStageId } from '@/lib/types';
 import { useWorkflow } from './context';
@@ -15,7 +16,8 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Collapsed summary of any stage: work products, agent runs, review decisions, evidence and moves. */
 export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClose: () => void }) {
-  const { view, person, personName } = useWorkflow();
+  const { id, view, person, personName } = useWorkflow();
+  const agentAllowed = useAgentAllowed(id);
   const runs = useAgentRuns();
   const stage = view.stages.find((s) => s.definition.id === stageId)!;
   const def = stage.definition;
@@ -36,6 +38,8 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
           </div>
         </section>
 
+        {/* An agent that is not offered is not named, unless it has run here: what it did stays on record. */}
+        {stage.agentId === null || agentAllowed(stage.agentId) || stageRuns.length > 0 ? (
         <section data-testid="stage-drawer-agent-assists" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">Agent assists</h3>
           {stage.agentId ? (
@@ -61,6 +65,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
             <p className="text-fg-muted">No assisting agent.</p>
           )}
         </section>
+        ) : null}
 
         <section data-testid="stage-drawer-core-four" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">The Core Four review</h3>

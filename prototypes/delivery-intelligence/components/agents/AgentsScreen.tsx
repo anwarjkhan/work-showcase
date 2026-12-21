@@ -37,14 +37,16 @@ import { DemoNote, Section, SectionHeading, StatTile, TabPanel, Tabs } from '@/c
 import { playbackAt, playbackDuration, type AgentRunScope } from '@/lib/agents';
 import { RULE_DESCRIPTIONS } from '@/lib/config/thresholds';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
+import { BookLeavesOut } from '@/components/sections/LeavesOut';
 import { SectionGate, SectionPart } from '@/components/sections/SectionGate';
-import { useActingAs, useAgentRuns, useAuditTrail, useBookSnapshot, useDemoActions, useDemoState, useDemoStore, useProposals, useStatusDrafts } from '@/lib/store';
+import { useBookSection, useShownAgents } from '@/lib/sections/hooks';
+import { useActingAs, useAgentRuns, useAuditTrail, useBookOf, useBookSnapshot, useDemoActions, useDemoState, useDemoStore, useProposals, useStatusDrafts } from '@/lib/store';
 import type { AgentId, AuditEvent, PortfolioData } from '@/lib/types';
 import { subscribeHash } from '@/lib/nav/hash';
-import { ApprovalQueue } from './ApprovalQueue';
+import { ApprovalQueue, proposersAmong } from './ApprovalQueue';
 import { AuditTrail, RunHistory } from './AuditTrail';
 import { Catalogue, GovernanceSummary } from './Catalogue';
-import { defaultScope, isAgentIdentity, isScopeValid, parseHash, presets as buildPresets, runCheck, type Preset } from './model';
+import { capital, countWord, defaultScope, isAgentIdentity, isScopeValid, parseHash, presets as buildPresets, runCheck, type Preset } from './model';
 import { RefPanelProvider } from './RefPanel';
 import { RunConsole } from './RunConsole';
 import { useApprovalDesk } from './useApprovalDesk';
@@ -65,8 +67,8 @@ interface Ui {
 
 const DEFAULT_AGENT: AgentId = 'raid-quality';
 
-function initialUi(data: PortfolioData, hash: string, marker: AuditEvent | undefined): Ui {
-  const target = parseHash(hash, data);
+function initialUi(data: PortfolioData, agents: readonly AgentId[], hash: string, marker: AuditEvent | undefined): Ui {
+  const target = parseHash(hash, data, agents);
   const agentId = target?.agentId ?? DEFAULT_AGENT;
   return {
     marker,
@@ -102,6 +104,11 @@ function AgentsBody() {
   const actions = useDemoActions();
   // The whole loaded book, with whatever this section leaves out taken away (unchanged when nothing is left out).
   const { data, results, deliverableIds } = useBookSnapshot('agents');
+  // The agents offered, and the book the run console may start them on.
+  const agents = useShownAgents('book');
+  const bookOf = useBookOf();
+  const consoleData = bookOf(['agents.run']).data;
+  const consoleShown = useBookSection('agents.run').visible && agents.length > 0;
   const runs = useAgentRuns();
   const allProposals = useProposals();
   // A proposal about a deliverable the section leaves out is not listed or counted here.
@@ -113,11 +120,11 @@ function AgentsBody() {
   const hash = useSyncExternalStore(subscribeHash, readHash, serverHash);
   const reduce = useReducedMotion() ?? false;
 
-  const [raw, setRaw] = useState<Ui>(() => initialUi(data, '', undefined));
+  const [raw, setRaw] = useState<Ui>(() => initialUi(consoleData, agents, '', undefined));
   // A reset (or the first render) invalidates local state; derive the effective state.
-  let ui = raw.marker === firstAudit ? raw : initialUi(data, hash, firstAudit);
+  let ui = raw.marker === firstAudit ? raw : initialUi(consoleData, agents, hash, firstAudit);
   if (ui.appliedHash !== hash) {
-    const target = parseHash(hash, data);
+    const target = parseHash(hash, consoleData, agents);
     ui = { ...ui, appliedHash: hash, ...(target?.agentId ? { agentId: target.agentId, scope: target.scope } : {}), ...(target?.tab ? { tab: target.tab } : {}) };
   }
   if (ui !== raw) setRaw(ui);
@@ -127,17 +134,17 @@ function AgentsBody() {
     (before: AuditEvent | undefined, patch: (u: Ui) => Partial<Ui>) => {
       const after = store.getState().audit[0];
       setRaw((prev) => {
-        const base = prev.marker === before ? prev : { ...initialUi(store.getState().data, prev.appliedHash, before), appliedHash: prev.appliedHash };
+        const base = prev.marker === before ? prev : initialUi(consoleData, agents, prev.appliedHash, before);
         return { ...base, ...patch(base), marker: after };
       });
     },
-    [store],
+    [store, consoleData, agents],
   );
   const markerNow = () => store.getState().audit[0];
 
   // Scroll a deep-linked target into view (no state change).
   useEffect(() => {
-    const target = parseHash(hash, data);
+    const target = parseHash(hash, consoleData, agents);
     if (!target) return;
     const el = document.getElementById(target.tab ? 'agent-audit' : 'agent-workspace');
     el?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
@@ -176,8 +183,13 @@ function AgentsBody() {
   const playing = Boolean(play && playback && !playback.done);
 
   // --- Derived --------------------------------------------------------------------
-  const presetList = useMemo(() => buildPresets(data), [data]);
-  const desk = useApprovalDesk({ agentId: ui.agentId });
+  // The agent and scope chosen, or the first that is offered: each agent may leave out portfolios of its own.
+  const agentId = agents.includes(ui.agentId) ? ui.agentId : (agents[0] ?? ui.agentId);
+  const choicesFor = (id: AgentId) => bookOf(['agents.run', `agent.${id}`]).data;
+  const choices = choicesFor(agentId);
+  const scope = agentId === ui.agentId && isScopeValid(agentId, ui.scope, choices) ? ui.scope : defaultScope(agentId, choices);
+  const presetList = buildPresets(consoleData, agents).filter((p) => isScopeValid(p.agentId, p.scope, choicesFor(p.agentId)));
+  const desk = useApprovalDesk({ agentId });
   const runProposals = activeRun ? proposals.filter((p) => p.runId === activeRun.id) : [];
   const runDraft = activeRun?.draftId ? drafts.find((d) => d.id === activeRun.draftId) : undefined;
   const runGate = runCheck(data, actingAs);
@@ -189,7 +201,7 @@ function AgentsBody() {
   // --- Handlers ------------------------------------------------------------------
   const selectAgent = (id: AgentId) => {
     const m = markerNow();
-    write(m, (u) => ({ agentId: id, scope: isScopeValid(id, u.scope, data) && u.agentId === id ? u.scope : defaultScope(id, data), runError: null }));
+    write(m, (u) => ({ agentId: id, scope: isScopeValid(id, u.scope, choicesFor(id)) && u.agentId === id ? u.scope : defaultScope(id, choicesFor(id)), runError: null }));
   };
   const selectAgentFromCatalogue = (id: AgentId) => {
     selectAgent(id);
@@ -200,7 +212,7 @@ function AgentsBody() {
 
   const onRun = () => {
     const m0 = markerNow();
-    const r = actions.startAgentRun(ui.agentId, ui.scope, actingAs);
+    const r = actions.startAgentRun(agentId, scope, actingAs);
     if (!r.ok) {
       write(m0, () => ({ runError: r.reason }));
       return;
@@ -218,6 +230,7 @@ function AgentsBody() {
   return (
     <>
       <div className="flex flex-col gap-8" data-testid="agents-screen">
+        <BookLeavesOut />
         <section data-testid="agents-headline" aria-label="Agent centre headline" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <h2 className="sr-only">What the agents have found and done</h2>
           <StatTile
@@ -232,23 +245,25 @@ function AgentsBody() {
           <StatTile label="Refused by governance" value={<span data-testid="headline-refused">{refusedCount}</span>} caption="Assignee, agent or advisory-only attempts" icon={<ShieldAlert />} />
         </section>
 
+        {agents.length > 0 ? (
         <SectionPart id="agents.catalogue">
         <Section data-testid="agents-catalogue-section"
           id="agents-frame-h"
-          title="Nine scripted agents, one set of rules"
+          title={`${capital(countWord(agents.length))} scripted agent${agents.length === 1 ? '' : 's'}, one set of rules`}
           description="Each agent is a deterministic script computing over the delivery records. It reads, checks and drafts; it can only propose changes, within the ceiling of each item's risk tier, and a named person decides."
           actions={<ProvenanceBadge kind="scripted-agent" />}
         >
-          <GovernanceSummary />
-          <Catalogue selectedId={ui.agentId} onSelect={selectAgentFromCatalogue} />
+          <GovernanceSummary agentCount={agents.length} />
+          <Catalogue agents={agents} selectedId={consoleShown ? agentId : null} onSelect={selectAgentFromCatalogue} />
         </Section>
         </SectionPart>
+        ) : null}
 
         <section data-testid="agents-workspace" id="agent-workspace" aria-labelledby="workspace-h" className="flex scroll-mt-[calc(var(--di-topbar-height)+12px)] flex-col gap-4">
           <SectionHeading
             id="workspace-h"
-            title="Run, review and approve"
-            description="Run an agent, watch each step and the records it used, then decide its proposed changes. Approving writes to the in-app data only, standing in for a work-tracker update."
+            title={consoleShown ? 'Run, review and approve' : 'Review and approve'}
+            description={`${consoleShown ? 'Run an agent, watch each step and the records it used, then decide its proposed changes.' : 'Decide the changes agents have proposed.'} Approving writes to the in-app data only, standing in for a work-tracker update.`}
             actions={
               <DemoNote className="inline-flex items-center gap-2 text-xs text-fg-muted">
                 <Bot aria-hidden className="size-4 text-prov-scripted" />
@@ -258,12 +273,15 @@ function AgentsBody() {
             }
           />
           <div className="grid grid-cols-1 gap-4 2xl:h-[calc(100vh-var(--di-topbar-height)-40px)] 2xl:min-h-[720px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            {consoleShown ? (
             <SectionPart id="agents.run">
             <div className="flex min-h-0 flex-col max-2xl:max-h-[880px]" data-testid="agents-run">
               <RunConsole
                 data={data}
-                agentId={ui.agentId}
-                scope={ui.scope}
+                agents={agents}
+                choices={choices}
+                agentId={agentId}
+                scope={scope}
                 onAgentChange={selectAgent}
                 onScopeChange={selectScope}
                 presets={presetList}
@@ -282,6 +300,7 @@ function AgentsBody() {
               />
             </div>
             </SectionPart>
+            ) : null}
             <div className="flex min-h-0 flex-col max-2xl:max-h-[880px]" data-testid="agents-queue">
               <ApprovalQueue
                 data={data}
@@ -299,6 +318,7 @@ function AgentsBody() {
                 onFilter={desk.onFilter}
                 personName={desk.personName}
                 heldRunId={playing ? (activeRun?.id ?? null) : null}
+                proposers={consoleShown ? proposersAmong(agents) : []}
               />
             </div>
           </div>
@@ -324,7 +344,7 @@ function AgentsBody() {
               <AuditTrail audit={audit} runs={runs} data={data} />
             </TabPanel>
             <TabPanel id="history">
-              <RunHistory runs={runs} proposals={proposals} data={data} activeRunId={ui.activeRunId} onReopen={reopen} personName={desk.personName} />
+              <RunHistory runs={runs} proposals={proposals} data={data} activeRunId={ui.activeRunId} onReopen={consoleShown ? reopen : undefined} personName={desk.personName} />
             </TabPanel>
           </Tabs>
         </section>

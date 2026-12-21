@@ -6,6 +6,7 @@
  * loaded, and a way back to the default scope.
  */
 import { Info, Undo2 } from 'lucide-react';
+import { LeavesOut } from '@/components/sections/LeavesOut';
 import { cx, FOCUS_RING } from '@/components/ui/cx';
 import { DEFAULT_SCOPE_ID } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
@@ -50,12 +51,7 @@ export function ScopeBanner({ className }: { className?: string }) {
           </button>
         ) : null}
       </div>
-      {leftOut.length > 0 ? (
-        <p className="m-0 flex items-start gap-1.5 text-fg-muted" data-testid="scope-banner-left-out">
-          <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          Leaves out: {leftOut.join(', ')}
-        </p>
-      ) : null}
+      <LeavesOut names={leftOut} />
       {scope.entry.partialNote ? (
         <p className="m-0 flex items-start gap-1.5 text-fg-muted" data-testid="scope-banner-partial">
           <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />

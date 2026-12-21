@@ -42,6 +42,16 @@ export function DemoControl() {
   // A demo that is running can always be left; one that is not running is only offered with two or more steps.
   if (!ctl.partShown || (!state.running && !offered)) return null;
 
+  if (state.running && !offered) {
+    // Too few steps are left to walk through (the switches or the scope changed): only the way out.
+    return (
+      <div data-testid="demo-control" className="flex h-8 max-w-[320px] items-center gap-1 rounded-pill border border-accent-line bg-accent-soft pr-1 pl-3">
+        <span className="text-xs font-semibold whitespace-nowrap text-accent">Guided demo</span>
+        <IconButton label="Exit guided demo" icon={<X />} size="sm" onClick={exit} className="size-6" />
+      </div>
+    );
+  }
+
   if (state.running) {
     return (
       <div data-testid="demo-control" className="flex h-8 max-w-[320px] items-center gap-1 rounded-pill border border-accent-line bg-accent-soft pr-1 pl-3">
