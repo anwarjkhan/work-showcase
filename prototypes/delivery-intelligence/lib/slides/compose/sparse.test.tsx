@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { runAgent } from '@/lib/agents';
 import { computeAll } from '@/lib/engine';
-import { CLOCK } from '@/lib/engine/test-fixtures';
+import { baseline, CLOCK, evidence } from '@/lib/engine/test-fixtures';
 import { emptyValuesBook, sparseBook } from '@/lib/engine/sparse-fixture';
 import { CATALOGUE_LIST } from '../catalogue';
 import type { SlideScope } from '../types';
@@ -102,4 +102,14 @@ it.each([
   const ctx = { data, result: computeAll(data, CLOCK), clock: CLOCK };
   const text = JSON.stringify(buildSlides({ kind: 'pm-node', pmNodeId: 'pm-1' }, ['node-plan'], ctx));
   expect(text).toContain(`"label":"Regulatory at risk","value":"0","tone":"${tone}"`);
+});
+
+it('the outcome criteria slide does not show a business acceptance as green when a later record failed', () => {
+  const data = baseline();
+  data.evidence.push(evidence('ev-ba-fail', 'td-1', 'business-acceptance', { outcomeId: 'oc-1', result: 'fail', observedAt: '2027-03-06T10:00:00.000Z' }));
+  const ctx = { data, result: computeAll(data, CLOCK), clock: CLOCK };
+  const [slide] = buildSlides({ kind: 'outcome', outcomeId: 'oc-1' }, ['outcome-criteria'], ctx);
+  const text = JSON.stringify(slide);
+  expect(text).toContain('A failing record stands against it');
+  expect(text).not.toMatch(/"label":"Business acceptance[^}]*"tone":"green"/);
 });

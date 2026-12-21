@@ -75,6 +75,16 @@ describe('evidence with no date', () => {
     expect(result.outcomes['oc-2']!.acceptance.accepted).toBe(true);
   });
 
+  it('a later failing business acceptance on an outcome reported complete is named in R11', () => {
+    const { result } = run((d) => {
+      d.outcomes[0]!.reportedStatus = 'complete';
+      d.evidence.push(evidence('ev-ba-fail', 'td-1', 'business-acceptance', { outcomeId: 'oc-1', result: 'fail', observedAt: '2027-03-06T10:00:00.000Z' }));
+    });
+    const r11 = result.findings.find((f) => f.ruleId === 'R11' && f.subject.id === 'oc-1')!;
+    expect(r11.message).toContain('with a failing acceptance record: its latest business acceptance record is a failure.');
+    expect(r11.message).not.toMatch(/: \.|no acceptance recorded/);
+  });
+
   it('is held but neither passing nor stale, so readiness is unknown', () => {
     const { result } = run((d) => void (d.evidence.find((e) => e.id === 'ev-test')!.observedAt = null));
     const readiness = result.deliverables['td-1']!.readiness;

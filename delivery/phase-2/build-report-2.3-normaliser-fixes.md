@@ -86,3 +86,19 @@ Built on the branch after it was merged with `fix/sync-2`. The rule throughout: 
 | Four breaks no test noticed | Tests added |
 
 **Known limits.** An odd history entry cannot be stored, so only a run that reads the issue again reports it. An account with no id still stops the run: the client refuses that answer on purpose. An account with no type counts as an app until Jira says otherwise, so its decisions do not count and are reported.
+
+## Third round: the should-fix items of the second review
+
+The review is [review-2.3-normaliser-2.md](review-2.3-normaliser-2.md). It found no must fix.
+
+| Finding | What changed |
+|---|---|
+| Three Review issues for one slot | The review is `returned` only when the last thing a person did, on any of the slot's issues, was to return one. A later approval on the middle issue wins. At the same moment, the newer issue wins |
+| A whole Review issue that cannot be read | A Review issue dropped for a bad date is a possible new round too. The approvals it may replace are `pending`, with `DQ11`. With no date it cannot be ordered, so it is applied after every readable issue |
+| R11 text | When a later or undated failing business acceptance is the only blocker, R11 says "with a failing acceptance record: its latest business acceptance record is a failure." |
+| Outcome criteria slide | Business acceptance is red, with "A failing record stands against it" |
+| A sprint with no state | It is left out before it is stored or read, so its issues are reported as in a sprint not read (`DQ10`) instead of the run failing |
+
+The two breaks the review saw go unnoticed: `>` for `>=` is now caught by a test for a return made at the moment the newer issue opened. The approver filter in `deliverable-more.ts` was redundant, because a stage whose reviews are not all approved names no approver, so it is removed. One condition of the new code (`last !== newest`) was also redundant and is removed.
+
+Breaks: 8, one at a time. 7 caught. The one left alive was the redundant condition, now removed.

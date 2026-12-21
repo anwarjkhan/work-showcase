@@ -420,7 +420,8 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
       throw new JiraError('Previously available Jira history is missing. Check issue permissions and retry.');
   }
   const changelogs = db ? await saveHistories(db, histories, projectKeys) : histories;
-  const sprints = clean(await readSprints(db, options, result.findings));
+  // A sprint in no known state cannot be stored or read. Issues in it are reported as in a sprint not read.
+  const sprints = clean(await readSprints(db, options, result.findings)).filter((s) => ['future', 'active', 'closed'].includes(s?.state));
   const accounts = accountIds([issues, ...changelogs.values()]);
   const users = usableUsers(clean(await readUsers(db, client, accounts, result.findings)));
   const reference = options.directory ?? defaultDirectory(config.defaultHubId);

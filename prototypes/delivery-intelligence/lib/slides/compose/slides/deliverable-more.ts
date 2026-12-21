@@ -106,8 +106,8 @@ export const tdPdlc: SlideBuilder = (input) => {
   };
   const stages: StageView[] = wf.stages.map((s, i) => {
     const state = s.current ? 'current' : i < currentIndex ? 'done' : 'not-started';
-    // Only a review that is approved now names an approver, and only the last one: earlier decisions were replaced.
-    const approvedBy = s.reviews.flatMap((r) => r.decisions.filter((d) => r.state === 'approved' && d.decision === 'approved').slice(-1).map((d) => personName(env, d.reviewerId)));
+    // Each review names its last approver: earlier decisions were replaced. A stage whose reviews are not all approved now names none (passed).
+    const approvedBy = s.reviews.flatMap((r) => r.decisions.filter((d) => d.decision === 'approved').slice(-1).map((d) => personName(env, d.reviewerId)));
     const held = s.evidence.filter((e) => e.latest).length;
     const detail =
       state === 'done'

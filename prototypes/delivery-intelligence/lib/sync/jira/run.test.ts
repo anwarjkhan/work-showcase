@@ -313,6 +313,8 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     const [first, second] = state.users.values;
     state.users.values = [{ accountId: first!.accountId }, second] as unknown as typeof state.users.values;
     state.sprints.values[0] = { ...state.sprints.values[0]!, name: null, startDate: 'soon', endDate: 'later' } as unknown as JiraSprint;
+    const stateless = { ...state.sprints.values[0]!, id: 9990, state: undefined } as unknown as JiraSprint;
+    state.sprints.values.push(stateless);
     const badLinks = fixtureIssue('DEMO-20');
     badLinks.fields.issuelinks = [null, { id: 'x', type: { name: 'Evidences' }, outwardIssue: { id: 'y', key: 'DEMO-9' } }] as unknown as typeof badLinks.fields.issuelinks;
     const notAList = fixtureIssue('DEMO-21');
@@ -327,6 +329,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     expect(await db.select().from(t.jiraUser).where(eq(t.jiraUser.accountId, first!.accountId))).toMatchObject([{ displayName: '', accountType: 'app', active: false }]);
     expect((await db.select().from(t.jiraSprint)).find((s) => s.sprintId === state.sprints.values[0]!.id)).toMatchObject({ name: `Sprint ${state.sprints.values[0]!.id}`, start: null, end: null });
     expect((await db.select().from(t.jiraChangelog)).some((h) => h.historyId === 98002)).toBe(false);
+    expect((await db.select().from(t.jiraSprint)).some((s) => s.sprintId === 9990)).toBe(false);
     // The next run has nothing new to read and must not trip over anything that was kept.
     expect((await run(client, 'incremental')).status).toBe('succeeded');
   });

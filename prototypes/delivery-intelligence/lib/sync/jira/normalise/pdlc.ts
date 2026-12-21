@@ -192,13 +192,23 @@ export function reviewHistory(c: Context) {
     events.push({ issue: i, review }, ...changes.map((h) => ({ h, issue: i, review })));
   }
   for (const i of issues) c.attempt(i, () => read(i));
-  // The issue created last decides the state, unless a person returned an older one after that.
+  // A Review issue that cannot be read at all may be a new round too.
+  for (const i of c.dropped.values())
+    if (!c.index.has(i.id) && c.type(i) === 'pdlc-review') {
+      const parent = c.parent(i);
+      if (!parent || !runs.has(idOf(parent))) continue;
+      const stage = PDLC_STAGES.find((s) => s.name === c.get(i, 'pdlcStage'));
+      const role = CORE_ROLES.find((r) => CORE_ROLE_FIELD_NAMES[r] === c.get(i, 'reviewRole'));
+      c.attempt(i, () => doubt(i, idOf(parent), stage?.id, role));
+    }
+  // The issue created last decides the state, unless the last thing a person did on any of them was to return an older one.
   for (const [review, list] of settled) {
     const newest = list.at(-1)!;
-    const refusal = list.find((e) => e.returned && e.at > newest.at);
+    const last = list.reduce((a, e) => (e.at >= a.at ? e : a));
+    const refusal = last.returned ? last : undefined;
     if (!refusal || review.state === 'returned') continue;
     review.state = 'returned';
-    c.finding('DQ11', [refusal.issue.key, newest.issue.key], 'are reviews of one stage and role, and a person returned the older one last, so the review is returned');
+    c.finding('DQ11', [refusal.issue.key, newest.issue.key], 'are reviews of one stage and role, and the last thing a person did was to return the older one, so the review is returned');
   }
   const decided = new Set<string>();
   const positions = new Map<string, number>();

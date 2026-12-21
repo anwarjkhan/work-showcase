@@ -62,6 +62,7 @@ export const outcomeCriteria: SlideBuilder = (input) => {
   const o = f.outcome;
   const a = f.measures.acceptance;
   const ba = f.businessAcceptance[0];
+  const failed = a.reasons.find((r) => r.code === 'business-acceptance-failed');
   const undated = f.evidence.find((l) => l.evidence.kind === 'business-acceptance' && l.evidence.result === 'pass' && !l.evidence.observedAt)?.evidence;
   const rows: Cell[][] = f.criteria.map((c) => [
     String(c.number),
@@ -81,7 +82,7 @@ export const outcomeCriteria: SlideBuilder = (input) => {
           type: 'kpis',
           items: [
             { label: 'Mandatory accepted', value: `${a.mandatoryAccepted} of ${a.mandatoryCount}`, tone: a.mandatoryAccepted === a.mandatoryCount ? 'green' : 'red' },
-            { label: terms.evidenceKinds['business-acceptance'], value: ba ? ba.sourceRef || 'Held' : undated ? undated.sourceRef || 'Held' : 'None held', caption: ba ? `${terms.evidenceResults[ba.result]} · ${date(ba.observedAt)}` : undated ? 'Date not recorded, so it does not count' : undefined, tone: ba ? 'green' : 'red' },
+            { label: terms.evidenceKinds['business-acceptance'], value: ba ? ba.sourceRef || 'Held' : undated ? undated.sourceRef || 'Held' : 'None held', caption: failed ? 'A failing record stands against it' : ba ? `${terms.evidenceResults[ba.result]} · ${date(ba.observedAt)}` : undated ? 'Date not recorded, so it does not count' : undefined, tone: ba && !failed ? 'green' : 'red' },
             { label: 'Acceptance owner', value: f.owner?.name ?? 'Not recorded' },
             { label: 'Outcome', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, tone: a.accepted ? 'green' : 'red' },
           ],

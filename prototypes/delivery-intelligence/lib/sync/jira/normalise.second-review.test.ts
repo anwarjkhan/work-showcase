@@ -53,6 +53,19 @@ describe('two review issues for one stage and role', () => {
     expect(findingPairs(out)).toEqual(['DQ11:DEMO-601,DEMO-602']);
     expectSentence(oneFinding(out, 'DQ11').message, 'DEMO-601', 'DEMO-602');
   });
+  it('three issues: a later approval by a person on the middle one beats an earlier return on the oldest', () => {
+    const issues = [review(601, 'Returned', at(1)), review(602, 'Approved', at(2)), review(603, 'Pending', at(3))];
+    const { out, state } = read(issues, { '20601': refuse('91001', 5), '20602': approve('91002', 6) });
+    expect(state).toBe('pending');
+    expect(findingPairs(out)).toEqual([]);
+  });
+  it('three issues: a return on the oldest after everything else is returned', () => {
+    const issues = [review(601, 'Returned', at(1)), review(602, 'Approved', at(2)), review(603, 'Pending', at(3))];
+    expect(read(issues, { '20601': refuse('91001', 7), '20602': approve('91002', 6) }).state).toBe('returned');
+  });
+  it('a return made at the same moment as the newest issue opened does not win', () => {
+    expect(read([review(601, 'Returned', at(1)), review(602, 'Pending', at(4))], { '20601': refuse('91001', 4) }).state).toBe('pending');
+  });
   it('a bot touching the newer one does not clear that return', () => {
     const later = [...approve('91002', 3), move('91003', at(6), ACCT.automation, 'Approved', 'Pending')];
     expect(read([review(601, 'Returned', at(1)), review(602, 'Pending', at(2))], { '20601': refuse('91001', 5), '20602': later }).state).toBe('returned');
@@ -80,6 +93,14 @@ describe('a new review whose stage or role cannot be read', () => {
     const { out, stateOf } = read([...first, review(602, 'Pending', at(5), fields)], approved);
     expect([stateOf('tech-lead'), stateOf('ux-lead')]).toEqual([tech, ux]);
     expect(findingPairs(out).filter((f) => f.startsWith('DQ11'))).toEqual(tech === 'pending' ? ['DQ11:DEMO-602'] : []);
+  });
+  it('a Review issue with no readable created date may be a new round too', () => {
+    const broken = review(602, 'Pending', at(5));
+    broken.fields.created = 'soon';
+    const { out, state } = read([...first, broken], approved);
+    expect(state).toBe('pending');
+    expect(errorTriples(out)).toContain('invalid-date|DEMO-602|created');
+    expect(findingPairs(out)).toContain('DQ11:DEMO-602');
   });
   it('an approved one takes nothing away, and a later readable review decides again', () => {
     expect(read([...first, review(602, 'Approved', at(5), { reviewRole: null })], approved).state).toBe('approved');
