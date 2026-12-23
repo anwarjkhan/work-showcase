@@ -16,32 +16,43 @@ export interface JiraEnv {
   auth: JiraAuth;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Jira Cloud's own rule: a capital, then capitals and digits, 2 to 10 in all. The keys go into JQL, so nothing looser. */
-const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
+export const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 const BOARD_ID = /^[1-9][0-9]*$/;
 /** Only what would break sign-in or shows a bad paste. A colon would split the Basic pair in the wrong place. */
 const EMAIL = /^[^\s\p{C}:@]+@[^\s\p{C}:@]+$/u;
 /** No whitespace, control or invisible characters. */
 const CREDENTIAL = /^[^\s\p{C}]+$/u;
 
-const METHOD_VARIABLES = {
-  'api-token': ['JIRA_EMAIL', 'JIRA_API_TOKEN'],
-  'client-credentials': ['JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET'],
-} as const;
-type Method = keyof typeof METHOD_VARIABLES;
+/** The sync's own sign-in, and the estate scan's, which never stand in for each other. */
+type Prefix = 'JIRA' | 'JIRA_DISCOVERY';
+const methodVariables = (prefix: Prefix) => ({
+  'api-token': [`${prefix}_EMAIL`, `${prefix}_API_TOKEN`],
+  'client-credentials': [`${prefix}_CLIENT_ID`, `${prefix}_CLIENT_SECRET`],
+});
+type Method = 'api-token' | 'client-credentials';
+
+/** Reads one variable, adding to `problems` when it is missing or not valid. */
+export type ReadRequired = (name: string, valid: (value: string) => boolean, hint: string) => string;
+
+export function envReader(env: Readonly<Record<string, string | undefined>>, problems: string[]): { read: (name: string) => string; required: ReadRequired } {
+  // Trimmed, because a .env file with Windows line ends can leave a carriage return on every value.
+  const read = (name: string) => (env[name] ?? '').trim();
+  return {
+    read,
+    required: (name, valid, hint) => {
+      const value = read(name);
+      if (value === '') problems.push(`${name} is missing`);
+      else if (!valid(value)) problems.push(`${name} is not valid (${hint})`);
+      return value;
+    },
+  };
+}
 
 export function readJiraEnv(env: Readonly<Record<string, string | undefined>> = process.env): JiraEnv {
   const problems: string[] = [];
-  // Trimmed, because a .env file with Windows line ends can leave a carriage return on every value.
-  const read = (name: string) => (env[name] ?? '').trim();
-
-  function required(name: string, valid: (value: string) => boolean, hint: string): string {
-    const value = read(name);
-    if (value === '') problems.push(`${name} is missing`);
-    else if (!valid(value)) problems.push(`${name} is not valid (${hint})`);
-    return value;
-  }
+  const { read, required } = envReader(env, problems);
 
   const items = (value: string) => [...new Set(value.split(',').map((item) => item.trim()))];
   const isBoardId = (item: string) => BOARD_ID.test(item) && Number.isSafeInteger(Number(item));
@@ -54,38 +65,44 @@ export function readJiraEnv(env: Readonly<Record<string, string | undefined>> = 
   const boardItems = boardText === '' ? [] : items(boardText);
   if (!boardItems.every(isBoardId)) problems.push('JIRA_BOARD_IDS is not valid (it must be comma-separated positive whole numbers)');
 
-  const method = chooseMethod(read, problems);
-  let makeAuth: (() => JiraAuth) | null = null;
-  if (method === 'api-token') {
-    const email = required('JIRA_EMAIL', (v) => EMAIL.test(v), 'it must be an email address');
-    const apiToken = required('JIRA_API_TOKEN', (v) => CREDENTIAL.test(v), 'it must not hold spaces or control characters');
-    makeAuth = () => apiTokenAuth({ email, apiToken });
-  } else if (method === 'client-credentials') {
-    const clientId = required('JIRA_CLIENT_ID', (v) => CREDENTIAL.test(v), 'it must not hold spaces or control characters');
-    const clientSecret = required('JIRA_CLIENT_SECRET', (v) => CREDENTIAL.test(v), 'it must not hold spaces or control characters');
-    makeAuth = () => clientCredentialsAuth({ clientId, clientSecret });
-  }
-
+  const makeAuth = readSignIn(read, required, 'JIRA', problems);
   if (problems.length > 0 || !makeAuth) throw new JiraError(`The Jira environment cannot be used: ${problems.join('; ')}.`);
   return { cloudId, projectKeys, boardIds: boardItems.map(Number), auth: makeAuth() };
 }
 
-/** The method `JIRA_AUTH` names, or else the one whose variables are set. Null, with a problem added, when that is not clear. */
-function chooseMethod(read: (name: string) => string, problems: string[]): Method | null {
-  const chosen = read('JIRA_AUTH');
+/** The sign-in, made only when asked for. Null, with a problem added, when no method can be chosen. */
+export function readSignIn(read: (name: string) => string, required: ReadRequired, prefix: Prefix, problems: string[]): (() => JiraAuth) | null {
+  const method = chooseMethod(read, prefix, problems);
+  if (method === 'api-token') {
+    const email = required(`${prefix}_EMAIL`, (v) => EMAIL.test(v), 'it must be an email address');
+    const apiToken = required(`${prefix}_API_TOKEN`, (v) => CREDENTIAL.test(v), 'it must not hold spaces or control characters');
+    return () => apiTokenAuth({ email, apiToken });
+  }
+  if (method === 'client-credentials') {
+    const clientId = required(`${prefix}_CLIENT_ID`, (v) => CREDENTIAL.test(v), 'it must not hold spaces or control characters');
+    const clientSecret = required(`${prefix}_CLIENT_SECRET`, (v) => CREDENTIAL.test(v), 'it must not hold spaces or control characters');
+    return () => clientCredentialsAuth({ clientId, clientSecret });
+  }
+  return null;
+}
+
+/** The method the `_AUTH` variable names, or else the one whose variables are set. Null, with a problem added, when that is not clear. */
+function chooseMethod(read: (name: string) => string, prefix: Prefix, problems: string[]): Method | null {
+  const variables = methodVariables(prefix);
+  const chosen = read(`${prefix}_AUTH`);
   if (chosen === 'api-token' || chosen === 'client-credentials') return chosen;
   if (chosen !== '') {
-    problems.push('JIRA_AUTH is not valid (it must be api-token or client-credentials)');
+    problems.push(`${prefix}_AUTH is not valid (it must be api-token or client-credentials)`);
     return null;
   }
-  const apiToken = METHOD_VARIABLES['api-token'].filter((name) => read(name) !== '');
-  const clientCredentials = METHOD_VARIABLES['client-credentials'].filter((name) => read(name) !== '');
+  const apiToken = variables['api-token'].filter((name) => read(name) !== '');
+  const clientCredentials = variables['client-credentials'].filter((name) => read(name) !== '');
   if (apiToken.length > 0 && clientCredentials.length > 0) {
-    problems.push(`variables for both sign-in methods are set (${[...apiToken, ...clientCredentials].join(', ')}): set JIRA_AUTH to api-token or client-credentials`);
+    problems.push(`variables for both sign-in methods are set (${[...apiToken, ...clientCredentials].join(', ')}): set ${prefix}_AUTH to api-token or client-credentials`);
     return null;
   }
   if (apiToken.length > 0) return 'api-token';
   if (clientCredentials.length > 0) return 'client-credentials';
-  problems.push('the sign-in variables are missing (JIRA_EMAIL and JIRA_API_TOKEN, or JIRA_CLIENT_ID and JIRA_CLIENT_SECRET)');
+  problems.push(`the sign-in variables are missing (${variables['api-token'].join(' and ')}, or ${variables['client-credentials'].join(' and ')})`);
   return null;
 }
