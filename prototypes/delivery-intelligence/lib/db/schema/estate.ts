@@ -389,12 +389,15 @@ export const estateApprovedMap = estateSchema.table(
     approvedBy: text('approved_by').notNull(),
     approvedAt: timestamptz('approved_at').notNull(),
     lapsedAt: timestamptz('lapsed_at'),
+    /** The person who withdrew it. Null while it is live, and when it lapsed because its configuration changed. */
+    withdrawnBy: text('withdrawn_by'),
   },
   (t) => [
     oneOf('approved_map_item_kind_ck', t.itemKind, MAP_ITEMS),
     isSha256('approved_map_fingerprint_ck', t.fingerprint),
     check('approved_map_issue_type_ck', sql`(${t.issueType} <> '') = (${t.itemKind} = 'status')`),
     check('approved_map_person_ck', sql`btrim(${t.approvedBy}) <> ''`),
+    check('approved_map_withdrawn_ck', sql`${t.withdrawnBy} IS NULL OR (btrim(${t.withdrawnBy}) <> '' AND ${t.lapsedAt} IS NOT NULL)`),
     // One live map for each template item, and one template item for each candidate.
     uniqueIndex('approved_map_item_uq')
       .on(t.site, t.fingerprint, t.itemKind, t.issueType, t.templateItem)
