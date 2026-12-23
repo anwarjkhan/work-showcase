@@ -75,3 +75,55 @@ By hand, from the packet and from the sample's hand-worked results, never from t
 - Decisions 1, 2, 4, 5 and 7 above are where I read the packet; reverse any in one place.
 - The apostrophe guard also applies to header cells, to counts and to ranks, which never start with those characters.
 - A target that names a project missing from the assessment helps nobody, and a gap with no matching project is dropped silently.
+
+## Fixes after review
+
+Database `rev_089`. Checks after the fixes: full vitest 122 files, 2,624 tests, all passed (2,613 before; 11 new); `tsc --noEmit` clean; `eslint .` clean; `npm run build` (alone) clean. `lib/estate/sample/expected.ts` and `lib/config/estate.ts` are unchanged.
+
+| Finding | What changed |
+|---|---|
+| S1 | `fix-backlog.csv` has three new columns: Thing name, Items, Issue types (now 12 columns). Items are the gaps' items (a status, or a transition by its two ends), issue types are the union of the gaps' types in the order the fixes name them. Thing name comes from the scheme table's `name` where one is stored (workflow and issue type schemes; field schemes, screens and contexts have none, so the cell is empty). `ExportAssessment` has an optional `thingNames`, filled by `export-load.ts`. The workflow actions in `lib/estate/score.ts` now say "the Delivery workflow" or "the PDLC workflow" (add status, move status, keep one status, add transition, remove transition, both forms). Assertion in `export.sample.test.ts`: every workflow-scheme row has a name, every fix matches "the (Delivery or PDLC) workflow", and the transition fix names its ends. |
+| S2 | Each site warning is a fix of a row with the thing `site`, helping every project not set aside (47 in the sample). Several warnings share the one `site` row. It is rank 1. Packet 08 section 10 has the sentence, marked "decided by the orchestrator, 23 December 2026, after the 08.9 review". |
+| S3 | The import check runs over the whole file (`modulesOf`): `from '...'` (so wrapped imports and re-exports), side-effect `import '...'`, `import('...')`, `require('...')`, and a computed `import(x)`. A unit test feeds it each form. |
+| S4 | New gap-report tests with a Not assessed and an Incompatible project on a target, and on an absorbed gap. |
+| M1 | `guardCell` guards a trigger that follows any leading white space (`\s*`), and a tab or carriage return anywhere first. Full-width `＝ ＋ ＠` do not need it: Excel and LibreOffice do not read them as formulas. A test pins them as left alone. Packet section 10 states both. |
+| M2 | A non-absorbed gap with no thing shows `no thing found` in "Things to change" (still names the configuration's projects). An absorbed gap shows an empty cell as before. |
+| M3 | A site warning row of `gaps.csv` has Projects `0`. |
+| M4 | Not done. The fields are not named in a gap because `ResolvedConfig` carries no field id (adding it would change fingerprints), and the ids belong to each project's sources, which can differ inside one configuration. A reviewer or 08.10 can decide whether to add them. |
+| M5 | G's action is now "Associate a short text (single line) field named Deliverable ID. The one the project has under that name is of another type." when the two names are the same (the old text is kept when they differ). The warning's thing is `site`, not `site site` (`gaps.csv` too, for any site thing). |
+
+Packet 08 section 10 also records builder decisions 1 (usage gaps in `gaps.csv`) and 6 (no command-line export; 08.10 may add `--export DIR`) as the review rules them, and the new columns and "no thing found".
+
+### Expected files, and how they were worked out
+
+`expected-fix-backlog.csv` and `expected-gaps.csv` were changed by a one-off script that is not in the repo. It does not call `export.ts`, `score.ts` or any scan output. It reads the old hand-worked CSVs, `EXPECTED_CONFIGS` and `EXPECTED_PROJECTS` in `expected.ts`, and the sample's project names in `projects.ts`:
+- Items and issue types of each row come from the gaps of that row's configuration in `expected.ts` (D, E, G, H, J, K, L, M, N, I, P), found through the configuration letter in the row.
+- Thing names come from the sample's naming rules in `build.ts`: `Workflows D` (variant 1 is plain), `Workflows D (copy 2)` for `ws:D:2`, `Workflows E`, `Workflows M`, `Issue types L`. Field schemes, contexts and screens have no stored name, so empty.
+- The site row: the 47 projects of `expected.ts` that are not Incompatible or Not assessed, sorted by key, with names from `projects.ts`. Its fix text is the warning text already in the hand-worked `gaps.csv`. HAZEL, whose name starts with `=`, now appears in the middle of that cell (the review's decision 7: it was never visible before); no apostrophe is expected there, as only the first character of a cell is guarded.
+- New wording: written by hand (see S1 and M5). Ranks of the old rows moved down by one. The tie order (ws:D:2 before ws:D:1) is the old file's, kept.
+- The code's first run matched both files, with no edit to either file after seeing its output.
+
+### Breaks (each one line, still compiled, caught, then restored from a copy; `git status` shows only the intended files)
+
+All run with `export.test.ts` and `export.sample.test.ts`.
+
+| Fix | Break | Caught by |
+|---|---|---|
+| S1 | "Add the status ... to the workflow" without the workflow name (`score.ts`) | the S1 sample assertion, and both file tests (3 failed) |
+| S1 | `name: ''` for the thing name | S1 unit test, S1 sample assertion, backlog file test (3) |
+| S1 | `issueTypes: []` | S1 unit test, S1 sample assertion, backlog file test (3) |
+| S2 | no site row (`return` before it) | 2 unit tests, the S2 sample test, backlog file test, the count test (5) |
+| S2 | the site row helps all projects, set aside too | 2 unit tests, S2 sample test, backlog file test, "lists no project that is set aside" (5) |
+| S3 (B1) | a multi-line `import { ISSUE_TYPES } from '@/lib/jira/template'` in `export.ts` | "needs nothing but ./types" (1); before the fix it passed |
+| S4 (B9) | `helped` treats only Incompatible as set aside | the S4 test (1); before the fix nothing failed |
+| S4 | `live` treats only Not assessed as set aside | S4 test, 2 other unit tests, gaps file test (4) |
+| M1 | the old first-character-only guard pattern | the M1 white-space test (1) |
+| M2 | `noThing = false` | the M2 test (1) |
+| M3 | blank count for the site | M3/M5 test and gaps file test (2) |
+| M5 | `site site` again | M3/M5 test and gaps file test (2) |
+| M5 | the old G wording | both file tests (2) |
+
+### For the reviewer
+
+- The backlog now has 13 rows (the 12 plus the site row). The "helped add up to the Remediable projects" check excludes the site row.
+- A non-absorbed gap with no thing is reported in `gaps.csv` but still has no row in the backlog, since a row needs a thing. Only the unusual screen case can do that.

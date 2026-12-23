@@ -154,7 +154,11 @@ About 60 invented projects across 4 silos (project category), sharing about 15 c
 - Exports: `gaps.csv` (one row per configuration and gap) and `fix-backlog.csv` (one row for each thing to change, with every fix it needs and the projects it helps, most first). A row helps the projects that use the thing and are not set aside.
 - The thing to change, by gap: an issue type, its issue type scheme; a level, a link type or a duplicate name, the site; a status or transition, the workflow scheme; a field that is missing, of the wrong kind, ambiguous or limited to other types, the field scheme; a missing option or issue type, the context the project uses for that field, or the field when it has none; a screen gap, the edit screen of that issue type.
 - One problem is one gap, however many issue types share it. A transition the template lacks is named by its ends, such as `In progress > In test`.
-- Exports are UTF-8, quoted, and any cell starting with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe, because project names come from outside and spreadsheets run formulas.
+- Exports are UTF-8 with a byte order mark, quoted, and any cell whose first character, after any leading white space, is `=`, `+`, `-` or `@`, or which starts with a tab or carriage return, gets a leading apostrophe, because project names come from outside and spreadsheets run formulas. The full-width signs are not triggers.
+- Each site warning (a duplicate name, which section 5 says stops the sync reading even a Conformant project) is a row of `fix-backlog.csv` with the thing `site`, its fix, and as the projects it helps every project that is not set aside. Decided by the orchestrator, 23 December 2026, after the 08.9 review.
+- `fix-backlog.csv` also says, for each thing, which items and issue types its fixes are for and, where the scan stored one, the thing's name; a workflow fix names its workflow, and a transition is named by its ends. A gap that names no thing and is not absorbed shows "no thing found" in `gaps.csv`.
+- Builder decision 1, as the 08.9 review rules it: usage gaps are in `gaps.csv`, last, one row for each project and field, with no thing to change and the one project; section 4 says a usage gap "is reported as a gap".
+- Builder decision 6, as the 08.9 review rules it: 08.9 has no command-line export, because section 8 gives `estate:scan` no export option. 08.10 may add `--export DIR`.
 
 ## 11. Cases
 

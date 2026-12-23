@@ -65,7 +65,8 @@ describe.skipIf(!process.env.DATABASE_URL)('the exports of the sample estate', (
     });
 
     it('has the rows and counts of the hand-worked backlog: the same things and projects, and the helped add up to the Remediable projects', () => {
-      const rows = backlogRows(a);
+      // The row for the site (the duplicate-name warning) helps every project not set aside; it is not a change to one scheme.
+      const rows = backlogRows(a).filter((r) => r.kind !== 'site');
       expect(rows).toHaveLength(EXPECTED_BACKLOG.length);
       const key = (kind: string, helps: readonly string[]) => `${kind}:${[...helps].sort().join(',')}`;
       expect(new Set(rows.map((r) => key(r.kind, r.projects.map((p) => p.key))))).toEqual(new Set(EXPECTED_BACKLOG.map((r) => key(r.thing.kind, r.helps))));
@@ -74,7 +75,30 @@ describe.skipIf(!process.env.DATABASE_URL)('the exports of the sample estate', (
       // Most projects helped first.
       const counts = rows.map((r) => r.projects.length);
       expect(counts).toEqual([...counts].sort((x, y) => y - x));
-      expect(rows.map((r) => r.rank)).toEqual(rows.map((_, i) => i + 1));
+      expect(rows.map((r) => r.rank)).toEqual(rows.map((_, i) => i + 2));
+    });
+
+    it('S2: has one row for the site, first, helping the 47 projects that are not set aside', () => {
+      const [first] = backlogRows(a);
+      const open = EXPECTED_PROJECTS.filter((p) => !isSetAside(p.class)).map((p) => p.key).sort();
+      expect(open).toHaveLength(47);
+      expect(first).toMatchObject({ rank: 1, kind: 'site', externalId: 'site', items: ['duplicate-field-name'] });
+      expect(first!.projects.map((p) => p.key)).toEqual(open);
+      expect(backlogRows(a).filter((r) => r.kind === 'site')).toHaveLength(1);
+    });
+
+    it('S1: each workflow-scheme row names its workflow, and a transition by its ends; each row has its items, issue types and the scheme name', () => {
+      const rows = backlogRows(a).filter((r) => r.kind === 'workflow-scheme');
+      expect(rows).toHaveLength(4);
+      for (const r of rows) {
+        expect(r.name).not.toBe('');
+        for (const fix of r.fixes) expect(fix).toMatch(/ the (Delivery|PDLC) workflow\b/);
+        expect(r.items.length).toBeGreaterThan(0);
+        expect(r.issueTypes.length).toBeGreaterThan(0);
+      }
+      const move = rows.find((r) => r.items.includes('In progress > In test'))!;
+      expect(move.fixes.join(' ')).toContain('Remove the transition from In progress to In test in the Delivery workflow');
+      for (const r of backlogRows(a).filter((x) => x.kind !== 'site')) expect(r.items.length).toBeGreaterThan(0);
     });
 
     it('lists no project that is set aside', () => {
