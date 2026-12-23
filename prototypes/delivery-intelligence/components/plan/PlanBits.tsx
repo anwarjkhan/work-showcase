@@ -5,6 +5,7 @@ import { cx } from '@/components/ui';
 import { StatusGlyph } from '@/components/ui/status';
 
 import { terms } from '@/lib/config/terminology';
+import { NO_DATE } from '@/lib/recorded';
 import type { Computable, EvidenceRagStatus, Milestone, RagStatus, WorkCompletion } from '@/lib/types';
 import { formatDateCached as formatDate, type MilestoneRisk } from './layout';
 
@@ -99,7 +100,7 @@ export function MilestoneMark({
   const tone = bad ? 'text-status-red' : risk ? 'text-status-amber' : met ? 'text-status-green' : reg ? 'text-heading' : 'text-fg-muted';
   const Shape = reg ? Landmark : Diamond;
   const dim = size === 'sm' ? 'size-3' : 'size-3.5';
-  const title = `${reg ? `${planText.regulatory} milestone` : 'Milestone'}: ${milestone.title}, ${formatDate(milestone.date)}${met ? ' (met)' : ''}${risk ? `. ${planText.risk[risk]}` : ''}`;
+  const title = `${reg ? `${planText.regulatory} milestone` : 'Milestone'}: ${milestone.title}, ${milestone.date ? formatDate(milestone.date) : NO_DATE}${met ? ' (met)' : ''}${risk ? `. ${planText.risk[risk]}` : ''}`;
   const tag = reg && !ghost;
   return (
     <span className={cx('pointer-events-auto relative inline-flex -translate-x-1/2', ghost && 'opacity-90')} title={title}>
@@ -127,7 +128,7 @@ export function MilestoneMark({
           {tag ? <span className="rounded-xs border border-accent-line bg-accent-soft px-0.5 text-[8.5px] leading-[12px] font-bold tracking-wider text-heading">{planText.regulatoryShort}</span> : null}
           {showTitle ? (
             <span className={cx('max-w-[180px] truncate text-[11px]', ghost ? 'text-status-amber-fg italic' : 'text-fg-muted')}>
-              {ghost ? `moves to ${formatDate(milestone.date, { withYear: false })}` : milestone.title}
+              {ghost && milestone.date ? `moves to ${formatDate(milestone.date, { withYear: false })}` : milestone.title}
             </span>
           ) : null}
         </span>

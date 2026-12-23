@@ -16,9 +16,9 @@ import { importExtract } from '../portfolio/import';
 import { createJiraClient } from './client';
 import * as fx from './fixtures';
 import { JiraError } from './errors';
-import { ACCT, edit, fixtureIssue, option, productIssue, RUN_AT } from './normalise/test-input';
+import { ACCT, allFixtureIssues, edit, fixtureIssue, option, productIssue, RUN_AT } from './normalise/test-input';
 import { sandboxDirectory, sandboxIssues, expectedBook, byCode } from './sandbox-book';
-import type { JiraIssue, JiraSprint } from './types';
+import type { JiraChangelogHistory, JiraIssue, JiraSprint } from './types';
 import { dryRunJira, runJiraSync } from './run';
 
 const cloudId = '00000000-0000-0000-0000-000000000001';
@@ -34,6 +34,7 @@ function fake() {
     users: structuredClone(fx.users.response),
     statuses: structuredClone(fx.statuses),
     sprints: structuredClone(fx.sprints),
+    histories: [] as { issueId: string; changeHistories: JiraChangelogHistory[] }[],
     /** What each board returns, when they differ. */
     boards: undefined as Record<string, JiraSprint[]> | undefined,
   };
@@ -54,7 +55,8 @@ function fake() {
       }
       if (path.endsWith('/changelog/bulkfetch')) {
         const page = fx.changelogs.pages[body.nextPageToken ? 1 : 0]!;
-        return Response.json({ ...page, issueChangeLogs: page.issueChangeLogs.filter((row) => body.issueIdsOrKeys.includes(row.issueId)) });
+        const logs = body.nextPageToken ? page.issueChangeLogs : [...page.issueChangeLogs, ...state.histories];
+        return Response.json({ ...page, issueChangeLogs: logs.filter((row) => body.issueIdsOrKeys.includes(row.issueId)) });
       }
       if (path.endsWith('/sprint'))
         return Response.json(state.boards ? { ...state.sprints, values: state.boards[path.split('/').at(-2)!] ?? [] } : state.sprints);
@@ -273,15 +275,90 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     state.issues = [
       edit(fixtureIssue('DEMO-3'), { fields: { deliverableId: 'TD-1002' } }),
       edit(fixtureIssue('DEMO-4'), { fields: { deliverableId: 'TD-1001' } }),
-      edit(fixtureIssue('DEMO-110'), { fields: { duedate: null } }),
+      edit(fixtureIssue('DEMO-110'), { noLinks: true, fields: { duedate: null } }),
     ];
     await run(client, 'incremental');
     expect((await active()).find((d) => d.ref === 'TD-1001')?.jiraId).toBe(20004);
     expect((await active()).find((d) => d.ref === 'TD-9090')?.source).toBe('synthetic');
     expect(await db.select().from(t.milestoneWorkItem)).toHaveLength(0);
+    expect((await db.select().from(t.milestone).where(isNull(t.milestone.deletedAt))).find((m) => m.jiraId === 20110)?.date).toBeNull();
     expect(await db.select().from(t.deliverableEpic)).toContainEqual(
       expect.objectContaining({ epicKey: 'DEMO-10', deliverableId: 'jira-20004' }),
     );
+  });
+  it('S12 follows an Outcome ID that was typed before the Outcome changed key, in the next run and in every later one', async () => {
+    const { client, state } = fake();
+    await run(client);
+    state.issues = [edit(fixtureIssue('DEMO-40'), { key: 'XYZ-5', fields: { updated: '2026-12-30T15:00:00.000Z' } })];
+    state.histories = [
+      {
+        issueId: '20040',
+        changeHistories: [
+          { ...fx.changelogs.pages[0]!.issueChangeLogs[0]!.changeHistories[0]!, id: '98001', created: '2026-12-30T15:00:00.000+0000', items: [{ field: 'Key', fieldtype: 'jira', from: null, fromString: 'DEMO-40', to: null, toString: 'XYZ-5' }] },
+        ],
+      },
+    ];
+    for (const now of ['2026-12-30T16:00:00.000Z', '2026-12-30T17:00:00.000Z', '2026-12-30T18:00:00.000Z']) {
+      const result = await runJiraSync({ ...options, projectKeys: ['DEMO', 'XYZ'], db, client, mode: 'incremental', now });
+      expect(result.errors.filter((e) => e.code === 'unresolved-reference')).toEqual([]);
+      expect((await live()).filter((v) => v.outcomeId).map((v) => v.outcomeId)).toEqual(['XYZ-5', 'XYZ-5']);
+      state.issues = [];
+    }
+  });
+  it('finishes when Jira returns odd history entries, accounts, sprints and links, and reports the history', async () => {
+    const { client, state } = fake();
+    const entry = fx.changelogs.pages[0]!.issueChangeLogs[0]!.changeHistories[0]!;
+    const odd = [null, { ...entry, id: 'x' }, { ...entry, id: '98002', created: 'soon' }] as unknown as JiraChangelogHistory[];
+    state.histories = [{ issueId: '20040', changeHistories: odd }];
+    const [first, second] = state.users.values;
+    state.users.values = [{ accountId: first!.accountId }, second] as unknown as typeof state.users.values;
+    state.sprints.values[0] = { ...state.sprints.values[0]!, name: null, startDate: 'soon', endDate: 'later' } as unknown as JiraSprint;
+    const stateless = { ...state.sprints.values[0]!, id: 9990, state: undefined } as unknown as JiraSprint;
+    state.sprints.values.push(stateless);
+    const badLinks = fixtureIssue('DEMO-20');
+    badLinks.fields.issuelinks = [null, { id: 'x', type: { name: 'Evidences' }, outwardIssue: { id: 'y', key: 'DEMO-9' } }] as unknown as typeof badLinks.fields.issuelinks;
+    const notAList = fixtureIssue('DEMO-21');
+    notAList.fields.issuelinks = {} as unknown as typeof notAList.fields.issuelinks;
+    state.issues = [...allFixtureIssues().filter((i) => !['DEMO-20', 'DEMO-21'].includes(i.key)), badLinks, notAList];
+
+    const result = await run(client);
+    expect(result.status, JSON.stringify(result.errors.slice(0, 3))).toBe('succeeded');
+    // Two unreadable entries on one issue are one line.
+    const about = (result.errors as { code: string; issueKey?: string; field?: string }[]).filter((e) => e.issueKey === 'DEMO-40' && e.field?.startsWith('changelog')).map((e) => e.code + '|' + e.field);
+    expect(about.sort()).toEqual(['invalid-date|changelog.created', 'unreadable|changelog']);
+    expect(await db.select().from(t.jiraUser).where(eq(t.jiraUser.accountId, first!.accountId))).toMatchObject([{ displayName: '', accountType: 'app', active: false }]);
+    expect((await db.select().from(t.jiraSprint)).find((s) => s.sprintId === state.sprints.values[0]!.id)).toMatchObject({ name: `Sprint ${state.sprints.values[0]!.id}`, start: null, end: null });
+    expect((await db.select().from(t.jiraChangelog)).some((h) => h.historyId === 98002)).toBe(false);
+    expect((await db.select().from(t.jiraSprint)).some((s) => s.sprintId === 9990)).toBe(false);
+    // The next run has nothing new to read and must not trip over anything that was kept.
+    expect((await run(client, 'incremental')).status).toBe('succeeded');
+  });
+  it('stores the values Jira leaves empty as empty, and counts Jira issues, not rows', async () => {
+    const { client, state } = fake();
+    const odd = 'a\u0000b \ud83d';
+    state.issues = [
+      ...['DEMO-1', 'DEMO-2', 'DEMO-3', 'DEMO-11', 'DEMO-42', 'DEMO-43', 'DEMO-40'].map((k) => fixtureIssue(k)),
+      edit(fixtureIssue('DEMO-4'), { status: 'Design & Specifications', fields: { resolutiondate: null } }),
+      fixtureIssue('DEMO-100'),
+      edit(fixtureIssue('DEMO-110'), { fields: { duedate: null, summary: odd } }),
+      edit(fixtureIssue('DEMO-82'), { fields: { observedAt: null } }),
+      fixtureIssue('DEMO-37'),
+    ];
+    // A type name in another case still gets its history: without it, DEMO-43 would not be accepted.
+    const criterion = state.issues.find((i) => i.key === 'DEMO-43')!;
+    criterion.fields.issuetype = { ...criterion.fields.issuetype, name: 'ACCEPTANCE CRITERION' };
+    const result = await run(client);
+    expect(result.status, JSON.stringify(result.errors)).toBe('succeeded');
+    expect((await db.select().from(t.outcome)).find((o) => o.jiraId === 20042)?.weight).toBeNull();
+    expect((await db.select().from(t.dependency))[0]).toMatchObject({ fromHubId: 'hub-london', toHubId: null });
+    expect((await db.select().from(t.milestone))[0]).toMatchObject({ date: null, title: 'a\ufffdb \ufffd' });
+    expect((await db.select().from(t.evidence))[0]?.observedAt).toBeNull();
+    expect((await db.select().from(t.person)).find((p) => p.name === 'Gus Newcomer')?.hubId).toBeNull();
+    expect((await db.select().from(t.deliverableHub)).map((h) => h.deliverableId)).toEqual(['jira-20003']);
+    expect((await db.select().from(t.acceptanceCriterion))[0]?.state).toBe('accepted');
+    const [record] = await db.select().from(t.syncRun).where(eq(t.syncRun.id, result.runId));
+    expect(record?.recordCount).toBe(12);
+    expect(result.recordCount).toBe(12);
   });
   it('leaves a conflicting synthetic book intact and explains how to separate it from imports', async () => {
     await db
@@ -1313,7 +1390,9 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     const withDemo3 = {
       outcome: ['DEMO-40', 'DEMO-41', 'DEMO-42'],
       acceptanceCriterion: ['DEMO-43', 'DEMO-44', 'DEMO-45', 'DEMO-46', 'DEMO-47', 'DEMO-48'],
-      // Not the evidence: it names TD-1001, which DEMO-5 also claims and then holds alone. DEMO-101 is never loaded.
+      // The evidence goes too: the normaliser gives it the deliverable of its outcome (DEMO-40, under DEMO-3),
+      // not the deliverable its TD-1001 names, which DEMO-5 also claims and then holds alone. DEMO-101 is never loaded.
+      evidence: ['DEMO-80', 'DEMO-81', 'DEMO-82'],
       milestone: ['DEMO-110', 'DEMO-111'],
       raidItem: ['DEMO-90', 'DEMO-91', 'DEMO-92'],
       dependency: ['DEMO-100'],
@@ -1373,7 +1452,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       expect(listed(result)).toEqual([]);
       const [finding, ...rest] = result.findings.filter((f) => f.code === 'deliverable-retired');
       expect(rest).toEqual([]);
-      expect(finding).toMatchObject({ table: 'deliverable', issueKeys: ['DEMO-3'], message: expect.stringContaining('With it go 27 records') });
+      expect(finding).toMatchObject({ table: 'deliverable', issueKeys: ['DEMO-3'], message: expect.stringContaining('With it go 30 records') });
       expect(under(finding, 'DEMO-3')).toEqual(withDemo3);
       // Named once: a deliverable that leaves is not also an issue deleted before this run.
       expect(result.findings.filter((f) => f.code === 'records-orphaned')).toEqual([]);
@@ -1429,7 +1508,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const result = await run(client, 'reconcile');
       expect(result.status).toBe('succeeded');
       const deletion = result.findings.find((f) => f.code === 'deletions');
-      expect(deletion).toMatchObject({ project: 'DEMO', issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go 27 records') });
+      expect(deletion).toMatchObject({ project: 'DEMO', issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go 30 records') });
       expect(under(deletion, 'DEMO-3')).toEqual(withDemo3);
       expect(listed(result)).toEqual([]);
     });

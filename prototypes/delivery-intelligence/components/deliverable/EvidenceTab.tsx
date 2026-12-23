@@ -4,6 +4,7 @@ import { ProvenanceBadge } from '@/components/shell';
 import { Badge, DataTable, EmptyState, SectionHeading, cx, type Column } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
+import { NO_DATE } from '@/lib/recorded';
 import { usePortfolioIndex } from '@/lib/store';
 import { HeldBadge, PersonCell } from './bits';
 import type { DeliverableModel, EvidenceRow } from './model';
@@ -35,10 +36,11 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
       accessor: (x) => x.evidence.result,
       cell: (x) => (
         <span className="inline-flex flex-wrap items-center gap-1.5">
-          <Badge size="sm" tone={x.evidence.result === 'pass' ? 'green' : x.evidence.result === 'fail' ? 'red' : x.evidence.result === 'conditional' ? 'amber' : 'neutral'} title={x.evidence.conditions ?? undefined}>
+          <Badge size="sm" tone={x.evidence.result === 'pass' && x.evidence.observedAt ? 'green' : x.evidence.result === 'fail' ? 'red' : x.evidence.result === 'conditional' ? 'amber' : 'neutral'} title={x.evidence.conditions ?? undefined}>
             {terms.evidenceResults[x.evidence.result]}
           </Badge>
           {x.stale ? <HeldBadge state="stale" /> : null}
+          {!x.evidence.observedAt ? <HeldBadge state="undated" /> : null}
         </span>
       ),
       minWidth: 150,
@@ -62,8 +64,8 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
     {
       id: 'stale',
       header: 'Currency',
-      accessor: (x) => Number(x.stale),
-      cell: (x) => (x.stale ? <span className="text-status-amber-fg">{x.staleReason ?? 'Stale'}</span> : <span className="text-fg-muted">Current</span>),
+      accessor: (x) => (x.evidence.observedAt ? Number(x.stale) : null),
+      cell: (x) => (!x.evidence.observedAt ? <span className="text-fg-muted">Not known: no date</span> : x.stale ? <span className="text-status-amber-fg">{x.staleReason ?? 'Stale'}</span> : <span className="text-fg-muted">Current</span>),
       minWidth: 200,
     },
   ];
@@ -91,7 +93,7 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
                   {m.evidenceId ? (
                     <span className="inline-flex flex-wrap items-center gap-1.5">
                       <RecordChip to={{ kind: 'evidence', id: m.evidenceId }} />
-                      {m.observedAt ? `observed ${formatDate(m.observedAt, { withYear: false })}` : null}
+                      {m.observedAt ? `observed ${formatDate(m.observedAt, { withYear: false })}` : NO_DATE}
                     </span>
                   ) : (
                     'No record held'

@@ -54,7 +54,7 @@ export { buildContext, type EngineContext } from './context';
 export { isClosed, workCompletionOf, sumWorkCompletion } from './work';
 export { outcomeAcceptance, acceptedOutcomesOf, isNamedHuman } from './acceptance';
 export { deliverableReadiness } from './readiness';
-export { currentEvidenceByKind, evidenceStaleness, type EvidenceStaleness } from './evidence';
+export { countsAsPass, currentEvidenceByKind, evidenceStaleness, isDated, latestRecord, type EvidenceStaleness } from './evidence';
 export { dependencyLateDays, dependencyStatusLabel, dependencyTiming, isDependencyLate, isDependencyOpen, isDependencyTroubled } from './dependencies';
 
 // --- Findings and RAG --------------------------------------------------------

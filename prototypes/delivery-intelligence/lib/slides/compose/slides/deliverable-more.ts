@@ -106,11 +106,12 @@ export const tdPdlc: SlideBuilder = (input) => {
   };
   const stages: StageView[] = wf.stages.map((s, i) => {
     const state = s.current ? 'current' : i < currentIndex ? 'done' : 'not-started';
-    const approvedBy = s.reviews.flatMap((r) => r.decisions.filter((d) => d.decision === 'approved').map((d) => personName(env, d.reviewerId)));
+    // Each review names its last approver: earlier decisions were replaced. A stage whose reviews are not all approved now names none (passed).
+    const approvedBy = s.reviews.flatMap((r) => r.decisions.filter((d) => d.decision === 'approved').slice(-1).map((d) => personName(env, d.reviewerId)));
     const held = s.evidence.filter((e) => e.latest).length;
     const detail =
       state === 'done'
-        ? `${approvedBy.length > 0 ? `Approved by ${[...new Set(approvedBy)].join(', ')}` : STAGE_STATUS[s.state.status]} · ${plural(held, 'record')}`
+        ? `${s.passed === 'unapproved' || s.passed === 'refused' ? terms.pdlcStagePassed[s.passed] : approvedBy.length > 0 ? `Approved by ${[...new Set(approvedBy)].join(', ')}` : STAGE_STATUS[s.state.status]} · ${plural(held, 'record')}`
         : state === 'current'
           ? s.reviews.filter((r) => r.state !== 'approved').map(reviewText).join('; ') || 'Reviews approved'
           : // The card already says "Not started"; repeating it read twice in PowerPoint (B11).
@@ -130,9 +131,9 @@ export const tdPdlc: SlideBuilder = (input) => {
   const title = candidates.find((t) => t.length <= TITLE_TARGET) ?? (candidates.at(-1) as string);
   const rows: Cell[][] = wf.stages.map((s) => [
     s.definition.name,
-    STAGE_STATUS[s.state.status],
+    s.passed === 'unapproved' || s.passed === 'refused' ? terms.pdlcStagePassed[s.passed] : STAGE_STATUS[s.state.status],
     reviewsText(s.reviews),
-    s.evidence.map((e) => `${terms.evidenceKinds[e.kind]}: ${e.result === 'missing' ? 'missing' : terms.evidenceResults[e.result].toLowerCase()}`).join('; ') || '—',
+    s.evidence.map((e) => `${terms.evidenceKinds[e.kind]}: ${e.result === 'missing' ? 'missing' : e.result === 'undated' ? 'date not recorded' : terms.evidenceResults[e.result].toLowerCase()}`).join('; ') || '—',
   ]);
   const productNotes = wf.stages.flatMap(stage => stage.definition.workProducts.flatMap(def => {
     const product = stage.state.workProducts.find(p => p.id === def.id);
@@ -175,7 +176,7 @@ export const tdPod: SlideBuilder = (input) => {
   }
   const totalItems = f.workShare.human + f.workShare.agent;
   const agentShare = totalItems === 0 ? 'No work' : `${Math.round((f.workShare.agent / totalItems) * 100)}%`;
-  const hub = (id: string | null) => (id ? env.idx.hubs.get(id)?.name ?? '—' : '—');
+  const hub = (id: string | null) => (id ? env.idx.hubs.get(id)?.name ?? '—' : 'Not recorded');
   const roleLabel = (r: CoreRole) => terms.coreRoles[r];
   const flagCell = (s: CoreSeatLine): Cell => {
     switch (s.flag) {

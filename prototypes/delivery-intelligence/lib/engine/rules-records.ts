@@ -108,8 +108,11 @@ export const ruleR11: Rule = ({ ctx, measures }) => {
   for (const o of ctx.data.outcomes) {
     const a = measures.acceptance.get(o.id);
     if (!a || a.accepted) continue;
-    const condition = r11Condition(ctx, o);
-    if (!condition) continue;
+    const failed = a.reasons.some((r) => r.code === 'business-acceptance-failed');
+    const found = r11Condition(ctx, o);
+    if (!found) continue;
+    // A pass is held, but a later or undated failure stands against it.
+    const condition = failed ? found.replace('no acceptance recorded', 'a failing acceptance record') : found;
     const held = a.businessAcceptanceEvidenceIds.length > 0;
     // Name only what is missing, so the reader sees the gap.
     const parts: string[] = [];
@@ -122,6 +125,7 @@ export const ruleR11: Rule = ({ ctx, measures }) => {
       );
     }
     if (!held) parts.push(`no ${evidenceKindLabel('business-acceptance')} record is held`);
+    if (failed) parts.push(`its latest ${evidenceKindLabel('business-acceptance')} record is a failure`);
     const deliverable = ctx.idx.deliverables.get(o.deliverableId);
     out.push(
       finding(

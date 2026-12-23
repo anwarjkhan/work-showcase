@@ -10,7 +10,7 @@ import { ScopeBanner } from '@/components/shell/ScopeBanner';
 import type { EvidenceRagStatus } from '@/lib/types';
 import { subscribeHash } from '@/lib/nav/hash';
 import { GlobalList } from './GlobalList';
-import { DeliverableRow, GlobalOverview, HeroCallout, HubDetail } from './HubPanel';
+import { DeliverableRow, GlobalOverview, HeroCallout, HubDetail, UnplacedDependencyRow } from './HubPanel';
 import { RegionStrip } from './RegionStrip';
 import { ARC_STYLE, WorldMap } from './WorldMap';
 import { buildGlobalModel, HEALTH_RULE, METRIC_LABEL, visibleArcs, type ArcFilter, type ArcTone, type HubMetric } from './model';
@@ -24,6 +24,8 @@ const FILTERS: Array<{ id: ArcFilter; label: string }> = [
   { id: 'hero', label: '' },
 ];
 
+const count = (n: number, one: string, many: string) => (n > 0 ? `${n} ${n === 1 ? one : many}` : '');
+
 function setHash(on: boolean) {
   if (typeof window === 'undefined') return;
   const base = `${window.location.pathname}${window.location.search}`;
@@ -34,10 +36,15 @@ export function GlobalScreen() {
   // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
   const scoped = useScopedSnapshot();
   const data = scoped.data;
-  const unassigned = data.deliverables.filter(d => !d.hubIds.length);
   const results = scoped.results;
   const clock = useClock();
   const model = useMemo(() => buildGlobalModel(data, results, clock), [data, results, clock]);
+  const { unplaced } = model;
+  const unplacedCounts = [
+    count(unplaced.deliverables.length, 'deliverable', 'deliverables'),
+    count(unplaced.dependencies.length, 'dependency', 'dependencies'),
+    count(unplaced.people.length, 'person', 'people'),
+  ].filter((x) => x !== '');
 
   const [view, setView] = useState<'map' | 'list'>('map');
   const [metric, setMetric] = useState<HubMetric>('deliverables');
@@ -118,9 +125,12 @@ export function GlobalScreen() {
   return (
     <div className="flex flex-col gap-6">
       <ScopeBanner />
-      {unassigned.length > 0 && <details data-testid="hub-not-recorded" className="di-card p-4 text-sm">
-        <summary className="cursor-pointer">Hub not recorded · {unassigned.length} {unassigned.length === 1 ? 'deliverable' : 'deliverables'} outside the map</summary>
-        <ul>{unassigned.map(d => <DeliverableRow key={d.id} id={d.id} lead={false} />)}</ul>
+      {unplacedCounts.length > 0 && <details data-testid="hub-not-recorded" className="di-card p-4 text-sm">
+        <summary className="cursor-pointer">Hub not recorded · {unplacedCounts.join(', ')} outside the map</summary>
+        <p className="mt-2 text-xs text-fg-muted">These records are not drawn and not counted under any hub, or in the cross-hub figures.</p>
+        {unplaced.deliverables.length > 0 && <ul>{unplaced.deliverables.map(d => <DeliverableRow key={d.id} id={d.id} lead={false} />)}</ul>}
+        {unplaced.dependencies.length > 0 && <ul>{unplaced.dependencies.map(d => <UnplacedDependencyRow key={d.id} dep={d} />)}</ul>}
+        {unplaced.people.length > 0 && <p className="mt-2">People: {unplaced.people.map(p => p.name).join(', ')}</p>}
       </details>}
       <SectionHeading
         eyebrow={`${model.totals.hubs} hubs · ${model.totals.continents} continents · ${model.totals.crossHub} cross-hub dependencies (${model.totals.crossContinent} cross-continent)`}

@@ -239,7 +239,7 @@ check<Same<(typeof INVESTMENT_REQUEST_STATUS)[number], InvestmentRequest['status
 export const investmentRequestStatus = coreSchema.enum('investment_request_status', INVESTMENT_REQUEST_STATUS);
 
 export const OUTCOME_REPORTED_STATUS = ['on-track', 'at-risk', 'off-track', 'complete'] as const;
-check<Same<(typeof OUTCOME_REPORTED_STATUS)[number], Outcome['reportedStatus']>>();
+check<Same<(typeof OUTCOME_REPORTED_STATUS)[number], NonNullable<Outcome['reportedStatus']>>>();
 export const outcomeReportedStatus = coreSchema.enum('outcome_reported_status', OUTCOME_REPORTED_STATUS);
 
 export const MILESTONE_STATUS = ['planned', 'met', 'missed'] as const;

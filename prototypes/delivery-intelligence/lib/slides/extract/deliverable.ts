@@ -29,6 +29,7 @@ import type {
 } from '@/lib/types';
 import type { MeasureView, ReadinessView } from '../types';
 import type { SlideEnv } from './common';
+import { byDate } from '@/lib/recorded';
 import { acceptedView, ragWord, readinessView, reportedOnTrack, workView } from './format';
 import { nodeChain } from './scope';
 
@@ -138,6 +139,8 @@ function build(env: SlideEnv, deliverableId: string): DeliverableFacts {
     const gaps: string[] = [];
     if (!accepted && reportedOnTrack(o.reportedStatus)) gaps.push('Reported on track, not accepted');
     if (!accepted && o.dueDate && o.dueDate < env.asOf) gaps.push('Past due');
+    if (!o.reportedStatus) gaps.push('Status not recorded');
+    if (o.weight === null) gaps.push('Weight not recorded');
     if (om && !om.workCompletion.computable) gaps.push('No linked work');
     return { outcome: o, measures: om, accepted, findings: of, gaps };
   });
@@ -185,7 +188,7 @@ function build(env: SlideEnv, deliverableId: string): DeliverableFacts {
     knockOnInto: env.knockOn.filter((k) => k.receiverId === d.id),
     raid: (eng.raidByDeliverable.get(d.id) ?? []).slice(),
     dependencies: deps,
-    milestones: (eng.milestonesByDeliverable.get(d.id) ?? []).slice().sort((a, b) => a.date.localeCompare(b.date)),
+    milestones: (eng.milestonesByDeliverable.get(d.id) ?? []).slice().sort((a, b) => byDate(a.date, b.date)),
     evidence: (idx.evidenceByDeliverable.get(d.id) ?? []).slice(),
     workflow: describeWorkflow(data, result, d.id),
     stageName: stageDefinition(idx.pdlcRunsByDeliverable.get(d.id)?.currentStage ?? d.pdlcStage).name,

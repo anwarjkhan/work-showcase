@@ -9,7 +9,7 @@ import { directory as directoryFixture } from './fixtures';
 import { normaliseJira } from './normalise';
 import type { NormaliserOutput } from './normalise/types';
 import { compareKeys, errorTriples, expectRow, expectSentence, findingPairs, rowWhere, values } from './normalise/test-assert';
-import { ACCT, bookInput, edit, fixtureIssue, inputFor } from './normalise/test-input';
+import { ACCT, bookInput, edit, fixtureIssue, inputFor, productIssue } from './normalise/test-input';
 
 type Row = Record<string, unknown>;
 const tables = (out: NormaliserOutput) => out.rows as unknown as Record<string, Row[]>;
@@ -74,6 +74,7 @@ describe('G. Volume and determinism', () => {
       expect(out.rows.deliverableEpic).toHaveLength(50);
       expect(out.errors).toEqual([]);
       expect(out.findings).toEqual([]);
+      expect(out.recordCount).toBe(10_053);
     }
     expect(fastest).toBeLessThan(2000);
   }, 60_000);
@@ -179,22 +180,31 @@ describe('G. General conventions on the whole book', () => {
     expect(out.counts['skipped.deliverable']).toBe(3);
   });
 
+  it('G10 S17 recordCount is the number of Jira issues that gave a record: not people, sprints, stages or other rows made from them', () => {
+    const one = normaliseJira(inputFor(['DEMO-1', 'DEMO-2', 'DEMO-3', 'DEMO-60', 'DEMO-40', 'DEMO-43', 'DEMO-38']));
+    expect(one.rows.person).toHaveLength(1);
+    expect(one.rows.pdlcReview.length).toBeGreaterThan(1);
+    expect(one.recordCount).toBe(7);
+    const left = normaliseJira(inputFor(['DEMO-1', 'DEMO-2', 'DEMO-3', 'DEMO-83', productIssue()]));
+    expect(left.recordCount, 'evidence that was not written does not count, a work product does').toBe(4);
+  });
+
   it('G7 every row satisfies the table\'s NOT NULL columns, check constraints and unique keys', () => {
     expect(rows.deliverable!.length).toBeGreaterThan(0);
     const bad: string[] = [];
     const nul = (v: unknown) => v === undefined || v === null;
     const required: Record<string, string[]> = {
-      person: ['id', 'name', 'title', 'roles', 'hubId', 'initials', 'position', 'source'],
+      person: ['id', 'name', 'title', 'roles', 'initials', 'position', 'source'],
       sprint: ['id', 'name', 'index', 'start', 'end', 'position', 'source'],
       pmNode: ['id', 'ref', 'title', 'level', 'position', 'source'],
       deliverable: ['id', 'ref', 'title', 'pdlcStage', 'position', 'source'],
-      outcome: ['id', 'ref', 'deliverableId', 'title', 'description', 'weight', 'reportedStatus', 'position', 'source'],
+      outcome: ['id', 'ref', 'deliverableId', 'title', 'description', 'position', 'source'],
       acceptanceCriterion: ['id', 'outcomeId', 'text', 'mandatory', 'state', 'position', 'source'],
       workItem: ['key', 'type', 'summary', 'status', 'statusCategory', 'assigneeType', 'created', 'updated', 'labels', 'position', 'source'],
-      evidence: ['id', 'kind', 'title', 'deliverableId', 'result', 'sourceSystem', 'sourceRef', 'observedAt', 'provenance', 'position', 'source'],
+      evidence: ['id', 'kind', 'title', 'deliverableId', 'result', 'sourceSystem', 'sourceRef', 'provenance', 'position', 'source'],
       raidItem: ['id', 'key', 'kind', 'title', 'description', 'deliverableId', 'status', 'created', 'updated', 'position', 'source'],
-      dependency: ['id', 'title', 'fromDeliverableId', 'toDeliverableId', 'fromHubId', 'toHubId', 'status', 'critical', 'origin', 'position', 'source'],
-      milestone: ['id', 'deliverableId', 'title', 'date', 'regulatory', 'status', 'position', 'source'],
+      dependency: ['id', 'title', 'fromDeliverableId', 'toDeliverableId', 'status', 'critical', 'origin', 'position', 'source'],
+      milestone: ['id', 'deliverableId', 'title', 'regulatory', 'status', 'position', 'source'],
       deliverableEpic: ['deliverableId', 'position', 'epicKey'],
       deliverableHub: ['deliverableId', 'position', 'hubId'],
       deliverableCoreSeat: ['deliverableId', 'roleId', 'personId', 'joinedAt'],
@@ -345,7 +355,7 @@ describe('G. General conventions on the whole book', () => {
     const one = normaliseJira(inputFor(['DEMO-1', 'DEMO-2', 'DEMO-11', 'DEMO-37']));
     expectRow(
       rowWhere(one.rows.person, 'accountId', ACCT.gus, 'person row'),
-      { id: `acct-${ACCT.gus}`, name: 'Gus Newcomer', roles: [], title: '', podId: null, hubId: 'hub-london', source: 'jira' },
+      { id: `acct-${ACCT.gus}`, name: 'Gus Newcomer', roles: [], title: '', podId: null, hubId: null, source: 'jira' },
       'person Gus',
     );
     expectRow(rowWhere(one.rows.workItem, 'key', 'DEMO-37', 'work item'), { assigneeType: 'human', assigneeId: `acct-${ACCT.gus}` }, 'work item DEMO-37');

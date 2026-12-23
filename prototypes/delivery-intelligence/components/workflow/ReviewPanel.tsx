@@ -2,7 +2,7 @@
 
 import { Check, ShieldCheck, Undo2, UserRoundX, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { isPassing } from '@/lib/config/pdlc';
+import { countsAsPass } from '@/lib/engine';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
 import { terms } from '@/lib/config/terminology';
 import { DemoNote, Avatar, Badge, Button, cx } from '@/components/ui';
@@ -122,7 +122,7 @@ function ReviewRow({ stage, review }: { stage: StageView; review: ReviewView }) 
   // G7: evidence the stage requires before this review (the requirements validation before the first gate).
   const requiredKind = def.evidenceRequiredBefore?.[review.roleId] ?? null;
   const requiredHeld = requiredKind ? stage.evidence.find((e) => e.kind === requiredKind)?.latest : null;
-  const requiredMissing = requiredKind && review.next && !(requiredHeld && isPassing(requiredHeld.result));
+  const requiredMissing = requiredKind && review.next && !(requiredHeld && countsAsPass(requiredHeld));
   const evidenceBlock = failing?.latest
     ? `The ${review.roleLabel} review cannot be approved while the ${lower(terms.evidenceKinds[failing.kind])} (${failing.latest.sourceRef}) is failing.`
     : requiredMissing

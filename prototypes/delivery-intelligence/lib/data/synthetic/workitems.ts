@@ -101,7 +101,7 @@ export function buildWorkItems(root: Rng, hierarchy: Hierarchy, ref: Reference, 
 
   const peopleByHub = new Map<string, Person[]>();
   for (const person of ref.people) {
-    if (!person.podId) continue;
+    if (!person.podId || !person.hubId) continue;
     peopleByHub.set(person.hubId, [...(peopleByHub.get(person.hubId) ?? []), person]);
   }
   const podById = new Map(ref.pods.map((p) => [p.id, p]));
@@ -257,7 +257,7 @@ export function buildWorkItems(root: Rng, hierarchy: Hierarchy, ref: Reference, 
       // Assignee
       let assigneeType: AssigneeType = 'human';
       let assigneeId: string;
-      let hubId: string;
+      let hubId: string | null;
       let podId: string | null;
       let reviewerId: string | null = null;
       const eligibleForAgent = d.type !== 'production-issue' && d.type !== 'bug';

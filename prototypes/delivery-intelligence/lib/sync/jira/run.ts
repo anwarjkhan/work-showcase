@@ -9,6 +9,8 @@ import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type J
 import { JiraError } from './errors';
 import { resolveFieldMap } from './fields';
 import { normaliseJira } from './normalise';
+import { clean } from './normalise/clean';
+import { issueTypeIds } from './normalise/issue-types';
 import { storedPdlcIssues, type PdlcIssues } from './pdlc-issues';
 import { countOf, dependentsOf, sameListing, type Dependent, type Item } from './retirements';
 import { buildStatusMap, missingStatuses } from './normalise/status-map';
@@ -20,6 +22,7 @@ import {
   numericId,
   saveAccounts,
   saveHistories,
+  usableUsers,
   storedSprints,
   storedUsers,
   writeLinks,
@@ -53,6 +56,8 @@ export interface JiraResult {
   runId: string;
   status: 'succeeded' | 'failed' | 'paused';
   counts: Record<string, number>;
+  /** Jira issues that gave at least one record. */
+  recordCount: number;
   errors: Notice[];
   findings: Notice[];
 }
@@ -422,7 +427,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
       if (first && Date.parse(clock(options.now)) > answerBy)
         throw new JiraError('Jira answered the search too late to be sure that no update was missed. Run the sync again.');
       first = false;
-      const page = newest(items, projectKeys);
+      const page = newest(clean(items), projectKeys);
       if (db) await writePage(db, page, startedAt, changed);
       for (const issue of page) {
         const old = fetched.get(issue.id);
@@ -445,9 +450,10 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     if (loaded.size !== inScopeJiraIds.length || inScopeJiraIds.some((id) => !loaded.has(id)))
       throw new JiraError('Scope changed during reconcile. Retry the run.');
   }
-  const historyTypes = new Set(['tech-deliverable', 'outcome', 'acceptance-criterion', 'pdlc-review'].map((k) => config.issueTypes[k]));
-  const wanted = [...fetched.values()].filter((issue) => historyTypes.has(issue.fields.issuetype.name)).map((i) => i.id);
-  const histories = await client.changelogs(wanted);
+  const historyTypes = new Set<string | undefined>(['tech-deliverable', 'outcome', 'acceptance-criterion', 'pdlc-review']);
+  const typeId = issueTypeIds(config.issueTypes);
+  const wanted = [...fetched.values()].filter((issue) => historyTypes.has(typeId(issue.fields.issuetype.name))).map((i) => i.id);
+  const histories = new Map([...(await client.changelogs(wanted))].map(([id, list]) => [id, clean(list)]));
   // A missing entry can mean hidden history. Preserve the raw history and flag any regression.
   if (db && wanted.some((id) => !histories.has(id))) {
     const missing = new Set(wanted.filter((id) => !histories.has(id)));
@@ -456,9 +462,10 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
       throw new JiraError('Previously available Jira history is missing. Check issue permissions and retry.');
   }
   const changelogs = db ? await saveHistories(db, histories, projectKeys) : histories;
-  const sprints = await readSprints(db, options, result.findings);
+  // A sprint in no known state cannot be stored or read. Issues in it are reported as in a sprint not read.
+  const sprints = clean(await readSprints(db, options, result.findings)).filter((s) => ['future', 'active', 'closed'].includes(s?.state));
   const accounts = accountIds([issues, ...changelogs.values()]);
-  const users = await readUsers(db, client, accounts, result.findings);
+  const users = usableUsers(clean(await readUsers(db, client, accounts, result.findings)));
   const reference = options.directory ?? defaultDirectory(config.defaultHubId);
   if (db) {
     await writeLinks(db, issues, projectKeys);
@@ -467,7 +474,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     await db.execute(sql`select pg_advisory_xact_lock(727202)`);
     await ensureDirectory(db, reference, startedAt);
   }
-  const directory = db ? await readDirectory(db, reference.defaultHubId) : reference;
+  const directory = db ? await readDirectory(db) : reference;
   const output = normaliseJira({
     mode,
     runAt: startedAt,
@@ -486,6 +493,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   result.findings.push(...output.findings);
   if (db) await checkRetirements(db, output, options, map, stored, approved, deletions, result);
   Object.assign(result.counts, output.counts);
+  result.recordCount = output.recordCount;
   if (!db) return;
   await refuseSyntheticBook(db, output.rows);
   result.counts['raw.changed'] = changed.size;
@@ -494,7 +502,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   if (mode !== 'reconcile') await moveCursors(db, projectKeys, fetched.values(), startedAt);
 }
 
-const fresh = (): JiraResult => ({ runId: randomUUID(), status: 'succeeded', counts: {}, errors: [], findings: [] });
+const fresh = (): JiraResult => ({ runId: randomUUID(), status: 'succeeded', counts: {}, recordCount: 0, errors: [], findings: [] });
 
 export async function dryRunJira(options: Omit<Options, 'mode' | 'confirmDeletions'>) {
   const result = fresh();
@@ -544,7 +552,7 @@ export async function runJiraSync(options: Options & { db: Database }): Promise<
     }
     result.counts['jira.requests'] = options.client.requestCount - initialRequests;
     const { counts, errors, findings, status } = result;
-    const recordCount = status === 'succeeded' ? Object.entries(counts).reduce((total, [k, v]) => total + (k.includes('.') ? 0 : v), 0) : 0;
+    const recordCount = status === 'succeeded' ? result.recordCount : 0;
     await tx
       .update(t.syncRun)
       .set({ status, counts, errors, findings, recordCount, finishedAt: clock(options.now) })

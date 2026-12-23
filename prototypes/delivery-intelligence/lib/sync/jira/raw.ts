@@ -6,6 +6,8 @@ import { JiraError } from './errors';
 import type { JiraIssue, JiraChangelogHistory, JiraSprint, JiraUser, JiraAccountType } from './types';
 import { validInstant } from './normalise/context';
 
+const isNumericId = (value: unknown) => /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value));
+
 export function numericId(value: string) {
   const number = Number(value);
   if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(number)) throw new JiraError('Jira returned an invalid numeric id.');
@@ -182,7 +184,9 @@ export async function writeLinks(db: Database, issues: JiraIssue[], projectKeys:
   await db.execute(sql`delete from raw.jira_issue_link where inward_issue_id in (${scoped}) or outward_issue_id in (${scoped})`);
   const links = new Map<number, typeof t.jiraIssueLink.$inferInsert>();
   for (const issue of issues)
-    for (const link of issue.fields.issuelinks ?? []) {
+    for (const link of Array.isArray(issue.fields.issuelinks) ? issue.fields.issuelinks : []) {
+      // The normaliser reads links from the issue and reports what it cannot use. This table leaves them out.
+      if (![link?.id, link?.inwardIssue?.id ?? issue.id, link?.outwardIssue?.id ?? issue.id].every(isNumericId) || !link.type?.name) continue;
       const linkId = numericId(link.id);
       links.set(linkId, {
         linkId,
@@ -196,14 +200,20 @@ export async function writeLinks(db: Database, issues: JiraIssue[], projectKeys:
 
 export async function saveHistories(db: Database, histories: Map<string, JiraChangelogHistory[]>, projects: string[]) {
   const entries = new Map<number, typeof t.jiraChangelog.$inferInsert>();
+  /** Entries the table cannot hold. They go on to the normaliser, which reports them. */
+  const unusable = new Map<string, JiraChangelogHistory[]>();
   for (const [id, list] of histories)
     for (const h of list) {
+      if (!isNumericId(h?.id) || !validInstant(h.created)) {
+        unusable.set(id, [...(unusable.get(id) ?? []), h]);
+        continue;
+      }
       const historyId = numericId(h.id);
       entries.set(historyId, {
         historyId,
         issueId: numericId(id),
         created: h.created,
-        items: h.items,
+        items: h.items ?? [],
         authorAccountId: h.author?.accountId ?? null,
         authorAccountType: h.author?.accountType ?? null,
       });
@@ -238,7 +248,13 @@ export async function saveHistories(db: Database, histories: Map<string, JiraCha
     });
     all.set(id, list);
   }
+  for (const [id, list] of unusable) all.set(id, [...(all.get(id) ?? []), ...list]);
   return all;
+}
+
+/** An account of an unknown kind is never taken for a person, so it decides nothing. */
+export function usableUsers(users: JiraUser[]): JiraUser[] {
+  return users.map((u) => ({ ...u, displayName: u.displayName ?? '', active: u.active ?? false, accountType: u.accountType ?? 'app' }));
 }
 
 export async function saveAccounts(db: Database, accounts: string[], users: JiraUser[], sprints: JiraSprint[]) {
@@ -269,10 +285,10 @@ export async function saveAccounts(db: Database, accounts: string[], users: Jira
     sprints.map((s) => ({
       sprintId: s.id,
       boardId: s.originBoardId!,
-      name: s.name,
+      name: s.name ?? `Sprint ${s.id}`,
       state: s.state,
-      start: s.startDate ?? null,
-      end: s.endDate ?? null,
+      start: validInstant(s.startDate) ? s.startDate : null,
+      end: validInstant(s.endDate) ? s.endDate : null,
     })),
   ))
     await db

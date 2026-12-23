@@ -40,7 +40,7 @@ describe('seeded governance mode and requirements validation', () => {
       }
       expect(rv, run.deliverableId).toHaveLength(1);
       const gate = ideation.reviews.find((r) => r.roleId === 'product-manager')!.decisions[0]!;
-      expect(rv[0]!.observedAt < gate.decidedAt).toBe(true);
+      expect(rv[0]!.observedAt! < gate.decidedAt).toBe(true);
       expect(ideation.evidenceIds).toContain(rv[0]!.id);
     }
     const conditional = data.evidence.filter((e) => e.result === 'conditional');

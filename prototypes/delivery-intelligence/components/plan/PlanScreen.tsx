@@ -131,7 +131,7 @@ export function PlanScreen() {
             label={`Due this ${noun}`}
             value={summary.commitments}
             icon={<CalendarCheck2 />}
-            caption={`${plural(summary.deliverablesDue.length, 'deliverable end')} · ${plural(summary.milestonesDue.length, 'milestone')}`}
+            caption={`${plural(summary.deliverablesDue.length, 'deliverable end')} · ${plural(summary.milestonesDue.length, 'milestone')}${summary.undatedMilestones.length ? ` · ${plural(summary.undatedMilestones.length, 'milestone')} with no date` : ''}`}
           />
           <StatTile
             label="Forecast to slip"
@@ -147,7 +147,7 @@ export function PlanScreen() {
             label="Regulatory milestones at risk"
             value={summary.regulatoryAtRisk.length}
             icon={<Landmark />}
-            caption={summary.regulatoryAtRisk.length ? regulatoryCaption(state, summary.regulatoryAtRisk) : `None due this ${noun} is at risk`}
+            caption={summary.regulatoryAtRisk.length ? regulatoryCaption(state, summary.regulatoryAtRisk) : `None due this ${noun} is at risk${summary.undatedMilestones.length ? `; ${plural(summary.undatedMilestones.length, 'milestone')} with no date could not be checked` : ''}`}
           />
           <StatTile
             data-testid="plan-late-tile"
@@ -330,6 +330,7 @@ function buildInsight(s: ReturnType<typeof windowSummary>, knockOnCount: number,
   if (s.leavingWindow.length) parts.push(`${s.leavingWindow.length} deliverable${s.leavingWindow.length === 1 ? '' : 's'} would finish after the ${noun} ends`);
   if (s.regulatoryAtRisk.length) parts.push(`${s.regulatoryAtRisk.length} regulatory milestone${s.regulatoryAtRisk.length === 1 ? ' is' : 's are'} at risk`);
   if (knockOnCount) parts.push(`${knockOnCount} late or blocked dependenc${knockOnCount === 1 ? 'y carries' : 'ies carry'} the delay into this ${noun}`);
+  if (s.undatedMilestones.length) parts.push(`${s.undatedMilestones.length} milestone${s.undatedMilestones.length === 1 ? ' has' : 's have'} no date and could not be placed`);
   const detail = parts.length
     ? `${parts.join('; ')}. Forecasts project recent throughput; knock-on passes each dependency delay straight through to its receiver.`
     : 'Forecasts project recent throughput against the planned end.';

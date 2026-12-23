@@ -11,12 +11,14 @@ import { recordedLabel } from '@/lib/recorded';
 import { isClosed, rollupMeasures } from '@/lib/engine';
 import type { AgentRunOutput, DraftSentence, EntityRef, TechDeliverable } from '@/lib/types';
 import {
+  compareMilestoneFacts,
   dependenciesInto,
   dependencySentence,
   decisionsFor,
   itemsDueSoon,
   milestoneFacts,
   milestoneSentence,
+  needsAttention,
   openRaid,
   outstandingStageReviews,
   raidProblems,
@@ -161,10 +163,10 @@ function deliverableStatus(kit: AgentKit, d: TechDeliverable): AgentRunOutput {
 
   // --- Milestones
   const ms = milestoneFacts(kit, d);
-  const relevant = ms.filter((f) => f.milestone.status !== 'met' && f.daysAway <= 45);
+  const relevant = ms.filter((f) => needsAttention(f, 45));
   const msSentences: DraftSentence[] = relevant.slice(0, 4).map((f) => kit.sentence(milestoneSentence(kit, f), [ref.milestone(f.milestone.id), ...f.linked.filter((w) => !isClosed(w)).slice(0, 5).map((w) => ref.item(w.key))]));
   if (msSentences.length === 0) {
-    const next = ms.find((f) => f.daysAway >= 0);
+    const next = ms.find((f) => f.daysAway !== null && f.daysAway >= 0);
     msSentences.push(
       next
         ? kit.sentence(`No milestone falls in the next 45 days; the next is ${quote(next.milestone.title)} on ${date(next.milestone.date)}.`, [ref.milestone(next.milestone.id)])
@@ -328,8 +330,8 @@ function groupStatus(kit: AgentKit): AgentRunOutput {
   // --- Milestones
   const ms = ds
     .flatMap((d) => milestoneFacts(kit, d))
-    .filter((f) => f.milestone.status !== 'met' && f.daysAway <= 30)
-    .sort((a, b) => a.milestone.date.localeCompare(b.milestone.date));
+    .filter((f) => needsAttention(f, 30))
+    .sort(compareMilestoneFacts);
   kit.section(
     'Milestones',
     ms.length > 0

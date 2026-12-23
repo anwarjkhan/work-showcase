@@ -9,7 +9,7 @@
       "pmNode": 2,
       "deliverable": 3,
       "deliverableEpic": 3,
-      "deliverableHub": 3,
+      "deliverableHub": 2,
       "deliverableCoreSeat": 12,
       "outcome": 3,
       "acceptanceCriterion": 6,
@@ -62,7 +62,7 @@
       "pmNode": 2,
       "deliverable": 3,
       "deliverableEpic": 3,
-      "deliverableHub": 3,
+      "deliverableHub": 2,
       "deliverableCoreSeat": 12,
       "outcome": 3,
       "acceptanceCriterion": 6,
@@ -102,7 +102,6 @@
   "manualEffects": {
     "N02": [
       "counts.deliverable",
-      "counts.deliverableHub",
       "counts.pdlcReview",
       "counts.pdlcRun",
       "counts.pdlcStageState",
@@ -112,7 +111,6 @@
     ],
     "N03": [
       "counts.deliverable",
-      "counts.deliverableHub",
       "counts.pdlcReview",
       "counts.pdlcRun",
       "counts.pdlcStageState",

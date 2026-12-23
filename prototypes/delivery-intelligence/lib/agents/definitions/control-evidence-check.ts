@@ -63,12 +63,12 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
         checked += rd.requiredEvidence.length;
         held += rd.held.filter((h) => h.state !== 'missing').length;
         missing += rd.missing.length;
-        const groups = (['passing', 'failing', 'stale', 'pending', 'missing'] as const)
+        const groups = (['passing', 'failing', 'stale', 'undated', 'pending', 'missing'] as const)
           .map((state) => ({ state, kinds: rd.held.filter((h) => h.state === state) }))
           .filter((g) => g.kinds.length > 0);
         evidence.push(
           kit.sentence(
-            `${d.ref} (${terms.riskTiers[d.riskTier]}) requires ${plural(rd.requiredEvidence.length, 'evidence kind')}: ${listPhrases(groups.map((g) => `${listPhrases(g.kinds.map((h) => lowerFirst(terms.evidenceKinds[h.kind])))} ${lowerFirst(terms.evidenceHeld[g.state])}`))}.`,
+            `${d.ref} (${terms.riskTiers[d.riskTier]}) requires ${plural(rd.requiredEvidence.length, 'evidence kind')}: ${listPhrases(groups.map((g) => `${listPhrases(g.kinds.map((h) => lowerFirst(terms.evidenceKinds[h.kind])))} ${g.state === 'undated' ? 'with no date' : lowerFirst(terms.evidenceHeld[g.state])}`))}.`,
             [dRef, ...rd.held.flatMap((h) => (h.evidenceId ? [ref.evidence(h.evidenceId)] : []))],
           ),
         );
@@ -91,10 +91,11 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
     kit.step('check', 'Checked the fields each tier depends on', `${plural(fieldGaps, 'field gap')} found.`, rows.flatMap((r) => r.gaps.flatMap((g) => g.refs)).slice(0, 25));
 
     const withGaps = rows.filter((r) => r.gaps.length > 0 || (kit.results.deliverables[r.d.id]?.readiness.state ?? 'unknown') !== 'ready');
+    const undated = withGaps.some((r) => kit.results.deliverables[r.d.id]?.readiness.held.some((h) => h.state === 'undated'));
     const shown = ds.length === 1 ? rows : withGaps.slice(0, 10);
     if (ds.length > 1) {
       kit.section('Summary', [
-        kit.sentence(`${plural(withGaps.length, 'deliverable')} of ${ds.length} ${withGaps.length === 1 ? 'has' : 'have'} missing, failing or stale control evidence or a field gap.`, withGaps.map((r) => ref.deliverable(r.d.id)), ref.deliverable(ds[0]!.id)),
+        kit.sentence(`${plural(withGaps.length, 'deliverable')} of ${ds.length} ${withGaps.length === 1 ? 'has' : 'have'} missing, failing${undated ? ', stale or undated' : ' or stale'} control evidence or a field gap.`, withGaps.map((r) => ref.deliverable(r.d.id)), ref.deliverable(ds[0]!.id)),
       ]);
     }
     for (const r of shown) {

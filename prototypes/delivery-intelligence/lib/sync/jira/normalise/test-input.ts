@@ -61,7 +61,6 @@ export const FIELD_MAP_B: Readonly<Record<string, string>> = resolve(fx.fieldsSi
 export const USERS: readonly JiraUser[] = fx.users.response.values;
 
 export const DIRECTORY: NormaliserDirectory = {
-  defaultHubId: fx.directory.defaultHubId,
   people: fx.directory.people,
   pods: fx.directory.pods,
   agentIdentities: fx.directory.agentIdentities,
@@ -133,19 +132,27 @@ export function bookInput(over: Partial<NormaliserInput> = {}): NormaliserInput 
   };
 }
 
+/** Outcomes of the book, which a cut-down input may leave out. */
+const OUTCOME_IDS = new Map([...fx.searchPage1.issues, ...fx.searchPage2.issues].filter((i) => i.fields.issuetype.name === 'Outcome').map((i) => [i.key, i.id]));
+
 /**
  * A cut-down input: only the issues named (by key, from the book) or given (already
  * changed). It has no histories unless `over.changelogs` says so, and links to issues
  * that were cut are dropped, so what is left is consistent. DEMO-3 carries Governance Mode
  * Advice with no history naming who gave it, which C16 reports as an error; the advice is
  * cleared here so that other cases stand alone, unless `keepAdvice` is set (C16's own test).
+ * An Outcome ID that names an Outcome of the book that was cut is cleared too.
  */
 export function inputFor(issues: ReadonlyArray<string | JiraIssue>, over: Partial<NormaliserInput> = {}, keepAdvice = false): NormaliserInput {
   const list = issues.map((i) => (typeof i === 'string' ? fixtureIssue(i) : i));
   const ids = new Set(list.map((i) => i.id));
   for (const issue of list) {
     if (!keepAdvice && FIELD_MAP_A.governanceModeAdvice! in issue.fields) issue.fields[FIELD_MAP_A.governanceModeAdvice!] = null;
-    issue.fields.issuelinks = issue.fields.issuelinks.filter((l) => ids.has((l.inwardIssue ?? l.outwardIssue)!.id));
+    if (Array.isArray(issue.fields.issuelinks))
+      issue.fields.issuelinks = issue.fields.issuelinks.filter((l) => !l.type || ids.has((l.inwardIssue ?? l.outwardIssue)!.id));
+    const outcomeId = issue.fields[FIELD_MAP_A.outcomeId!];
+    const outcomeIssue = typeof outcomeId === 'string' ? OUTCOME_IDS.get(outcomeId) : undefined;
+    if (outcomeIssue && !ids.has(outcomeIssue)) issue.fields[FIELD_MAP_A.outcomeId!] = null;
   }
   return bookInput({ issues: list, changelogs: new Map(), ...over });
 }
@@ -306,4 +313,19 @@ export function jiraTime(isoZ: string): string {
 
 export function sprintValue(id: number, state: 'future' | 'active' | 'closed'): Record<string, unknown> {
   return { id, name: `Sprint ${id}`, state, boardId: 42 };
+}
+
+/** A copy whose only links go out to `others`. */
+export function linked(issue: JiraIssue, typeName: string, ...others: Array<{ id: string; key: string }>): JiraIssue {
+  const copy = edit(issue, { noLinks: true });
+  copy.fields.issuelinks = others.map((o, n) => outwardLink(typeName, String(59200 + n), o));
+  return copy;
+}
+
+/** `inputFor`, but the issues given keep their links to issues that are not in the input. */
+export function withLinks(issues: ReadonlyArray<string | JiraIssue>, over: Partial<NormaliserInput> = {}): NormaliserInput {
+  const links = new Map(issues.flatMap((i) => (typeof i === 'string' ? [] : [[i.id, i.fields.issuelinks] as const])));
+  const input = inputFor(issues, over);
+  for (const i of input.issues) if (links.has(i.id)) i.fields.issuelinks = links.get(i.id)!;
+  return input;
 }

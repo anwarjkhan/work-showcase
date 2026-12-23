@@ -279,6 +279,8 @@ describe('C. Assignees, agents and people', () => {
     expectRow(rowWhere(out.rows.workItem, 'key', 'DEMO-33', 'work item'), { assigneeType: 'human' }, 'work item DEMO-33');
     expect(errorTriples(out)).toHaveLength(1);
     const err = oneError(out, 'assignee-type-conflict', 'DEMO-33', 'assigneeType');
+    expect(err.value, 'what the field says').toBe('human');
+    expect(rowWhere(out.rows.workItem, 'key', 'DEMO-33', 'work item').assigneeId, 'the bot is not the assignee').toBeNull();
     expect(out.rows.person, 'an app account never becomes a person').toEqual([]);
     expectSentence(err.message, 'DEMO-33');
     expect(findingPairs(out)).toEqual([]);
@@ -322,7 +324,7 @@ describe('C. Assignees, agents and people', () => {
   it('N38 an account /user/bulk does not return (a deleted user): a person row named Former user with a stable id, no error', () => {
     const out = normaliseJira(inEpic11('DEMO-38'));
     const person = rowWhere(out.rows.person, 'accountId', ACCT.former, 'person row');
-    expectRow(person, { id: `acct-${ACCT.former}`, name: 'Former user', roles: [], title: '', podId: null, hubId: 'hub-london', email: null, initials: 'FU', source: 'jira' }, 'person Former user');
+    expectRow(person, { id: `acct-${ACCT.former}`, name: 'Former user', roles: [], title: '', podId: null, hubId: null, email: null, initials: 'FU', source: 'jira' }, 'person Former user');
     expectRow(rowWhere(out.rows.workItem, 'key', 'DEMO-38', 'work item'), { assigneeType: 'human', assigneeId: `acct-${ACCT.former}` }, 'work item DEMO-38');
     expect(errorTriples(out)).toEqual([]);
     expect(findingPairs(out)).toEqual([]);
@@ -371,6 +373,43 @@ describe('D. Key changes and deletes', () => {
     ]);
     expect(errorTriples(out)).toEqual([]);
     expect(findingPairs(out)).toEqual([]);
+  });
+
+  describe('N40 an Outcome ID typed before the Outcome got its present key', () => {
+    /** The history Jira keeps when an issue gets another key. */
+    const rekeyed = (id: string, from: string, to: string, created = '2026-05-01T09:00:00.000+0000') => ({
+      id, created, author: fixtureHistories('70001')[0]!.author,
+      items: [{ field: 'Key', fieldtype: 'jira', from: null, fromString: from, to: null, toString: to }],
+    });
+    const book = () => [...TOP, 'DEMO-3', 'DEMO-10', edit(fixtureIssue('DEMO-40'), { key: 'XYZ-5' }), 'DEMO-20', 'DEMO-22'];
+
+    it('N40 S12 finds it in the run that sees the change, and in every later run', () => {
+      const first = normaliseJira(inputFor(book(), { previousKeys: new Map([[20040, 'DEMO-40']]) }));
+      // In a later run the database already holds the new key: only the history still knows the old one.
+      const later = normaliseJira(inputFor(book(), { previousKeys: new Map([[20040, 'XYZ-5']]), changelogs: new Map([['20040', [rekeyed('74001', 'DEMO-40', 'XYZ-5')]]]) }));
+      for (const out of [first, later]) {
+        expect(out.rows.workItem.filter((w) => w.type === 'story').map((w) => w.outcomeId)).toEqual(['XYZ-5', 'XYZ-5']);
+        expect(errorTriples(out)).toEqual([]);
+      }
+      expect(later.keyChanges).toEqual([]);
+    });
+
+    it('N40 S12 the issue that has the key now comes before one that had it, and the last one that had it before an earlier one', () => {
+      const other = edit(fixtureIssue('DEMO-41'), { key: 'DEMO-40' });
+      const changelogs = new Map([['20040', [rekeyed('74001', 'DEMO-40', 'XYZ-5'), rekeyed('74002', 'OLD-1', 'DEMO-40', '2026-03-01T09:00:00.000+0000')]], ['20041', [rekeyed('74003', 'OLD-1', 'DEMO-40', '2026-06-01T09:00:00.000+0000')]]]);
+      const typed = edit(fixtureIssue('DEMO-22'), { fields: { outcomeId: 'OLD-1' } });
+      const out = normaliseJira(inputFor([...TOP, 'DEMO-3', 'DEMO-10', edit(fixtureIssue('DEMO-40'), { key: 'XYZ-5' }), other, 'DEMO-20', typed], { changelogs }));
+      expect(out.rows.workItem.filter((w) => w.type === 'story').map((w) => w.outcomeId)).toEqual(['DEMO-40', 'DEMO-40']);
+    });
+
+    it('N40 S12 a reference to nothing, or to an issue that is not an Outcome, is kept as typed and reported', () => {
+      const nowhere = edit(fixtureIssue('DEMO-20'), { fields: { outcomeId: 'GONE-1' } });
+      const story = edit(fixtureIssue('DEMO-22'), { fields: { outcomeId: 'DEMO-10' } });
+      const out = normaliseJira(inputFor([...TOP, 'DEMO-3', 'DEMO-10', 'DEMO-40', nowhere, story]));
+      expectRow(rowWhere(out.rows.workItem, 'key', 'DEMO-20', 'story'), { outcomeId: 'GONE-1' }, 'story DEMO-20');
+      expect(errorTriples(out)).toEqual(['unresolved-reference|DEMO-20|outcomeId', 'unresolved-reference|DEMO-22|outcomeId']);
+      expect(oneError(out, 'unresolved-reference', 'DEMO-20').value).toBe('GONE-1');
+    });
   });
 
   it('N41 a reconcile run carries inScopeJiraIds, and a backfill or incremental run does not', () => {
