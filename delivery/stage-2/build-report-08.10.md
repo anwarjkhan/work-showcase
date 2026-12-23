@@ -44,3 +44,17 @@ The file-name test for `--json` is a heuristic: a legitimate bare file name of 3
 ## Checks
 
 `tsc --noEmit` clean, `eslint .` clean, `npm run build` clean (run alone), full vitest with the database: 123 files, 2646 tests passed.
+
+## Fixes after review
+
+Merged `codex/stage-1-and-wp11` (no conflicts; 12.1 and decision 19 are in). Review: `review-08.10.md`.
+
+- **S1.** Help and README no longer say a refused value is "never printed". They say the command does not repeat it, but npm prints the command line and the shell keeps its history, so a token typed there must be revoked.
+- **S2.** `--json` must end in `.json` (case ignored), and a base name starting `ATATT`, `ATCTT` or `eyJ` is refused too. Test: the review's real paths are accepted (they pass the check and stop at the missing database); the token shapes (24-character token, `./ATATT...`, `Basic ...`, `user@host:secret`, a `postgres://` address, and others) are refused and never printed.
+- **S3.** A process test against the test database with a preload whose `fetch` answers 503 to everything: `--full --json` ends `partial`, exit 1, prints the carry-on sentence, and writes the JSON file (status `partial`; mode 0600 checked off Windows). `--delta` (after a seeded complete scan of the same site) prints the delta line.
+- **12.1.** `estate-scan.mjs` calls `readDbConnection()` first inside the `try`, so a dry run is refused too. Help and README name `SYNC_DB_CONNECTION`. Test: `transaction-pooler` and `foo` are refused in a dry run and in a real run, without printing the value; `direct` and `session-pooler` pass. Lock keys moved to `lib/sync/locks.ts` by 12.1: the estate lock test (L16) passes unchanged.
+- **Minors.** The help reads the budget and carry-on days from `ESTATE_SCAN` (it loads the config for `--help` only), and the test compares them. Added `--json=` and `--project=` forms, an `eyJ` value and the 31 and 32 character edge. The help's token sentence is now pinned.
+
+Break list (one-line breaks of the script, each restored): help's npm sentence changed (help test), README's changed (README test), `.json` check off (token and S2 tests), only `failed` exits 1 (both S3 tests), delta line dropped (delta S3 test), carry-on line dropped (full S3 test), `readDbConnection()` removed (SYNC_DB_CONNECTION test), help's days hard-coded to 8 (help test), help's token sentence changed (help test).
+
+Checks after fixes: tsc and eslint clean; full vitest with a fresh database, 129 files, 2706 passed and 1 skipped; build clean (run alone).

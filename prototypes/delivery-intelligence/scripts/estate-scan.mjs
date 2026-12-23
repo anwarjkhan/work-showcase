@@ -1,10 +1,11 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
 import { registerTsLoader } from './ts-loader.mjs';
 
 const usage = 'npm run estate:scan -- --full | --delta | --project KEY [--dry-run] [--json <file>]';
-const help = `${usage}
+const helpText = (config) => `${usage}
 
 Reads how the Jira projects are set up and compares each with the template. It only reads.
 
@@ -14,19 +15,24 @@ Reads how the Jira projects are set up and compares each with the template. It o
   --project KEY    One project (a key in capitals). The result never becomes the current view.
   --dry-run        Checks the settings and lists the requests that may be sent. Calls neither Jira
                    nor the database, and saves nothing.
-  --json <file>    Saves the scan result as JSON (not with --dry-run). Keep it private.
-  --help           Shows this text.
+  --json <file>    Saves the scan result as JSON. The file name must end in .json. Not with --dry-run.
+                   Keep it private.
+  --help, -h       Shows this text.
 
 Give exactly one of --full, --delta and --project.
 
 Settings come from the environment or from .env, never from the command line:
   JIRA_DISCOVERY_CLOUD_ID, JIRA_DISCOVERY_SCOPES (read: scopes only), and either
   JIRA_DISCOVERY_EMAIL with JIRA_DISCOVERY_API_TOKEN, or JIRA_DISCOVERY_CLIENT_ID with
-  JIRA_DISCOVERY_CLIENT_SECRET. A scan also needs DATABASE_URL. An argument that is not listed above,
-  including a token, is refused, and its value is never printed.
+  JIRA_DISCOVERY_CLIENT_SECRET. A scan also needs DATABASE_URL, and SYNC_DB_CONNECTION must be
+  direct (the default) or session-pooler: the scan's lock does not work behind a transaction pooler.
 
-A run sends at most the number of requests set in lib/config/estate-scan.ts. If it stops part-way it
-is partial: run the same command within 7 days to carry on.
+An argument that is not listed above, including a token, is refused, and the command does not repeat
+it. But npm prints the command line it runs and the shell keeps it in its history, so a token typed
+there must be revoked.
+
+A run sends at most ${config.requestBudget.toLocaleString('en-US')} requests (lib/config/estate-scan.ts). If it stops part-way it
+is partial: run the same command within ${config.carryOnDays} days to carry on.
 Exit codes: 0 when the scan is complete (or the dry run passes), 1 otherwise.`;
 function fail(message) {
   console.error(message);
@@ -49,14 +55,16 @@ try {
   fail('Invalid argument. Jira credentials must come from the environment.\n' + usage);
 }
 if (values.help) {
-  console.log(help);
+  registerTsLoader(fileURLToPath(new URL('../', import.meta.url)), fail);
+  const { ESTATE_SCAN: config } = await import('@/lib/config/estate-scan');
+  console.log(helpText(config));
   process.exit(0);
 }
 const kinds = ['full', 'delta', 'project'].filter((name) => values[name] !== undefined);
 if (kinds.length !== 1 || values.json === '') fail(usage);
 if (values['dry-run'] && values.json !== undefined) fail('--json is not used with --dry-run: a dry run saves nothing.\n' + usage);
-// A file name that is really a token or a key is refused, and not printed.
-if (values.json !== undefined && /^(ATATT|ATCTT|eyJ)|^[A-Za-z0-9+/=_-]{32,}$/.test(values.json)) fail('--json takes a file name. Jira credentials must come from the environment.\n' + usage);
+// A file name ends in .json. A token or a key never does, so one given here is refused, and not printed.
+if (values.json !== undefined && (!/\.json$/i.test(values.json) || /^(ATATT|ATCTT|eyJ)/.test(basename(values.json)))) fail('--json takes a file name ending in .json. Jira credentials must come from the environment.\n' + usage);
 const [kind] = kinds;
 
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -70,11 +78,13 @@ const { assess } = await import('@/lib/estate/assess');
 const { ESTATE_SCAN } = await import('@/lib/config/estate-scan');
 const { TEMPLATE_VERSION } = await import('@/lib/jira/template');
 const { createDb } = await import('@/lib/db/client');
+const { readDbConnection } = await import('@/lib/sync/connections');
 
 if (kind === 'project' && !PROJECT_KEY.test(values.project)) fail('--project must be a project key in capitals.\n' + usage);
 
 let handle;
 try {
+  readDbConnection();
   const env = readEstateEnv();
   if (env.missingScopes.length > 0) console.warn('JIRA_DISCOVERY_SCOPES leaves out scopes the scan uses. What needs them will show as not read:', env.missingScopes.join(', '));
   if (values['dry-run']) {
