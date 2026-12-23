@@ -62,8 +62,47 @@ describe('CSV folder', () => {
     const errors: ImportError[] = [];
     const valid = validate(read.extract, new Map(), errors, []);
     expect(valid.nodes).toEqual([]);
-    expect(errors.filter((e) => e.code === 'invalid-parent')).toHaveLength(4);
+    // The two nodes of the cycle and the one whose parent is not in the file fail on their own. NODE-3 fails because of NODE-1.
+    expect(errors.filter((e) => e.code === 'invalid-parent').map((e) => e.rowNumber)).toEqual([2, 3, 5]);
+    expect(errors.filter((e) => e.code === 'parent-rejected')).toEqual([
+      expect.objectContaining({ rowNumber: 4, message: 'Left out because row 2 of portfolio_nodes.csv was rejected.' }),
+    ]);
     expect(errors.filter((e) => e.code === 'duplicate-key')).toHaveLength(2);
+  });
+  it('names the row of the nearest rejected ancestor, and the rows of a rejected request', async () => {
+    const read = await fixture(second).read();
+    if (!read.ok) throw Error(read.message);
+    const nodes = read.extract.files.portfolio_nodes!;
+    const a = nodes.rows[0]!;
+    // LOW comes before its parent, so one walk reaches both.
+    nodes.rows = [
+      { ...a, node_ref: 'TOP', parent_ref: null, level: 'theme' },
+      { ...a, node_ref: 'LOW', parent_ref: 'MID' },
+      { ...a, node_ref: 'MID', parent_ref: 'TOP' },
+      { ...a, node_ref: 'ORPHAN', parent_ref: 'absent' },
+      { ...a, node_ref: 'UNDER-ORPHAN', parent_ref: 'ORPHAN' },
+    ];
+    nodes.rowNumbers = [2, 3, 4, 5, 6];
+    const ir = read.extract.files.investment_requests;
+    const bad = ir.rows.findIndex((r) => r.ir_ref === 'IR-1042');
+    ir.rows[bad] = { ...ir.rows[bad]!, status: 'unknown' };
+    const links = read.extract.files.investment_request_links!;
+    links.rows.push({ ir_ref: 'IR-9999', target_type: 'node', target_ref: 'N-1' });
+    links.rowNumbers.push(20);
+    const errors: ImportError[] = [];
+    validate(read.extract, new Map(), errors, []);
+    const of = (code: string) => errors.filter((e) => e.code === code).map((e) => [e.file, e.rowNumber, e.message]);
+    expect(of('parent-rejected')).toEqual([
+      ['portfolio_nodes.csv', 3, 'Left out because row 4 of portfolio_nodes.csv was rejected.'],
+      ['portfolio_nodes.csv', 4, 'Left out because row 2 of portfolio_nodes.csv was rejected.'],
+      ['portfolio_nodes.csv', 6, 'Left out because row 5 of portfolio_nodes.csv was rejected.'],
+    ]);
+    expect(of('invalid-parent').map(([, row]) => row)).toEqual([5]);
+    const requestRow = ir.rowNumbers[bad];
+    expect(of('request-rejected').map(([, , message]) => message)).toEqual(
+      links.rows.filter((r) => r.ir_ref === 'IR-1042').map(() => `Left out because row ${requestRow} of investment_requests.csv was rejected.`),
+    );
+    expect(of('unknown-request').map(([, row]) => row)).toEqual([20]);
   });
 
   describe('a copy of an extract with one thing wrong', () => {
@@ -709,11 +748,85 @@ describe.skipIf(!url)('Portfolio import on isolated Postgres', () => {
   });
   it('lets a Jira node win over a PTS node with the same ref', async () => {
     await db.insert(t.pmNode).values({ id: 'jira-9', jiraId: 9, ref: 'NODE-1', level: 'programme', title: 'From Jira', position: 0, source: 'jira' });
-    expect((await load(second)).status).toBe('succeeded');
+    const run = await load(second);
+    expect(run.status).toBe('succeeded');
+    expect(run.counts).toMatchObject({ portfolio_nodes: 1, 'skipped.portfolio_nodes': 1 });
     const nodes = await db.select().from(t.pmNode).orderBy(t.pmNode.ref);
     expect(nodes.map((n) => [n.id, n.title, n.parentId])).toEqual([
       ['jira-9', 'From Jira', null],
       ['pts-node-NODE-2', 'Ledger export', 'jira-9'],
     ]);
+  });
+
+  describe('Third review: rows that fail only because another row failed', () => {
+    /** The second extract under another id, with a change and one more good node. */
+    async function renamed(id: string, change: (files: Files) => void) {
+      const read = await fixture(second).read();
+      if (!read.ok) throw Error(read.message);
+      read.extract.extractId = id;
+      change(read.extract.files);
+      const good = { level: 'project', name: 'Good row', parent_ref: null, owner_email: 'j.smith@example.com', planned_start: null, planned_end: null };
+      add(read.extract.files.portfolio_nodes, { ...good, node_ref: 'NODE-3' });
+      return (confirmDeletions?: string) => importExtract(db, { kind: 'pts-mcp', read: async () => read }, { now, confirmDeletions });
+    }
+    it('does not count the children of one bad node as bad, and names the row they depend on', async () => {
+      const run = await (
+        await changed(second, ({ portfolio_nodes: file }) => {
+          const root = file!.rows.find((r) => r.node_ref === 'NODE-1')!;
+          const child = file!.rows.find((r) => r.node_ref === 'NODE-2')!;
+          for (let n = 0; n < 4; n++) add(file, { ...child, node_ref: 'CHILD-' + n });
+          for (let n = 0; n < 30; n++) add(file, { ...root, node_ref: 'TOP-' + n });
+          setCells(file, 'node_ref', 'NODE-1', { level: 'theme' });
+        })
+      )();
+      expect(run.status).toBe('succeeded');
+      expect(run.counts).toMatchObject({ portfolio_nodes: 30, 'skipped.portfolio_nodes': 6 });
+      const children = run.errors.filter((e) => e.code === 'parent-rejected');
+      expect(children).toHaveLength(5);
+      for (const e of children) expect(e.message).toBe('Left out because row 2 of portfolio_nodes.csv was rejected.');
+    });
+    it.each([
+      ['a request whose row was rejected', 'IR-1042', 'succeeded'],
+      ['a request that is not in the file', 'IR-9999', 'rejected'],
+    ])('counts six links to %s accordingly, among 46', async (_, irRef, status) => {
+      const run = await (
+        await changed(first, (f) => {
+          setCells(f.investment_requests, 'ir_ref', 'IR-1042', { status: 'unknown' });
+          const file = f.investment_request_links;
+          for (let n = 0; n < 4; n++) add(file, { ir_ref: 'IR-1042', target_type: 'node', target_ref: 'N-' + n });
+          for (let n = 0; n < 39; n++) add(file, { ir_ref: 'IR-1101', target_type: 'node', target_ref: 'M-' + n });
+          setCells(file, 'ir_ref', 'IR-1042', { ir_ref: irRef });
+          expect(file!.rows).toHaveLength(46);
+        })
+      )();
+      expect(run.status).toBe(status);
+      if (status === 'rejected') expect(run.errors[0]?.message).toContain('6 of 46 in investment_request_links.csv');
+      else expect(run.errors.filter((e) => e.code === 'request-rejected')).toHaveLength(6);
+    });
+    it('moves only nodes of the extract away from a parent that left', async () => {
+      await load(second);
+      await db.insert(t.pmNode).values({ id: 'jira-8', jiraId: 8, ref: 'JIRA-8', level: 'project', title: 'From Jira', position: 0, source: 'jira', parentId: 'pts-node-NODE-1' });
+      const change = (f: Files) => {
+        keep(f.portfolio_nodes, (row) => row.node_ref !== 'NODE-1');
+        setCells(f.portfolio_nodes, 'node_ref', 'NODE-2', { parent_ref: null, name: null });
+      };
+      const nodes = async () => Object.fromEntries((await db.select().from(t.pmNode)).map((n) => [n.id, n.parentId]));
+      const again = await renamed('gone', change);
+      expect((await again()).status).toBe('paused');
+      expect((await again('gone')).status).toBe('succeeded');
+      expect(await nodes()).toMatchObject({ 'jira-8': 'pts-node-NODE-1', 'pts-node-NODE-2': null });
+    });
+    it('does not move a child to a Jira node with the ref that is deleted', async () => {
+      await load(second);
+      await db.insert(t.pmNode).values({ id: 'jira-9', jiraId: 9, ref: 'NODE-1', level: 'programme', title: 'From Jira', position: 0, source: 'jira', deletedAt: now });
+      const change = (f: Files) => {
+        keep(f.portfolio_nodes, (row) => row.node_ref !== 'NODE-1');
+        setCells(f.portfolio_nodes, 'node_ref', 'NODE-2', { parent_ref: null, name: null });
+      };
+      const again = await renamed('gone', change);
+      expect((await again()).status).toBe('paused');
+      expect((await again('gone')).status).toBe('succeeded');
+      expect((await db.select().from(t.pmNode).where(eq(t.pmNode.id, 'pts-node-NODE-2')))[0]?.parentId).toBeNull();
+    });
   });
 });

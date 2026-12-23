@@ -38,8 +38,13 @@ export interface Finding {
   file?: PortfolioFile;
   refs?: string[];
 }
+/** Codes of rows that pass their own checks and fail only because another row failed. They do not count as bad rows. */
+export const DEPENDENT_FAILURES: ReadonlySet<string> = new Set(['parent-rejected', 'request-rejected']);
+const because = (rows: number[], file: string) => `Left out because row ${rows.join(', ')} of ${file} was rejected.`;
+
 interface Line<T> {
   value: T;
+  rowNumber: number;
   errors: ImportError[];
   fail: (code: string, column: string, message: string) => void;
 }
@@ -60,6 +65,15 @@ export function validate(
     reported_status: { present: new Set(), unreadable: [] },
     portfolio_nodes: { present: new Set(), unreadable: [] },
   };
+  /** The source lines of each ref in a file. */
+  function rowsByRef(file: string, column: string) {
+    const rows = new Map<string, number[]>();
+    for (const r of raw) {
+      const ref = r.file === file ? r.row[column]?.trim() : undefined;
+      if (ref) rows.set(ref, [...(rows.get(ref) ?? []), r.rowNumber]);
+    }
+    return rows;
+  }
   /** `ref` names the columns that identify a row's record, and the key core knows it by. */
   function read<T>(
     file: PortfolioFile,
@@ -90,6 +104,7 @@ export function validate(
       const value = checked.value;
       const line: Line<T> = {
         value,
+        rowNumber,
         errors: problems,
         fail: (code, column, message) => problems.push({ ...meta, code, column, message, value: row[column] ?? null }),
       };
@@ -128,11 +143,15 @@ export function validate(
     key: (cell) => cell('node_ref'),
   });
   const valid = new Set(requests.map((r) => r.value.irRef));
+  // The rows of each request ref. A link to a ref without a valid request names them: every one was rejected.
+  const requestRows = rowsByRef('investment_requests.csv', 'ir_ref');
   const claims = new Map<string, typeof links>();
   for (const line of links) {
     const v = line.value;
     if (!valid.has(v.irRef)) {
-      line.fail('unknown-request', 'ir_ref', 'No valid request in the extract.');
+      const rows = requestRows.get(v.irRef);
+      if (rows) line.fail('request-rejected', 'ir_ref', because(rows, 'investment_requests.csv'));
+      else line.fail('unknown-request', 'ir_ref', 'No valid request in the extract.');
       continue;
     }
     const key = v.targetType + ':' + v.targetRef;
@@ -163,8 +182,11 @@ export function validate(
       });
     }
   }
-  // Walk the parent chain without recursion. Reject descendants of invalid nodes as well.
+  // Walk the parent chain without recursion. Reject descendants of invalid nodes as well. A node in a cycle, or whose
+  // parent is not in the file, fails on its own; a node below a rejected one fails because of that one, and says so.
   const byRef = new Map(nodes.map((line) => [line.value.nodeRef, line]));
+  // A parent ref without a valid node may still have rows: every one was rejected.
+  const nodeRows = rowsByRef('portfolio_nodes.csv', 'node_ref');
   const checked = new Set<string>();
   const ordered: typeof nodes = [];
   for (const node of nodes) {
@@ -175,12 +197,20 @@ export function validate(
       ref = byRef.get(ref)!.value.parentRef;
     }
     const invalid = ref && (path.has(ref) || !byRef.has(ref) || byRef.get(ref)!.errors.length);
-    for (const key of [...path].reverse()) {
+    const keys = [...path];
+    // The rows that the highest node of the path fails because of. None when it fails on its own.
+    const cause = !ref || path.has(ref) ? undefined : byRef.has(ref) ? [byRef.get(ref)!.rowNumber] : nodeRows.get(ref);
+    const cycle = ref && path.has(ref) ? keys.slice(keys.indexOf(ref)) : [];
+    keys.reverse().forEach((key, n) => {
       const line = byRef.get(key)!;
       checked.add(key);
-      if (invalid) line.fail('invalid-parent', 'parent_ref', 'The parent chain is cyclic or incomplete.');
-      else ordered.push(line);
-    }
+      if (!invalid) ordered.push(line);
+      else if (cycle.includes(key) || (n === 0 && !cause)) line.fail('invalid-parent', 'parent_ref', 'The parent chain is cyclic or incomplete.');
+      else {
+        const rows = n === 0 ? cause! : [byRef.get(line.value.parentRef!)!.rowNumber];
+        line.fail('parent-rejected', 'parent_ref', because(rows, 'portfolio_nodes.csv'));
+      }
+    });
   }
   for (const line of raw) {
     errors.push(...line.errors);

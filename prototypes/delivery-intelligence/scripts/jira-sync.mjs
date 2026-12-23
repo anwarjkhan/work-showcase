@@ -70,13 +70,18 @@ try {
   console.log('Errors', byCode(result.errors));
   console.log('Findings', byCode(result.findings));
   if (result.status === 'failed') for (const e of result.errors) console.error(e.message);
+  // Each record that goes with another is named under it.
+  const show = (f) => {
+    console.log(f.message, f.issueKeys?.join(', ') ?? '');
+    for (const d of f.dependents ?? []) console.log(`  with ${d.ofKey}, ${d.table}:`, d.issueKeys.join(', '));
+  };
   if (result.status === 'paused') {
-    for (const f of result.findings) if (f.code === 'deletions' || f.code === 'retirements') console.log(f.message, f.issueKeys.join(', '));
+    for (const f of result.findings) if (['deletions', 'retirements', 'key-reused', 'records-orphaned', 'confirmation-differs'].includes(f.code)) show(f);
     console.log(`Review these issues before rerunning --mode ${mode} with --confirm-deletions`, result.runId);
   }
   if (result.status === 'succeeded')
     for (const f of result.findings)
-      if (['records-retired', 'deliverable-retired', 'sprints-empty'].includes(f.code)) console.log(f.message, f.issueKeys?.join(', ') ?? '');
+      if (['deletions', 'retirements', 'key-reused', 'records-orphaned', 'records-retired', 'deliverable-retired', 'sprints-empty'].includes(f.code)) show(f);
   if (result.status !== 'succeeded') process.exitCode = 1;
   if (values.json) {
     try {

@@ -1,6 +1,7 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { CORE_ROLES, PDLC_STAGES } from '@/lib/config/pdlc';
 import type { Database } from '@/lib/db/client';
+import * as t from '@/lib/db/schema';
 import { CORE_ROLE_FIELD_NAMES } from '@/lib/jira/template';
 import { text } from './normalise/context';
 import type { CoreRows } from './normalise/types';
@@ -43,10 +44,16 @@ export function showsReview(rows: readonly Pick<CoreRows['pdlcReview'][number], 
 
 /**
  * The issues behind the stored reviews and work products. Neither table holds an issue id, and their row counts
- * never change because every slot has a row. Read this before a run writes to raw: it needs the issues as they
- * were when the rows were made.
+ * never change because every slot has a row. Read this before a run writes to raw or to the field map: it needs the
+ * issues, and the field ids, as they were when the rows were made. A field that Jira deleted and made again has a
+ * new id, and the stored issues still hold the old one.
  */
-export async function storedPdlcIssues(db: Database, names: ReviewNames): Promise<PdlcIssues> {
+export async function storedPdlcIssues(db: Database, names: ReviewNames, site: string): Promise<PdlcIssues> {
+  const previous = await db
+    .select({ logicalName: t.fieldMap.logicalName, fieldId: t.fieldMap.fieldId })
+    .from(t.fieldMap)
+    .where(eq(t.fieldMap.site, site));
+  const made = { ...names, fieldMap: { ...names.fieldMap, ...Object.fromEntries(previous.map((v) => [v.logicalName, v.fieldId])) } };
   const products = await db.execute<{ id: string; runId: string }>(sql`select i.jira_id id, p.run_id "runId"
  from core.pdlc_work_product p join core.pdlc_run r on r.id=p.run_id and r.source='jira'
  join raw.jira_issue i on i.key=p.issue_key and i.deleted_at is null`);
@@ -57,11 +64,11 @@ export async function storedPdlcIssues(db: Database, names: ReviewNames): Promis
   // Without a decision there is only the slot that the issue names.
   const reviews = await db.execute<CoreRows['pdlcReview'][number]>(sql`select v.run_id "runId", v.stage_id "stageId", v.role_id "roleId", v.state
  from core.pdlc_review v join core.pdlc_run r on r.id=v.run_id and r.source='jira' where v.state<>'not-requested'`);
-  const roleField = names.fieldMap.reviewRole ?? 'reviewRole';
+  const roleField = made.fieldMap.reviewRole ?? 'reviewRole';
   const candidates = await db.execute<{ payload: JiraIssue }>(
     sql`select payload from raw.jira_issue where deleted_at is null and payload->'fields'->>${roleField} is not null`,
   );
-  const isShown = showsReview(reviews.rows, names);
+  const isShown = showsReview(reviews.rows, made);
   const byId = new Map(decided.rows.map((r) => [Number(r.id), r.runId]));
   for (const { payload } of candidates.rows)
     if (isShown(payload) && !byId.has(Number(payload.id))) byId.set(Number(payload.id), 'jira-' + payload.fields.parent!.id);

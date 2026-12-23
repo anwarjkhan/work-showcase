@@ -6,7 +6,7 @@ import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { applyPortfolioAssignments } from '@/lib/db/upsert';
 import type { PortfolioExtract, PortfolioFeed } from './feed';
-import { linkKey, requestId, validate, type Finding, type ImportError } from './validate';
+import { DEPENDENT_FAILURES, linkKey, requestId, validate, type Finding, type ImportError } from './validate';
 
 const source = 'portfolio-csv';
 const nodeId = (ref: string) => 'pts-node-' + ref;
@@ -165,13 +165,17 @@ async function load(tx: Tx, extract: PortfolioExtract, confirmDeletions: string 
   }
 }
 
-/** The files with too many rejected rows to trust the rest, in words. A few bad rows only keep their old records. */
+/**
+ * The files with too many rejected rows to trust the rest, in words. A few bad rows only keep their old records.
+ * A row that fails only because another row failed (a child of a bad node, a link to a bad request) is left out
+ * and says why, but it is not a bad row: one bad cell must not reject a file of good rows.
+ */
 function rejectedFiles(data: Batch) {
   const { maxRejectedShare, maxRejectedRows } = PORTFOLIO_FEED;
   const result: string[] = [];
   for (const file of new Set(data.raw.map((r) => r.file))) {
     const rows = data.raw.filter((r) => r.file === file);
-    const bad = rows.filter((r) => r.errors.length).length;
+    const bad = rows.filter((r) => r.errors.some((e) => !DEPENDENT_FAILURES.has(e.code))).length;
     if (bad === rows.length || (bad > maxRejectedRows && bad > rows.length * maxRejectedShare))
       result.push(`${bad} of ${rows.length} in ${file}`);
   }

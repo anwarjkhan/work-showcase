@@ -1076,15 +1076,15 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const all = stories(60);
       state.issues = all;
       await run(client);
-      state.issues = all.slice(0, 20);
-      const paused = await run(client, 'reconcile');
+      // Five deletions go through. Six of the 60 would not pause, six of the 55 that are left do.
+      state.issues = all.slice(0, 55);
       await hide(all.slice(0, 6));
-      const second = await run(client, 'reconcile', paused.runId);
-      expect(second.status).toBe('paused');
-      expect(second.findings.find((f) => f.code === 'retirements')?.message).toContain('6 of 20');
+      const paused = await run(client, 'reconcile');
+      expect(paused.status).toBe('paused');
+      expect(paused.findings.find((f) => f.code === 'retirements')?.message).toContain('6 of 55');
       expect(await live()).toHaveLength(60);
     });
-    it('applies the limit as usual when the paused run never listed retirements', async () => {
+    it('refuses retirements that a confirmed list of deletions did not name, and accepts them once listed', async () => {
       const { client, state } = fake();
       const all = stories(60);
       state.issues = all;
@@ -1092,10 +1092,17 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = all.slice(0, 50);
       const paused = await run(client, 'reconcile');
       expect(paused.status).toBe('paused');
+      expect(listed(paused, 'retirements')).toEqual([]);
       await hide(all.slice(0, 3));
-      const result = await run(client, 'reconcile', paused.runId);
+      const again = await run(client, 'reconcile', paused.runId);
+      expect(again.status).toBe('paused');
+      expect(again.findings.map((f) => f.code)).toContain('confirmation-differs');
+      expect(listed(again, 'retirements')).toEqual([['workItem', keysOf(all.slice(0, 3))]]);
+      const result = await run(client, 'reconcile', again.runId);
       expect(result.status).toBe('succeeded');
-      expect(listed(result)).toEqual([['workItem', keysOf(all.slice(0, 3))]]);
+      expect(listed(result, 'retirements')).toEqual([['workItem', keysOf(all.slice(0, 3))]]);
+      expect(listed(result)).toEqual([]);
+      expect(await live()).toHaveLength(47);
     });
     it('compares the keys of a confirmed list as well as the ids', async () => {
       const { client, state } = fake();
@@ -1363,6 +1370,341 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = [edit(epic, { fields: { deliverableId: 'TD-7002', updated: latest } })];
       expect((await run(client, 'incremental')).status).toBe('succeeded');
       expect(await db.select().from(t.deliverableEpic)).toEqual([{ deliverableId: 'jira-50004', position: 0, epicKey: 'DEMO-501' }]);
+    });
+  });
+
+  describe('Third review: records that leave with their deliverable, and fields with a new id', () => {
+    const atEnd = '2026-12-30T08:00:00.000Z';
+    const labels = ['Built increment', 'Test results', 'Validation report', 'Release checklist'];
+    const products = labels.map((label, i) => productIssue(label, 'Complete', 'DEMO-' + (501 + i)));
+    const book = [...fx.searchPage1.issues, ...fx.searchPage2.issues, ...products];
+    const reviews = sandboxIssues.filter((i) => i.fields.issuetype.name === 'PDLC Review');
+    const keysOf = (issues: JiraIssue[]) => issues.map((i) => i.key).sort();
+    const listed = (result: Awaited<ReturnType<typeof run>>, code = 'records-retired') =>
+      result.findings.filter((f) => f.code === code).map((f) => [f.table, f.issueKeys]);
+    type Found = Awaited<ReturnType<typeof run>>['findings'][number];
+    /** The records named under one record, by table. */
+    const under = (finding: Found | undefined, key: string) =>
+      Object.fromEntries((finding?.dependents ?? []).filter((d) => d.ofKey === key).map((d) => [d.table, d.issueKeys]));
+    /** Everything in the book that cannot exist without TD-1001 (DEMO-3). */
+    const withDemo3 = {
+      outcome: ['DEMO-40', 'DEMO-41', 'DEMO-42'],
+      acceptanceCriterion: ['DEMO-43', 'DEMO-44', 'DEMO-45', 'DEMO-46', 'DEMO-47', 'DEMO-48'],
+      // Not the evidence: it names TD-1001, which DEMO-5 also claims and then holds alone. DEMO-101 is never loaded.
+      milestone: ['DEMO-110', 'DEMO-111'],
+      raidItem: ['DEMO-90', 'DEMO-91', 'DEMO-92'],
+      dependency: ['DEMO-100'],
+      pdlcReview: keysOf(reviews),
+      pdlcWorkProduct: keysOf(products),
+    };
+    const setFindings = (runId: string, findings: Found[]) => db.update(t.syncRun).set({ findings }).where(eq(t.syncRun.id, runId));
+    const newFieldId = (name: string, id: string) => {
+      return (state: ReturnType<typeof fake>['state']) => {
+        const field = state.fields.find((f) => f.name === name)!;
+        const old = field.id;
+        field.id = field.key = id;
+        return (issue: JiraIssue) => {
+          const copy = structuredClone(issue);
+          copy.fields[id] = copy.fields[old];
+          delete copy.fields[old];
+          copy.fields.updated = atEnd;
+          return copy;
+        };
+      };
+    };
+
+    it('pauses and names every shown review, decided or not, when the Review Role field gets a new id', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      newFieldId('Review Role', 'customfield_20124')(state);
+      state.issues = [];
+      const paused = await run(client, 'incremental');
+      expect(paused.status).toBe('paused');
+      expect(listed(paused, 'retirements')).toEqual([['pdlcReview', keysOf(reviews)]]);
+      expect((await run(client, 'incremental', paused.runId)).status).toBe('succeeded');
+      expect(await db.select().from(t.pdlcReviewDecision)).toEqual([]);
+    });
+    it('names pending reviews too when the PDLC Stage field gets a new id and some issues are not read again', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      const moved = newFieldId('PDLC Stage', 'customfield_20125')(state);
+      // DEMO-60 is decided, DEMO-66 and DEMO-67 are pending.
+      state.issues = reviews.filter((i) => !['DEMO-60', 'DEMO-66', 'DEMO-67'].includes(i.key)).map(moved);
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      expect(listed(result)).toEqual([['pdlcReview', ['DEMO-60', 'DEMO-66', 'DEMO-67']]]);
+      // The next run reads the stored reviews with the new id.
+      state.issues = [];
+      expect(listed(await run(client, 'incremental'))).toEqual([]);
+    });
+    it('lets one deliverable that loses its Deliverable ID through, and names what goes with it under it', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      state.issues = [edit(fixtureIssue('DEMO-3'), { fields: { deliverableId: null, updated: atEnd } })];
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      // The deliverable has its own finding, so no table repeats it or its records.
+      expect(listed(result)).toEqual([]);
+      const [finding, ...rest] = result.findings.filter((f) => f.code === 'deliverable-retired');
+      expect(rest).toEqual([]);
+      expect(finding).toMatchObject({ table: 'deliverable', issueKeys: ['DEMO-3'], message: expect.stringContaining('With it go 27 records') });
+      expect(under(finding, 'DEMO-3')).toEqual(withDemo3);
+      // Named once: a deliverable that leaves is not also an issue deleted before this run.
+      expect(result.findings.filter((f) => f.code === 'records-orphaned')).toEqual([]);
+      // The next run has nothing to say, and does not pause.
+      state.issues = [];
+      const next = await run(client, 'incremental');
+      expect(next.status).toBe('succeeded');
+      expect(next.findings.filter((f) => ['records-retired', 'deliverable-retired', 'retirements'].includes(f.code))).toEqual([]);
+    });
+    it('names them in the paused list too, outside the limit, and accepts exactly that list', async () => {
+      const { client, state } = fake();
+      const all = stories(20);
+      state.issues = [...book, ...all];
+      await run(client);
+      const lose = (count: number) => [
+        edit(fixtureIssue('DEMO-3'), { fields: { deliverableId: null, updated: atEnd } }),
+        ...all.slice(0, count).map((i) => retype(i, 'User Story')),
+      ];
+      state.issues = lose(7);
+      const paused = await run(client, 'incremental');
+      expect(paused.status).toBe('paused');
+      expect(listed(paused, 'retirements')).toEqual([
+        ['deliverable', ['DEMO-3']],
+        ['workItem', keysOf(all.slice(0, 7))],
+      ]);
+      const listing = paused.findings.find((f) => f.code === 'retirements' && f.table === 'deliverable');
+      expect(under(listing, 'DEMO-3')).toEqual(withDemo3);
+      // A list without one of the records is not the list a person saw.
+      const found = paused.findings;
+      await setFindings(
+        paused.runId,
+        found.map((f) => (f.dependents ? { ...f, dependents: f.dependents.map((d) => ({ ...d, issueIds: d.issueIds.slice(1), issueKeys: d.issueKeys.slice(1) })) } : f)),
+      );
+      expect((await run(client, 'incremental', paused.runId)).status).toBe('paused');
+      await setFindings(paused.runId, found);
+      // Fewer than were listed is not the list either.
+      state.issues = lose(6);
+      expect((await run(client, 'incremental', paused.runId)).status).toBe('paused');
+      state.issues = lose(7);
+      const confirmed = await run(client, 'incremental', paused.runId);
+      expect(confirmed.status).toBe('succeeded');
+      // A confirmed run keeps the list as the record of what went, and does not report it again as small losses.
+      expect(listed(confirmed, 'retirements')).toEqual(listed(paused, 'retirements'));
+      expect(under(confirmed.findings.find((f) => f.code === 'retirements' && f.table === 'deliverable'), 'DEMO-3')).toEqual(withDemo3);
+      expect(listed(confirmed)).toEqual([]);
+      expect(under(confirmed.findings.find((f) => f.code === 'deliverable-retired'), 'DEMO-3')).toEqual(withDemo3);
+    });
+    it('names the records that leave with a deliverable deleted in Jira', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      state.issues = book.filter((i) => i.key !== 'DEMO-3');
+      const result = await run(client, 'reconcile');
+      expect(result.status).toBe('succeeded');
+      const deletion = result.findings.find((f) => f.code === 'deletions');
+      expect(deletion).toMatchObject({ project: 'DEMO', issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go 27 records') });
+      expect(under(deletion, 'DEMO-3')).toEqual(withDemo3);
+      expect(listed(result)).toEqual([]);
+    });
+    it('names them in a paused deletion, and a confirmation accepts exactly the list', async () => {
+      const { client, state } = fake();
+      const all = stories(20);
+      state.issues = [...book, ...all];
+      await run(client);
+      const gone = (count: number) => new Set(['DEMO-3', ...all.slice(0, count).map((i) => i.key)]);
+      const without = (count: number) => [...book, ...all].filter((i) => !gone(count).has(i.key));
+      state.issues = without(12);
+      const paused = await run(client, 'reconcile');
+      expect(paused.status).toBe('paused');
+      const listing = paused.findings.find((f) => f.code === 'deletions');
+      expect(listing?.issueKeys).toHaveLength(13);
+      expect(under(listing, 'DEMO-3')).toEqual(withDemo3);
+      const found = paused.findings;
+      await setFindings(
+        paused.runId,
+        found.map((f) => ({ ...f, dependents: f.dependents?.filter((d) => d.table !== 'pdlcReview') })),
+      );
+      expect((await run(client, 'reconcile', paused.runId)).status).toBe('paused');
+      await setFindings(paused.runId, found);
+      state.issues = without(11);
+      expect((await run(client, 'reconcile', paused.runId)).status).toBe('paused');
+      state.issues = without(12);
+      const confirmed = await run(client, 'reconcile', paused.runId);
+      expect(confirmed.status).toBe('succeeded');
+      expect(under(confirmed.findings.find((f) => f.code === 'deletions'), 'DEMO-3')).toEqual(withDemo3);
+    });
+    it('names the criteria of an outcome that leaves under that outcome, and does not count them', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      state.issues = [retype(fixtureIssue('DEMO-40'), 'Outcome X')];
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      expect(listed(result)).toEqual([['outcome', ['DEMO-40']]]);
+      expect(under(result.findings.find((f) => f.code === 'records-retired'), 'DEMO-40')).toEqual({
+        acceptanceCriterion: ['DEMO-43', 'DEMO-44'],
+      });
+    });
+
+    it('names the records that leave with an issue whose key another issue took', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      state.issues = [edit(fixtureIssue('DEMO-3'), { id: '70003', fields: { updated: atEnd } })];
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      const replaced = result.findings.find((f) => f.code === 'key-reused');
+      expect(replaced).toMatchObject({ issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go') });
+      expect(under(replaced, 'DEMO-3')).toEqual(withDemo3);
+    });
+    it('lists the records of a replaced key in a pause, and a confirmation accepts exactly them', async () => {
+      const { client, state } = fake();
+      const all = stories(20);
+      state.issues = [...book, ...all];
+      await run(client);
+      state.issues = [edit(fixtureIssue('DEMO-3'), { id: '70003', fields: { updated: atEnd } }), ...all.slice(0, 7).map((i) => retype(i, 'User Story'))];
+      const paused = await run(client, 'incremental');
+      expect(paused.status).toBe('paused');
+      expect(under(paused.findings.find((f) => f.code === 'key-reused'), 'DEMO-3')).toEqual(withDemo3);
+      const found = paused.findings;
+      await setFindings(
+        paused.runId,
+        found.map((f) => (f.code === 'key-reused' ? { ...f, dependents: f.dependents!.slice(1) } : f)),
+      );
+      expect((await run(client, 'incremental', paused.runId)).status).toBe('paused');
+      await setFindings(paused.runId, found);
+      const confirmed = await run(client, 'incremental', paused.runId);
+      expect(confirmed.status).toBe('succeeded');
+      expect(under(confirmed.findings.find((f) => f.code === 'key-reused'), 'DEMO-3')).toEqual(withDemo3);
+    });
+
+    it('names the records that leave with an issue deleted before this run, also in a pause, and confirms them exactly', async () => {
+      const { client, state } = fake();
+      const all = stories(20);
+      state.issues = [...book, ...all];
+      await run(client);
+      // DEMO-3 is deleted, but its records are still shown, as after a reconcile that did not cover them. Made by hand here.
+      await db.update(t.jiraIssue).set({ deletedAt: RUN_AT }).where(eq(t.jiraIssue.jiraId, 20003));
+      state.issues = all.slice(0, 7).map((i) => retype(i, 'User Story'));
+      const paused = await run(client, 'incremental');
+      expect(paused.status).toBe('paused');
+      const orphaned = paused.findings.find((f) => f.code === 'records-orphaned');
+      expect(orphaned).toMatchObject({ issueKeys: ['DEMO-3'], message: expect.stringContaining('deleted in Jira before this run') });
+      expect(under(orphaned, 'DEMO-3')).toEqual(withDemo3);
+      const found = paused.findings;
+      await setFindings(
+        paused.runId,
+        found.map((f) => (f.code === 'records-orphaned' ? { ...f, dependents: f.dependents!.slice(1) } : f)),
+      );
+      expect((await run(client, 'incremental', paused.runId)).status).toBe('paused');
+      await setFindings(paused.runId, found);
+      const result = await run(client, 'incremental', paused.runId);
+      expect(result.status).toBe('succeeded');
+      expect(under(result.findings.find((f) => f.code === 'records-orphaned'), 'DEMO-3')).toEqual(withDemo3);
+      expect(listed(result)).toEqual([]);
+      // Once gone, they are not named again.
+      state.issues = [];
+      expect((await run(client, 'incremental')).findings.filter((f) => f.code === 'records-orphaned')).toEqual([]);
+    });
+
+    // The breaks of the second review that no test caught.
+    it('judges a review in another project than the run by its own project', async () => {
+      const { client, state } = fake();
+      const old = reviews.find((i) => i.key === 'DEMO-65')!;
+      state.issues = [...book, edit(old, { key: 'XYZ-65' })].filter((i) => i.key !== 'DEMO-65');
+      await runWith(client, { projectKeys: ['DEMO', 'XYZ'] });
+      // Another issue in DEMO takes the place, and the run reads DEMO alone.
+      state.issues = [edit(old, { id: '29065', key: 'DEMO-965', fields: { updated: atEnd } })];
+      expect(listed(await run(client, 'incremental'))).toEqual([['pdlcReview', ['XYZ-65']]]);
+    });
+    it('keeps the run of a decided review where its decision is, whatever raw says of its parent', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      const decided = reviews.find((i) => i.key === 'DEMO-60')!;
+      await db
+        .update(t.jiraIssue)
+        .set({ payload: edit(decided, { parent: { id: '29999', key: 'DEMO-999', fields: decided.fields.parent!.fields } }) })
+        .where(eq(t.jiraIssue.jiraId, 20060));
+      state.issues = [];
+      expect(listed(await run(client, 'incremental'))).toEqual([['pdlcReview', ['DEMO-60']]]);
+    });
+    it('leaves no review, decision or work product under the run of a retired deliverable', async () => {
+      // So a deleted run cannot name a stored record, and leaving it out of the scope changes nothing.
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      state.issues = [edit(fixtureIssue('DEMO-3'), { fields: { deliverableId: null, updated: atEnd } })];
+      await run(client, 'incremental');
+      const [deleted] = await db.select().from(t.pdlcRun).where(eq(t.pdlcRun.id, 'jira-20003'));
+      expect(deleted?.deletedAt).toBeTruthy();
+      for (const table of [t.pdlcReview, t.pdlcReviewDecision, t.pdlcWorkProduct])
+        expect(await db.select().from(table).where(eq(table.runId, 'jira-20003'))).toEqual([]);
+    });
+    it('leaves the work products of a synthetic run alone, in the stored list and in a rename', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      const [product] = await db.select().from(t.pdlcWorkProduct).where(eq(t.pdlcWorkProduct.issueKey, 'DEMO-501'));
+      const [stage] = await db
+        .select()
+        .from(t.pdlcStageState)
+        .where(sql`run_id='jira-20003' and stage_id=${product!.stageId}`);
+      await db.insert(t.deliverable).values({ id: 'demo', source: 'synthetic', ref: 'TD-9090', title: 'Keep', pdlcStage: 'delivery-launch', position: 0 });
+      await db
+        .insert(t.pdlcRun)
+        .values({ id: 'demo-run', deliverableId: 'demo', currentStage: 'delivery-launch', startedAt: RUN_AT, updatedAt: RUN_AT, source: 'synthetic', position: 0 });
+      await db.insert(t.pdlcStageState).values({ ...stage!, runId: 'demo-run' });
+      await db.insert(t.pdlcWorkProduct).values({ ...product!, runId: 'demo-run' });
+      state.issues = [edit(products[0]!, { key: 'DEMO-951', fields: { updated: atEnd } })];
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      expect(listed(result)).toEqual([]);
+      const keys = async (runId: string) =>
+        (await db.select().from(t.pdlcWorkProduct).where(eq(t.pdlcWorkProduct.runId, runId))).flatMap((p) => p.issueKey ?? []).sort();
+      expect(await keys('demo-run')).toEqual(['DEMO-501']);
+      expect(await keys('jira-20003')).toEqual(['DEMO-502', 'DEMO-503', 'DEMO-504', 'DEMO-951']);
+    });
+    it('lets Jira use a Deliverable ID again that a deleted synthetic record had', async () => {
+      await db
+        .insert(t.deliverable)
+        .values({ id: 'demo', source: 'synthetic', ref: 'TD-1001', title: 'Keep', pdlcStage: 'delivery-launch', position: 0, deletedAt: RUN_AT });
+      const { client } = fake();
+      expect((await run(client)).status).toBe('succeeded');
+      expect((await active()).find((d) => d.ref === 'TD-1001')?.source).toBe('jira');
+    });
+    it('refreshes initials when only they differ from the name', async () => {
+      const { client, state } = fake();
+      await runWith(client, { directory: undefined });
+      const [before] = await db.select().from(t.person).where(eq(t.person.accountId, ACCT.ada));
+      await db.update(t.person).set({ initials: 'ZZ' }).where(eq(t.person.accountId, ACCT.ada));
+      state.issues = [];
+      await runWith(client, { directory: undefined, mode: 'incremental' });
+      const [after] = await db.select().from(t.person).where(eq(t.person.accountId, ACCT.ada));
+      expect([after?.name, after?.initials]).toEqual([before?.name, before?.initials]);
+    });
+    it('takes initials from the first letters, not from brackets or dots', async () => {
+      const { client, state } = fake();
+      await runWith(client, { directory: undefined });
+      state.users.values.find((u) => u.accountId === ACCT.ada)!.displayName = 'Ada E. (Contractor)';
+      state.issues = [];
+      await runWith(client, { directory: undefined, mode: 'incremental' });
+      const [ada] = await db.select().from(t.person).where(eq(t.person.accountId, ACCT.ada));
+      expect([ada?.name, ada?.initials]).toEqual(['Ada E. (Contractor)', 'AC']);
+    });
+    it.each(['-', '\u200b', 'Deleted user', 'Ada\u202eelpmaxE', 'account-id'])('never gives up a known name for the weak name %j', async (weak) => {
+      const { client, state } = fake();
+      await runWith(client, { directory: undefined });
+      const read = async () => (await db.select().from(t.person).where(eq(t.person.accountId, ACCT.ada)))[0];
+      const before = await read();
+      state.users.values.find((u) => u.accountId === ACCT.ada)!.displayName = weak === 'account-id' ? ACCT.ada : weak;
+      state.issues = [];
+      await runWith(client, { directory: undefined, mode: 'incremental' });
+      expect(await read()).toEqual(before);
     });
   });
 });
