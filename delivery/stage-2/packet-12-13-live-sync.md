@@ -74,8 +74,10 @@ All in `lib/sync/locks.ts`, the only place a lock key is written.
 | Feed | `pg_try_advisory_xact_lock(727204, hashtext('feed:' \|\| $feedKey))` | the importer's transaction | The import |
 | Budget | `pg_advisory_xact_lock(727205, 0)` | lock connection, in the reservation's own transaction | Milliseconds |
 | Writer | `pg_advisory_xact_lock(727202)` (unchanged) | data connection | From the start of the write phase to commit |
+| Estate scan | `pg_try_advisory_lock(727206)` (single key; belongs to the estate scan, packet 08) | the scan's own connection | The whole scan |
+| Estate write gate | `pg_advisory_lock(727207)` then unlock, by a new scan; `pg_advisory_xact_lock_shared(727207)` by each write of the scan and of approvals | the scan's connection, and each write's transaction | A write's transaction |
 
-The two-integer form has its own key space in Postgres, so it can never collide with 727202. Two project keys whose `hashtext` collides make the second run refuse, which is safe. The old 727201 is retired: nothing takes it, and test L16 checks that the string appears nowhere in `lib` or `scripts`.
+The two-integer form has its own key space in Postgres, so it can never collide with 727202. The estate scan's two locks use the single-key form with numbers of their own (727206, 727207), so they are never one of the classes above; `lib/estate/scan.ts` calls the helpers in `locks.ts` and keeps `WRITE_GATE` as a re-export. The scan's "still held" check also tests `objsubid = 1`, so a two-key lock with the same number does not count. Two project keys whose `hashtext` collides make the second run refuse, which is safe. The old 727201 is retired: nothing takes it, and test L16 checks that the string appears nowhere in `lib` or `scripts`.
 
 **Order, always:** project locks in sorted key order, then (importer only) the feed lock, then the budget lock (released at once), then the writer lock. Only the budget and writer locks wait. The budget lock is never taken while the writer lock is held, because no request to Jira is made in the write phase. So no two runs can deadlock on these locks.
 

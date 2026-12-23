@@ -5,6 +5,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { createDb, type DbHandle } from '@/lib/db/client';
+import { estateScanHolders } from '@/lib/sync/locks';
 import * as t from '@/lib/db/schema';
 import { createEstateClient } from '../client';
 import type { RawScheme } from '../raw';
@@ -103,10 +104,9 @@ export function scanHarness(name: string) {
   const idOf = (fake: FakeJira, key: string) => fake.site().projectIdOf.get(key)!;
   /** Ends the backend that holds the scan lock, and waits until the lock is free. */
   const killLock = async () => {
-    const lock = sql`from pg_locks where locktype = 'advisory' and objid = 727203 and database = (select oid from pg_database where datname = current_database())`;
-    await h.db.execute(sql`select pg_terminate_backend(pid) ${lock}`);
+    for (const pid of await estateScanHolders(h.db)) await h.db.execute(sql`select pg_terminate_backend(${pid})`);
     for (let i = 0; i < 100; i += 1) {
-      if ((await h.db.execute(sql`select 1 ${lock}`)).rows.length === 0) return;
+      if ((await estateScanHolders(h.db)).length === 0) return;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     throw new Error('The lock was not freed.');

@@ -108,3 +108,9 @@ Review: `review-12.1.md` (commit 41d5e67). Migration number is unchanged: 0004 (
 | writer lock before feed lock in `import.ts` (B06) | L04 |
 | drop `idle_in_transaction_session_timeout` from RESET (B07) | settings reset |
 | drop `idle_session_timeout` from RESET | settings reset |
+
+### After the merge of packet 08 (estate scanner)
+- The migration is `0005_sync_run_projects` after the merge (the coordinator regenerated it); `migration-0005.test.ts`.
+- L16 failed because `lib/estate/scan.ts` took its own advisory locks with literal keys. All estate scan keys now live in `lib/sync/locks.ts`: the scan lock is 727206 and the write gate 727207, both single-key, so neither is one of the sync's two-key classes 727203 and 727204. Helpers: `tryEstateScanLock`, `releaseEstateScanLock`, `waitEstateWriteGate`, `takeEstateGateShared`, `estateScanStillHeld` (which also checks `objsubid = 1`), plus test helpers (`estateScanHolders`, `takeEstateScanLockOn`, `takeEstateGateSharedOn`, `estateGateHeldShared`, `unlockAllOn`, `takeEstateLookalikeLockOn`). `scan.ts`, `scan.test.ts`, `scan.odd.test.ts` and `scan-harness.ts` use them. Behaviour is unchanged. `scan.ts` still exports `WRITE_GATE`, now `= ESTATE_WRITE_GATE` from `locks.ts`; the retired-key comment is gone. The packet's 2.2 table lists both keys as the estate scan's. Note for build/08.7: it imports `WRITE_GATE` for approvals, but any direct `pg_advisory_xact_lock_shared` call there will trip L16; it should call `takeEstateGateShared` from `locks.ts`.
+- New test file `lib/sync/estate-locks.test.ts` (in `scripts/db.mjs`): a two-key lock with the scan lock's number held by the holder's own backend does not count as held.
+- Breaks (restored): a literal 727207 in `scan.ts` fails L16; a direct `pg_advisory_unlock_all` call in `scan.ts` fails L16; dropping `objsubid = 1` from `estateScanStillHeld` fails the new estate-locks test.
