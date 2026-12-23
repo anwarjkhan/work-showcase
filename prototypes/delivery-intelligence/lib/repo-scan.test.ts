@@ -3,11 +3,12 @@
  * scanner does not find this file.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { scanRepository, scanText, termRules } from '../scripts/repo-scan.mjs';
+import { globMatch, scanRepository, scanText, termRules } from '../scripts/repo-scan.mjs';
 
 const x = (n: number) => 'aB3'.repeat(Math.ceil(n / 3)).slice(0, n);
 const planted: [string, string][] = [
@@ -46,6 +47,19 @@ describe('scanText', () => {
   it('leaves examples and empty settings alone', () => {
     for (const text of ['ada@example.com', 'git@github.com:a/b.git', 'JIRA_API_TOKEN=\nNEXT=1', 'your-site.atlassian.net', 'logo@2x.png', 'postgres://u:${PASSWORD}@h/d'])
       expect(scanText(text), text).toEqual([]);
+  });
+
+  it('finds a home folder after a lower-case drive letter, with either slash', () => {
+    for (const p of ['c:' + '\\Users\\' + 'jsmith', 'c:' + '/Users/' + 'jsmith', 'D:' + '\\Users\\' + 'jsmith'])
+      expect(scanText(p).map((h) => h.rule), p).toContain('home-folder');
+    expect(scanText('see /Users/...')).toEqual([]);
+  });
+
+  it('keeps the case of a secret, and ignores the case of an address', () => {
+    const secret = 'client' + 'Secret: "' + 'AbCdEfGh1234' + '"';
+    expect(scanText(secret)[0]!.print).not.toBe(scanText(secret.toLowerCase())[0]!.print);
+    const mail = 'someone' + '@' + 'bank.co.uk';
+    expect(scanText(mail)[0]!.print).toBe(scanText(mail.toUpperCase())[0]!.print);
   });
 
   it('finds listed names whole, in any case, and not inside other words', () => {
@@ -89,10 +103,96 @@ describe('scanRepository', () => {
 
   it('marks an accepted match and reports an entry that matches nothing', () => {
     const [first] = scanRepository(dir).findings;
-    const gone = { rule: 'email', print: 'nothing', reason: 'old' };
-    const r = scanRepository(dir, { allow: [{ rule: first!.rule, print: first!.print, reason: 'invented' }, gone] });
+    const gone = { rule: 'email', print: 'nothing', paths: ['**'], reason: 'old' };
+    const r = scanRepository(dir, { allow: [{ rule: first!.rule, print: first!.print, paths: ['**'], reason: 'invented' }, gone] });
     expect(r.findings[0]!.accepted).toBe('invented');
     expect(r.findings[1]!.accepted).toBeNull();
     expect(r.unusedAllow).toEqual([gone]);
+  });
+});
+
+describe('globMatch', () => {
+  it('matches a whole path, case counts, and an empty list matches nothing', () => {
+    expect(globMatch(['a/**/*.test.ts'], 'a/b/c/x.test.ts')).toBe(true);
+    expect(globMatch(['a/*.ts'], 'a/b/x.ts')).toBe(false);
+    expect(globMatch(['a/x.ts'], 'a/X.ts')).toBe(false);
+    expect(globMatch(['.env.example'], 'sub/.env.example')).toBe(false);
+    expect(globMatch([], 'a')).toBe(false);
+    expect(globMatch(undefined, 'a')).toBe(false);
+  });
+});
+
+const zip = async (files: Record<string, string | Buffer>) => {
+  const z = new JSZip();
+  for (const [name, body] of Object.entries(files)) z.file(name, body);
+  return z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+};
+
+describe('scanRepository: allow list, office files and authors', () => {
+  let dir = '';
+  const git = (env: Record<string, string>, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env } });
+  const secret = 'client' + 'Secret: "' + 'AbCdEfGh1234' + '"';
+  const key = 'AKIA' + 'ABCD1234'.repeat(2);
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'scan2-'));
+    git({}, 'init', '-q', '-b', 'main');
+    mkdirSync(path.join(dir, 'tests'));
+    writeFileSync(path.join(dir, 'tests', 'a.test.ts'), secret);
+    writeFileSync(path.join(dir, 'other.ts'), secret);
+    writeFileSync(path.join(dir, 'upper.ts'), secret.replace('AbCdEfGh1234', 'ABCDEFGH1234'));
+    // A key cut in two by Word's runs.
+    writeFileSync(path.join(dir, 'letter.docx'), await zip({ 'word/document.xml': `<w:p><w:r><w:t>${key.slice(0, 8)}</w:t></w:r><w:r><w:t>${key.slice(8)}</w:t></w:r></w:p>` }));
+    writeFileSync(path.join(dir, 'book.xlsx'), await zip({ 'xl/sharedStrings.xml': `<si><t>${planted[2]![1]}</t></si>` }));
+    // A workbook embedded in a deck, next to a picture.
+    const inner = await zip({ 'xl/sharedStrings.xml': `<si><t>${planted[4]![1]}</t></si>` });
+    writeFileSync(path.join(dir, 'deck.pptx'), await zip({ 'ppt/slides/slide1.xml': '<a:t>hello</a:t>', 'ppt/embeddings/data.xlsx': inner, 'ppt/media/image1.png': Buffer.from([0x89, 0x50, 0, 1]) }));
+    writeFileSync(path.join(dir, 'broken.xlsx'), 'version https://git-lfs.github.com/spec/v1\n');
+    git({}, 'add', '.');
+    git({ GIT_AUTHOR_EMAIL: planted[13]![1] }, 'commit', '-qm', 'files');
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const entry = (print: string, paths: string[]) => ({ rule: 'assigned-secret', print, paths, reason: 'invented' });
+  const printOf = (where: string) => scanRepository(dir).findings.find((f) => f.rule === 'assigned-secret' && f.where === where)!.print;
+
+  it('accepts a value only in the files an entry names, and with the same case', () => {
+    const print = printOf('tests/a.test.ts');
+    expect(printOf('other.ts')).toBe(print);
+    expect(printOf('upper.ts')).not.toBe(print);
+    const r = scanRepository(dir, { allow: [entry(print, ['tests/**/*.test.ts'])] });
+    const state = (where: string) => r.findings.find((f) => f.rule === 'assigned-secret' && f.where === where)!.accepted;
+    expect(state('tests/a.test.ts')).toBe('invented');
+    expect(state('other.ts')).toBeNull();
+    expect(state('upper.ts')).toBeNull();
+    expect(r.unusedAllow).toEqual([]);
+  });
+
+  it('does not accept a value for an entry with no paths, and reports the entry as unused', () => {
+    const print = printOf('other.ts');
+    const r = scanRepository(dir, { allow: [{ rule: 'assigned-secret', print, reason: 'old' }] });
+    expect(r.findings.filter((f) => f.accepted)).toEqual([]);
+    expect(r.unusedAllow).toHaveLength(1);
+  });
+
+  it('joins text that Word split across runs', () => {
+    expect(scanRepository(dir).findings.some((f) => f.rule === 'aws-key' && f.where === 'letter.docx')).toBe(true);
+  });
+
+  it('reads an xlsx, and a workbook embedded in a deck, and lists what it skipped', () => {
+    const r = scanRepository(dir);
+    expect(r.findings.some((f) => f.rule === 'github-token' && f.where === 'book.xlsx')).toBe(true);
+    expect(r.findings.some((f) => f.rule === 'slack-token' && f.where === 'deck.pptx')).toBe(true);
+    expect(r.unread).toContain('deck.pptx!ppt/media/image1.png');
+  });
+
+  it('lists a damaged office file as unread and goes on', () => {
+    const r = scanRepository(dir);
+    expect(r.unread).toContain('broken.xlsx (damaged or not a zip file)');
+    expect(r.findings.length).toBeGreaterThan(5);
+  });
+
+  it('reads the author of a commit', () => {
+    expect(scanRepository(dir).findings.some((f) => f.rule === 'email' && f.where === 'commit authors')).toBe(true);
   });
 });
