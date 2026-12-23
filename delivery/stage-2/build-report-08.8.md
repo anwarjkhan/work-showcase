@@ -47,3 +47,18 @@ tsc, eslint and `npm run build` (alone) clean. Full vitest with `rev_088` (`--ma
 - `stored-view.json` is output of the code, not hand-worked; its counts and scores are checked against the hand-worked file in `view.stored.test.ts`.
 - Approve and Rescan are wired only through the optional `actions` prop; nothing in the static app can call a server.
 - The next-step column is clipped at 1440px wide and scrolls inside its card, as the DataTable does.
+
+## Fixes after review
+
+Review: `delivery/stage-2/review-08.8.md` (not ready: two must-fix). Fixed on `build/08.8`.
+
+- **M1.** The module is now `lib/estate/stored-view.ts` and `stored-view.json` (the test is `view.stored.test.ts`), so no path outside `lib/estate/sample` contains `estate/sample`. 08.3's guard is unchanged. The first full run had been made before the new files were tracked; the final one is after the commit.
+- **M2.** `EstateView` carries `usage` (the `usage_count` rows: project, field, filled, total) and `usageFields` (the template's usage fields). A field is counted for a configuration when a project that is not set aside has a count with issues to measure. The panel says "No gap in N of M fields" only for those, lists the others under "Not measured", and says "Not measured" when nothing was counted. The sample's cfg-9e9d, cfg-6f6f, cfg-9a11, cfg-ae87, cfg-e48a and cfg-ce11 (Deliverable ID or Risk Tier wrong, ambiguous or missing) now name that field as not measured. The stored JSON was regenerated through the code. Tests: `view.test.ts` ("usage in a configuration row") and the screen's "usage in the detail panel" (missing field, a field with no count after an approved map (b5), no count at all, all fields counted).
+- **S1.** "Ready or mappable" is the sum of the Conformant and Mappable rounded shares. Tests: the 1 Mappable / 1 Incompatible / 1 Not assessed case (34), and 300 random cases.
+- **S2.** New `playwright.previews-off.config.ts` and `e2e-previews-off/estate-hidden.spec.ts`, `npm run e2e:previews-off`: a build with previews off has no estate screen content and no link or nav entry or "Administration" group on five pages.
+- **S3.** A rejected rescan is shown as an alert (not reloaded); the rescan button has its own loading state.
+- Nits taken: the unconnected spy (now an event listener on the button, with a check that no notice appears); the headline test reads value and caption separately; "1 project needs no Jira change". Left: overlapping id prefixes (harmless), first-reason-only grouping, no Withdraw (08.7 has it on the server), Conformant next step wording (the review judged it fair; it is a deviation: nothing here switches a project on).
+
+Breaks (one line, new test failed, restored): the module path made to contain `estate/sample` (`sample.test.ts` "has no file outside lib/estate/sample that mentions it"); every usage field treated as measured (4 tests in `view.test.ts` and `EstateScreen.test.tsx`); ready share back to the separate rounding (2 tests in `view.test.ts`).
+
+Shared files also changed in the fixes: `package.json` (script `e2e:previews-off`), `lib/config/sections.ts` (one new test id).
