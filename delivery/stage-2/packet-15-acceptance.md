@@ -32,14 +32,14 @@ Before pilot users trust the screens, show that the database holds what Jira and
 
      | Reason id | Why | Until |
      |---|---|---|
-     | `owner-pts` | The deliverable owner moves to the PTS (decision 18) | The PTS extract carries the deliverable owner |
+     | `owner-pts` | The deliverable owner moves to the PTS (decision 18) | The PTS extract carries the deliverable owner. The script knows by the extract's manifest: `owner-pts` applies while the manifest's deliverable file lists no column named in `PTS_OWNER_COLUMN` (`lib/config/pts.ts`, default `Deliverable Owner`, a seam set when the firm's extract adds it). When the column is there, the owner is compared like any other PTS field |
      | `held-slot` | The sync holds this review or work product slot | A person releases the hold (`sync:held --release`, packet 13, 6.4) |
 
      Any other reason is a fault in the script: test A29 fails when `deferred` is used with a reason not in the list.
    - The overall result is **`pass`** only when nothing is `different`, `not checked` or `deferred`, and nothing is left out on purpose. It is **`pass with exceptions`** when nothing is `different` or `not checked`, and something is `deferred` or left out on purpose. A `deferred` item can therefore never give `pass`. Otherwise the result is a failure. An empty source is never a pass.
 4. **Explained differences stay visible.** The app leaves some records out on purpose, for example a deliverable with a bad id. Such a record counts as explained only if the latest successful run **that covered its project** (`project_keys @> array[$project]`) has an error naming that exact issue, or the stored import rows of the extract reject that exact row. It is listed under "left out on purpose" with the reason, and a person reads that list. The overall result is then `pass with exceptions`.
 5. **Timing.** For each project, compare only with its latest successful run, and only if that run started less than 24 hours ago. Otherwise stop: "Run the sync for <project> and try again." A record is `changed since the sync` when **any** issue its expected value is worked out from has an `updated` later than that run's **start**: the issue itself, its parent, its Epic, the deliverable its Epic or parent leads to, and the issues at the other end of the links its rule reads. Each rule in the rules table names these (column "Depends on"). An issue that Jira no longer returns is `changed since the sync` when its raw row's `fetched_at` is at or after that run's start, and otherwise a difference. If more than 10% of the sample is changed since the sync, the result is `run the sync and try again`.
-6. **Restricted issues** never appear, in the same way as packet 13. Every query is built with `openOnly`, every issue returned is checked with `isRestricted` and dropped, and nothing counts them.
+6. **Restricted issues** never appear, in the same way as packet 13. Every query is built with `openOnly`, every issue returned is checked with `isRestricted` and dropped, and nothing counts them. **PTS rows too (P6):** the script reads the PTS extract and the PTS tables directly, so before comparing it drops, on both sides, every row whose target ref or key hashes to a row of `sync.withheld_ref` (the same hashes as packet 13, 6.3 step 8, through the same exported function `isWithheld(ref)` in `lib/sync/jira/restricted.ts`). Such rows are neither compared, counted nor named, and the sheet and the JSON hold no trace of them.
 7. **Held slots.** A review or work product slot in `sync.held_slot` (packet 13, 6.4) is `deferred` with the reason `held-slot`. Its wording does not say why the slot is held.
 
 ## 3. What is compared
@@ -146,13 +146,13 @@ Then plant each fault directly in the database or the fake Jira, one at a time:
 | A16 | Same seed twice, then another seed; no seed | Same sample, then another; a printed 32-character hex seed |
 | A17 | A different extract from the one loaded; a changed byte | Both stop |
 | A18 | A CSV cell with a comma, a quote and a line break | Compared correctly |
-| A19 | A restricted issue with a marker, also returned by a fake Jira that ignores the filter | No trace in the console or the file, and no count includes it |
+| A19 | A restricted issue with a marker, also returned by a fake Jira that ignores the filter; and a PTS link and status row naming that restricted deliverable's ref, in the extract and in the PTS tables | No trace in the console, the JSON or the sheet, and no count includes either |
 | A20 | `--json` inside the repository (also through a link, and in other letter case on Windows), and a file that already exists | Refuses |
 | A21 | The script's imports, followed through every file | None of the code rule 2 forbids |
 | A22 | The run itself, once succeeding and once failing half way | No row in any table changes except its own new rows in `sync.budget_use`. Each of those is closed when the script ends (`points_used` and `released_at` set), after the failure too, and has mode `accept`, so it counts in the background share. No `sync_run` row; only allowed Jira requests are sent |
 | A23 | A deliverable's owner | `deferred` with reason `owner-pts`, whatever the assignee is |
 | A24 | `sync.field_map` maps a field to another id than the script's own map | A `different` row for the field map |
-| A25 | A refused review slot held in `sync.held_slot` | `deferred` with reason `held-slot` |
+| A25 | A refused review slot, and a lowered work product slot, held in `sync.held_slot` | Each `deferred` with reason `held-slot` |
 | A26 | Work products and reviews | Counted as in 3.1: only slots with an issue key, and review slots, not issues |
 | A27 | `JIRA_POINTS_PER_HOUR` missing | Refuses; no request |
 | A28 | The fixture book with no planted fault, whose only gaps are the deferred owners, a held slot and the records left out on purpose | `pass with exceptions`, exit code 2. Then the same book with one `not checked` field: a failure, exit code 1. A book with nothing deferred and nothing left out: `pass`, exit code 0 |
@@ -245,3 +245,11 @@ Each case has a passing test named by its id. Each fault in A01 to A29 was confi
 | N13 | The page count is dropped. Every table repeats a `tfoot` with the result, the run ids and the hash on every printed page, nothing sits outside a table, and every row is numbered (6.1, H10) |
 | Minor 1 | `renderSheet(output, { jsonSha256 })`, pure; the command computes the hash |
 | Minor 9 (as accepted) | A22 also asserts that the script's reservations are closed when it ends, after a failure too, and have mode `accept`, so they count in the background share |
+
+### Third review (20a1772)
+
+| Finding | What changed, or why not |
+|---|---|
+| P6 | Rule 6 drops PTS rows whose ref or key is withheld, on both sides, through `isWithheld`; A19 includes such a row |
+| Minor: work-product slot | A lowered work product slot is `deferred` with `held-slot`, like a review slot (rule 7, A25) |
+| Minor: owner column | `owner-pts` applies while the extract's manifest lists no `PTS_OWNER_COLUMN` column, a seam with the default `Deliverable Owner` |
