@@ -24,6 +24,7 @@
     "jira:template": "node scripts/jira-template.mjs",
     "sync:jira": "node scripts/jira-sync.mjs",
     "sync:jira:dry": "node scripts/jira-sync.mjs --dry-run",
+    "sync:held": "node scripts/sync-held.mjs",
     "jira:sandbox-seed": "node scripts/jira-sandbox-seed.mjs",
     "estate:scan": "node scripts/estate-scan.mjs",
     "import:portfolio": "node scripts/portfolio-import.mjs",

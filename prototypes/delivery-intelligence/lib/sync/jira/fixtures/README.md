@@ -4,8 +4,8 @@ Every payload is written from the public Jira Cloud REST v3 and Agile v1 respons
 
 | File | Endpoint it mimics |
 |---|---|
-| `fields.json` | `GET /rest/api/3/field` (site A: has `Story Points` and `Story point estimate`, and a decoy `Deliverable Id`) |
-| `fields-site-b.json` | Same, site B: `Story Points` only (N07) |
+| `fields.json` | `GET /rest/api/3/field` (site A: has `Story Points` and `Story point estimate`, a decoy `Deliverable Id`, and `security`, the issue security level, so the run can check for it: 13.1) |
+| `fields-site-b.json` | Same, site B: `Story Points` only (N07), and `security` |
 | `statuses.json` | `GET /rest/api/3/status` (every workflow status, plus `Parked` which is in no workflow) |
 | `search-page-1.json`, `search-page-2.json` | `POST /rest/api/3/search/jql`, joined by `nextPageToken` |
 | `changelogs.json` | `POST /rest/api/3/changelog/bulkfetch`; the file holds `pages`, two responses |

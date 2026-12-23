@@ -57,6 +57,13 @@ export const JIRA_CONFIG = {
   overlapMinutes: 5,
   /** Reconcile pauses above this fraction when more than five issues disappear. */
   maxDeletionShare: 0.1,
+  /**
+   * InfoSec's setting (threat model, section 6). When true, a reconcile that would mark issues deleted purges them
+   * instead, once the deletion threshold has passed or a person has confirmed: for a service account that cannot see
+   * restricted issues, where a newly restricted issue looks deleted. The cost: an issue that was only deleted or
+   * archived is purged too, and if it comes back it is rebuilt only from what Jira sends then (packet 13, 6.2 item 10).
+   */
+  purgeDeleted: false as boolean,
   /** The one hub a run without its own directory starts with. No person or deliverable is put in it (C4). */
   defaultHubId: 'hub-ldn',
   /** The model has no theme level, so a Theme becomes a programme node (N27). */

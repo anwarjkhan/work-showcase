@@ -9,15 +9,31 @@ import { openRunConnections, readDbConnection } from '../connections';
 import { assertProjectLocks, takeWriterLock, tryProjectLock, unlockAll } from '../locks';
 import type { JiraClient } from './client';
 import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type JiraDirectory } from './directory';
-import { JiraError } from './errors';
+import { JiraBadRequestError, JiraError } from './errors';
 import { resolveFieldMap } from './fields';
 import { normaliseJira } from './normalise';
 import { clean } from './normalise/clean';
 import { issueTypeIds } from './normalise/issue-types';
+import { lowerHeldProducts, lowerHeldReviews } from './normalise/held';
+import { text } from './normalise/text';
 import { storedPdlcIssues, type PdlcIssues } from './pdlc-issues';
+import { purgeRestricted } from './purge';
+import {
+  idScope,
+  isRestricted,
+  keepHistory,
+  MAX_IDS,
+  openOnly,
+  projectScope,
+  reduceIssue,
+  restrictedQuery,
+  scrubNotices,
+  SECURITY_FIELD,
+  type Tokens,
+} from './restricted';
 import { countOf, dependentsOf, sameListing, type Dependent, type Item } from './retirements';
 import { buildStatusMap, missingStatuses } from './normalise/status-map';
-import type { NormaliserInput, NormaliserOutput } from './normalise/types';
+import type { HeldSlotInput, NormaliserInput, NormaliserOutput } from './normalise/types';
 import {
   findReusedKeys,
   loadIssues,
@@ -41,6 +57,8 @@ interface Options {
   config: JiraConfig;
   mode: NormaliserInput['mode'];
   projectKeys: string[];
+  /** Every configured project (`env.projectKeys`): the restricted query covers them all, whatever this run's scope. Defaults to `projectKeys`. */
+  allProjectKeys?: string[];
   boardIds: number[];
   cloudId: string;
   directory?: JiraDirectory;
@@ -86,6 +104,8 @@ const systemFields = [
   'labels',
   'issuelinks',
   'parent',
+  // Every search asks for it, so that an issue with a security level is dropped on arrival (packet 13, 6.2 item 2).
+  SECURITY_FIELD,
 ];
 const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 const clock = (now: Options['now']) => new Date(typeof now === 'function' ? now() : now).toISOString();
@@ -96,6 +116,103 @@ function failure(e: unknown): Notice {
 
 /** Ends a run that must wait for a person: the savepoint rolls back and the record says `paused`. */
 class Paused extends Error {}
+
+/**
+ * Jira refused a query that names `level` (400). Atlassian's JQL reference says the field exists only where issue
+ * security is enabled, so a site without an issue security scheme may refuse every query of the sync. The run fails:
+ * it never asks again without the filter (packet 13, 6.2 item 1).
+ */
+export const LEVEL_REFUSED =
+  'Jira refused a search that names the field level (400). This Jira site may have no issue security, and Jira then refuses level in a query. The sync only asks for issues with no security level and never searches without that filter, so the run stopped. Ask the Jira administrator whether issue security is enabled.';
+async function refusedLevel<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (e instanceof JiraBadRequestError) throw new JiraError(LEVEL_REFUSED);
+    throw e;
+  }
+}
+async function* searchOpen(client: JiraClient, jql: string, fields: string[]) {
+  const pages = client.searchAll(jql, fields)[Symbol.asyncIterator]();
+  for (;;) {
+    const next = await refusedLevel(() => pages.next());
+    if (next.done) return;
+    yield next.value;
+  }
+}
+
+/** What a run needs before its data transaction: the field and status lists and the restricted issues, read once. */
+interface Prepared {
+  fields: Awaited<ReturnType<JiraClient['fields']>>;
+  map: Record<string, string>;
+  siteStatuses: Awaited<ReturnType<JiraClient['statuses']>>;
+  tokens: Tokens;
+}
+
+/**
+ * The field list, the statuses, and before any other search the restricted query over every configured project
+ * (packet 13, 6.2 item 3). The answer is kept in memory only. Writes nothing. Sets `result.status = 'failed'` and
+ * returns undefined when a required field or status is missing.
+ */
+async function prepare(db: Database | undefined, options: Options, result: JiraResult): Promise<Prepared | undefined> {
+  const { config, client, cloudId } = options;
+  if (!options.projectKeys.length || options.projectKeys.some((k) => !PROJECT_KEY.test(k))) throw new JiraError('Invalid project scope.');
+  if (db) {
+    // Jira numeric ids and project cursors have no site column in this schema.
+    const [other] = await db
+      .select({ site: t.fieldMap.site })
+      .from(t.fieldMap)
+      .where(sql`site <> ${cloudId}`)
+      .limit(1);
+    if (other) throw new JiraError('This database already contains another Jira site. Use a separate database per site.');
+  }
+  const fields = await client.fields();
+  const { map, missing, ambiguous, absent } = resolveFieldMap(config, fields);
+  for (const name of absent) result.findings.push({ code: 'field-absent', message: `Built-in field ${name} is absent.` });
+  for (const name of missing) result.errors.push({ code: 'field-missing', message: `Required field ${name} is missing.` });
+  for (const name of ambiguous) result.errors.push({ code: 'field-ambiguous', message: `Field ${name} is ambiguous.` });
+  if (result.errors.length) {
+    result.status = 'failed';
+    return undefined;
+  }
+  // Without the field, nothing can tell an issue with a security level from one without.
+  if (!fields.some((f) => f.id === SECURITY_FIELD)) throw new JiraError('This Jira site does not report security levels. The sync does not run without them.');
+  const siteStatuses = await client.statuses();
+  for (const name of missingStatuses(siteStatuses))
+    result.errors.push({ code: 'status-missing', message: `Required status ${name} is not on the Jira site.` });
+  if (result.errors.length) {
+    result.status = 'failed';
+    return undefined;
+  }
+  const tokens: Tokens = { ids: new Set(), keys: new Set(), refs: new Set() };
+  const refField = map.deliverableId ?? 'deliverableId';
+  const all = [...new Set(options.allProjectKeys ?? options.projectKeys)].sort();
+  for await (const page of searchOpen(client, restrictedQuery(all), ['id', 'key', SECURITY_FIELD, refField]))
+    for (const issue of clean(page) as JiraIssue[]) {
+      // Only an issue that carries a level counts. A Jira that ignored this filter must not empty the book.
+      if (!isRestricted(issue) || !/^[1-9]\d*$/.test(String(issue?.id)) || !Number.isSafeInteger(Number(issue.id))) continue;
+      tokens.ids.add(Number(issue.id));
+      if (typeof issue.key === 'string' && issue.key) tokens.keys.add(issue.key);
+      const ref = text(issue.fields?.[refField]);
+      if (ref) tokens.refs.add(ref.trim());
+    }
+  if (db && tokens.ids.size) {
+    // The keys these issues had before, and the one raw holds now, so that no old key is left either (R15).
+    const ids = JSON.stringify([...tokens.ids]);
+    const older = await db.execute<{ key: string }>(sql`select key from raw.jira_issue where jira_id in (select value::bigint from jsonb_array_elements_text(${ids}::jsonb))
+ union select item->>'fromString' from raw.jira_changelog, jsonb_array_elements(items) item
+ where issue_id in (select value::bigint from jsonb_array_elements_text(${ids}::jsonb)) and item->>'field' = 'Key' and item->>'fromString' is not null`);
+    for (const { key } of older.rows) if (key) tokens.keys.add(key);
+  }
+  return { fields, map, siteStatuses, tokens };
+}
+
+/** The run's own findings and errors, without a restricted issue. A last net: what arrives was already filtered. */
+function scrubResult(result: JiraResult, tokens: Tokens | undefined) {
+  if (!tokens) return;
+  result.errors = scrubNotices(result.errors, tokens);
+  result.findings = scrubNotices(result.findings, tokens);
+}
 
 /** The minutes back from the start of the run that reach the cursor, plus the overlap. Never zero or negative. */
 function minutesBack(cursor: string, startedAt: string, overlap: number) {
@@ -109,13 +226,12 @@ function minutesBack(cursor: string, startedAt: string, overlap: number) {
  * moment it runs the search: `answerBy` is the latest moment at which it still reaches every cursor.
  */
 async function searchQuery(db: Database | undefined, options: Options, scope: string, startedAt: string) {
-  const order = ' ORDER BY updated ASC';
   let answerBy = Infinity;
   const cursors = new Map<string, string>();
   if (db && options.mode === 'incremental')
     for (const c of await db.select().from(t.syncCursor).where(inArray(t.syncCursor.projectKey, options.projectKeys)))
       cursors.set(c.projectKey, c.lastUpdated);
-  if (!cursors.size) return { jql: scope + order, answerBy };
+  if (!cursors.size) return { jql: openOnly(scope, 'updated'), answerBy };
   const clauses = options.projectKeys.map((key) => {
     const cursor = cursors.get(key);
     if (!cursor) return `(project = "${key}")`;
@@ -123,7 +239,7 @@ async function searchQuery(db: Database | undefined, options: Options, scope: st
     answerBy = Math.min(answerBy, Date.parse(cursor) + minutes * 60000);
     return `(project = "${key}" AND updated >= "-${minutes}m")`;
   });
-  return { jql: clauses.join(' OR ') + order, answerBy };
+  return { jql: openOnly(clauses.join(' OR '), 'updated'), answerBy };
 }
 
 /** The findings of the paused run a person confirms. They are the only records the new run may remove. */
@@ -162,9 +278,11 @@ const isLarge = (lost: number, live: number, share: number) => lost > 5 && lost 
  * Marks the issues that Jira no longer has as deleted. Whether that may happen is decided once the run knows every
  * record that goes with them, after normalising: the savepoint rolls this back when the run pauses.
  */
-async function reconcile(db: Database, options: Options, scope: string, startedAt: string, result: JiraResult) {
+async function reconcile(db: Database, options: Options & { tokens?: Tokens }, scope: string, startedAt: string, result: JiraResult) {
   const { projectKeys, config } = options;
-  const ids = new Set((await options.client.idsInScope(scope)).map(numericId));
+  // An issue with a security level is dropped here too, so a Jira that ignores the filter cannot fail the reconcile.
+  const listed = await refusedLevel(() => options.client.idsInScope(openOnly(scope)));
+  const ids = new Set(listed.filter((v) => !v.restricted).map((v) => numericId(v.id)).filter((id) => !options.tokens?.ids.has(id)));
   if (!ids.size) throw new JiraError('The reconcile search returned no ids. Check project access before retrying.');
   const previous = await db
     .select({ id: t.jiraIssue.jiraId, key: t.jiraIssue.key, project: t.jiraIssue.projectKey })
@@ -197,7 +315,7 @@ async function reconcile(db: Database, options: Options, scope: string, startedA
         ),
       );
   const live = new Set(previous.map((v) => v.id));
-  return { ids: [...ids], added: [...ids].filter((id) => !live.has(id)), deletions: { notices, large } };
+  return { ids: [...ids], added: [...ids].filter((id) => !live.has(id)), removed: removed.map((v) => v.id), deletions: { notices, large } };
 }
 
 /**
@@ -338,6 +456,12 @@ async function moveCursors(db: Database, projectKeys: string[], fetched: Iterabl
   }
 }
 
+/** The slots a purge holds at a ceiling (packet 13, 6.4). */
+async function readHeldSlots(db: Database): Promise<HeldSlotInput[]> {
+  const rows = await db.select().from(t.heldSlot);
+  return rows.map(({ pdlcRunId, stageId, slotKind, slot, ceiling }) => ({ pdlcRunId, stageId, slotKind: slotKind as HeldSlotInput['slotKind'], slot, ceiling }));
+}
+
 /** These references are unique over every source, so the demo and Jira cannot share one. */
 async function refuseSyntheticBook(db: Database, rows: NormaliserOutput['rows']) {
   for (const [what, table, column, live, wanted] of [
@@ -372,49 +496,29 @@ function accountIds(values: unknown[]) {
  * `raw.jira_issue` rows of the run's own projects. The write phase starts with the writer lock, and every write to a
  * table that projects share comes after it, with its values worked out in memory first.
  */
-async function execute(db: Database | undefined, options: Options, startedAt: string, result: JiraResult) {
+async function execute(db: Database | undefined, options: Options, startedAt: string, result: JiraResult, prepared: Prepared) {
   const { config, mode, projectKeys, client, cloudId } = options;
-  if (!projectKeys.length || projectKeys.some((k) => !PROJECT_KEY.test(k))) throw new JiraError('Invalid project scope.');
-  if (db) {
-    // Jira numeric ids and project cursors have no site column in this schema.
-    const [other] = await db
-      .select({ site: t.fieldMap.site })
-      .from(t.fieldMap)
-      .where(sql`site <> ${cloudId}`)
-      .limit(1);
-    if (other) throw new JiraError('This database already contains another Jira site. Use a separate database per site.');
-  }
+  const { fields, map, siteStatuses, tokens } = prepared;
   const approved = db && (await readApproval(db, options));
-  const fields = await client.fields();
-  const { map, missing, ambiguous, absent } = resolveFieldMap(config, fields);
-  for (const name of absent) result.findings.push({ code: 'field-absent', message: `Built-in field ${name} is absent.` });
-  for (const name of missing) result.errors.push({ code: 'field-missing', message: `Required field ${name} is missing.` });
-  for (const name of ambiguous) result.errors.push({ code: 'field-ambiguous', message: `Field ${name} is ambiguous.` });
-  if (result.errors.length) {
-    result.status = 'failed';
-    return;
-  }
-  const siteStatuses = await client.statuses();
-  for (const name of missingStatuses(siteStatuses))
-    result.errors.push({ code: 'status-missing', message: `Required status ${name} is not on the Jira site.` });
-  if (result.errors.length) {
-    result.status = 'failed';
-    return;
-  }
   const statuses = buildStatusMap(siteStatuses);
-  const scope = `project in (${projectKeys.map((k) => `"${k}"`).join(', ')})`;
+  const scope = projectScope(projectKeys);
+  /** An issue as it may be stored: none with a security level, and none that names one (6.2 items 2 and 4). */
+  const open = (items: JiraIssue[]) =>
+    (clean(items) as JiraIssue[]).filter((i) => !isRestricted(i) && !tokens.ids.has(Number(i?.id))).map((i) => reduceIssue(i, tokens, map));
   const requested = [...new Set([...systemFields, ...Object.values(map)])];
   const queries: { jql: string; answerBy: number }[] = [];
   let inScopeJiraIds: number[] | undefined;
   let deletions = { notices: [] as Notice[], large: false };
+  let removedIds: number[] = [];
   let stored: PdlcIssues = { pdlcReview: [], pdlcWorkProduct: [] };
   if (db) stored = await storedPdlcIssues(db, { fieldMap: map, issueTypes: config.issueTypes }, cloudId);
   if (mode === 'reconcile' && db) {
-    const checked = await reconcile(db, options, scope, startedAt, result);
+    const checked = await reconcile(db, { ...options, tokens }, scope, startedAt, result);
     inScopeJiraIds = checked.ids;
     deletions = checked.deletions;
-    for (let i = 0; i < checked.added.length; i += 100)
-      queries.push({ jql: scope + ' AND id in (' + checked.added.slice(i, i + 100).join(',') + ')', answerBy: Infinity });
+    removedIds = checked.removed;
+    for (let i = 0; i < checked.added.length; i += MAX_IDS)
+      queries.push({ jql: openOnly(scope + ' AND ' + idScope(checked.added.slice(i, i + MAX_IDS))), answerBy: Infinity });
   } else queries.push(await searchQuery(db, options, scope, startedAt));
 
   const previousKeys = new Map<number, string>();
@@ -430,11 +534,11 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   const fetched = new Map<string, JiraIssue>();
   for (const { jql, answerBy } of queries) {
     let first = true;
-    for await (const items of client.searchAll(jql, requested)) {
+    for await (const items of searchOpen(client, jql, requested)) {
       if (first && Date.parse(clock(options.now)) > answerBy)
         throw new JiraError('Jira answered the search too late to be sure that no update was missed. Run the sync again.');
       first = false;
-      const page = newest(clean(items), projectKeys);
+      const page = newest(open(items), projectKeys);
       if (db) await writePage(db, page, startedAt, changed);
       for (const issue of page) {
         const old = fetched.get(issue.id);
@@ -460,7 +564,10 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   const historyTypes = new Set<string | undefined>(['tech-deliverable', 'outcome', 'acceptance-criterion', 'pdlc-review']);
   const typeId = issueTypeIds(config.issueTypes);
   const wanted = [...fetched.values()].filter((issue) => historyTypes.has(typeId(issue.fields.issuetype.name))).map((i) => i.id);
-  const histories = new Map([...(await client.changelogs(wanted))].map(([id, list]) => [id, clean(list)]));
+  // Only the history the normaliser reads is kept, and none of it names a restricted issue (6.2 item 5).
+  const histories = new Map(
+    [...(await client.changelogs(wanted))].map(([id, list]) => [id, (clean(list) as typeof list).map((h) => keepHistory(h, tokens, map))]),
+  );
   // A missing entry can mean hidden history. Preserve the raw history and flag any regression.
   if (db && wanted.some((id) => !histories.has(id))) {
     const missing = new Set(wanted.filter((id) => !histories.has(id)));
@@ -501,6 +608,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     await ensureDirectory(db, reference, startedAt);
   }
   const directory = db ? await readDirectory(db) : reference;
+  const heldSlots = db ? await readHeldSlots(db) : [];
   const output = normaliseJira({
     mode,
     runAt: startedAt,
@@ -514,10 +622,22 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     sprints,
     previousKeys,
     inScopeJiraIds,
+    heldSlots,
   });
   result.errors.push(...output.errors);
   result.findings.push(...output.findings);
   if (db) await checkRetirements(db, output, options, map, stored, approved, deletions, result);
+  if (db && config.purgeDeleted && removedIds.length) {
+    // purgeDeleted (6.2 item 10): what the reconcile would mark deleted is purged instead, now that the threshold check
+    // has passed or a person has confirmed. A slot that loses its issue is held as for a restricted issue.
+    const gone = await db.select({ id: t.jiraIssue.jiraId, key: t.jiraIssue.key }).from(t.jiraIssue).where(inArray(t.jiraIssue.jiraId, removedIds));
+    const purged: Tokens = { ids: new Set([...tokens.ids, ...removedIds]), keys: new Set([...tokens.keys, ...gone.map((g) => g.key)]), refs: tokens.refs };
+    await purgeRestricted(db, removedIds, purged, { fieldMap: map, issueTypes: config.issueTypes, site: cloudId }, startedAt, { withheld: false });
+    const held = await readHeldSlots(db);
+    lowerHeldReviews(output.rows, held);
+    lowerHeldProducts(output.rows, held);
+    scrubResult(result, purged);
+  }
   Object.assign(result.counts, output.counts);
   result.recordCount = output.recordCount;
   if (!db) return;
@@ -532,13 +652,18 @@ const fresh = (): JiraResult => ({ runId: randomUUID(), status: 'succeeded', cou
 
 export async function dryRunJira(options: Omit<Options, 'mode' | 'confirmDeletions'>) {
   const result = fresh();
+  let tokens: Tokens | undefined;
   try {
-    await execute(undefined, { ...options, mode: 'backfill' }, clock(options.now), result);
+    // The dry run has no database, so it purges nothing, but it filters and reduces the same way (6.2 item 9).
+    const prepared = await prepare(undefined, options as Options, result);
+    tokens = prepared?.tokens;
+    if (prepared) await execute(undefined, { ...options, mode: 'backfill' }, clock(options.now), result, prepared);
   } catch (e) {
     if (!(e instanceof JiraError)) throw e;
     result.status = 'failed';
     result.errors.push(failure(e));
   }
+  scrubResult(result, tokens);
   return result;
 }
 
@@ -592,19 +717,40 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
       status: 'running',
       projectKeys,
     });
-    // Seams: step 6, the budget reservation (12.2), and step 7, the restricted-issue purge (13.1), come here.
+    // Seam: step 6, the budget reservation (12.2), comes here.
     let finishing = false;
+    let tokens: Tokens | undefined;
     try {
+      // Step 7: the restricted query, then the purge in its own transaction, committed before the main data transaction
+      // starts, so that a later failure or pause cannot undo it. It runs on every run (packet 13, 6.2 item 7 and 6.3).
+      const prepared = await prepare(dataDb, options, result);
+      if (!prepared) throw new Stopped();
+      tokens = prepared.tokens;
+      await dataDb.transaction(async (tx) => {
+        const stored = tokens!.ids.size
+          ? await tx.select({ id: t.jiraIssue.jiraId }).from(t.jiraIssue).where(inArray(t.jiraIssue.jiraId, [...tokens!.ids]))
+          : [];
+        await purgeRestricted(
+          tx,
+          stored.map((r) => r.id),
+          tokens!,
+          { fieldMap: prepared.map, issueTypes: options.config.issueTypes, site: options.cloudId },
+          startedAt,
+        );
+        // Still the holder of every project lock? If not, nothing may commit.
+        await assertProjectLocks(tx, conns.lockPid, projectKeys);
+      });
       await dataDb.transaction(async (tx) => {
         // A savepoint lets a pause keep its findings while everything it wrote is rolled back.
         try {
-          await tx.transaction((inner) => execute(inner, options, startedAt, result));
+          await tx.transaction((inner) => execute(inner, options, startedAt, result, prepared));
         } catch (e) {
           if (!(e instanceof Paused)) throw e;
           // Everything was rolled back, so nothing was counted. A pause keeps its findings, because they are the list to review.
           result.counts = {};
         }
         if (result.status === 'failed') throw new Stopped();
+        scrubResult(result, tokens);
         result.counts['jira.requests'] = options.client.requestCount - initialRequests;
         const { counts, errors, findings } = result;
         const status = result.status as 'succeeded' | 'paused';
@@ -620,6 +766,7 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
       });
     } catch (e) {
       const stopped = e instanceof Stopped;
+      scrubResult(result, tokens);
       const errors = stopped ? result.errors : [...result.errors, failure(e)];
       const findings = stopped ? result.findings : [];
       const counts = { 'jira.requests': options.client.requestCount - initialRequests };

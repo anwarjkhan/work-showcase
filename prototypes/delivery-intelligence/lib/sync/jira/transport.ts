@@ -7,7 +7,7 @@
  * puts it in that one header. Nothing here logs, stores or throws that value, and nothing an auth
  * object throws reaches the caller.
  */
-import { JiraAuthError, JiraError, JiraNotFoundError, JiraRateLimitError, JiraUnavailableError } from './errors';
+import { JiraAuthError, JiraBadRequestError, JiraError, JiraNotFoundError, JiraRateLimitError, JiraUnavailableError } from './errors';
 
 export interface JiraAuth {
   readonly kind: 'api-token' | 'client-credentials';
@@ -217,6 +217,7 @@ export function createJiraTransport(options: JiraTransportOptions, allowed: read
           if (status === 403) {
             throw new JiraAuthError(`${label}: Jira refused access (403). Check the credentials, the scopes given to them, and the account's project permissions.`, 403);
           }
+          if (status === 400) throw new JiraBadRequestError(`${label}: unexpected status 400`);
           if (status === 404) {
             if (spec.boardId !== undefined) {
               throw new JiraNotFoundError(`${label}: board ${spec.boardId} was not found (404)`, { boardId: spec.boardId });

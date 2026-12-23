@@ -27,6 +27,9 @@ export function fakeJira(hooks: FakeHooks = {}, clientOptions: { timeoutMs?: num
     histories: [] as { issueId: string; changeHistories: JiraChangelogHistory[] }[],
     /** What each board returns, when they differ. */
     boards: undefined as Record<string, JiraSprint[]> | undefined,
+    /** A Jira that ignores the security filter (R03), and one that refuses a query naming `level` (R12), as a site with no issue security may. */
+    ignoreLevel: false,
+    rejectLevel: false,
   };
   const client = createJiraClient({
     cloudId: CLOUD_ID,
@@ -55,8 +58,13 @@ export function fakeJira(hooks: FakeHooks = {}, clientOptions: { timeoutMs?: num
       if (kind === 'status') return Response.json(state.statuses);
       if (kind === 'search') {
         requests.push(body);
+        if (state.rejectLevel && /\blevel\b/.test(String(body.jql))) return Response.json({ errorMessages: ["Field 'level' does not exist or you do not have permission to view it."] }, { status: 400 });
         const projects = [...String(body.jql).matchAll(/"([A-Z][A-Z0-9]{1,9})"/g)].map((m) => m[1]!);
-        const only = (list: JiraIssue[]) => (projects.length ? list.filter((i) => projects.includes(i.fields.project.key)) : list);
+        const jql = String(body.jql);
+        const restricted = (i: JiraIssue) => (i.fields as { security?: unknown }).security != null;
+        // The security filter: `level is not EMPTY` gives only restricted issues, `level is EMPTY` only open ones.
+        const level = /level is not EMPTY/.test(jql) ? restricted : /level is EMPTY/.test(jql) && !state.ignoreLevel ? (i: JiraIssue) => !restricted(i) : () => true;
+        const only = (list: JiraIssue[]) => (projects.length ? list.filter((i) => projects.includes(i.fields.project.key)) : list).filter(level);
         if (state.issues) return Response.json({ issues: only(state.issues), isLast: true });
         const page = body.nextPageToken ? fx.searchPage2 : fx.searchPage1;
         return Response.json({ ...page, issues: only(page.issues) });

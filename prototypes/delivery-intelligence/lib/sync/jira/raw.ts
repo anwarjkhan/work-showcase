@@ -14,7 +14,8 @@ export function numericId(value: string) {
   return number;
 }
 
-function hash(issue: JiraIssue) {
+/** sha256 of the canonical JSON of a payload, keys sorted. */
+export function payloadHash(issue: JiraIssue) {
   return createHash('sha256')
     .update(
       JSON.stringify(issue, (_, value) =>
@@ -67,10 +68,10 @@ export async function writePage(db: Database, page: JiraIssue[], fetchedAt: stri
   const same: number[] = [];
   const rows = page.flatMap((issue) => {
     const jiraId = numericId(issue.id),
-      payloadHash = hash(issue),
+      hashed = payloadHash(issue),
       prev = byId.get(jiraId);
     if (prev && Date.parse(prev.updated) > Date.parse(issue.fields.updated)) return [];
-    if (prev?.hash === payloadHash && !prev.deleted) {
+    if (prev?.hash === hashed && !prev.deleted) {
       same.push(jiraId);
       return [];
     }
@@ -83,7 +84,7 @@ export async function writePage(db: Database, page: JiraIssue[], fetchedAt: stri
         issueType: issue.fields.issuetype.name,
         updated: issue.fields.updated,
         payload: issue,
-        payloadHash,
+        payloadHash: hashed,
         fetchedAt,
         deletedAt: null,
       },

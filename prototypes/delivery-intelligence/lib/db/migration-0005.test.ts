@@ -19,7 +19,7 @@ describe('the migration journal', () => {
       expect(existsSync(path.join(full, tag + '.sql')), tag).toBe(true);
       expect(existsSync(path.join(full, 'meta', String(idx).padStart(4, '0') + '_snapshot.json')), tag).toBe(true);
     }
-    expect(journal.entries.at(-1)!.tag).toBe('0005_sync_run_projects');
+    expect(journal.entries.map((e) => e.tag)).toContain('0005_sync_run_projects');
   });
 });
 

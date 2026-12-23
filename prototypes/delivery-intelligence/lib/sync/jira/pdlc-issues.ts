@@ -33,6 +33,40 @@ function reviewSlot({ fields }: JiraIssue, { fieldMap, issueTypes }: ReviewNames
   return fields.parent && stage && role ? slot('jira-' + fields.parent.id, stage.id, role) : undefined;
 }
 
+/** A review or work-product slot of a lifecycle run, as `sync.held_slot` names it. */
+export interface Slot {
+  pdlcRunId: string;
+  stageId: string;
+  slotKind: 'review' | 'work-product';
+  /** The role id, or the work product id. */
+  slot: string;
+}
+
+const productByLabel = new Map(PDLC_STAGES.flatMap((s) => s.workProducts.map((w) => [w.label, { stageId: s.id, id: w.id }] as const)));
+
+/**
+ * The slot an issue backs: a PDLC Review issue names its stage and role, a Work Product issue its type. Undefined
+ * when it is no such issue, or names none. The run id is built from the parent's Jira id, so it does not change
+ * when the deliverable's Deliverable ID, key or project changes.
+ */
+export function slotOf(issue: JiraIssue, names: ReviewNames): Slot | undefined {
+  const fields = issue?.fields;
+  if (!fields?.parent?.id || typeof fields.issuetype?.name !== 'string') return undefined;
+  const type = fields.issuetype.name.trim().toLowerCase();
+  const pdlcRunId = 'jira-' + fields.parent.id;
+  if (type === names.issueTypes['pdlc-review']?.trim().toLowerCase()) {
+    const value = (key: string) => text(fields[names.fieldMap[key] ?? key]);
+    const stage = PDLC_STAGES.find((s) => s.name === value('pdlcStage'));
+    const role = CORE_ROLES.find((r) => CORE_ROLE_FIELD_NAMES[r] === value('reviewRole'));
+    return stage && role ? { pdlcRunId, stageId: stage.id, slotKind: 'review', slot: role } : undefined;
+  }
+  if (type === names.issueTypes['work-product']?.trim().toLowerCase()) {
+    const product = productByLabel.get(text(fields[names.fieldMap.workProductType ?? 'workProductType']) ?? '');
+    return product ? { pdlcRunId, stageId: product.stageId, slotKind: 'work-product', slot: product.id } : undefined;
+  }
+  return undefined;
+}
+
 /** Whether these rows show the review issue. Every review has a row, and only an issue moves it from `not-requested`. */
 export function showsReview(rows: readonly Pick<CoreRows['pdlcReview'][number], 'runId' | 'stageId' | 'roleId' | 'state'>[], names: ReviewNames) {
   const shown = new Set(rows.filter((r) => r.state !== 'not-requested').map((r) => slot(r.runId, r.stageId, r.roleId)));

@@ -58,3 +58,6 @@ export class JiraNotFoundError extends JiraError {
     this.boardId = options.boardId;
   }
 }
+
+/** 400: Jira refused the request as written, a query it cannot run for one. Never retried. */
+export class JiraBadRequestError extends JiraError {}

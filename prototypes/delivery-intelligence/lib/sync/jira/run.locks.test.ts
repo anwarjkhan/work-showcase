@@ -408,6 +408,25 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
     expect((await run(fakeJira())).status).toBe('succeeded');
   });
 
+  it('L10 with the real purge (13.1): after the purge transaction commits, a second run is refused while the first goes on', async () => {
+    const first = fakeJira();
+    first.state.issues = issuesOf(story(1), story(2));
+    expect((await run(first)).status).toBe('succeeded');
+    const jira = fakeJira();
+    jira.state.issues = issuesOf(story(1), { ...story(2), fields: { ...story(2).fields, security: { id: '10100', name: 'Restricted' } } });
+    const seen: { purged: boolean; second: JiraResult['status']; requests: number }[] = [];
+    jira.state.hooks.before = async (kind) => {
+      // The second search is the main one: the restricted query and the purge are behind it.
+      if (kind !== 'search' || jira.state.requests.length !== 1 || seen.length) return;
+      const purged = !(await db.select().from(t.jiraIssue).where(eq(t.jiraIssue.jiraId, 40002))).length;
+      const other = fakeJira();
+      const second = await run(other);
+      seen.push({ purged, second: second.status, requests: other.client.requestCount });
+    };
+    expect((await run(jira, { mode: 'incremental' })).status).toBe('succeeded');
+    expect(seen).toEqual([{ purged: true, second: 'refused', requests: 0 }]);
+  });
+
   it('L11 inside a run: keepalives on both connections, no idle limit on data and one minute on lock, also when the database says 5min', async () => {
     await setDefault("'5min'");
     try {
@@ -485,6 +504,29 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
     expect((await db.select().from(t.syncRun).where(eq(t.syncRun.id, second!.runId)))[0]).toMatchObject({ status: 'succeeded' });
   }, 60000);
 
+  it('L18 for the purge (13.1): the lock connection is killed before the purge commits, so the purge does not commit', async () => {
+    const before = fakeJira();
+    before.state.issues = issuesOf(story(1), story(2));
+    expect((await run(before)).status).toBe('succeeded');
+    const log: string[] = [];
+    const spied = spy(log);
+    const one = fakeJira();
+    one.state.issues = issuesOf(story(1), { ...story(2), fields: { ...story(2).fields, security: { id: '10100', name: 'Restricted' } } });
+    one.state.hooks.before = async (kind) => {
+      // The restricted query: the purge transaction comes right after it.
+      if (kind !== 'search' || one.state.requests.length) return;
+      const pid = (await spied.clients[0]!.query('select pg_backend_pid() p')).rows[0].p as number;
+      await scratch.admin.query('select pg_terminate_backend($1)', [pid]);
+      await expect.poll(() => lockFree(A), { timeout: 10000 }).toBe(true);
+    };
+    const first = await run(one, { pool: spied.pool, mode: 'incremental' });
+    expect(first.status).toBe('failed');
+    expect(first.errors.at(-1)?.message).toMatch(/lost its project lock/);
+    // Nothing committed: the next run that holds the lock purges it.
+    expect((await db.select().from(t.jiraIssue).where(eq(t.jiraIssue.jiraId, 40002))).length).toBe(1);
+    expect(one.state.requests).toHaveLength(1);
+  }, 60000);
+
   it('L12 SYNC_DB_CONNECTION=transaction-pooler, and =foo: the run refuses to start, naming the variable, with no request and no record', async () => {
     for (const value of ['transaction-pooler', 'foo']) {
       vi.stubEnv('SYNC_DB_CONNECTION', value);
@@ -530,11 +572,18 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
   }, 60000);
 
   describe('the commit is cut', () => {
-    /** The data connection's COMMIT: lets it through, then loses the connection (`landed`), or loses it before it is sent. */
+    /**
+     * The main data transaction's COMMIT (the one after the final status; the purge transaction of 13.1 commits before
+     * it): lets it through, then loses the connection (`landed`), or loses it before it is sent.
+     */
     const cut = (landed: boolean) => {
       const log: string[] = [];
+      let last = '';
       const spied = spy(log, (role, text, go) => {
-        if (role !== 'data' || text.trim().toLowerCase() !== 'commit') return undefined;
+        if (role !== 'data') return undefined;
+        const previous = last;
+        last = text;
+        if (text.trim().toLowerCase() !== 'commit' || !/^update "sync"."sync_run" set /.test(previous)) return undefined;
         if (landed) return go().then(() => Promise.reject(new Error('connection lost')));
         return Promise.reject(new Error('connection lost'));
       });
@@ -603,8 +652,15 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
     jira.state.issues = issuesOf(story(1));
     expect((await run(jira, { pool: spied.pool })).status).toBe('succeeded');
     marks.push(...log);
-    const lockAt = marks.findIndex((l) => l.startsWith('data: select pg_' + 'advisory_xact_lock('));
-    expect(lockAt).toBeGreaterThan(-1);
+    // The purge transaction (13.1) takes the writer lock too and commits before the fetch: no request while either holds it.
+    const locks = [...marks.keys()].filter((i) => marks[i]!.startsWith('data: select pg_' + 'advisory_xact_lock('));
+    expect(locks).toHaveLength(2);
+    for (const at of locks) {
+      const end = marks.indexOf('data: commit', at);
+      expect(end).toBeGreaterThan(at);
+      expect(marks.slice(at, end).filter((l) => l.startsWith('jira: '))).toEqual([]);
+    }
+    const lockAt = locks.at(-1)!;
     expect(marks.slice(lockAt).filter((l) => l.startsWith('jira: '))).toEqual([]);
     const shared = ['"raw"."jira_user"', '"raw"."jira_sprint"', '"sync"."field_map"', '"sync"."status_map"', '"raw"."jira_issue_link"', '"core"."person"'];
     for (const [i, l] of marks.entries())
@@ -619,8 +675,9 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
     jira.state.issues = issuesOf(story(1));
     jira.state.hooks.before = (kind) => void log.push('jira: ' + kind);
     expect((await run(jira, { pool: spied.pool })).status).toBe('succeeded');
-    const commit = log.indexOf('data: commit');
-    expect(commit).toBeGreaterThan(-1);
+    // The last commit is the main data transaction's; the purge transaction (13.1) commits before it.
+    const commit = log.lastIndexOf('data: commit');
+    expect(commit).toBeGreaterThan(log.indexOf('data: commit'));
     expect(log[commit - 1]).toMatch(/^data: update "sync"."sync_run" set .*"status" = /);
     const firstRequest = log.findIndex((l) => l.startsWith('jira: '));
     const between = log.slice(firstRequest, commit + 1).filter((l) => l.startsWith('lock: '));

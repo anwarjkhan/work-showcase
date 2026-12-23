@@ -9,7 +9,7 @@ import { DemoNote, Avatar, Badge, Button, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { usePortfolioIndex } from '@/lib/store';
 import type { ReviewView, StageView } from '@/lib/agents/workflow';
-import { BeatHeader, ReviewStateBadge } from './bits';
+import { BeatHeader, HELD_RETURNED_WORDS, HeldMark, ReviewStateBadge } from './bits';
 import { NEXT_RING, useWorkflow } from './context';
 import { GovernanceModePanel } from './GovernanceModePanel';
 import { formatStamp } from './model';
@@ -163,6 +163,7 @@ function ReviewRow({ stage, review }: { stage: StageView; review: ReviewView }) 
         </div>
         <ReviewStateBadge state={review.state} />
       </div>
+      {review.held ? <HeldMark /> : null}
       <p className="text-[11.5px] leading-snug text-fg-muted">
         <span className="text-fg-subtle">{review.gate ? 'Decides' : 'Confirms'}:</span> {review.confirmed}
         {requiredKind ? (
@@ -178,6 +179,9 @@ function ReviewRow({ stage, review }: { stage: StageView; review: ReviewView }) 
         <p className="text-[11.5px] leading-snug text-status-green-fg">
           Approved by {personName(lastDecision.reviewerId)}, {formatStamp(lastDecision.decidedAt)}
         </p>
+      ) : null}
+      {review.state === 'returned' && !lastDecision && review.held ? (
+        <p className="text-[11.5px] leading-snug text-status-red-fg">{HELD_RETURNED_WORDS}</p>
       ) : null}
       {review.state === 'returned' && lastDecision ? (
         <p className="text-[11.5px] leading-snug text-status-red-fg">

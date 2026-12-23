@@ -247,6 +247,8 @@ export class DbSource implements DataSource {
       (r) => r.runId,
     );
     const stagesByRun = group(stageRows, (r) => r.runId);
+    // Slots a purge holds (packet 13, 6.4): marked on screen, never named.
+    const held = new Set((await tx.select().from(t.heldSlot)).map((h) => [h.pdlcRunId, h.stageId, h.slotKind, h.slot].join('|')));
 
     // ---- assemble ----
     const liveIds = (rows: Array<{ id: string }>) => new Set(rows.map((r) => r.id));
@@ -459,6 +461,7 @@ export class DbSource implements DataSource {
             id: w.id, state: w.state,
             ref: w.refKind !== null && w.refId !== null ? { kind: w.refKind, id: w.refId } : null,
             ...(w.issueKey ? { jira: { key: w.issueKey, ownerId: w.ownerId, documentLink: w.documentLink } } : {}),
+            ...(held.has(`${key}|work-product|${w.id}`) ? { held: true as const } : {}),
           })),
           reviews: (stageReviews.get(key) ?? []).map(
             (r): PdlcReviewState => ({
@@ -474,6 +477,7 @@ export class DbSource implements DataSource {
                 decidedAt: iso(d.decidedAt),
                 reason: d.reason,
               })),
+              ...(held.has(`${key}|review|${r.roleId}`) ? { held: true as const } : {}),
             }),
           ),
           agentRunIds: [...s.agentRunIds],

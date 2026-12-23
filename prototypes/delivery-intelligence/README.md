@@ -190,6 +190,17 @@ The incremental search reads each project back to its own cursor, plus five minu
 
 `SYNC_DB_CONNECTION` is `direct` (the default) or `session-pooler`. With any other value, such as `transaction-pooler`, every sync command refuses to start: session advisory locks need a direct connection or session pooling. Behind a pooler the keepalives protect only the pooler's link, so set the pooler's own client timeout.
 
+**Restricted issues are never stored.** Every search asks only for issues with no security level (`... AND level is EMPTY`). Each run first asks Jira which issues in scope do have one (`level is not EMPTY`, fields `id`, `key`, `security` and the Deliverable ID only) and keeps their ids, keys and Deliverable IDs in memory, never in a file or a row. An issue that arrives with a level anyway is dropped. A stored issue that gains one is purged from every table, with its links, its history, the places other rows name it and past runs' findings, before the run writes anything else. A portfolio row that names a restricted deliverable or Initiative stays in the portfolio tables but is not applied; `sync.withheld_ref` holds only a hash of its target. If Jira refuses `level` (a site without issue security may), the run fails and says so: it never searches without the filter. A site that does not report the `security` field also fails.
+
+**A held slot.** When a purged issue was behind a review or work product, the slot shows no better than it did before the purge, names no reviewer, owner or link, and the workflow screen shows "Held: ask the product owner". Only the deliverable's product manager (the gate role) or the product owner named in `SYNC_PRODUCT_OWNER` releases a hold, with a reason of at least 10 characters. Every release is kept in `sync.held_release`, which refuses an update or a delete. The next run then shows the slot as Jira shows it.
+
+```bash
+npm run sync:held
+npm run sync:held -- --release TD-1001 build-test-validate tech-lead --by person-id --reason "Checked with InfoSec"
+```
+
+With `purgeDeleted: true` in `lib/config/jira.ts` (an InfoSec setting, off by default), a reconcile purges the issues it would mark deleted instead. An issue that comes back is rebuilt only from what Jira sends then.
+
 **Deploying a version that has migration `sync_run_projects`: stop the sync first** (stop `sync:watch`, or the scheduler that calls `sync:due`), then run `npm run db:migrate`, then start it again. The migration marks every run that is `running` as `failed` (`interrupted`), because old records name no project, so it would also mark a run that is live during the deploy.
 
 ### Estate scan

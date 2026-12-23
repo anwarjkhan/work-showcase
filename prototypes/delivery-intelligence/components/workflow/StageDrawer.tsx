@@ -10,7 +10,7 @@ import { useAgentRuns } from '@/lib/store';
 import type { PdlcStageId } from '@/lib/types';
 import { useWorkflow } from './context';
 import { formatStamp } from './model';
-import { ResultBadge, ReviewStateBadge, WorkProductChip } from './bits';
+import { HELD_RETURNED_WORDS, HeldMark, ResultBadge, ReviewStateBadge, WorkProductChip } from './bits';
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -84,6 +84,8 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
                     )}
                     <ReviewStateBadge state={r.state} />
                   </div>
+                  {r.held ? <HeldMark /> : null}
+                  {r.held && r.state === 'returned' && !r.decisions.length ? <p className="text-[12px] text-fg-muted">{HELD_RETURNED_WORDS}</p> : null}
                   {r.decisions.map((d) => (
                     <p key={d.id} className="text-[12px] text-fg-muted">
                       {d.decision === 'approved' ? 'Approved' : 'Returned'} by {personName(d.reviewerId)}, {formatStamp(d.decidedAt)}

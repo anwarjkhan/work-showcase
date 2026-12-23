@@ -553,6 +553,8 @@ export interface PdlcReviewState {
   /** Person expected to decide it: the holder of that core role (from TechDeliverable.coreTeam). */
   reviewerId: string | null;
   decisions: PdlcReviewDecision[];
+  /** A purge took away an issue behind this slot, so it shows no better than before; only a person releases it (packet 13, 6.4). */
+  held?: true;
 }
 
 export type WorkProductState = 'missing' | 'drafted' | 'complete';
@@ -565,6 +567,8 @@ export interface PdlcWorkProductState {
   jira?: { key: string; ownerId: string | null; documentLink: string | null };
   /** Draft or record that produced it. */
   ref: EntityRef | null;
+  /** A purge took away an issue behind this slot, so it shows no better than before; only a person releases it (packet 13, 6.4). */
+  held?: true;
 }
 
 export interface PdlcStageState {

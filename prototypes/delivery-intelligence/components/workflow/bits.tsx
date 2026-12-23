@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, CircleDashed, CircleDot, Clock3, FileWarning, Hourglass, Undo2, XCircle } from 'lucide-react';
+import { CheckCircle2, CircleDashed, CircleDot, Clock3, FileWarning, Hourglass, Lock, Undo2, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { terms } from '@/lib/config/terminology';
 import { Badge } from '@/components/ui';
@@ -55,6 +55,21 @@ export function ReviewStateBadge({ state }: { state: ReviewState }) {
 
 const WP_LABEL: Record<WorkProductState, string> = { missing: 'Missing', drafted: 'Drafted', complete: 'Complete' };
 
+/**
+ * A slot that a purge holds (packet 13, 6.4): it shows no better than it did before, until a person releases it. The
+ * words name no issue and no person, and no section switch hides them (`held-slot` is in NOT_SWITCHABLE).
+ */
+export const HELD_WORDS = 'Held: ask the product owner';
+export const HELD_RETURNED_WORDS = 'Returned. Decision recorded earlier: ask the product owner.';
+export function HeldMark() {
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-status-amber-fg" data-testid="held-slot">
+      <Lock aria-hidden className="size-3" />
+      {HELD_WORDS}
+    </span>
+  );
+}
+
 export function WorkProductChip({ label, product }: { label: string; product?: PdlcWorkProductState }) {
   const { person } = useWorkflow();
   const state = product?.state ?? 'missing';
@@ -67,10 +82,18 @@ export function WorkProductChip({ label, product }: { label: string; product?: P
       <span className={jira ? 'font-normal' : 'sr-only'}> · {WP_LABEL[state]}</span>
     </Badge>
   );
-  if (!jira) return chip;
+  if (!jira && !product?.held) return chip;
+  if (!jira)
+    return (
+      <div className="flex flex-col gap-1 text-[11px] text-fg-muted">
+        {chip}
+        <HeldMark />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-1 text-[11px] text-fg-muted">
       {chip}
+      {product?.held ? <HeldMark /> : null}
       <span>{jira.key} · {person(jira.ownerId)?.name ?? 'Owner not recorded'}</span>
       {href ? <a className="text-accent underline" href={href} target="_blank" rel="noopener noreferrer">Open {label}</a> : <span>Document link not recorded</span>}
     </div>
