@@ -46,3 +46,52 @@ tsc, eslint and `npm run build` (alone) clean. Full vitest with the database (`r
 - `lib/db/schema/estate.ts` and `lib/db/migrations/0005*`, `meta/_journal.json`, `meta/0005_snapshot.json`: the one column.
 - Withdrawal of an approval does not change older runs of the site: only the run named is reassessed. Readers use the current view, which a later scan will recompute from the live approvals.
 - The names that look like automation are a prefix list in `maps.ts`; it is a guard against a script calling the function, not an identity check. Real sign-in belongs to a later packet.
+
+## Fixes after review
+
+Review: `delivery/stage-2/review-08.7.md` (not ready, one must-fix). Fixes made on `build/08.7` from `74ed611`.
+
+### Findings and changes
+
+- **M1 (must).** `approveMap` and `withdrawMap` now go through one function, `shownRun` in `maps.ts`. It takes `WRITE_GATE` exclusively first (a scan's write holds it shared, so an approval waits for a write in flight and a later write sees the approval; approvals also take turns), then refuses a run that is not complete, a `project` run, and any run that is not `currentScan(site)`, with "not the scan shown: a newer scan has finished. Reload the page and ... again." The old per-site approval lock is removed: the gate covers it. `listSuggestions` shows `approved` only for the scan shown, because an approval reassesses that scan alone; an older run lists everything as `suggested`.
+- **S1.** The guard splits a name into words (on non-letters and at a lower-to-upper step) and refuses a whole word in the list, not a prefix. The comment says it is a seam until sign-in (packet 32), checks a string and not who sent the request, and does not check account ids (that claim is gone).
+- **S2.** A unique-index error (code 23505, also inside a wrapped cause) becomes "Another approval of this map was recorded at the same moment. Reload the page and look again."
+- **S3.** Test: an approval on another site is not lapsed by a withdrawal on this site.
+- **m1.** The b5 warning counts only `similar` approved field maps (`assess.ts`).
+- **m2.** Not done, on purpose: an approved issue-type map makes usage fields present only through the issue types a field applies to, and the sample has no such case, so there is no data to prove the warning against. Left as a known gap for a later task.
+- **m3.** Test with a project made Not assessed: the warning counts 1 project, not 2.
+- **m4.** The guard test now forbids insert and delete of `approved_map` outside `maps.ts`, allows only `set({ lapsedAt: sql`now()` })` as an update (the lapse on a changed configuration in `assess.ts`), and forbids raw SQL that writes the table.
+- **m6.** Tests store and compare the trimmed names for approval and withdrawal.
+- **m7.** `now` is removed from `approveMap` and `withdrawMap`; tests check times against a before/after range. tsc refuses a caller that passes it.
+- **m8.** `0005_gray_gwen_stacy.sql` and its snapshot deleted; regenerated with `npx drizzle-kit generate --name estate_map_withdrawn_by`. The SQL is identical to the old file. A second generate says "No schema changes". The scratch database `rev_087` had the old migration applied, so I removed its last migrations row and the column before the full run.
+
+### Tests added (in `maps.test.ts`, 26 tests, was 16)
+
+M1 stale run (scans A then B, approve and withdraw against A refused, listing on A not "approved"); M1 project run refused; M1 race (an approval waits while a write holds the gate, then is refused because that scan became the one shown); M1 a scan write waits for an open approval, and the next scan's classes include approvals; S1 both name lists; S2 three concurrent approvals give one id and one row, concurrent withdrawals give one success; S2 unique error message; S3; m1; m3; m4; m6.
+
+### Breaks (one line each, test failed, restored)
+
+| Break | Caught by |
+|---|---|
+| Drop the exclusive gate line in `shownRun` | M1 race, M1 write-waits, S2 concurrent approvals (and later tests of that group) |
+| `if (shown?.id !== run.id)` made `if (false)` | M1 stale run; M1 race |
+| `run.kind === 'project'` check made `if (false)` | M1 one-project scan |
+| `listSuggestions` shown flag forced true | M1 stale run (listing) |
+| Guard back to prefix match | S1 name lists |
+| `23505` check made never match | S2 unique-index message |
+| Withdrawal ignores the site | S3 |
+| b5 takes any approved field, not only `similar` | m1 |
+| b5 counts Not assessed projects | m3 (my first attempt hit the other, similar line in `assess.ts` and was not caught; the second, on the right line, was) |
+| `set({ lapsedAt: null })` in `assess.ts` | m4 guard |
+| Raw `delete from estate.approved_map` in `assess.ts` | m4 guard |
+| Stores the untrimmed `approvedBy` | m6 (name test) |
+
+### Checks
+
+`tsc --noEmit` clean; `eslint .` clean; `npm run build` (alone) clean; full vitest with `rev_087`, `--maxWorkers=3`: 121 files, 2,609 tests, all passed (the first full run showed 6 failing suites, all from the stale migrations row in my scratch database described under m8; none after the fix). Second `drizzle-kit generate`: nothing.
+
+### For a reviewer
+
+- `maps.ts` now imports `WRITE_GATE` from `scan.ts` and `currentScan` from `current.ts`.
+- The gate is global, not per site: approvals and scan writes are short, and the scan lock is a different lock, so there is no deadlock with a running scan.
+- 08.8's screen should handle the "not the scan shown" message by reloading.

@@ -9,6 +9,8 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { reassess } from './assess';
+import { currentScan } from './current';
+import { WRITE_GATE } from './scan';
 import type { EstateClass, MapItem, MapMatch } from './types';
 
 /** What names a map: the configuration, the kind of item, the issue type (statuses only), the template's name and the candidate. */
@@ -34,17 +36,30 @@ export interface Suggestion extends MapChoice {
   projects: number;
 }
 
-/** Account ids of automation that must never approve. Compared without case, spaces or punctuation, as a prefix. */
-const AUTOMATION = ['system', 'automation', 'automated', 'bot', 'scan', 'scanner', 'estate', 'cron', 'job', 'service', 'script', 'sync', 'ci'];
-const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+/**
+ * Words that mark a name as automation. A name is split into words (on anything that is not a letter, and at a lower-case
+ * to upper-case step), and refused when any whole word is in this list. A word that merely starts with one is not:
+ * Cian, Ciaran, Botha, Scanlon, Cronin and Jobson are people.
+ */
+const AUTOMATION = new Set(['system', 'automation', 'automated', 'bot', 'bots', 'scan', 'scanner', 'estate', 'cron', 'job', 'service', 'script', 'sync', 'ci']);
+const wordsOf = (name: string) =>
+  name
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w !== '');
 
-/** A named person, or an error. Blank names and the names of automation are refused. */
+/**
+ * A named person, or an error. Blank names and names with a word of automation in them are refused.
+ *
+ * This is a seam until sign-in (packet 32). It checks a string the caller passes, not who sent the request, and it does
+ * not look at account ids: an automation account with an opaque id and an ordinary name passes. Real identity comes with sign-in.
+ */
 export function requirePerson(name: string, what: string): string {
   const person = name.trim();
   if (person === '') throw new Error(`${what} needs the name of a person.`);
   if (person.length > 200) throw new Error(`${what}: the name is too long.`);
-  const p = plain(person);
-  if (AUTOMATION.some((a) => p === a || p.startsWith(a))) throw new Error(`${what} needs the name of a person: "${person}" looks like automation, and automation never approves a map.`);
+  if (wordsOf(person).some((w) => AUTOMATION.has(w))) throw new Error(`${what} needs the name of a person: "${person}" looks like automation, and automation never approves a map.`);
   return person;
 }
 
@@ -52,14 +67,19 @@ const sameChoice = (a: MapChoice, b: MapChoice) => a.fingerprint === b.fingerpri
 
 type Reader = Pick<Database, 'select'>;
 
-/** The suggestions of one run, with who approved each, if anyone has. Ordered, so a screen or export does not move about. */
+/**
+ * The suggestions of one run, with who approved each, if anyone has. Ordered, so a screen or export does not move about.
+ * A suggestion is shown as approved only on the scan the site shows now: an approval works out the classes of that scan alone,
+ * so an older run's classes do not reflect it and must not say it was applied.
+ */
 export async function listSuggestions(db: Reader, runId: string): Promise<Suggestion[]> {
   const [run] = await db.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, runId));
   if (!run) throw new Error(`There is no scan ${runId}.`);
   const rows = await db.select().from(t.estateSuggestedMap).where(eq(t.estateSuggestedMap.runId, runId));
   const configs = await db.select({ fingerprint: t.estateConfiguration.fingerprint, shortId: t.estateConfiguration.shortId }).from(t.estateConfiguration).where(eq(t.estateConfiguration.runId, runId));
   const links = await db.select({ fingerprint: t.estateProjectConfiguration.fingerprint, n: sql<number>`count(*)::int` }).from(t.estateProjectConfiguration).where(eq(t.estateProjectConfiguration.runId, runId)).groupBy(t.estateProjectConfiguration.fingerprint);
-  const live = await db.select().from(t.estateApprovedMap).where(and(eq(t.estateApprovedMap.site, run.site), isNull(t.estateApprovedMap.lapsedAt)));
+  const shown = (await currentScan(db, run.site))?.id === run.id;
+  const live = shown ? await db.select().from(t.estateApprovedMap).where(and(eq(t.estateApprovedMap.site, run.site), isNull(t.estateApprovedMap.lapsedAt))) : [];
   const out = rows.map((r): Suggestion => {
     const a = live.find((x) => sameChoice(x, r));
     return {
@@ -81,6 +101,30 @@ export async function listSuggestions(db: Reader, runId: string): Promise<Sugges
   return out.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }
 
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/**
+ * Takes the write gate exclusively, then returns the run, which must be the one the site shows now. A scan's write
+ * holds the gate shared, so an approval waits for a write in flight and a later write sees it; two approvals take
+ * turns. An older run, a one-project run or one that is not complete is refused: its classes are not what a person sees.
+ */
+async function shownRun(tx: Tx, runId: string, verb: 'approved' | 'withdrawn') {
+  await tx.execute(sql`select pg_advisory_xact_lock(${WRITE_GATE})`);
+  const [run] = await tx.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, runId));
+  if (!run) throw new Error(`There is no scan ${runId}.`);
+  if (run.status !== 'complete') throw new Error(`Scan ${runId} is ${run.status}. A map can be ${verb} only on a complete scan.`);
+  if (run.kind === 'project') throw new Error(`Scan ${runId} read one project, which is never the scan shown. A map can be ${verb} only on the scan shown.`);
+  const shown = await currentScan(tx, run.site);
+  if (shown?.id !== run.id) throw new Error(`Scan ${runId} is not the scan shown: a newer scan has finished. Reload the page and ${verb === 'approved' ? 'approve' : 'withdraw'} again.`);
+  return run;
+}
+
+/** Postgres refused a second row for a unique index; the driver may wrap it. */
+const isUniqueViolation = (e: unknown): boolean => {
+  for (let x: unknown = e, n = 0; x && typeof x === 'object' && n < 4; x = (x as { cause?: unknown }).cause, n++) if ((x as { code?: unknown }).code === '23505') return true;
+  return false;
+};
+
 export interface ApprovalResult {
   /** The approval's id. */
   id: string;
@@ -93,15 +137,12 @@ export interface ApprovalResult {
  * run suggested for the item can be approved. It is one transaction: if the classes cannot be worked out, nothing is recorded.
  * Approving the same map twice changes nothing. An item with another live map must have it withdrawn first.
  */
-export async function approveMap(db: Database, input: MapChoice & { runId: string; approvedBy: string; now?: string }): Promise<ApprovalResult> {
+export async function approveMap(db: Database, input: MapChoice & { runId: string; approvedBy: string }): Promise<ApprovalResult> {
   const person = requirePerson(input.approvedBy, 'An approval');
-  return db.transaction(async (tx) => {
-    const [run] = await tx.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, input.runId));
-    if (!run) throw new Error(`There is no scan ${input.runId}.`);
-    if (run.status !== 'complete') throw new Error(`Scan ${input.runId} is ${run.status}. A map can be approved only on a complete scan.`);
+  try {
+    return await db.transaction(async (tx) => {
+    const run = await shownRun(tx, input.runId, 'approved');
     const a = t.estateApprovedMap;
-    // Two approvals of one configuration at once would race on the unique indexes; take turns.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`estate-approval:${run.site}`}))`);
     const [suggested] = await tx
       .select()
       .from(t.estateSuggestedMap)
@@ -116,27 +157,28 @@ export async function approveMap(db: Database, input: MapChoice & { runId: strin
     if (taken) throw new Error(`"${input.candidate}" is already mapped to "${taken.templateItem}". One name can stand for only one template item. Withdraw that map first.`);
     const [row] = await tx
       .insert(a)
-      .values({ site: run.site, fingerprint: input.fingerprint, itemKind: input.itemKind, issueType: input.issueType, templateItem: input.templateItem, candidate: input.candidate, approvedBy: person, approvedAt: input.now ?? new Date().toISOString() })
+      .values({ site: run.site, fingerprint: input.fingerprint, itemKind: input.itemKind, issueType: input.issueType, templateItem: input.templateItem, candidate: input.candidate, approvedBy: person, approvedAt: new Date().toISOString() })
       .returning({ id: a.id });
     return { id: row!.id, classes: await reassess(tx, run.id) };
-  });
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new Error('Another approval of this map was recorded at the same moment. Reload the page and look again.');
+    throw e;
+  }
 }
 
 /**
  * Withdraws a live approval, recording who did and when, and works the classes of the run out again. The map is kept
  * as a lapsed row, so there is a record that it was once approved. Withdrawing one that is already withdrawn is an error.
  */
-export async function withdrawMap(db: Database, input: { runId: string; approvalId: string; withdrawnBy: string; now?: string }): Promise<{ classes: Record<EstateClass, number> }> {
+export async function withdrawMap(db: Database, input: { runId: string; approvalId: string; withdrawnBy: string }): Promise<{ classes: Record<EstateClass, number> }> {
   const person = requirePerson(input.withdrawnBy, 'A withdrawal');
   return db.transaction(async (tx) => {
-    const [run] = await tx.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, input.runId));
-    if (!run) throw new Error(`There is no scan ${input.runId}.`);
-    if (run.status !== 'complete') throw new Error(`Scan ${input.runId} is ${run.status}. A map can be withdrawn only on a complete scan.`);
+    const run = await shownRun(tx, input.runId, 'withdrawn');
     const a = t.estateApprovedMap;
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`estate-approval:${run.site}`}))`);
     const done = await tx
       .update(a)
-      .set({ lapsedAt: input.now ?? new Date().toISOString(), withdrawnBy: person })
+      .set({ lapsedAt: new Date().toISOString(), withdrawnBy: person })
       .where(and(eq(a.id, input.approvalId), eq(a.site, run.site), isNull(a.lapsedAt)))
       .returning({ id: a.id });
     if (done.length === 0) throw new Error(`There is no live approval ${input.approvalId} for this site.`);

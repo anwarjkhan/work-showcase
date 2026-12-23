@@ -72,7 +72,7 @@ async function planOf(db: Reader, run: ScanRun): Promise<Plan> {
   for (const loadedConfig of loaded.configurations) {
     const scored = scoreConfiguration(loadedConfig.resolved, approvedOf(loadedConfig.fingerprint));
     configs.push({ loaded: loadedConfig, scored, class: classifyConfiguration(scored), gaps: gapsOf(scored.findings) });
-    const approvedFields = new Set(scored.suggestions.filter((s) => s.approved && s.itemKind === 'field').map((s) => s.templateItem));
+    const approvedFields = new Set(scored.suggestions.filter((s) => s.approved && s.itemKind === 'field' && s.match === 'similar').map((s) => s.templateItem));
     for (const p of loadedConfig.projects) {
       usage.set(p.projectId, usagePlans(scored, loadedConfig.resolved, p.sources, (id) => customIds.get(id)));
       viaApproval.set(p.projectId, approvedFields);
