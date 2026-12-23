@@ -149,3 +149,104 @@ The order 12.1, 13.1, 12.2, 12.3 is right, because all four change `run.ts`. Two
 - 13.1 needs M1 (two connections) from 12.1 for its separate purge commit, and M8 needs the configured project list rather than the run's. Its restricted module (M11) comes before 15.1.
 - 12.2 needs M1 for committed backfill steps. 12.3 needs `project_keys` from 12.1 and the `budget` and paused states from 12.2.
 - 15.1 goes after 12.1, 12.2 and 13.1 (M14). 15.2 goes after 15.1 and after the format decision (S18).
+
+---
+
+# Second review: the revision at `73b7d4d`
+
+The same reviewer reread the three revised documents against the code on `fix/normaliser` and `fix/sync-2`, checked each earlier finding again, and looked for new gaps in what the revision adds. No database was started and no external service was called.
+
+## Verdicts
+
+| Document | Verdict |
+|---|---|
+| `packet-12-13-live-sync.md` | **Not ready to build yet, but close.** Every earlier must-fix is answered, and most answers are good. Two new must-fixes remain: the idle timeout does not fit how the run talks to Jira, and the backfill position can stop moving. A held slot also needs a rule for whose name it shows. 12.1 and 12.3 can start once N1 is fixed. 12.2 needs N2 and N4. 13.1 needs N3 |
+| `packet-15-acceptance.md` | **Not ready to build.** One new must-fix: as written, the check can never pass (N5). The rest is ready |
+| `threat-model.md` | **Ready for InfoSec**, with two should-fix items (N13, N14) |
+
+## The earlier findings, checked again
+
+| Finding | Status |
+|---|---|
+| M1 two connections | Fixed (2.1, 2.4, L10, L14). New gap: N1 |
+| M2 keepalives | Fixed for the keepalives and the pooler seam. The timeout's arithmetic is wrong: N1 |
+| M3 shared tables | Fixed (2.3, L02, L13) |
+| M4 budget | Fixed: ledger, window, caps, meter, headers, dry run. New gaps: N4, N9 |
+| M5 JQL brackets | Fixed (`openOnly`, R16, R03) |
+| M6 children of a restricted deliverable | Fixed through C7 and N83 to N86 |
+| M7 purge scope | Fixed (6.3, R20, R21, R27). Minor gap: N12 |
+| M8 all projects | Fixed (R19) |
+| M9 refusal | Decided by the owner, through `sync.held_slot`. New gaps: N3, N6 |
+| M10 freshness code | Fixed. The names it cites (`NOT_SWITCHABLE`, `FRESHNESS`, `TopBar`, `pollMinutes`) exist |
+| M11 to M14 | Fixed. M13 creates N5 |
+| S1 to S3, S5 to S10, S12 to S26 | Fixed. S5 has a follow-on, N8. S10 has a follow-on, N10 |
+| S4, S11, minor 9 | The designer differed from this review. Judged below |
+| Minors 1 to 8 and 10 | Fixed |
+
+## The three places the designer differed
+
+**S4, backfill position by `updated` alone. Not accepted: see N2.** The reasoning holds only while one grant can read more issues than fall inside one overlap window. Bulk changes and migrations give thousands of issues the same `updated` minute. A resume then re-reads the same window, spends its whole grant there, and never moves on.
+
+**S11, `fieldIds` on bulkfetch not used. Accepted.** Filtering on arrival in `keepHistory` is the safer place, because it does not depend on Jira's limit on the filter. It costs some bandwidth, and the points estimate covers that.
+
+**Minor 9, A22 allows the script's own `sync.budget_use` rows. Accepted**, because every Jira command is now counted. Add to A22 that the script's reservations are closed (`points_used` and `released_at` set) when it ends, after a failure too, and that `accept` counts in the background share.
+
+## The owner's and designer's decisions
+
+- **PTS rows that name a restricted deliverable are kept.** Acceptable as an explicit question for InfoSec (question 6). Two effects are not written down, so see N11: R01's "every column of every table" will find the marker in those PTS rows, and the engine's rule R8 ("the Epic does not exist", `rules-records.ts`) can show the restricted ref on screen.
+- **`purgeDeleted` off by default.** Acceptable as a seam, since InfoSec decides. Its side effect on ordinary deletions is not stated: N10.
+- **Retention left to the firm.** Acceptable. Threat model 7.9 says plainly that no task builds the deletion, and names its owner.
+- **Migration numbering.** Acceptable: fixed names, the next free number at build time, and an unbroken journal. When packet 08 renumbers, its `meta` snapshot must be regenerated too, not only the SQL file renamed.
+
+## Must fix
+
+**N1. Packet 12, 2.1: ten minutes of `idle_in_transaction_session_timeout` is below the run's real idle time.**
+The data transaction sits idle for the whole of one client call, not one request.
+- A single request can take `maxTries` (5) × (`maxRetryAfterMs` 5 min + `timeoutMs` 60 s), plus backoff: about half an hour.
+- `client.changelogs(wanted)` is one call over every history-type issue. It runs page after page, which can be thousands of requests and hours on a large project, with no database statement in between.
+- `readSprints` loops over all boards, and `client.users` over all accounts, in the same way.
+
+*Why it matters:* on a real project, Postgres ends the data session in the middle of the fetch, so every incremental and reconcile run fails. This is exactly the failure M2 was meant to prevent.
+*Fix:* on the data connection, set `idle_in_transaction_session_timeout = 0` explicitly. This overrides any value the firm's database sets. A lost client is still detected by the keepalives, and the lock connection is not in a transaction. If the firm forbids 0, make it a setting (`SYNC_IDLE_TIMEOUT`) that must be larger than a stated bound, and write the bound down. L11 then expects `0`, or that setting.
+
+**N2. Packet 12, 4.3: the backfill position can stop moving.**
+A resume reads `updated >= "-m minutes"` with `overlapMinutes` added. That is minute precision plus 5 minutes. When more issues than one step's grant fall in that window, each step re-reads the same issues, sets `after_updated` to the same minute, and commits. B12 then never ends. On a migrated or bulk-edited project this is the common case, not an edge.
+*Fix:* do the bulk pass in id order, `openOnly('project = "A" AND id > N', …) ORDER BY id ASC`, and save `after_issue_id`. A Jira id is exact and only grows. Before the core step, run one catch-up pass from the backfill's `started_at`, in the same way as `searchQuery`. That keeps B13 true: an issue edited after it was read is read again. Add a case: 3,000 issues with one `updated` minute and a grant for 1,000.
+
+**N3. Packet 13, 6.4: when a held slot lowers a review, whose name does it show?**
+The ceiling lowers only `state`. The rest of the row comes from the visible review. A slot held at `returned`, whose visible issue is an approved round by person X, would keep `reviewer_id = X` and X's `approved` row in `pdlc_review_decision`. The screen would then say the stage was returned by X, who approved it.
+*Why it matters:* the screen shows a refusal under the name of the person who approved. That is wrong attribution of a gate decision (T9, T16).
+*Fix:* for a slot lowered below its computed state, set `reviewer_id` to null and write no decision row of the higher state. The screens show "returned (decision recorded before; see the product owner)", or wording the owner picks, which names no issue. For a work product held below `complete`, set `owner_id` and `document_link` to null. Add cases to R17, R23 and R25: no person's name is shown on a lowered slot, and the engine and screens accept a `returned` review that has no reviewer and no decision row.
+
+**N4. Packet 12, 4.2: a budget stop on an incremental throws away its progress.**
+An incremental or reconcile that stops with `budget` rolls back. It asks for one more reservation ("calls `reserveAgain()` once"), with a cap of 10% of P a time. After a long outage, or a bulk edit, an incremental that needs more than the points it can get in one go fails again at the next free window, from the same cursor. The project stays stale for good, and keeps spending.
+*Fix:* (a) Say that `reserveAgain` is called every time a step's grant runs out, until a reservation is refused, not once per run. (b) When an incremental of a project has failed with `budget` twice in a row, `dueRuns` plans a **catch-up**: the stepped pass of 4.3 from the project's cursor, committing raw in steps and writing core once at the end. Add a B case for an incremental that needs three hours' points.
+
+### Packet 15
+
+**N5. Packet 15, rules 3 and 7 and A23: as written, the check can never pass.**
+Rule 3 allows `pass` or `pass with exceptions` only when nothing is `not checked`. Yet A23 makes every deliverable's owner `not checked` until the PTS carries owners, and rule 7 makes every held slot `not checked`. So today every run ends `1` (anything else). Section 5's baseline ("`pass with exceptions` before any planted fault") cannot be met. A builder would have to break a rule to get the baseline.
+*Fix:* add a state `deferred`, with a reason, for checks that are known in advance not to be possible. It is listed on the sheet's Not checked page under its own heading, makes the result `pass with exceptions` at best (never `pass`), and is allowed only for the reasons named in `rules.ts`: decision 18 for owners, and a held slot. Add a case that a run whose only gaps are deferred ends `pass with exceptions`, exit code 2.
+
+## Should fix
+
+| # | Where | What is missing or wrong | Suggested fix |
+|---|---|---|---|
+| N6 | 13, 6.4 | Releasing a hold changes a gate, but `sync:held --release` records no one, needs no right, and nothing tells anyone that a hold exists, so an approval made later in Jira has no visible effect | `--release` takes a required `--by <name>` and `--reason`, and appends to a `sync.held_release` table (who, when, slot, ceiling). Say who may run it: the product owner, until access control exists. Show "held: ask the product owner" on the slot, with no issue named. Add both to T9 |
+| N7 | 13, 6.4 | Held rows are keyed by `pdlc_run_id` (`'jira-' \|\| deliverable id`). If that id ever changes, the hold is lost in silence | State that the run id is the deliverable's issue id and never changes. Add a test that a hold survives a Deliverable ID change and a reconcile |
+| N8 | 12, 4.1 | One run per project, yet every run reads the sprints of **all** `env.boardIds`, along with the field list, statuses and the restricted query. With N projects that is N times the same fixed requests every 10 minutes, and fixed requests are what fill the 30% of the hour kept for incrementals | Add a `JIRA_BOARD_PROJECTS` map (board to project), a firm seam, and read only the project's boards, or read sprints once per tick. Give the fixed requests a cost in the points estimate, and add a case for 10 projects |
+| N9 | 12, 4.2 | Unstated: whether `perItem.changelogs` counts issues or history entries; what "nothing that would need the same pool" means for a `budget` stop (background pool or whole hour); and what a run does when its first reservation (2.4 step 6) gets 0 | Count issues (`issueChangeLogs` entries). The "pool" is the background share for background modes and the whole hour for incrementals. A first grant of 0 ends the run `failed` with `budget` and makes no request. Add a B case for each |
+| N10 | 13, 6.2 item 10 | With `purgeDeleted: true`, an issue that is only deleted or archived is purged too. B14 and B15 ("back with its history", "its outcomes, evidence and PTS assignment are back") then no longer hold, and the deletion's history goes | State it beside the setting and in threat model section 6. Run B14 and B15 with the setting off, and add a case: on, an unarchived issue comes back without its old history |
+| N11 | 13, 6.3 step 7; R01 | The kept PTS rows contradict R01's search of every column of every table. Engine rule R8 can show the restricted ref on screen as "the Epic does not exist" | Leave `raw.portfolio_import`, `core.investment_request_link` and `core.reported_status` out of R01's search, by name, and say so. Until InfoSec answers question 6, rule R8 drops a finding whose ref is a token (the token list must then be stored as refs only, or recomputed). Add a case |
+| N12 | 13, 6.3 step 5 | It does not say whether the scan of other rows (`payload::text like`) covers only the ids purged in this run or every token on every run. Every token every run is a full scan of `raw` every 10 minutes per project | Only the ids purged in this run. Payloads written later are already reduced on arrival |
+| N13 | 15, 6.1 and H10 | "page n of m" through `@page` with `counter(pages)` needs CSS page-margin boxes, which not every browser prints. H10 can check only the HTML, not the printed page | Name the browser the firm prints from as a seam. Alternatively, put the result, run ids and hash in a `tfoot` that repeats on each printed page, and drop the page count. H10 checks the `tfoot` |
+| N14 | Threat model T9 | Not covered: releasing a held slot is a gate-affecting act by whoever can run a command | Add it as a gap under T9, tested by the N6 case |
+
+## Minor
+
+1. 15, 6: `renderSheet(output)` "with no input or output of its own" cannot print the JSON file's SHA-256. Pass it in: `renderSheet(output, { jsonSha256 })`.
+2. 13, 6.3 step 0: say that the purge transaction runs on every run, even with no ids to purge, until `reduce-v1` is written. Otherwise R21 depends on a restricted issue existing.
+3. 13, 6.2 item 4: only top-level **string** values that equal a token are nulled. A field whose value is an array or object of keys (an issue picker) is not. Say that no template field is of that kind, and add a test that fails if one is added.
+4. 12, 4.1: a reconcile that fails for a lasting reason is retried every 10 minutes all day. Cap reconcile retries at the 1, 2, 4 and 8 minute steps, then wait for the next night.
+5. 12, 3: the migration that marks old `running` rows interrupted will also mark a run that is live during the deploy. Say that the sync is stopped before migrating.
+6. 12, 4.3: `--mode backfill` on a loaded project freezes its other modes until it ends. Print that warning and ask for `--yes`.
