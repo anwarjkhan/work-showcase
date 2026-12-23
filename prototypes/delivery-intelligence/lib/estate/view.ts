@@ -2,7 +2,7 @@
  * What the estate discovery screen shows, and how it works the figures out (work packet 08, sections 4, 6 and 10; task 08.8).
  *
  * `EstateView` is plain data: it can be stored as JSON and read back. The static app has no database, so it reads the
- * sample's view from `sample-view.ts`; `view-load.ts` builds the same shape from a scan's tables (command line and
+ * sample's view from `stored-view.ts`; `view-load.ts` builds the same shape from a scan's tables (command line and
  * tests). This file imports only types and `export.ts`, so it is safe in the browser: no pg, no Drizzle.
  *
  * Percentages are rounded by the largest remainder, so the rounded shares beside a set of counts always add up to 100.
@@ -45,6 +45,15 @@ export interface ViewSuggestion {
   approvedAt: string | null;
 }
 
+/** What the scan counted for one project and field (a `usage_count` row). A field with no row was not measured. */
+export interface ViewUsageCount {
+  projectId: string;
+  field: string;
+  /** Both null when not read; `total` 0 means nothing to measure. */
+  filled: number | null;
+  total: number | null;
+}
+
 export interface ViewScan {
   kind: ScanKind;
   startedAt: string;
@@ -59,6 +68,10 @@ export interface EstateView extends ExportAssessment {
   projects: ViewProject[];
   configurations: ViewConfiguration[];
   suggestions: ViewSuggestion[];
+  /** The counts behind usage. Without a count a field is "not measured", never "no gap" (packet 08, section 4). */
+  usage: ViewUsageCount[];
+  /** The template's usage fields, in its order: what a project could be measured on. */
+  usageFields: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -220,8 +233,8 @@ export function headlineOf(view: Pick<EstateView, 'projects' | 'configurations'>
     projectsScanned: total,
     configurations: view.configurations.length,
     readyProjects: ready,
-    // The share of the two groups, so the figure agrees with the rounded class shares around it.
-    readyShare: total === 0 ? 0 : sharesOf([ready, total - ready])[0]!,
+    // The sum of the two rounded class shares, so the tile always agrees with the legend beside it.
+    readyShare: classes.filter((c) => c.class === 'conformant' || c.class === 'mappable').reduce((n, c) => n + c.share, 0),
     setAsideProjects: counts.incompatible + counts['not-assessed'],
     classes,
   };
@@ -272,9 +285,13 @@ export function scoreTone(value: number): 'green' | 'amber' | 'red' {
 }
 
 export interface UsageSummary {
-  /** Projects of the configuration that are not set aside, so usage was read. */
-  measured: number;
-  /** Of those, projects with a field filled on fewer than half of the issues it applies to. */
+  /** Counts actually taken for projects of the configuration that are not set aside: a project and a field, with issues to measure. 0 means not measured. */
+  counted: number;
+  /** Usage fields counted for at least one project of the configuration that is not set aside. */
+  measuredFields: string[];
+  /** The other usage fields: absent, without issues to count, not read, or only made present by an approved map. They are "not measured", never "no gap". */
+  notMeasured: string[];
+  /** Of the projects, those with a field filled on fewer than half of the issues it applies to. */
   lowProjects: number;
   gaps: ExportGap[];
 }
@@ -338,6 +355,7 @@ export function configRows(view: EstateView): ConfigRow[] {
   const byConfig = projectsByConfiguration(view);
   const gapsOf = new Map<string, ExportGap[]>();
   for (const g of [...view.gaps].sort((a, b) => a.position - b.position)) if (g.fingerprint !== null) gapsOf.set(g.fingerprint, [...(gapsOf.get(g.fingerprint) ?? []), g]);
+  const counts = view.usage.filter((u) => u.filled !== null && u.total !== null && u.total > 0);
   const usageGaps = view.gaps.filter((g) => g.dimension === 'usage' && g.projectId !== null);
   const rows = view.configurations.map((config): ConfigRow => {
     const projects = byConfig.get(config.fingerprint) ?? [];
@@ -349,6 +367,9 @@ export function configRows(view: EstateView): ConfigRow[] {
     const live = projects.filter((p) => !isSetAside(p.class));
     const ids = new Set(projects.map((p) => p.id));
     const mine = usageGaps.filter((g) => ids.has(g.projectId!));
+    const liveIds = new Set(live.map((p) => p.id));
+    const mineCounts = counts.filter((u) => liveIds.has(u.projectId));
+    const measuredFields = view.usageFields.filter((f) => mineCounts.some((u) => u.field === f));
     return {
       config,
       fingerprint: config.fingerprint,
@@ -363,7 +384,7 @@ export function configRows(view: EstateView): ConfigRow[] {
       biggestGap,
       nextStep: nextStepOf(listedAs, config.class, biggestGap, suggestions),
       suggestions,
-      usage: { measured: live.length, lowProjects: new Set(mine.map((g) => g.projectId)).size, gaps: mine },
+      usage: { counted: mineCounts.length, measuredFields, notMeasured: view.usageFields.filter((f) => !measuredFields.includes(f)), lowProjects: new Set(mine.map((g) => g.projectId)).size, gaps: mine },
     };
   });
   return rows.sort((a, b) => b.projects.length - a.projects.length || (a.shortId < b.shortId ? -1 : a.shortId > b.shortId ? 1 : 0));

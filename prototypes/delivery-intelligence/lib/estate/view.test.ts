@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { percent } from './score';
-import { SAMPLE_ESTATE_VIEW } from './sample-view';
-import { CLASS_ORDER, displayClass, headlineOf, isNotTheScanShown, nextStepOf, scanTime, scorePercent, setAsideRows, sharesOf, siloRows, type ViewProject } from './view';
+import { SAMPLE_ESTATE_VIEW } from './stored-view';
+import { CLASS_ORDER, configRows, displayClass, headlineOf, isNotTheScanShown, nextStepOf, scanTime, scorePercent, setAsideRows, sharesOf, siloRows, type ViewProject } from './view';
 
 /** A small deterministic generator, so a failing case can be run again. */
 function rng(seed: number) {
@@ -36,6 +36,24 @@ describe('sharesOf: rounded shares add up to 100', () => {
     expect(sharesOf([0, 5, 0])).toEqual([0, 100, 0]);
     expect(sharesOf([0, 0])).toEqual([0, 0]);
     expect(sharesOf([])).toEqual([]);
+  });
+
+  it('S1: one Mappable, one Incompatible and one Not assessed: the ready tile is the Mappable share beside it, 34', () => {
+    const project = (key: string, cls: ViewProject['class']): ViewProject => ({ id: key, key, name: key, class: cls, fingerprint: null, silo: 'S', reasons: [] });
+    const head = headlineOf({ projects: [project('A', 'mappable'), project('B', 'incompatible'), project('C', 'not-assessed')], configurations: [] });
+    expect(head.classes.find((c) => c.class === 'mappable')!.share).toBe(34);
+    expect(head.readyShare).toBe(34);
+  });
+
+  it('the ready share is always the sum of the Conformant and Mappable shares', () => {
+    const next = rng(11);
+    const project = (key: string, cls: ViewProject['class']): ViewProject => ({ id: key, key, name: key, class: cls, fingerprint: null, silo: 'S', reasons: [] });
+    for (let n = 0; n < 300; n += 1) {
+      const projects = CLASS_ORDER.flatMap((k) => Array.from({ length: Math.floor(next() * 6) }, (_, i) => project(`${k}${i}`, k)));
+      const head = headlineOf({ projects, configurations: [] });
+      const share = (k: string) => head.classes.find((c) => c.class === k)!.share;
+      expect(head.readyShare, JSON.stringify(projects.map((p) => p.class))).toBe(share('conformant') + share('mappable'));
+    }
   });
 
   it('the headline shares and the ready share agree on a case where plain rounding disagrees', () => {
@@ -91,8 +109,46 @@ describe('the sample view', () => {
   });
 
   it('has no real-looking address, token or account in it', () => {
-    const text = readFileSync(fileURLToPath(new URL('./sample-view.json', import.meta.url)), 'utf8');
+    const text = readFileSync(fileURLToPath(new URL('./stored-view.json', import.meta.url)), 'utf8');
     expect(text).not.toMatch(/https?:\/\/|@[a-z0-9-]+\.[a-z]|atlassian|accountId|Bearer|token/i);
+  });
+});
+
+describe('usage in a configuration row (packet 08, section 4)', () => {
+  const rowOf = (pick: (r: ReturnType<typeof configRows>[number]) => boolean, view = SAMPLE_ESTATE_VIEW) => configRows(view).find(pick)!;
+
+  it('a field that is missing from the configuration is not measured, though the other fields of its projects are', () => {
+    const row = rowOf((r) => r.gaps.some((g) => g.dimension === 'fields' && g.item === 'Deliverable ID' && g.kind === 'missing'));
+    expect(row.live).toBeGreaterThan(0);
+    expect(row.usage.counted).toBeGreaterThan(0);
+    expect(row.usage.notMeasured).toContain('Deliverable ID');
+    expect(row.usage.measuredFields).not.toContain('Deliverable ID');
+    expect(row.usage.measuredFields.length + row.usage.notMeasured.length).toBe(SAMPLE_ESTATE_VIEW.usageFields.length);
+  });
+
+  it('a configuration whose fields are all present measures them', () => {
+    const row = rowOf((r) => r.class === 'conformant' && r.usage.notMeasured.length === 0);
+    expect(row.usage.measuredFields).toEqual(SAMPLE_ESTATE_VIEW.usageFields);
+  });
+
+  it('takes the counts away and every field is not measured', () => {
+    const some = rowOf((r) => r.usage.counted > 0);
+    const view = structuredClone(SAMPLE_ESTATE_VIEW);
+    const ids = new Set(some.projects.map((p) => p.id));
+    view.usage = view.usage.filter((u) => !ids.has(u.projectId));
+    const row = rowOf((r) => r.fingerprint === some.fingerprint, view);
+    expect(row.usage.counted).toBe(0);
+    expect(row.usage.notMeasured).toEqual(view.usageFields);
+  });
+
+  it('a count with nothing to measure, or not read, is not a count', () => {
+    const some = rowOf((r) => r.usage.counted > 0);
+    const view = structuredClone(SAMPLE_ESTATE_VIEW);
+    const ids = new Set(some.projects.map((p) => p.id));
+    view.usage.forEach((u, i) => {
+      if (ids.has(u.projectId)) Object.assign(u, i % 2 ? { filled: null, total: null } : { filled: 0, total: 0 });
+    });
+    expect(rowOf((r) => r.fingerprint === some.fingerprint, view).usage.counted).toBe(0);
   });
 });
 

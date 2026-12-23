@@ -60,10 +60,15 @@ export function ConfigDetail({ row, view, onClose, onApprove, approveReason, bus
                 <li className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2 text-sm">
                   <span>{DIMENSION_LABEL.usage}</span>
                   <span data-testid="estate-score-detail-usage" className="text-right text-[13px]">
-                    {row.usage.measured === 0 ? <Badge tone="unknown">Not measured</Badge> : row.usage.lowProjects === 0 ? <Badge tone="green">No gap</Badge> : <Badge tone="amber">{plural(row.usage.lowProjects, 'project')} with a gap</Badge>}
+                    {row.usage.lowProjects > 0 ? <Badge tone="amber">{plural(row.usage.lowProjects, 'project')} with a gap</Badge> : row.usage.counted === 0 ? <Badge tone="unknown">Not measured</Badge> : <Badge tone="green">{`No gap in ${row.usage.measuredFields.length} of ${row.usage.measuredFields.length + row.usage.notMeasured.length} fields`}</Badge>}
                   </span>
                 </li>
               </ul>
+              {row.usage.counted > 0 && row.usage.notMeasured.length > 0 ? (
+                <p className="text-xs text-fg-muted" data-testid="estate-usage-not-measured">
+                  Not measured: {row.usage.notMeasured.join(', ')}.
+                </p>
+              ) : null}
               <p className="text-xs text-fg-muted">Each score is out of 100, rounded down, so 100 means everything matches. Usage is per project and never changes the class.</p>
             </div>
 

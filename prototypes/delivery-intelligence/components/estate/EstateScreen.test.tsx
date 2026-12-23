@@ -7,7 +7,7 @@ import { live } from '@/components/sections/live';
 import { SideNav } from '@/components/shell/SideNav';
 import type { SwitchTable } from '@/lib/config/section-switches';
 import { CSV_BOM, exportFiles } from '@/lib/estate/export';
-import { SAMPLE_ESTATE_VIEW } from '@/lib/estate/sample-view';
+import { SAMPLE_ESTATE_VIEW } from '@/lib/estate/stored-view';
 import { CLASS_ORDER, configRows, headlineOf, projectClassCounts, siloRows, type EstateView, type ViewSuggestion } from '@/lib/estate/view';
 import { EstateScreen, APPROVE_REASON, RESCAN_REASON, type EstateActions } from './EstateScreen';
 
@@ -65,7 +65,7 @@ describe('the screen from the sample view', () => {
   it('shows the three headline figures from the view', () => {
     show();
     const head = headlineOf(SAMPLE_ESTATE_VIEW);
-    expect(num(text('estate-projects-scanned'))).toBe(num(`${head.projectsScanned}${head.setAsideProjects} set aside or not assessed`) === 0 ? 0 : head.projectsScanned * 10 ** String(head.setAsideProjects).length + head.setAsideProjects);
+    expect(text('estate-projects-scanned')).toContain(`${head.setAsideProjects} set aside or not assessed`);
     expect(within(screen.getByTestId('estate-projects-scanned')).getByText(String(head.projectsScanned))).toBeTruthy();
     expect(within(screen.getByTestId('estate-configurations')).getByText(String(head.configurations))).toBeTruthy();
     expect(text('estate-ready')).toContain(`${head.readyShare}%`);
@@ -152,8 +152,10 @@ describe('Rescan now, Approve and Export gap report', () => {
     const approve = screen.getAllByRole('button', { name: 'Approve' })[0]!;
     expect(approve.getAttribute('aria-disabled')).toBe('true');
     const spy = vi.fn();
+    approve.addEventListener('click', spy);
     fireEvent.click(approve);
-    expect(spy).not.toHaveBeenCalled();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('estate-notice')).toBeNull();
   });
 
   it('Export gap report gives the two files built by the pure functions, with a byte order mark', () => {
@@ -315,6 +317,46 @@ describe('the detail panel of a configuration', () => {
   });
 });
 
+describe('usage in the detail panel', () => {
+  const openRow = (view: EstateView, pick: (r: ReturnType<typeof configRows>[number]) => boolean) => {
+    const row = configRows(view).find(pick)!;
+    show(view);
+    fireEvent.click(screen.getByTestId(`estate-config-open-${row.shortId}`));
+    return row;
+  };
+
+  it('a missing field is not measured: the panel says No gap only for the fields that were counted, and names the rest', () => {
+    const row = openRow(SAMPLE_ESTATE_VIEW, (r) => r.gaps.some((g) => g.dimension === 'fields' && g.item === 'Deliverable ID' && g.kind === 'missing'));
+    const usage = text('estate-score-detail-usage');
+    expect(usage).toBe(`No gap in ${row.usage.measuredFields.length} of ${SAMPLE_ESTATE_VIEW.usageFields.length} fields`);
+    expect(text('estate-usage-not-measured')).toContain('Deliverable ID');
+  });
+
+  it('a field made present only by an approved map has no count and is not measured (b5)', () => {
+    const view = clone();
+    const row = configRows(view).find((r) => r.class === 'conformant' && r.usage.notMeasured.length === 0)!;
+    const ids = new Set(row.projects.map((p) => p.id));
+    view.usage = view.usage.filter((u) => !(ids.has(u.projectId) && u.field === 'Deliverable ID'));
+    openRow(view, (r) => r.fingerprint === row.fingerprint);
+    expect(text('estate-usage-not-measured')).toContain('Deliverable ID');
+    expect(text('estate-score-detail-usage')).not.toBe('No gap in 8 of 8 fields');
+  });
+
+  it('with no count at all, usage is Not measured', () => {
+    const view = clone();
+    view.usage = [];
+    view.gaps = view.gaps.filter((g) => g.dimension !== 'usage');
+    openRow(view, (r) => r.live > 0);
+    expect(text('estate-score-detail-usage')).toBe('Not measured');
+  });
+
+  it('a configuration with every field counted and no gap says so', () => {
+    const row = openRow(SAMPLE_ESTATE_VIEW, (r) => r.class === 'conformant' && r.usage.notMeasured.length === 0 && r.usage.lowProjects === 0);
+    expect(text('estate-score-detail-usage')).toBe(`No gap in ${row.usage.measuredFields.length} of ${row.usage.measuredFields.length} fields`);
+    expect(screen.queryByTestId('estate-usage-not-measured')).toBeNull();
+  });
+});
+
 describe('the empty states', () => {
   it('an estate with no projects shows empty tables and zero counts, and the percentages stay zero', () => {
     const view = clone();
@@ -324,6 +366,20 @@ describe('the empty states', () => {
     expect(screen.getByTestId('estate-set-aside').textContent).toContain('Nothing is set aside');
     expect(screen.getByTestId('estate-class-bar').getAttribute('aria-label')).toContain('Conformant 0%');
     expect(screen.queryByTestId('estate-warnings')).toBeNull();
+  });
+});
+
+describe('a rescan through a server', () => {
+  it('shows a rejected rescan as an alert and does not reload', async () => {
+    const rescan = vi.fn(async () => {
+      throw new Error('Jira refused the scan.');
+    });
+    const reload = vi.fn();
+    show(SAMPLE_ESTATE_VIEW, { actions: { rescan, reload } });
+    fireEvent.click(screen.getByTestId('estate-rescan'));
+    await waitFor(() => expect(screen.getByTestId('estate-notice').getAttribute('role')).toBe('alert'));
+    expect(text('estate-notice')).toBe('Jira refused the scan.');
+    expect(reload).not.toHaveBeenCalled();
   });
 });
 

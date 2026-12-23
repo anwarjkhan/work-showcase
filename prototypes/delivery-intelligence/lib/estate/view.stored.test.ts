@@ -2,7 +2,7 @@
  * The sample estate's view (work packet 08, task 08.8, case E37): a scan of the whole sample, read the way the screen
  * reads it, is the stored file the static app ships, and its counts and scores are the ones worked out by hand.
  *
- * To write the file again after a change to the scan or the sample: UPDATE_ESTATE_VIEW=1 npx vitest run lib/estate/view.sample.test.ts
+ * To write the file again after a change to the scan or the sample: UPDATE_ESTATE_VIEW=1 npx vitest run lib/estate/view.stored.test.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,13 +15,13 @@ import { buildEstate } from './sample/estate';
 import { createFakeJira } from './sample/fake-fetch';
 import { SAMPLE_PROJECTS } from './sample/projects';
 import { scanHarness } from './sample/scan-harness';
-import { SAMPLE_ESTATE_VIEW } from './sample-view';
+import { SAMPLE_ESTATE_VIEW } from './stored-view';
 import { CONFIG_DIMENSIONS } from './types';
 import { configRows, headlineOf, projectClassCounts, siloRows } from './view';
 import { loadEstateView } from './view-load';
 import type { EstateView } from './view';
 
-const FILE = fileURLToPath(new URL('./sample-view.json', import.meta.url));
+const FILE = fileURLToPath(new URL('./stored-view.json', import.meta.url));
 
 describe.skipIf(!process.env.DATABASE_URL)('the view of the sample estate', () => {
   const h = scanHarness('view');
@@ -42,7 +42,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the view of the sample estate', () =
 
   it('is the file the static app ships', () => {
     const stored = JSON.parse(readFileSync(FILE, 'utf8')) as unknown;
-    expect(JSON.parse(JSON.stringify(view)), 'sample-view.json is out of date: UPDATE_ESTATE_VIEW=1 npx vitest run lib/estate/view.sample.test.ts').toEqual(stored);
+    expect(JSON.parse(JSON.stringify(view)), 'stored-view.json is out of date: UPDATE_ESTATE_VIEW=1 npx vitest run lib/estate/view.stored.test.ts').toEqual(stored);
     expect(SAMPLE_ESTATE_VIEW.projects.length).toBe(view.projects.length);
   });
 

@@ -6,7 +6,7 @@ import { SectionGate } from '@/components/sections/SectionGate';
 import { Badge, Button, Card, DataTable, EmptyState, StatTile, cx, type Column } from '@/components/ui';
 import { TONE } from '@/components/ui/status';
 import { exportFiles } from '@/lib/estate/export';
-import { SAMPLE_ESTATE_VIEW } from '@/lib/estate/sample-view';
+import { SAMPLE_ESTATE_VIEW } from '@/lib/estate/stored-view';
 import {
   CLASS_LABEL,
   CLASS_MEANING,
@@ -68,6 +68,7 @@ function EstateBody({ view, actions, onDownload }: Required<Pick<EstateScreenPro
   const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rescanning, setRescanning] = useState(false);
   const open = rows.find((r) => r.fingerprint === openId) ?? null;
   const isSample = view.runId === null;
 
@@ -93,6 +94,20 @@ function EstateBody({ view, actions, onDownload }: Required<Pick<EstateScreenPro
       }
     : undefined;
 
+  const rescan = async () => {
+    if (!actions?.rescan) return;
+    setRescanning(true);
+    setNotice(null);
+    try {
+      await actions.rescan();
+      await actions.reload?.();
+    } catch (e) {
+      setNotice({ tone: 'error', text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setRescanning(false);
+    }
+  };
+
   const exportReport = () => onDownload(exportFiles(view));
 
   return (
@@ -108,7 +123,7 @@ function EstateBody({ view, actions, onDownload }: Required<Pick<EstateScreenPro
         <Button variant="secondary" icon={<Download />} onClick={exportReport} data-testid="estate-export">
           Export gap report
         </Button>
-        <Button variant="primary" icon={<RefreshCw />} loading={busy} disabledReason={actions?.rescan ? undefined : RESCAN_REASON} onClick={() => void actions?.rescan?.()} data-testid="estate-rescan">
+        <Button variant="primary" icon={<RefreshCw />} loading={rescanning} disabledReason={actions?.rescan ? undefined : RESCAN_REASON} onClick={() => void rescan()} data-testid="estate-rescan">
           Rescan now
         </Button>
       </div>
@@ -140,7 +155,7 @@ function EstateBody({ view, actions, onDownload }: Required<Pick<EstateScreenPro
       <div data-testid="estate-headline" className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <StatTile label="Projects scanned" value={head.projectsScanned.toLocaleString('en-GB')} caption={`${head.setAsideProjects.toLocaleString('en-GB')} set aside or not assessed`} data-testid="estate-projects-scanned" />
         <StatTile label="Distinct configurations" value={head.configurations.toLocaleString('en-GB')} caption="The unit of remediation work" data-testid="estate-configurations" />
-        <StatTile label="Ready or mappable" value={`${head.readyShare}%`} caption={`${head.readyProjects.toLocaleString('en-GB')} projects need no Jira change`} data-testid="estate-ready" />
+        <StatTile label="Ready or mappable" value={`${head.readyShare}%`} caption={`${head.readyProjects.toLocaleString('en-GB')} ${head.readyProjects === 1 ? 'project needs' : 'projects need'} no Jira change`} data-testid="estate-ready" />
       </div>
 
       <Card level={2} title="Projects by class" data-testid="estate-classes">

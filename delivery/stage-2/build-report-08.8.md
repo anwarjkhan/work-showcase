@@ -8,8 +8,8 @@ Branch `build/08.8`, from `a7bbbdd`. Paths are under `prototypes/delivery-intell
 |---|---|
 | `lib/estate/view.ts` | `EstateView` (plain data, extends `ExportAssessment`) and the pure functions the screen uses: `sharesOf` (largest-remainder rounding, always sums to 100), `scorePercent`, `headlineOf`, `siloRows`, `configRows`, `setAsideRows`, `displayClass`, `nextStepOf`, `thingsOfGap`, `isNotTheScanShown`, `scanTime`. Imports only types and `export.ts`: no pg, no Drizzle. |
 | `lib/estate/view-load.ts` | `loadEstateView(db, runId)`: builds the view from a scan's tables (reuses `loadExportAssessment` and `listSuggestions`). Tests and tools only. |
-| `lib/estate/sample-view.json`, `sample-view.ts` | The stored view of a scan of the sample estate. This is how the sample reaches the static app: the browser reads the JSON; nothing imports `lib/estate/sample` or the database. |
-| `lib/estate/view.sample.test.ts` | Scans the sample with the real `assess`, loads the view, and fails if the JSON differs (`UPDATE_ESTATE_VIEW=1 npx vitest run lib/estate/view.sample.test.ts` writes it again). Also checks class counts and every configuration's scores against the hand-worked file (E37). |
+| `lib/estate/stored-view.json`, `stored-view.ts` | The stored view of a scan of the sample estate. This is how the sample reaches the static app: the browser reads the JSON; nothing imports `lib/estate/sample` or the database. |
+| `lib/estate/view.stored.test.ts` | Scans the sample with the real `assess`, loads the view, and fails if the JSON differs (`UPDATE_ESTATE_VIEW=1 npx vitest run lib/estate/view.stored.test.ts` writes it again). Also checks class counts and every configuration's scores against the hand-worked file (E37). |
 | `components/estate/*`, `app/estate/page.tsx` | `EstateScreen` (headline tiles, class bar and legend, configuration table, silo table, set-aside table, site warnings, notes), `ConfigDetail` (Drawer: seven dimensions, gaps with what to change, suggested maps with state, projects), `badges.tsx`, `download.ts`. |
 | Route and section entry | New route `estate` (`/estate/`, group `admin`, "Administration"); section `estate` is `preview` in `sample`, no entry in `production`; the test profile inherits the preview. |
 
@@ -44,6 +44,6 @@ tsc, eslint and `npm run build` (alone) clean. Full vitest with `rev_088` (`--ma
 
 ## For a reviewer
 
-- `sample-view.json` is output of the code, not hand-worked; its counts and scores are checked against the hand-worked file in `view.sample.test.ts`.
+- `stored-view.json` is output of the code, not hand-worked; its counts and scores are checked against the hand-worked file in `view.stored.test.ts`.
 - Approve and Rescan are wired only through the optional `actions` prop; nothing in the static app can call a server.
 - The next-step column is clipped at 1440px wide and scrolls inside its card, as the DataTable does.
