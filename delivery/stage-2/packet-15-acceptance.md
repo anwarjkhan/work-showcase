@@ -26,11 +26,21 @@ Before pilot users trust the screens, show that the database holds what Jira and
    - `lib/db/schema` and `lib/db/client.ts`.
 
    It may **not** import, directly or through another file: `lib/sync/jira/normalise*` and `normalise/`, `run.ts`, `raw.ts`, `fields.ts` (`resolveFieldMap`), `directory.ts`, `pdlc-issues.ts`, `retirements.ts`, `purge.ts`, `lib/db/upsert.ts`, `lib/db/write.ts`, or anything in `lib/sync/portfolio/`. A fault there would hide itself. It resolves field ids itself (`lib/acceptance/fields.ts`: exact name match on `GET /rest/api/3/field`, from the config's names) and **compares its own map with `sync.field_map`**. A field that maps differently is a `different` row. It reads the CSV files with its own small reader (`lib/acceptance/csv.ts`), tested against quotes, commas and line breaks inside quotes. Test A21 walks the import graph from every file in `lib/acceptance/`.
-3. **Skipped is not equal.** Everything in section 3 ends as `match`, `different`, `not checked` or `not applicable`, with a reason. `not applicable` is allowed only for a built-in field that the config lists as read-when-present (`JIRA_CONFIG.systemFields`) and the site does not have. It is listed on the sheet, and it does not block a pass. The overall result is `pass` only when nothing is `different` and nothing is `not checked`. An empty source is never a pass.
+3. **Skipped is not equal.** Everything in section 3 ends as `match`, `different`, `not checked`, `deferred` or `not applicable`, with a reason.
+   - `not applicable` is allowed only for a built-in field that the config lists as read-when-present (`JIRA_CONFIG.systemFields`) and the site does not have. It does not block a pass.
+   - `deferred` is for a check that is known in advance not to be possible yet. It is allowed only for the reasons listed in `DEFERRED_REASONS` in `lib/acceptance/rules.ts`, each with why it is deferred and what must happen before it can be checked:
+
+     | Reason id | Why | Until |
+     |---|---|---|
+     | `owner-pts` | The deliverable owner moves to the PTS (decision 18) | The PTS extract carries the deliverable owner |
+     | `held-slot` | The sync holds this review or work product slot | A person releases the hold (`sync:held --release`, packet 13, 6.4) |
+
+     Any other reason is a fault in the script: test A29 fails when `deferred` is used with a reason not in the list.
+   - The overall result is **`pass`** only when nothing is `different`, `not checked` or `deferred`, and nothing is left out on purpose. It is **`pass with exceptions`** when nothing is `different` or `not checked`, and something is `deferred` or left out on purpose. A `deferred` item can therefore never give `pass`. Otherwise the result is a failure. An empty source is never a pass.
 4. **Explained differences stay visible.** The app leaves some records out on purpose, for example a deliverable with a bad id. Such a record counts as explained only if the latest successful run **that covered its project** (`project_keys @> array[$project]`) has an error naming that exact issue, or the stored import rows of the extract reject that exact row. It is listed under "left out on purpose" with the reason, and a person reads that list. The overall result is then `pass with exceptions`.
 5. **Timing.** For each project, compare only with its latest successful run, and only if that run started less than 24 hours ago. Otherwise stop: "Run the sync for <project> and try again." A record is `changed since the sync` when **any** issue its expected value is worked out from has an `updated` later than that run's **start**: the issue itself, its parent, its Epic, the deliverable its Epic or parent leads to, and the issues at the other end of the links its rule reads. Each rule in the rules table names these (column "Depends on"). An issue that Jira no longer returns is `changed since the sync` when its raw row's `fetched_at` is at or after that run's start, and otherwise a difference. If more than 10% of the sample is changed since the sync, the result is `run the sync and try again`.
 6. **Restricted issues** never appear, in the same way as packet 13. Every query is built with `openOnly`, every issue returned is checked with `isRestricted` and dropped, and nothing counts them.
-7. **Held slots.** A review or work product slot in `sync.held_slot` (packet 13, 6.4) is `not checked` with the reason "held by the sync until a person releases it". The reason does not say why.
+7. **Held slots.** A review or work product slot in `sync.held_slot` (packet 13, 6.4) is `deferred` with the reason `held-slot`. Its wording does not say why the slot is held.
 
 ## 3. What is compared
 
@@ -51,7 +61,7 @@ Every count compares **sets** of ids (or keys or refs), not just totals, so one 
 | `milestone` | as above | `core.milestone` live, `jira_id` |
 | `evidence` | as above | `core.evidence` live, `jira_id` |
 | `work-product` | as above | **Its own row.** The set of keys of Work Product issues whose parent is a written deliverable and whose Work Product Type names a slot of that deliverable's stages, against `core.pdlc_work_product.issue_key` where it is not null. The table has a row for every slot, filled or not, so only rows with an issue key count |
-| `pdlc-review` | as above | **Slots, not issues.** The set of (deliverable, stage, role) named by PDLC Review issues whose parent is a written deliverable, against `core.pdlc_review` rows with `state <> 'not-requested'`. Several review rounds can share one slot, and the table holds no issue id. Held slots are left out of both sides, and listed under `not checked` |
+| `pdlc-review` | as above | **Slots, not issues.** The set of (deliverable, stage, role) named by PDLC Review issues whose parent is a written deliverable, against `core.pdlc_review` rows with `state <> 'not-requested'`. Several review rounds can share one slot, and the table holds no issue id. Held slots are left out of both sides, and listed as `deferred` (`held-slot`) |
 
 Also counted:
 
@@ -68,7 +78,7 @@ The rules live in one file, `lib/acceptance/rules.ts`, as a table a reviewer can
 | Record | Field | Source and rule |
 |---|---|---|
 | Deliverable | Ref, title, parent node, risk tier, pod, stage, planned start and end, governance mode, Core Four seats | Jira, by `normaliser-cases.md` (C2, C4 and the deliverable cases) |
-| Deliverable | **Owner** | **PTS, once the extract carries it. Until then `not checked`, reason "owner moves to the PTS (decision 18)".** Never compared with the Jira assignee as if that were the answer |
+| Deliverable | **Owner** | **PTS, once the extract carries it. Until then `deferred` with the reason `owner-pts`.** Never compared with the Jira assignee as if that were the answer |
 | Deliverable | Request (`investment_request_id`), reported RAG, reported on | PTS: the live link and the latest status row of the deliverable's ref, as packet 2.4 and `applyPortfolioAssignments` in `upsert.ts` set them. Not from `normaliser-cases.md` |
 | Deliverable | Reported commentary, forecast end | PTS when the extract has a status row for the ref, otherwise the Jira fields (the precedence in `applyPortfolioAssignments`) |
 | Outcome | Ref, title, deliverable, weight, due date, acceptance owner | Jira (C3: the acceptance owner is the assignee) |
@@ -103,6 +113,7 @@ All deliverables, outcomes, milestones and PTS requests. Of every other type, 50
   "fields": [{ "record": "", "key": "", "field": "", "source": null, "database": null, "state": "different" }],
   "leftOut": [{ "key": "", "reason": "" }], "changedSince": [{ "key": "", "because": "" }],
   "notChecked": [{ "what": "", "reason": "" }], "notApplicable": [{ "what": "", "reason": "" }],
+  "deferred": [{ "what": "", "reason": "owner-pts", "why": "", "until": "" }],
   "forReview": [{ "record": "", "key": "", "values": [{ "field": "", "value": null }] }],
   "totals": { "records": 0, "fieldsCompared": 0, "different": 0 } }
 ```
@@ -138,18 +149,20 @@ Then plant each fault directly in the database or the fake Jira, one at a time:
 | A19 | A restricted issue with a marker, also returned by a fake Jira that ignores the filter | No trace in the console or the file, and no count includes it |
 | A20 | `--json` inside the repository (also through a link, and in other letter case on Windows), and a file that already exists | Refuses |
 | A21 | The script's imports, followed through every file | None of the code rule 2 forbids |
-| A22 | The run itself | No row in any table changes except its own new rows in `sync.budget_use`; no `sync_run` row; only allowed Jira requests are sent |
-| A23 | A deliverable's owner | `not checked` with the decision 18 reason, whatever the assignee is |
+| A22 | The run itself, once succeeding and once failing half way | No row in any table changes except its own new rows in `sync.budget_use`. Each of those is closed when the script ends (`points_used` and `released_at` set), after the failure too, and has mode `accept`, so it counts in the background share. No `sync_run` row; only allowed Jira requests are sent |
+| A23 | A deliverable's owner | `deferred` with reason `owner-pts`, whatever the assignee is |
 | A24 | `sync.field_map` maps a field to another id than the script's own map | A `different` row for the field map |
-| A25 | A refused review slot held in `sync.held_slot` | `not checked`, reason "held by the sync until a person releases it" |
+| A25 | A refused review slot held in `sync.held_slot` | `deferred` with reason `held-slot` |
 | A26 | Work products and reviews | Counted as in 3.1: only slots with an issue key, and review slots, not issues |
 | A27 | `JIRA_POINTS_PER_HOUR` missing | Refuses; no request |
+| A28 | The fixture book with no planted fault, whose only gaps are the deferred owners, a held slot and the records left out on purpose | `pass with exceptions`, exit code 2. Then the same book with one `not checked` field: a failure, exit code 1. A book with nothing deferred and nothing left out: `pass`, exit code 0 |
+| A29 | `deferred` used with a reason not in `DEFERRED_REASONS` | The test fails |
 
 ## 6. The sheet (15.2)
 
 **Owner's decision, 23 December 2026: the sheet is a self-contained HTML page, with formula-safe cells and no new library.** A spreadsheet file written with a new library was considered and not chosen.
 
-`npm run accept:sheet -- --from <json file> --out <folder>` writes `acceptance-<extractId>-<checkedAt as yyyyMMddTHHmmssZ>.html` into the folder. The code lives in `lib/acceptance/sheet.ts`: one function `renderSheet(output: AcceptanceOutput): string`, with no input or output of its own, and the command around it.
+`npm run accept:sheet -- --from <json file> --out <folder>` writes `acceptance-<extractId>-<checkedAt as yyyyMMddTHHmmssZ>.html` into the folder. The code lives in `lib/acceptance/sheet.ts`: one pure function `renderSheet(output: AcceptanceOutput, meta: { jsonSha256: string }): string`, which reads no file and writes none, and the command around it. The command reads the JSON file, computes the SHA-256 of its bytes as hex, and passes it in.
 
 ### 6.1 How it is filled in and returned
 
@@ -161,14 +174,16 @@ The sheet is read in a browser and **printed**, on paper or to PDF. It has no sc
 4. On the Summary, the pilot user and the product owner each write their name, the date, and their decision ("accept", "accept with the actions listed" or "do not accept"), and sign.
 5. The signed sheet goes back to the product owner. On paper it is scanned; a PDF is signed with the firm's signing tool. The product owner keeps it with the `--json` file it came from. Where these are filed is the firm's records policy (a seam: until the firm names a place, the product owner keeps them, outside the repository).
 
-No script fills in a name, a date, a decision or an answer. Every page's footer prints the result, the run ids, the first 12 characters of the JSON file's SHA-256 and "page n of m" (`@page` with `counter(page)` and `counter(pages)`), so a signed page can be matched to the output it came from. Table headers repeat on each printed page (`thead { display: table-header-group }`), and rows are not split across pages (`tr { break-inside: avoid }`). The boxes to fill in are empty cells at least 12 mm high.
+No script fills in a name, a date, a decision or an answer.
+
+**Matching a printed page to its output.** Everything on the sheet, the Summary included, is inside a `<table>`. Every table has the same `<tfoot>`, which holds one row: the result in words, the run ids, and the first 12 characters of the JSON file's SHA-256. With `thead { display: table-header-group }` and `tfoot { display: table-footer-group }`, browsers repeat the header and this footer on every printed page of a table, so every printed page carries it. There is no page count, because a page count needs CSS page-margin boxes that not every browser prints. Instead every row has a number in its first column ("Row 14"), each section starts on a new page (`break-before: page`), and the Summary states how many rows each section has. Rows are not split across pages (`tr { break-inside: avoid }`). The boxes to fill in are empty cells at least 12 mm high.
 
 ### 6.2 What it holds
 
 1. **Summary:** the result in words, when it was checked, which projects, runs and extract, the totals, the steps of 6.1, and the blank lines for each person's name, date, decision and signature.
 2. **Counts:** one row for each count, with both figures and the state.
 3. **Differences:** each one, with the source value, the app's value and an empty "Agreed action".
-4. **Left out on purpose**, **Not checked**, **Not applicable** and **Changed since the sync.**
+4. **Left out on purpose**, **Not checked**, **Deferred**, **Not applicable** and **Changed since the sync**, each under its own heading. Each deferred row shows what was deferred, why, and what must happen before it can be checked (the "Until" text of its reason). The Summary says, when the result is `pass with exceptions` because of deferred items, "Passed with exceptions: some checks cannot be made yet. See Deferred."
 5. **For you to check:** the `forReview` records, each with the app's values, where to look in Jira, and empty "Matches?" and "Comment" boxes.
 
 "Where to look in Jira" is a link `${JIRA_SITE_URL}/browse/${key}`. `JIRA_SITE_URL` is a seam for the firm: unset by default, and when set it must match `^https://[a-z0-9-]+(\.[a-z0-9-]+)+$` (no path, no port), or the command refuses. A link is built only for a key that matches `^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$`. Without the setting, the sheet prints the key and "open it in Jira".
@@ -195,13 +210,14 @@ Tests read the page back with a reader written for the test, `readSheet(html)`, 
 | H07 | Output folder inside the repository, or a sheet already there | Refuses |
 | H08 | Decision, name, date, Matches?, Comment and Agreed action cells | Blank |
 | H09 | `JIRA_SITE_URL` unset; set to `http://x`, `https://x.example/path`, `https://jira.example.com`; a key `javascript:x` | No link; refuses; refuses; links; no link for the bad key |
-| H10 | The printed footer | Result, run ids, 12 characters of the JSON's SHA-256, and page numbers |
+| H10 | The footer | Every `<table>` has a `<tfoot>` with the result, the run ids and the first 12 characters of the SHA-256 given to `renderSheet`; the CSS sets `tfoot { display: table-footer-group }`; no content sits outside a table; every row has a row number |
+| H11 | Output with deferred items | A Deferred heading, with what, why and until for each; the Summary's sentence for deferred items |
 
-Use plain words: "different", "left out on purpose", "not checked", "not applicable". Add both commands to the README in a few lines, with the warning that the files hold real data, that they must be kept outside the repository, and that the signed sheet goes back to the product owner.
+Use plain words: "different", "left out on purpose", "not checked", "deferred", "not applicable". Add both commands to the README in a few lines, with the warning that the files hold real data, that they must be kept outside the repository, and that the signed sheet goes back to the product owner.
 
 ## 7. Done when
 
-Each case has a passing test named by its id. Each fault in A01 to A27 was confirmed to be found. Typecheck, lint, unit tests, database tests and the build pass. No real Jira or PTS was used, nothing from `lib/sync` or `lib/acceptance` reaches the static build, and no new dependency was added.
+Each case has a passing test named by its id. Each fault in A01 to A29 was confirmed to be found. Typecheck, lint, unit tests, database tests and the build pass. No real Jira or PTS was used, nothing from `lib/sync` or `lib/acceptance` reaches the static build, and no new dependency was added.
 
 ## 8. Answer to the review
 
@@ -220,3 +236,12 @@ Each case has a passing test named by its id. Each fault in A01 to A27 was confi
 | S21 | Random 16-byte hex seed by default, printed; SHA-256 of UTF-8 `seed + ':' + id`, sorted on the hex digest (A16) |
 | Minor 8 | An existing `--json` file is refused (A20) |
 | Minor 9 | A22 asserts no `sync_run` row. It also allows the script's own `sync.budget_use` rows, because every Jira command is now counted against the hourly budget (packet 12.2) |
+
+### Second review (b64bb0c)
+
+| Finding | What changed, or why not |
+|---|---|
+| N5 | New state `deferred`, allowed only for the two reasons in `DEFERRED_REASONS` (`owner-pts` and `held-slot`). Each names why it is deferred and what must happen before it can be checked: the PTS carrying the owner, or a person releasing the hold. A deferred item allows `pass with exceptions` at most, never `pass` (rule 3). The owner (A23) and held slots (rule 7, A25) are deferred, not `not checked`, so the baseline can be met. The JSON gains `deferred`, and the sheet a Deferred heading (H11). A28 tests the exit codes and A29 the reason list |
+| N13 | The page count is dropped. Every table repeats a `tfoot` with the result, the run ids and the hash on every printed page, nothing sits outside a table, and every row is numbered (6.1, H10) |
+| Minor 1 | `renderSheet(output, { jsonSha256 })`, pure; the command computes the hash |
+| Minor 9 (as accepted) | A22 also asserts that the script's reservations are closed when it ends, after a failure too, and have mode `accept`, so they count in the background share |
