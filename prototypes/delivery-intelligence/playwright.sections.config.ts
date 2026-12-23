@@ -21,6 +21,7 @@ export default defineConfig({
     timeout: 240_000,
     stdout: 'ignore',
     stderr: 'pipe',
-    env: { NEXT_PUBLIC_SECTIONS_PROFILE: 'test' },
+    // Previews are on so the estate discovery screen (a preview in every profile built from `sample`) can be looked at.
+    env: { NEXT_PUBLIC_SECTIONS_PROFILE: 'test', NEXT_PUBLIC_SECTIONS_PREVIEW: '1' },
   },
 });

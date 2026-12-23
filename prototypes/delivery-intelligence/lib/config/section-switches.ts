@@ -59,7 +59,8 @@ const SAMPLE_ON: readonly SectionId[] = [
 
 const table = (ids: readonly SectionId[], make: () => Switch): SwitchTable => Object.fromEntries(ids.map((id) => [id, make()]));
 
-const SAMPLE: SwitchTable = table(SAMPLE_ON, () => on());
+// Estate discovery (08.8) is a preview in the sample build and has no entry in production, which means off.
+const SAMPLE: SwitchTable = { ...table(SAMPLE_ON, () => on()), estate: { state: 'preview' } };
 
 /**
  * Production is written out by hand. Existing entries are listed as off; the

@@ -11,13 +11,14 @@ export type RouteId =
   | 'roles'
   | 'agents'
   | 'approvals'
+  | 'estate'
   | 'deliverable'
   | 'blueprint'
   | 'evidence'
   | 'slides'
   | 'about';
 
-export type NavGroup = 'portfolio' | 'delivery' | 'adoption' | 'build';
+export type NavGroup = 'portfolio' | 'delivery' | 'adoption' | 'admin' | 'build';
 
 /** Icon keys; components/shell/nav-icons.tsx maps them to lucide icons. */
 export type RouteIcon =
@@ -30,6 +31,7 @@ export type RouteIcon =
   | 'roles'
   | 'agents'
   | 'approvals'
+  | 'estate'
   | 'deliverable'
   | 'blueprint'
   | 'evidence'
@@ -58,6 +60,7 @@ export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
   portfolio: 'Portfolio',
   delivery: 'Delivery lifecycle',
   adoption: 'Adoption',
+  admin: 'Administration',
   build: 'This build',
 };
 
@@ -218,6 +221,18 @@ export const ROUTES: readonly RouteDefinition[] = [
     icon: 'evidence',
     provenance: ['planned'],
     builtBy: 'D11',
+  },
+  {
+    id: 'estate',
+    pattern: '/estate',
+    navHref: '/estate',
+    title: 'Estate discovery',
+    navLabel: 'Estate discovery',
+    description: "Every Jira project's configuration compared with the template: which are ready, which need a map, which need a Jira change.",
+    group: 'admin',
+    icon: 'estate',
+    provenance: ['computed', 'sample'],
+    builtBy: '08.8',
   },
   {
     id: 'about',

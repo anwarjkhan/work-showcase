@@ -1,0 +1,2890 @@
+{
+  "projects": [
+    {
+      "id": "19203396",
+      "key": "ALDER",
+      "name": "Alder Ledger",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "14107134",
+      "key": "ANISE",
+      "name": "Anise Court",
+      "class": "remediable",
+      "fingerprint": "1ec1d97ed4d8dc36f33154b512293c43cf23a0b033c66a173985a47c404fd8c4",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "15439138",
+      "key": "ARNICA",
+      "name": "Arnica Bay",
+      "class": "incompatible",
+      "fingerprint": null,
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "team-managed",
+          "text": "The project is team-managed, so it has no configuration to compare."
+        }
+      ]
+    },
+    {
+      "id": "15645799",
+      "key": "ASPEN",
+      "name": "Aspen Intake",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "19730515",
+      "key": "BASIL",
+      "name": "Basil Gate",
+      "class": "remediable",
+      "fingerprint": "1ec1d97ed4d8dc36f33154b512293c43cf23a0b033c66a173985a47c404fd8c4",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "19680299",
+      "key": "BEECH",
+      "name": "Beech Archive",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "12226378",
+      "key": "BIRCH",
+      "name": "Birch Records",
+      "class": "incompatible",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "stale",
+          "text": "No issue changed in more than 365 days."
+        }
+      ]
+    },
+    {
+      "id": "12404807",
+      "key": "CALENDULA",
+      "name": "Calendula Dell",
+      "class": "not-assessed",
+      "fingerprint": null,
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "not-read:workflows",
+          "text": "Jira refused access (403)."
+        }
+      ]
+    },
+    {
+      "id": "11488775",
+      "key": "CEDAR",
+      "name": "Cedar Pilot",
+      "class": "incompatible",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "no-issues",
+          "text": "The project has no issues."
+        }
+      ]
+    },
+    {
+      "id": "12952881",
+      "key": "CLOVER",
+      "name": "Clover Heights",
+      "class": "remediable",
+      "fingerprint": "93bbe2e5d2d8cf5661fa5717e078b0e558382a76a78928624158dec5883b72fb",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "17035491",
+      "key": "CYPRESS",
+      "name": "Cypress Support",
+      "class": "incompatible",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "no-epic-level-issues",
+          "text": "The project has issues, but none of a type at hierarchy level 1."
+        }
+      ]
+    },
+    {
+      "id": "15920898",
+      "key": "DAISY",
+      "name": "Daisy Ford",
+      "class": "incompatible",
+      "fingerprint": null,
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "archived",
+          "text": "The project is archived."
+        }
+      ]
+    },
+    {
+      "id": "10972339",
+      "key": "DILL",
+      "name": "Dill Point",
+      "class": "remediable",
+      "fingerprint": "93bbe2e5d2d8cf5661fa5717e078b0e558382a76a78928624158dec5883b72fb",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "14168485",
+      "key": "EDELWEISS",
+      "name": "Edelweiss Peak",
+      "class": "not-assessed",
+      "fingerprint": null,
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "not-read:workflows",
+          "text": "Jira refused access (403)."
+        }
+      ]
+    },
+    {
+      "id": "13927712",
+      "key": "ELDER",
+      "name": "Elder Cross",
+      "class": "mappable",
+      "fingerprint": "0f2f692b76563b757bf803ab50fadce351262688b717de1a8adaef27dcee415f",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "differences-absorbed",
+          "text": "Every difference is absorbed, and no Jira change is needed."
+        }
+      ]
+    },
+    {
+      "id": "15524488",
+      "key": "ELM",
+      "name": "Elm Starter",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "13796008",
+      "key": "FENNEL",
+      "name": "Fennel Rise",
+      "class": "mappable",
+      "fingerprint": "0f2f692b76563b757bf803ab50fadce351262688b717de1a8adaef27dcee415f",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "differences-absorbed",
+          "text": "Every difference is absorbed, and no Jira change is needed."
+        }
+      ]
+    },
+    {
+      "id": "10328614",
+      "key": "FIG",
+      "name": "Fig Forecast",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "12658613",
+      "key": "FIR",
+      "name": "Fir Metrics",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "13553994",
+      "key": "FOXGLOVE",
+      "name": "Foxglove Dock",
+      "class": "not-assessed",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "issue-count-not-read",
+          "text": "The number of issues could not be read."
+        }
+      ]
+    },
+    {
+      "id": "12343774",
+      "key": "GENTIAN",
+      "name": "Gentian Yard",
+      "class": "not-assessed",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "epic-count-not-read",
+          "text": "Jira refused access (403)."
+        }
+      ]
+    },
+    {
+      "id": "15201196",
+      "key": "GORSE",
+      "name": "Gorse Bank",
+      "class": "mappable",
+      "fingerprint": "0f2f692b76563b757bf803ab50fadce351262688b717de1a8adaef27dcee415f",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "differences-absorbed",
+          "text": "Every difference is absorbed, and no Jira change is needed."
+        }
+      ]
+    },
+    {
+      "id": "16484254",
+      "key": "HAZEL",
+      "name": "=HYPERLINK(\"x\")",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "11328178",
+      "key": "HEATH",
+      "name": "Heath Rest",
+      "class": "remediable",
+      "fingerprint": "e48a2df19d6a80c789243353e3699410fbd341cbea74551949334f6ba7fe574a",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "16162791",
+      "key": "HELIOTROPE",
+      "name": "Heliotrope Quay",
+      "class": "not-assessed",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "count-mismatch",
+          "text": "the project reports 40 issues and the count says 0. Check the account's Browse Projects permission."
+        }
+      ]
+    },
+    {
+      "id": "18339376",
+      "key": "HOLLY",
+      "name": "Holly Hold",
+      "class": "incompatible",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "archived",
+          "text": "The project is archived."
+        }
+      ]
+    },
+    {
+      "id": "17077659",
+      "key": "IRIS",
+      "name": "Iris Bend",
+      "class": "remediable",
+      "fingerprint": "e48a2df19d6a80c789243353e3699410fbd341cbea74551949334f6ba7fe574a",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "10563334",
+      "key": "IVY",
+      "name": "Ivy Gateway",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "11743101",
+      "key": "JASMINE",
+      "name": "Jasmine Cove",
+      "class": "remediable",
+      "fingerprint": "9e9d8776e6ca28464d25afb36ad5718178cb6ddca3574e1d752247722c8b098b",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "18414095",
+      "key": "JUNIPER",
+      "name": "Juniper Desk",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "13137359",
+      "key": "KALE",
+      "name": "Kale Dene",
+      "class": "remediable",
+      "fingerprint": "9e9d8776e6ca28464d25afb36ad5718178cb6ddca3574e1d752247722c8b098b",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "10579544",
+      "key": "LARCH",
+      "name": "Larch Net",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "12216694",
+      "key": "LINDEN",
+      "name": "Linden Flow",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "16097856",
+      "key": "LOVAGE",
+      "name": "Lovage Stair",
+      "class": "remediable",
+      "fingerprint": "9a11a9ac757a5dc26579ded0f225a2ea38ab21a2464c0685942c71ecaf44b249",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "19308157",
+      "key": "MAPLE",
+      "name": "Maple Core",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "12735532",
+      "key": "MINT",
+      "name": "Mint Yard",
+      "class": "remediable",
+      "fingerprint": "ce1146890129c0d6778eb96657927ba8b89657df2243a41ba02d98e3e82c578f",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "12031790",
+      "key": "NETTLE",
+      "name": "Nettle Hythe",
+      "class": "remediable",
+      "fingerprint": "ce1146890129c0d6778eb96657927ba8b89657df2243a41ba02d98e3e82c578f",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "10774377",
+      "key": "OAK",
+      "name": "Oak Bridge",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "10648483",
+      "key": "ORACH",
+      "name": "Orach Close",
+      "class": "remediable",
+      "fingerprint": "654532e9bcffea65f7b157eed4a939c46c3264ff3925c0be9ccb19a90d8fe63b",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "16514955",
+      "key": "PANSY",
+      "name": "Pansy Row",
+      "class": "remediable",
+      "fingerprint": "654532e9bcffea65f7b157eed4a939c46c3264ff3925c0be9ccb19a90d8fe63b",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "14927677",
+      "key": "QUILL",
+      "name": "Quill Court",
+      "class": "conformant",
+      "fingerprint": "caa905421619e84a2894ef5be8a27602036ac02a8fa9297da7930315d2769b49",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        },
+        {
+          "code": "note:optional-types-absent",
+          "text": "Theme and Initiative are not in this configuration. They are optional, so the class is unchanged."
+        }
+      ]
+    },
+    {
+      "id": "14009121",
+      "key": "QUINCE",
+      "name": "Quince Orchard",
+      "class": "remediable",
+      "fingerprint": "03728c8cbc5cb94d76ec0c2624b83ccb61b1fec445dee5b88ffe3767938b79ee",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "14890436",
+      "key": "REED",
+      "name": "Reed Mill",
+      "class": "conformant",
+      "fingerprint": "caa905421619e84a2894ef5be8a27602036ac02a8fa9297da7930315d2769b49",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        },
+        {
+          "code": "note:optional-types-absent",
+          "text": "Theme and Initiative are not in this configuration. They are optional, so the class is unchanged."
+        }
+      ]
+    },
+    {
+      "id": "13632504",
+      "key": "RUE",
+      "name": "Rue Mews",
+      "class": "remediable",
+      "fingerprint": "03728c8cbc5cb94d76ec0c2624b83ccb61b1fec445dee5b88ffe3767938b79ee",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "19672100",
+      "key": "SAGE",
+      "name": "Sage Terrace",
+      "class": "remediable",
+      "fingerprint": "82607ae3bdd779e8e14ed8cbea2786dcb1f58afbe1a45f80d6f3bfd379185d2f",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "14223412",
+      "key": "SEDGE",
+      "name": "Sedge Row",
+      "class": "conformant",
+      "fingerprint": "caa905421619e84a2894ef5be8a27602036ac02a8fa9297da7930315d2769b49",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        },
+        {
+          "code": "note:optional-types-absent",
+          "text": "Theme and Initiative are not in this configuration. They are optional, so the class is unchanged."
+        }
+      ]
+    },
+    {
+      "id": "19592678",
+      "key": "SPRUCE",
+      "name": "Spruce Lab",
+      "class": "conformant",
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "11452247",
+      "key": "TANSY",
+      "name": "Tansy Lane",
+      "class": "mappable",
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "differences-absorbed",
+          "text": "Every difference is absorbed, and no Jira change is needed."
+        }
+      ]
+    },
+    {
+      "id": "10779558",
+      "key": "TARRAGON",
+      "name": "Tarragon Pier",
+      "class": "remediable",
+      "fingerprint": "82607ae3bdd779e8e14ed8cbea2786dcb1f58afbe1a45f80d6f3bfd379185d2f",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "15190858",
+      "key": "TEASEL",
+      "name": "Teasel Green",
+      "class": "mappable",
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "differences-absorbed",
+          "text": "Every difference is absorbed, and no Jira change is needed."
+        }
+      ]
+    },
+    {
+      "id": "16404981",
+      "key": "THYME",
+      "name": "Thyme Walk",
+      "class": "mappable",
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "differences-absorbed",
+          "text": "Every difference is absorbed, and no Jira change is needed."
+        }
+      ]
+    },
+    {
+      "id": "11681081",
+      "key": "UMBEL",
+      "name": "Umbel Reach",
+      "class": "remediable",
+      "fingerprint": "ae87761e6fbc0618b3021b377c069ab1653ae939adedf6967f443a4e12f8313d",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "18014389",
+      "key": "VERBENA",
+      "name": "Verbena Spur",
+      "class": "remediable",
+      "fingerprint": "ae87761e6fbc0618b3021b377c069ab1653ae939adedf6967f443a4e12f8313d",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "12589892",
+      "key": "VETCH",
+      "name": "Vetch Field",
+      "class": "incompatible",
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "archived",
+          "text": "The project is archived."
+        }
+      ]
+    },
+    {
+      "id": "18069471",
+      "key": "WOAD",
+      "name": "Woad Lock",
+      "class": "mappable",
+      "fingerprint": "099333a4e29365ac5a3ba4f582cd6dbcaa83e1eb0d96ff6a69e41dadfc8332a3",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "extra-type-issues",
+          "text": "The project has issues of a type the template does not have. The sync leaves them out."
+        }
+      ]
+    },
+    {
+      "id": "16455100",
+      "key": "XERANTH",
+      "name": "Xeranth Weir",
+      "class": "conformant",
+      "fingerprint": "099333a4e29365ac5a3ba4f582cd6dbcaa83e1eb0d96ff6a69e41dadfc8332a3",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ]
+    },
+    {
+      "id": "18602460",
+      "key": "YARROW",
+      "name": "Yarrow Hall",
+      "class": "remediable",
+      "fingerprint": "1ec1d97ed4d8dc36f33154b512293c43cf23a0b033c66a173985a47c404fd8c4",
+      "silo": "Harbour silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "12625175",
+      "key": "YUCCA",
+      "name": "Yucca Steps",
+      "class": "remediable",
+      "fingerprint": "6f6ff01d028303c3d7676fdfd5432f1295ba719981768d2a049c5b59d30c5529",
+      "silo": "Granite silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    },
+    {
+      "id": "12948650",
+      "key": "ZEDOARY",
+      "name": "Zedoary Isle",
+      "class": "incompatible",
+      "fingerprint": null,
+      "silo": "Lantern silo",
+      "reasons": [
+        {
+          "code": "team-managed",
+          "text": "The project is team-managed, so it has no configuration to compare."
+        }
+      ]
+    },
+    {
+      "id": "12239923",
+      "key": "ZINNIA",
+      "name": "Zinnia Wharf",
+      "class": "remediable",
+      "fingerprint": "1ec1d97ed4d8dc36f33154b512293c43cf23a0b033c66a173985a47c404fd8c4",
+      "silo": "Meadow silo",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ]
+    }
+  ],
+  "configurations": [
+    {
+      "fingerprint": "03728c8cbc5cb94d76ec0c2624b83ccb61b1fec445dee5b88ffe3767938b79ee",
+      "shortId": "cfg-0372",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 17,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 17,
+          "items": 17
+        },
+        "fields": {
+          "total": 35,
+          "items": 35
+        },
+        "workflows": {
+          "total": 143,
+          "items": 143
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 28,
+          "items": 28
+        }
+      }
+    },
+    {
+      "fingerprint": "099333a4e29365ac5a3ba4f582cd6dbcaa83e1eb0d96ff6a69e41dadfc8332a3",
+      "shortId": "cfg-0993",
+      "class": "conformant",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        },
+        {
+          "code": "note:extra-type: Customer Request",
+          "text": "Customer Request is an issue type the template does not have. It is not scored."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 41,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "0f2f692b76563b757bf803ab50fadce351262688b717de1a8adaef27dcee415f",
+      "shortId": "cfg-0f2f",
+      "class": "mappable",
+      "reasons": [
+        {
+          "code": "differences-absorbed",
+          "text": "Every difference is absorbed, and no Jira change is needed."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 40.75,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "1ec1d97ed4d8dc36f33154b512293c43cf23a0b033c66a173985a47c404fd8c4",
+      "shortId": "cfg-1ec1",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 41,
+          "items": 41
+        },
+        "workflows": {
+          "total": 132,
+          "items": 138
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "42b7e438bedfccc92f69dfa2f0ea97dfa449e7b8b5105423d95bc22e5631bacd",
+      "shortId": "cfg-42b7",
+      "class": "conformant",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 41,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "654532e9bcffea65f7b157eed4a939c46c3264ff3925c0be9ccb19a90d8fe63b",
+      "shortId": "cfg-6545",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 41,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 28,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "6f6ff01d028303c3d7676fdfd5432f1295ba719981768d2a049c5b59d30c5529",
+      "shortId": "cfg-6f6f",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 40,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 28,
+          "items": 28
+        }
+      }
+    },
+    {
+      "fingerprint": "82607ae3bdd779e8e14ed8cbea2786dcb1f58afbe1a45f80d6f3bfd379185d2f",
+      "shortId": "cfg-8260",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 41,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 145
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "93bbe2e5d2d8cf5661fa5717e078b0e558382a76a78928624158dec5883b72fb",
+      "shortId": "cfg-93bb",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 41,
+          "items": 41
+        },
+        "workflows": {
+          "total": 141,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "9a11a9ac757a5dc26579ded0f225a2ea38ab21a2464c0685942c71ecaf44b249",
+      "shortId": "cfg-9a11",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 40,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 28,
+          "items": 28
+        }
+      }
+    },
+    {
+      "fingerprint": "9e9d8776e6ca28464d25afb36ad5718178cb6ddca3574e1d752247722c8b098b",
+      "shortId": "cfg-9e9d",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        },
+        {
+          "code": "note:may-be-the-same: Deliverable IDs",
+          "text": "Deliverable IDs may be the same as a template item. It counts only once a person approves the map."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 40,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 28,
+          "items": 28
+        }
+      }
+    },
+    {
+      "fingerprint": "ae87761e6fbc0618b3021b377c069ab1653ae939adedf6967f443a4e12f8313d",
+      "shortId": "cfg-ae87",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 40,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "shortId": "cfg-bf24",
+      "class": "mappable",
+      "reasons": [
+        {
+          "code": "differences-absorbed",
+          "text": "Every difference is absorbed, and no Jira change is needed."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 41,
+          "items": 41
+        },
+        "workflows": {
+          "total": 143.25,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "caa905421619e84a2894ef5be8a27602036ac02a8fa9297da7930315d2769b49",
+      "shortId": "cfg-caa9",
+      "class": "conformant",
+      "reasons": [
+        {
+          "code": "all-match",
+          "text": "Every required item matches."
+        },
+        {
+          "code": "note:optional-types-absent",
+          "text": "Theme and Initiative are not in this configuration. They are optional, so the class is unchanged."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 41,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "ce1146890129c0d6778eb96657927ba8b89657df2243a41ba02d98e3e82c578f",
+      "shortId": "cfg-ce11",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 40,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    },
+    {
+      "fingerprint": "e48a2df19d6a80c789243353e3699410fbd341cbea74551949334f6ba7fe574a",
+      "shortId": "cfg-e48a",
+      "class": "remediable",
+      "reasons": [
+        {
+          "code": "required-item-missing-or-wrong",
+          "text": "At least one required item is missing or wrong, and no map absorbs it."
+        }
+      ],
+      "dimensions": {
+        "issue-types": {
+          "total": 18,
+          "items": 18
+        },
+        "hierarchy": {
+          "total": 18,
+          "items": 18
+        },
+        "fields": {
+          "total": 40,
+          "items": 41
+        },
+        "workflows": {
+          "total": 144,
+          "items": 144
+        },
+        "links": {
+          "total": 4,
+          "items": 4
+        },
+        "screens": {
+          "total": 29,
+          "items": 29
+        }
+      }
+    }
+  ],
+  "gaps": [
+    {
+      "position": 0,
+      "fingerprint": "03728c8cbc5cb94d76ec0c2624b83ccb61b1fec445dee5b88ffe3767938b79ee",
+      "projectId": null,
+      "dimension": "issue-types",
+      "kind": "missing",
+      "item": "Evidence",
+      "issueTypes": [
+        "Evidence"
+      ],
+      "found": [],
+      "action": "Add the issue type Evidence to the project's issue type scheme, with its workflow, fields and screen."
+    },
+    {
+      "position": 1,
+      "fingerprint": "0f2f692b76563b757bf803ab50fadce351262688b717de1a8adaef27dcee415f",
+      "projectId": null,
+      "dimension": "fields",
+      "kind": "absorbed",
+      "item": "Deliverable ID",
+      "issueTypes": [
+        "Tech Deliverable",
+        "Epic"
+      ],
+      "found": [
+        "deliverable-id"
+      ],
+      "action": "No Jira change is needed: deliverable-id stands for Deliverable ID. Rename it, or keep the map."
+    },
+    {
+      "position": 2,
+      "fingerprint": "1ec1d97ed4d8dc36f33154b512293c43cf23a0b033c66a173985a47c404fd8c4",
+      "projectId": null,
+      "dimension": "workflows",
+      "kind": "missing",
+      "item": "In review",
+      "issueTypes": [
+        "Story",
+        "New Feature",
+        "Improvement"
+      ],
+      "found": [],
+      "action": "Add the status In review to the Delivery workflow, with its transitions."
+    },
+    {
+      "position": 3,
+      "fingerprint": "1ec1d97ed4d8dc36f33154b512293c43cf23a0b033c66a173985a47c404fd8c4",
+      "projectId": null,
+      "dimension": "workflows",
+      "kind": "wrong",
+      "item": "In progress > In test",
+      "issueTypes": [
+        "Story",
+        "New Feature",
+        "Improvement"
+      ],
+      "found": [
+        "In progress > In test"
+      ],
+      "action": "Remove the transition from In progress to In test in the Delivery workflow. The template has none, and it gets round a gate."
+    },
+    {
+      "position": 4,
+      "fingerprint": "654532e9bcffea65f7b157eed4a939c46c3264ff3925c0be9ccb19a90d8fe63b",
+      "projectId": null,
+      "dimension": "screens",
+      "kind": "missing",
+      "item": "Governance Mode Advice",
+      "issueTypes": [
+        "Tech Deliverable"
+      ],
+      "found": [],
+      "action": "Put Governance Mode Advice on the create or edit screen of Tech Deliverable."
+    },
+    {
+      "position": 5,
+      "fingerprint": "6f6ff01d028303c3d7676fdfd5432f1295ba719981768d2a049c5b59d30c5529",
+      "projectId": null,
+      "dimension": "fields",
+      "kind": "wrong",
+      "item": "Deliverable ID",
+      "issueTypes": [
+        "Tech Deliverable",
+        "Epic"
+      ],
+      "found": [
+        "Deliverable ID",
+        "Deliverable ID"
+      ],
+      "action": "Keep one field named exactly Deliverable ID: rename or remove the others. The sync refuses a name that two fields share."
+    },
+    {
+      "position": 6,
+      "fingerprint": "82607ae3bdd779e8e14ed8cbea2786dcb1f58afbe1a45f80d6f3bfd379185d2f",
+      "projectId": null,
+      "dimension": "workflows",
+      "kind": "wrong",
+      "item": "any status > Ideation & Requirements",
+      "issueTypes": [
+        "Tech Deliverable"
+      ],
+      "found": [
+        "any status > Ideation & Requirements"
+      ],
+      "action": "Remove the transition to Ideation & Requirements that can be made from any status in the PDLC workflow. It gets round a gate."
+    },
+    {
+      "position": 7,
+      "fingerprint": "93bbe2e5d2d8cf5661fa5717e078b0e558382a76a78928624158dec5883b72fb",
+      "projectId": null,
+      "dimension": "workflows",
+      "kind": "wrong",
+      "item": "In review",
+      "issueTypes": [
+        "Story",
+        "New Feature",
+        "Improvement"
+      ],
+      "found": [
+        "In review"
+      ],
+      "action": "Move the status In review to category in progress in the Delivery workflow. It is in done."
+    },
+    {
+      "position": 8,
+      "fingerprint": "9a11a9ac757a5dc26579ded0f225a2ea38ab21a2464c0685942c71ecaf44b249",
+      "projectId": null,
+      "dimension": "fields",
+      "kind": "ambiguous",
+      "item": "Deliverable ID",
+      "issueTypes": [
+        "Tech Deliverable",
+        "Epic"
+      ],
+      "found": [
+        "DELIVERABLE ID",
+        "deliverable-id"
+      ],
+      "action": "Keep one field for Deliverable ID: \"DELIVERABLE ID\", \"deliverable-id\" could each stand for it. Remove or rename the others."
+    },
+    {
+      "position": 9,
+      "fingerprint": "9e9d8776e6ca28464d25afb36ad5718178cb6ddca3574e1d752247722c8b098b",
+      "projectId": null,
+      "dimension": "fields",
+      "kind": "missing",
+      "item": "Deliverable ID",
+      "issueTypes": [
+        "Tech Deliverable",
+        "Epic"
+      ],
+      "found": [
+        "Deliverable IDs"
+      ],
+      "action": "Associate a short text (single line) field named exactly Deliverable ID with the project, in place of \"Deliverable IDs\" (or approve the map)."
+    },
+    {
+      "position": 10,
+      "fingerprint": "ae87761e6fbc0618b3021b377c069ab1653ae939adedf6967f443a4e12f8313d",
+      "projectId": null,
+      "dimension": "fields",
+      "kind": "missing",
+      "item": "Risk Tier",
+      "issueTypes": [
+        "Tech Deliverable",
+        "Epic",
+        "Story",
+        "New Feature",
+        "Task",
+        "Bug",
+        "Improvement",
+        "Spike",
+        "Production Issue"
+      ],
+      "found": [],
+      "action": "Add the option T4 to the context of Risk Tier that these projects use."
+    },
+    {
+      "position": 11,
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "projectId": null,
+      "dimension": "workflows",
+      "kind": "absorbed",
+      "item": "In review",
+      "issueTypes": [
+        "Story",
+        "New Feature",
+        "Improvement"
+      ],
+      "found": [
+        "Peer Review"
+      ],
+      "action": "No Jira change is needed: Peer Review stands for In review. Rename it, or keep the map."
+    },
+    {
+      "position": 12,
+      "fingerprint": "ce1146890129c0d6778eb96657927ba8b89657df2243a41ba02d98e3e82c578f",
+      "projectId": null,
+      "dimension": "fields",
+      "kind": "missing",
+      "item": "Deliverable ID",
+      "issueTypes": [
+        "Epic"
+      ],
+      "found": [],
+      "action": "Give Epic to the context of Deliverable ID that these projects use, or add the project to one that has them."
+    },
+    {
+      "position": 13,
+      "fingerprint": "e48a2df19d6a80c789243353e3699410fbd341cbea74551949334f6ba7fe574a",
+      "projectId": null,
+      "dimension": "fields",
+      "kind": "wrong",
+      "item": "Deliverable ID",
+      "issueTypes": [
+        "Tech Deliverable",
+        "Epic"
+      ],
+      "found": [
+        "Deliverable ID"
+      ],
+      "action": "Associate a short text (single line) field named Deliverable ID. The one the project has under that name is of another type."
+    },
+    {
+      "position": 14,
+      "fingerprint": null,
+      "projectId": "10579544",
+      "dimension": "usage",
+      "kind": "low-usage",
+      "item": "Pod",
+      "issueTypes": [
+        "Epic",
+        "Story",
+        "New Feature",
+        "Task",
+        "Bug",
+        "Improvement",
+        "Spike",
+        "Production Issue"
+      ],
+      "found": [
+        "0 of 100"
+      ],
+      "action": "Pod is filled on 0 of 100 issues it applies to, fewer than half. Ask the teams to use it, or check it is the field they mean."
+    },
+    {
+      "position": 15,
+      "fingerprint": null,
+      "projectId": "10774377",
+      "dimension": "usage",
+      "kind": "low-usage",
+      "item": "Outcome ID",
+      "issueTypes": [
+        "Story",
+        "New Feature",
+        "Task",
+        "Bug",
+        "Improvement",
+        "Spike",
+        "Production Issue"
+      ],
+      "found": [
+        "44 of 90"
+      ],
+      "action": "Outcome ID is filled on 44 of 90 issues it applies to, fewer than half. Ask the teams to use it, or check it is the field they mean."
+    },
+    {
+      "position": 16,
+      "fingerprint": null,
+      "projectId": "12031790",
+      "dimension": "usage",
+      "kind": "low-usage",
+      "item": "Pod",
+      "issueTypes": [
+        "Epic",
+        "Story",
+        "New Feature",
+        "Task",
+        "Bug",
+        "Improvement",
+        "Spike",
+        "Production Issue"
+      ],
+      "found": [
+        "0 of 100"
+      ],
+      "action": "Pod is filled on 0 of 100 issues it applies to, fewer than half. Ask the teams to use it, or check it is the field they mean."
+    },
+    {
+      "position": 17,
+      "fingerprint": null,
+      "projectId": "12216694",
+      "dimension": "usage",
+      "kind": "low-usage",
+      "item": "Risk Lead",
+      "issueTypes": [
+        "Tech Deliverable"
+      ],
+      "found": [
+        "1 of 4"
+      ],
+      "action": "Risk Lead is filled on 1 of 4 issues it applies to, fewer than half. Ask the teams to use it, or check it is the field they mean."
+    },
+    {
+      "position": 18,
+      "fingerprint": null,
+      "projectId": "12658613",
+      "dimension": "usage",
+      "kind": "low-usage",
+      "item": "Deliverable ID",
+      "issueTypes": [
+        "Epic"
+      ],
+      "found": [
+        "49 of 100"
+      ],
+      "action": "Deliverable ID is filled on 49 of 100 issues it applies to, fewer than half. Ask the teams to use it, or check it is the field they mean."
+    },
+    {
+      "position": 19,
+      "fingerprint": null,
+      "projectId": "15190858",
+      "dimension": "usage",
+      "kind": "low-usage",
+      "item": "Risk Tier",
+      "issueTypes": [
+        "Tech Deliverable",
+        "Epic",
+        "Story",
+        "New Feature",
+        "Task",
+        "Bug",
+        "Improvement",
+        "Spike",
+        "Production Issue"
+      ],
+      "found": [
+        "0 of 104"
+      ],
+      "action": "Risk Tier is filled on 0 of 104 issues it applies to, fewer than half. Ask the teams to use it, or check it is the field they mean."
+    }
+  ],
+  "targets": [
+    {
+      "position": 0,
+      "kind": "issue-type-scheme",
+      "externalId": "78063030",
+      "projectId": "13632504"
+    },
+    {
+      "position": 0,
+      "kind": "issue-type-scheme",
+      "externalId": "78063030",
+      "projectId": "14009121"
+    },
+    {
+      "position": 2,
+      "kind": "workflow-scheme",
+      "externalId": "85241910",
+      "projectId": "12239923"
+    },
+    {
+      "position": 2,
+      "kind": "workflow-scheme",
+      "externalId": "85241910",
+      "projectId": "18602460"
+    },
+    {
+      "position": 2,
+      "kind": "workflow-scheme",
+      "externalId": "88464291",
+      "projectId": "14107134"
+    },
+    {
+      "position": 2,
+      "kind": "workflow-scheme",
+      "externalId": "88464291",
+      "projectId": "19730515"
+    },
+    {
+      "position": 3,
+      "kind": "workflow-scheme",
+      "externalId": "85241910",
+      "projectId": "12239923"
+    },
+    {
+      "position": 3,
+      "kind": "workflow-scheme",
+      "externalId": "85241910",
+      "projectId": "18602460"
+    },
+    {
+      "position": 3,
+      "kind": "workflow-scheme",
+      "externalId": "88464291",
+      "projectId": "14107134"
+    },
+    {
+      "position": 3,
+      "kind": "workflow-scheme",
+      "externalId": "88464291",
+      "projectId": "19730515"
+    },
+    {
+      "position": 4,
+      "kind": "screen",
+      "externalId": "122056635",
+      "projectId": "10648483"
+    },
+    {
+      "position": 4,
+      "kind": "screen",
+      "externalId": "122056635",
+      "projectId": "16514955"
+    },
+    {
+      "position": 5,
+      "kind": "field-scheme",
+      "externalId": "96533136",
+      "projectId": "12625175"
+    },
+    {
+      "position": 6,
+      "kind": "workflow-scheme",
+      "externalId": "82913581",
+      "projectId": "10779558"
+    },
+    {
+      "position": 6,
+      "kind": "workflow-scheme",
+      "externalId": "82913581",
+      "projectId": "19672100"
+    },
+    {
+      "position": 7,
+      "kind": "workflow-scheme",
+      "externalId": "80765013",
+      "projectId": "10972339"
+    },
+    {
+      "position": 7,
+      "kind": "workflow-scheme",
+      "externalId": "80765013",
+      "projectId": "12952881"
+    },
+    {
+      "position": 8,
+      "kind": "field-scheme",
+      "externalId": "98635103",
+      "projectId": "16097856"
+    },
+    {
+      "position": 9,
+      "kind": "field-scheme",
+      "externalId": "95306680",
+      "projectId": "11743101"
+    },
+    {
+      "position": 9,
+      "kind": "field-scheme",
+      "externalId": "95306680",
+      "projectId": "13137359"
+    },
+    {
+      "position": 10,
+      "kind": "field-context",
+      "externalId": "57756829",
+      "projectId": "11681081"
+    },
+    {
+      "position": 10,
+      "kind": "field-context",
+      "externalId": "57756829",
+      "projectId": "18014389"
+    },
+    {
+      "position": 12,
+      "kind": "field-context",
+      "externalId": "58759026",
+      "projectId": "12031790"
+    },
+    {
+      "position": 12,
+      "kind": "field-context",
+      "externalId": "58759026",
+      "projectId": "12735532"
+    },
+    {
+      "position": 13,
+      "kind": "field-scheme",
+      "externalId": "91353009",
+      "projectId": "11328178"
+    },
+    {
+      "position": 13,
+      "kind": "field-scheme",
+      "externalId": "91353009",
+      "projectId": "17077659"
+    }
+  ],
+  "warnings": [
+    {
+      "code": "duplicate-field-name",
+      "text": "3 fields are named exactly \"Deliverable ID\". The sync finds a field by name across the site and refuses a name that two fields share, so it cannot read even a Conformant project until only one is left."
+    }
+  ],
+  "thingNames": [
+    {
+      "kind": "field",
+      "externalId": "customfield_40221530",
+      "name": "Need By"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_40994696",
+      "name": "Assignee Type"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_41037654",
+      "name": "Document Link"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_41108050",
+      "name": "RAG Commentary"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_41240002",
+      "name": "Risk Lead"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_41265129",
+      "name": "Activity Risk"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_41328565",
+      "name": "Return Reason"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_41528567",
+      "name": "Accepted By"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_41774648",
+      "name": "Governance Mode Advice"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_42206069",
+      "name": "Agent ID"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_42312530",
+      "name": "Reported RAG"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_42525116",
+      "name": "Governance Mode"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_42589679",
+      "name": "Evidence Result"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_42807970",
+      "name": "Rejection Reason"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_42976688",
+      "name": "Risk Tier"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_43380389",
+      "name": "Work Product Type"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_43394632",
+      "name": "Evidence Kind"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_43785015",
+      "name": "Weight"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_43900555",
+      "name": "Outcome Status"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_43926601",
+      "name": "Regulatory"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_44476995",
+      "name": "Product Manager"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_44650362",
+      "name": "Pod"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_44750799",
+      "name": "Deliverable ID"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_44754735",
+      "name": "Forecast End"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_45083120",
+      "name": "Stage Gate Cleared"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_45247324",
+      "name": "UX Design Lead"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_45254704",
+      "name": "Evidence Conditions"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_45455171",
+      "name": "Tech Lead"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_45522069",
+      "name": "deliverable-id"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_45745652",
+      "name": "Deliverable ID"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_45999427",
+      "name": "Human Reviewer"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_46277475",
+      "name": "Committed"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_46449287",
+      "name": "Review Role"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_46510764",
+      "name": "Outcome ID"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_46572760",
+      "name": "PDLC Stage"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_46640077",
+      "name": "Deliverable ID"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_46792220",
+      "name": "Severity"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_47125257",
+      "name": "Template"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_47195322",
+      "name": "Critical"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_47979495",
+      "name": "DELIVERABLE ID"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_48116182",
+      "name": "Mandatory"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_48239071",
+      "name": "Source System"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_48442505",
+      "name": "RAID Kind"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_48673307",
+      "name": "Deliverable IDs"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_48822447",
+      "name": "Source Reference"
+    },
+    {
+      "kind": "field",
+      "externalId": "customfield_49498206",
+      "name": "Observed At"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "70211598",
+      "name": "Issue types D"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "70701997",
+      "name": "Issue types E"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "70734335",
+      "name": "Issue types G"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "70950202",
+      "name": "Issue types P"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "73409276",
+      "name": "Issue types J"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "73477760",
+      "name": "Issue types N"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "74177843",
+      "name": "Issue types K"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "75426610",
+      "name": "Issue types H"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "75469575",
+      "name": "Issue types O"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "75538059",
+      "name": "Issue types C"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "75557844",
+      "name": "Issue types B"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "75917009",
+      "name": "Issue types I"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "77400350",
+      "name": "Default Issue Type Scheme"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "78063030",
+      "name": "Issue types L"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "78384144",
+      "name": "Issue types A (copy 2)"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "78553429",
+      "name": "Issue types M"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "78717001",
+      "name": "Issue types A"
+    },
+    {
+      "kind": "issue-type-scheme",
+      "externalId": "79870680",
+      "name": "Issue types F"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "101252212",
+      "name": "Screens L"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "101320696",
+      "name": "Screens H"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "101679861",
+      "name": "Screens C"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "101843433",
+      "name": "Screens O"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "102547152",
+      "name": "Screens P"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "103080700",
+      "name": "Default Issue Type Screen Scheme"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "103338030",
+      "name": "Screens J"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "103828429",
+      "name": "Screens K"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "104070940",
+      "name": "Screens D"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "104649119",
+      "name": "Screens I"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "106161978",
+      "name": "Screens A (copy 2)"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "106876626",
+      "name": "Screens F"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "106945110",
+      "name": "Screens B"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "107304275",
+      "name": "Screens E"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "107367025",
+      "name": "Screens G"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "108236842",
+      "name": "Screens N"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "109384359",
+      "name": "Screens A"
+    },
+    {
+      "kind": "issue-type-screen-scheme",
+      "externalId": "109452843",
+      "name": "Screens M"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "110113736",
+      "name": "Story screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "110243599",
+      "name": "Evidence screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "110557000",
+      "name": "Tech Deliverable screens G"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "110575913",
+      "name": "Outcome screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "111146475",
+      "name": "Tech Deliverable screens F"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "111607395",
+      "name": "Milestone screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "111730409",
+      "name": "Outcome screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "111888837",
+      "name": "Story screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "112703906",
+      "name": "Epic screens F"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "113374380",
+      "name": "Tech Deliverable screens H"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "113683590",
+      "name": "RAID screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "113995510",
+      "name": "Sub-task screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "114144353",
+      "name": "Epic screens H"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "114178473",
+      "name": "Epic screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "115194433",
+      "name": "Epic screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "115210438",
+      "name": "Tech Deliverable screens I"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "115491840",
+      "name": "Sub-task screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "115498019",
+      "name": "Acceptance Criterion screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "115711787",
+      "name": "Tech Deliverable screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "115843796",
+      "name": "Epic screens G"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "115907492",
+      "name": "Evidence screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "116031111",
+      "name": "Tech Deliverable screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "116211474",
+      "name": "Acceptance Criterion screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "116416297",
+      "name": "Fallback screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "116905398",
+      "name": "Work Product screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "116998150",
+      "name": "Initiative screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "117267705",
+      "name": "Tech Deliverable screens K"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "117297715",
+      "name": "Initiative screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "117425660",
+      "name": "Epic screens P"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "117592539",
+      "name": "Dependency screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "117747861",
+      "name": "Epic screens I"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "117891159",
+      "name": "Dependency screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "118468937",
+      "name": "Fallback screens A"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "119403765",
+      "name": "Tech Deliverable screens P"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "119740905",
+      "name": "RAID screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "119777858",
+      "name": "Work Product screens A (copy 2)"
+    },
+    {
+      "kind": "screen-scheme",
+      "externalId": "119886745",
+      "name": "Milestone screens A (copy 2)"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "80765013",
+      "name": "Workflows E"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "80928585",
+      "name": "Workflows I"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "82423182",
+      "name": "Workflows L"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "82424697",
+      "name": "Workflows A (copy e17)"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "82913581",
+      "name": "Workflows M"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "82945919",
+      "name": "Workflows O"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "83423268",
+      "name": "Workflows A (copy e18)"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "84142214",
+      "name": "Workflows A (copy e38)"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "85241910",
+      "name": "Workflows D"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "85620860",
+      "name": "Workflows B"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "85689344",
+      "name": "Workflows F"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "85980514",
+      "name": "Workflows P"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "86389427",
+      "name": "Workflows C"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "87049560",
+      "name": "Workflows N"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "87681159",
+      "name": "Workflows G"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "87749643",
+      "name": "Workflows K"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "87769428",
+      "name": "Workflows J"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "87795736",
+      "name": "Workflows A (copy 2)"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "88128593",
+      "name": "Workflows A"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "88464291",
+      "name": "Workflows D (copy 2)"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "89786762",
+      "name": "Workflows H"
+    },
+    {
+      "kind": "workflow-scheme",
+      "externalId": "default",
+      "name": "Default Workflow Scheme"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000903550e",
+      "name": "Work Product (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009067414",
+      "name": "Work Product"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000911e0a4",
+      "name": "Review (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000915459c",
+      "name": "Milestone"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000916f6f3",
+      "name": "Dependency (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009180515",
+      "name": "Criterion (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000919a2ee",
+      "name": "Outcome"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000091ab560",
+      "name": "Outcome (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000091eae26",
+      "name": "Milestone (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009235756",
+      "name": "Delivery (config E)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009261c1f",
+      "name": "Evidence (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000092df1d7",
+      "name": "Task"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000935d74c",
+      "name": "Delivery (config C)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000935efdb",
+      "name": "Defect"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009374995",
+      "name": "Risk (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000093af512",
+      "name": "Delivery"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000942fa5f",
+      "name": "Defect (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000094d2fe1",
+      "name": "Criterion"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000095859bb",
+      "name": "Task (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009628885",
+      "name": "PDLC (config M)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000963009b",
+      "name": "Evidence"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009634394",
+      "name": "Delivery (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-00000966a8bf",
+      "name": "Dependency"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009677267",
+      "name": "Delivery (config D) (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000097323d3",
+      "name": "PDLC (copy 2)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-000009762d61",
+      "name": "Risk"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000097cbc93",
+      "name": "Delivery (config D)"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000097d191f",
+      "name": "PDLC"
+    },
+    {
+      "kind": "workflow",
+      "externalId": "00000000-0000-4000-8000-0000097f35e2",
+      "name": "Review"
+    }
+  ],
+  "runId": null,
+  "scan": {
+    "kind": "full",
+    "startedAt": "2026-12-20 09:00:01+00",
+    "finishedAt": "2026-12-20 09:00:02+00",
+    "templateVersion": "0.3.0"
+  },
+  "suggestions": [
+    {
+      "fingerprint": "0f2f692b76563b757bf803ab50fadce351262688b717de1a8adaef27dcee415f",
+      "itemKind": "field",
+      "issueType": "",
+      "templateItem": "Deliverable ID",
+      "candidate": "deliverable-id",
+      "match": "same-words",
+      "state": "suggested",
+      "approvalId": null,
+      "approvedBy": null,
+      "approvedAt": null
+    },
+    {
+      "fingerprint": "9e9d8776e6ca28464d25afb36ad5718178cb6ddca3574e1d752247722c8b098b",
+      "itemKind": "field",
+      "issueType": "",
+      "templateItem": "Deliverable ID",
+      "candidate": "Deliverable IDs",
+      "match": "similar",
+      "state": "suggested",
+      "approvalId": null,
+      "approvedBy": null,
+      "approvedAt": null
+    },
+    {
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "itemKind": "status",
+      "issueType": "Improvement",
+      "templateItem": "In review",
+      "candidate": "Peer Review",
+      "match": "alias",
+      "state": "suggested",
+      "approvalId": null,
+      "approvedBy": null,
+      "approvedAt": null
+    },
+    {
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "itemKind": "status",
+      "issueType": "New Feature",
+      "templateItem": "In review",
+      "candidate": "Peer Review",
+      "match": "alias",
+      "state": "suggested",
+      "approvalId": null,
+      "approvedBy": null,
+      "approvedAt": null
+    },
+    {
+      "fingerprint": "bf24974debc34f5cddfabd77b2500c1c0cb8d1211fd07537861467c44390c752",
+      "itemKind": "status",
+      "issueType": "Story",
+      "templateItem": "In review",
+      "candidate": "Peer Review",
+      "match": "alias",
+      "state": "suggested",
+      "approvalId": null,
+      "approvedBy": null,
+      "approvedAt": null
+    }
+  ]
+}

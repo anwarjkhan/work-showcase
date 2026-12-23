@@ -13,7 +13,7 @@ import { useClock, useDemoState } from '@/lib/store';
 import { NAV_ICONS } from './nav-icons';
 import { PortfolioSwitcher } from './PortfolioSwitcher';
 
-const GROUP_ORDER: NavGroup[] = ['portfolio', 'delivery', 'adoption', 'build'];
+const GROUP_ORDER: NavGroup[] = ['portfolio', 'delivery', 'adoption', 'admin', 'build'];
 
 /** Left navigation: every route of design section 4, grouped. */
 export function SideNav() {
