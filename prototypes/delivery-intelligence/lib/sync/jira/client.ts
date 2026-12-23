@@ -55,8 +55,8 @@ export interface JiraClient {
   sprints(boardId: number): Promise<JiraSprint[]>;
   /** May return fewer rows than ids asked for: Jira leaves out an account it will not show. Repeated accounts are dropped. */
   users(accountIds: string[]): Promise<JiraUser[]>;
-  /** Reconcile: `fields=id` only. */
-  idsInScope(jql: string): Promise<string[]>;
+  /** Reconcile: `fields=id,security` only. Each id says whether its issue has a security level, so the caller can drop it. */
+  idsInScope(jql: string): Promise<{ id: string; restricted: boolean }[]>;
   /** Requests sent to Jira, retries included. Sign-in calls are not counted. */
   readonly requestCount: number;
 }
@@ -273,8 +273,12 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
     },
 
     async idsInScope(jql) {
-      const ids: string[] = [];
-      for await (const page of searchAll(jql, ['id'])) for (const issue of page) ids.push(issue.id);
+      const ids: { id: string; restricted: boolean }[] = [];
+      for await (const page of searchAll(jql, ['id', 'security']))
+        for (const issue of page) {
+          const security = (issue.fields as { security?: unknown } | undefined)?.security;
+          ids.push({ id: issue.id, restricted: security !== undefined && security !== null });
+        }
       return ids;
     },
 

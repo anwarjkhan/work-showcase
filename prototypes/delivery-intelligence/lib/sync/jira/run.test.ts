@@ -25,6 +25,13 @@ import { dryRunJira, runJiraSync } from './run';
 
 const cloudId = '00000000-0000-0000-0000-000000000001';
 const options = { cloudId, config: JIRA_CONFIG, projectKeys: ['DEMO'], boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
+/** What a Jira search returns for the security filter: only restricted issues, only open ones, or (ignoring it) all. */
+function levelFilter(jql: string, ignore: boolean) {
+  const restricted = (i: JiraIssue) => (i.fields as { security?: unknown }).security != null;
+  if (/level is not EMPTY/.test(jql)) return restricted;
+  if (/level is EMPTY/.test(jql) && !ignore) return (i: JiraIssue) => !restricted(i);
+  return () => true;
+}
 function fake() {
   const requests: { jql: string; fields: string[] }[] = [];
   const state = {
@@ -32,6 +39,9 @@ function fake() {
     issues: undefined as JiraIssue[] | undefined,
     brokenPage: false,
     limited: false,
+    /** A Jira that ignores the security filter (R03), and one that refuses `level` (R12). */
+    ignoreLevel: false,
+    rejectLevel: false,
     fields: structuredClone(fx.fields),
     users: structuredClone(fx.users.response),
     statuses: structuredClone(fx.statuses),
@@ -52,8 +62,11 @@ function fake() {
       if (path.endsWith('/status')) return Response.json(state.statuses);
       if (path.endsWith('/search/jql')) {
         requests.push(body);
-        if (state.issues) return Response.json({ issues: state.issues, isLast: true });
-        return Response.json(body.nextPageToken ? (state.brokenPage ? {} : fx.searchPage2) : fx.searchPage1);
+        if (state.rejectLevel && /\blevel\b/.test(String(body.jql))) return Response.json({ errorMessages: ['Field level does not exist.'] }, { status: 400 });
+        const level = levelFilter(String(body.jql), state.ignoreLevel);
+        if (state.issues) return Response.json({ issues: state.issues.filter(level), isLast: true });
+        const page = body.nextPageToken ? (state.brokenPage ? {} : fx.searchPage2) : fx.searchPage1;
+        return Response.json('issues' in page ? { ...page, issues: (page.issues as JiraIssue[]).filter(level) } : page);
       }
       if (path.endsWith('/changelog/bulkfetch')) {
         const page = fx.changelogs.pages[body.nextPageToken ? 1 : 0]!;
@@ -74,9 +87,13 @@ it('fetches the entire book without Postgres, with explicit fields and all fixtu
   const result = await dryRunJira({ ...options, client });
   expect(result.status).toBe('succeeded');
   expect({ counts: result.counts, errors: byCode(result.errors), findings: byCode(result.findings) }).toEqual(expectedBook());
-  expect(state.requests[0]?.jql).toBe('project in ("DEMO") ORDER BY updated ASC');
-  expect(state.requests[0]?.fields).toContain('customfield_10100');
-  expect(state.requests[0]?.fields).not.toContain('*all');
+  // The restricted query comes first, then the search for issues with no security level (packet 13, 6.2).
+  expect(state.requests[0]?.jql).toBe('project in ("DEMO") AND level is not EMPTY');
+  const main = state.requests.filter((r) => !r.jql.includes('level is not EMPTY'));
+  expect(main[0]?.jql).toBe('(project in ("DEMO")) AND level is EMPTY ORDER BY updated ASC');
+  expect(main[0]?.fields).toContain('customfield_10100');
+  expect(main[0]?.fields).toContain('security');
+  expect(main[0]?.fields).not.toContain('*all');
 });
 it('reports every required field problem before making a search', async () => {
   const { client, state } = fake();
@@ -728,7 +745,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const result = await runWith(client, { mode: 'incremental', projectKeys: ['DEMO', 'XYZ'] });
       expect(result.status).toBe('succeeded');
       expect(state.requests.at(-1)?.jql).toBe(
-        '(project = "DEMO" AND updated >= "-96m") OR (project = "XYZ" AND updated >= "-1445m") ORDER BY updated ASC',
+        '((project = "DEMO" AND updated >= "-96m") OR (project = "XYZ" AND updated >= "-1445m")) AND level is EMPTY ORDER BY updated ASC',
       );
     });
     it('reads only the overlap when the cursor is later than the run, and never a zero or negative number', async () => {
@@ -745,10 +762,10 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const { client, state } = fake();
       state.issues = [];
       await run(client, 'incremental');
-      expect(state.requests.at(-1)?.jql).toBe('project in ("DEMO") ORDER BY updated ASC');
+      expect(state.requests.at(-1)?.jql).toBe('(project in ("DEMO")) AND level is EMPTY ORDER BY updated ASC');
       await setCursor('DEMO', RUN_AT);
       await runWith(client, { mode: 'incremental', projectKeys: ['DEMO', 'NEWP'] });
-      expect(state.requests.at(-1)?.jql).toBe('(project = "DEMO" AND updated >= "-5m") OR (project = "NEWP") ORDER BY updated ASC');
+      expect(state.requests.at(-1)?.jql).toBe('((project = "DEMO" AND updated >= "-5m") OR (project = "NEWP")) AND level is EMPTY ORDER BY updated ASC');
     });
     it('quotes the keys in reconcile, also when it fetches an issue that was added', async () => {
       const { client, state } = fake();
@@ -756,8 +773,8 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       await run(client);
       state.issues = [story(1), story(2)];
       await run(client, 'reconcile');
-      expect(state.requests.at(-2)?.jql).toBe('project in ("DEMO")');
-      expect(state.requests.at(-1)?.jql).toBe('project in ("DEMO") AND id in (40002)');
+      expect(state.requests.at(-2)?.jql).toBe('(project in ("DEMO")) AND level is EMPTY');
+      expect(state.requests.at(-1)?.jql).toBe('(project in ("DEMO") AND id in (40002)) AND level is EMPTY');
     });
     it('fails and keeps the cursor when Jira answers too late for the relative date to reach back to it', async () => {
       const { client, state } = fake();
@@ -1347,7 +1364,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = [story(1)];
       await run(client);
       const before = await dump();
-      client.idsInScope = async () => ['40001', '40002'];
+      client.idsInScope = async () => ['40001', '40002'].map((id) => ({ id, restricted: false }));
       const result = await run(client, 'reconcile');
       expect(result.status).toBe('failed');
       expect(result.errors[0]?.message).toContain('Scope changed');

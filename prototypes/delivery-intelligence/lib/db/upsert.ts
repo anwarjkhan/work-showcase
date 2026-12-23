@@ -16,14 +16,23 @@ import type { Database } from './client';
  * the Jira writer has already put Jira's values there (it skips them only when the ref has history),
  * so they stay.
  */
+/**
+ * A PTS row whose target is a restricted deliverable's Deliverable ID (`'ref:' || ref`) or a restricted issue's key
+ * (`'key:' || key`): kept in the PTS tables, and never applied, so no screen, slide or engine rule sees it (packet 13,
+ * 6.3 step 8). `sync.withheld_ref` holds only hashes.
+ */
+export const withheld = (text: SQL) =>
+  sql`exists (select 1 from sync.withheld_ref withheld_row where withheld_row.ref_hash = encode(sha256(convert_to(${text}, 'UTF8')), 'hex'))`;
+
 export async function applyPortfolioAssignments(db: Pick<Database, 'execute'>) {
   await db.execute(sql`
   with targets as (
     select d.id, d.ref as target_ref, 'deliverable' as target_type
     from core.deliverable d where d.deleted_at is null and d.source = 'jira'
+      and not ${withheld(sql`'ref:' || d.ref`)}
   ), latest as (
     select distinct on (target_ref) * from core.reported_status
-    where target_type = 'deliverable' order by target_ref,period_end desc
+    where target_type = 'deliverable' and not ${withheld(sql`'ref:' || target_ref`)} order by target_ref,period_end desc
   )
   update core.deliverable d set investment_request_id=l.ir_id,
     reported_rag=s.rag,
@@ -37,10 +46,10 @@ export async function applyPortfolioAssignments(db: Pick<Database, 'execute'>) {
   await db.execute(sql`
   with targets as (
     select n.id,n.ref as target_ref,'node' as target_type from core.pm_node n
-      where n.deleted_at is null and n.source in ('jira','portfolio-csv')
+      where n.deleted_at is null and n.source in ('jira','portfolio-csv') and not ${withheld(sql`'key:' || n.ref`)}
     union all
     select n.id,w.key,'initiative' from core.pm_node n join core.work_item w on w.jira_id=n.jira_id
-      where n.deleted_at is null and n.source='jira' and w.deleted_at is null and w.type='initiative'
+      where n.deleted_at is null and n.source='jira' and w.deleted_at is null and w.type='initiative' and not ${withheld(sql`'key:' || w.key`)}
   ), assignments as (
     select distinct on (t.id) t.id,l.ir_id from targets t join core.investment_request_link l using(target_type,target_ref)
     where l.deleted_at is null order by t.id,t.target_type

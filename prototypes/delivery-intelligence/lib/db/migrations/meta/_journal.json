@@ -50,6 +50,13 @@
       "when": 1798032468432,
       "tag": "0006_estate_map_withdrawn_by",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798041672872,
+      "tag": "0007_restricted_issues",
+      "breakpoints": true
     }
   ]
 }

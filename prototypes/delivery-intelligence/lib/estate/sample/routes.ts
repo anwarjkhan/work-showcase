@@ -211,6 +211,8 @@ const parseJql = (jql: string) => {
     else if ((m = part.match(/^issuetype\s+in\s*\((.+)\)$/i))) types = m[1]!.split(',').map((s) => s.trim().replace(/^"|"$/g, ''));
     else if ((m = part.match(/^cf\[(\d+)\]\s+is\s+not\s+EMPTY$/i))) field = { customId: Number(m[1]) };
     else if ((m = part.match(/^"([^"]+)"\s+is\s+not\s+EMPTY$/i))) field = { name: m[1]! };
+    // The sample site has no issue security: every issue has no level.
+    else if (/^level\s+is\s+EMPTY$/i.test(part)) continue;
     else throw new FakeJiraRefusal(`JQL clause "${part}" is not one the fake understands`);
   }
   return { project, types, field };

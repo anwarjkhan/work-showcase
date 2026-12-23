@@ -183,6 +183,18 @@ Each case lists what the input holds and what the output must be. "Error `x`" me
 | N81 | The same set with the issues shuffled | The same output as N80 |
 | N82 | 10,000 generated stories under 50 Epics | Finishes in under 2 seconds on CI |
 
+### H. Held slots after a restricted issue is purged (task 13.1)
+
+A held slot (`heldSlots` on the input, from `sync.held_slot`) has a ceiling: the state the slot had in core just before a purge took away an issue behind it. The normaliser shows the lower of the computed state and the ceiling. Reviews rank returned < not-requested = pending < approved; work products rank missing < drafted < complete. A lowered slot names no one.
+
+| Id | Given | Expect |
+|---|---|---|
+| N83 | A held review with ceiling `returned`, and a newer round of the same stage and role approved by a person | State `returned`; `reviewer_id` null; no `approved` decision row for the slot. A `returned` decision row from a visible issue stays |
+| N84 | A held review with ceiling `pending`, and an older round of the same slot approved by a person | State `pending`; `reviewer_id` null; no `approved` decision row for the slot |
+| N85 | A held work product with ceiling `drafted`, and a visible claim that is `Complete` with an owner and a link | State `drafted`; `owner_id` and `document_link` null; the claim's `issue_key` stays |
+| N86 | A deliverable whose parent (an Initiative or programme node) was removed as restricted, so the payload has no `parent` | `pm_node_id` null and no error about the parent |
+| N87 | A held slot whose computed state is not above its ceiling (ceiling `pending`, computed `returned`; ceiling `drafted`, computed `drafted`) | The computed state, with its reviewer, owner, link and decision rows unchanged |
+
 ## What the review checks
 
 - There is one test per case and per convention, and the test name starts with its id (`N53 …`, `C4 …`).

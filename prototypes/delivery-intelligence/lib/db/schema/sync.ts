@@ -100,3 +100,71 @@ export const statusMap = syncSchema.table(
   },
   (t) => [primaryKey({ name: 'status_map_pk', columns: [t.site, t.workflow, t.statusId] })],
 );
+
+/**
+ * Restricted issues (packet 13, 6.4). A slot of an open deliverable whose issue was purged keeps, as its ceiling,
+ * the state it had just before the purge, so a purge never makes a gate look better. The row names no issue.
+ * `pdlc_run_id` is `'jira-' || <the deliverable issue's Jira id>`, so it survives a change of the Deliverable ID,
+ * key or project. Only a person releases a hold (`npm run sync:held -- --release`).
+ */
+export const heldSlot = syncSchema.table(
+  'held_slot',
+  {
+    pdlcRunId: text('pdlc_run_id').notNull(),
+    stageId: text('stage_id').notNull(),
+    slotKind: text('slot_kind').notNull(),
+    /** The role id, or the work product id. */
+    slot: text('slot').notNull(),
+    /** The slot's state just before the purge. */
+    ceiling: text('ceiling').notNull(),
+    heldAt: timestamptz('held_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'held_slot_pk', columns: [t.pdlcRunId, t.stageId, t.slotKind, t.slot] }),
+    check('held_slot_kind_ck', sql`${t.slotKind} in ('review', 'work-product')`),
+  ],
+);
+
+/** Every release of a hold. Never updated or deleted: a trigger refuses both (test R33). */
+export const heldRelease = syncSchema.table(
+  'held_release',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    pdlcRunId: text('pdlc_run_id').notNull(),
+    stageId: text('stage_id').notNull(),
+    slotKind: text('slot_kind').notNull(),
+    slot: text('slot').notNull(),
+    ceiling: text('ceiling').notNull(),
+    heldAt: timestamptz('held_at').notNull(),
+    /** A core.person id. */
+    releasedBy: text('released_by').notNull(),
+    /**
+     * The right the release used (decision 21): `gate-seat`, the deliverable's product manager, or `product-owner`,
+     * the person `SYNC_PRODUCT_OWNER` named for that command. Until sign-in exists (stage 3) both are taken on trust.
+     */
+    basis: text('basis').notNull(),
+    reason: text('reason').notNull(),
+    releasedAt: timestamptz('released_at').notNull(),
+  },
+  (t) => [
+    check('held_release_reason_ck', sql`length(btrim(${t.reason})) >= 10`),
+    check('held_release_basis_ck', sql`${t.basis} in ('gate-seat', 'product-owner')`),
+  ],
+);
+
+/**
+ * A hash of each restricted Deliverable ID (`'ref:' || ref`) and restricted issue key (`'key:' || key`), never the
+ * text. Replaced by every run. `DbSource` and the portfolio assignments leave out the PTS rows whose target hashes to one.
+ */
+export const withheldRef = syncSchema.table('withheld_ref', {
+  refHash: text('ref_hash').primaryKey(),
+  since: timestamptz('since').notNull(),
+});
+
+/** One-off scrubs that have run, such as `reduce-v1` (the reduction of payloads stored before 13.1). */
+export const scrubMarker = syncSchema.table('scrub_marker', {
+  name: text('name').primaryKey(),
+  appliedAt: timestamptz('applied_at').notNull(),
+});

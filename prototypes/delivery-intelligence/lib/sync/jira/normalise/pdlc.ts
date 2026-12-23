@@ -2,6 +2,7 @@ import { CORE_ROLES, GATE_ROLE, PDLC_STAGES } from '@/lib/config/pdlc';
 import { CORE_ROLE_FIELD_NAMES } from '@/lib/jira/template';
 import type { JiraIssue, JiraChangelogHistory } from '../types';
 import type { CoreRows } from './types';
+import { lowerHeldReviews } from './held';
 import { blank, day, byTime, idOf, iso, words, type Context } from './context';
 
 const stages = PDLC_STAGES.map((s) => s.id);
@@ -248,4 +249,6 @@ export function reviewHistory(c: Context) {
     decided.add(key);
   }
   for (const e of events.sort(order)) c.attempt(e.issue, () => replay(e));
+  // A slot held after a purge shows no better than it did before it (packet 13, 6.4).
+  lowerHeldReviews(c.rows, c.input.heldSlots);
 }

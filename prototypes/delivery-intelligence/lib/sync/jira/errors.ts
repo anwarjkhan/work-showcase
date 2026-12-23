@@ -58,3 +58,29 @@ export class JiraNotFoundError extends JiraError {
     this.boardId = options.boardId;
   }
 }
+
+/** 400: Jira refused the request as written, a query it cannot run for one. Never retried. */
+export class JiraBadRequestError extends JiraError {
+  /**
+   * Whether Jira's answer names the field `level` (its `errorMessages` or the keys of `errors`). Only this flag is
+   * kept from the body: the message never holds it.
+   */
+  readonly namesLevel: boolean;
+  constructor(message: string, namesLevel = false) {
+    super(message);
+    this.namesLevel = namesLevel;
+  }
+}
+
+/** Does a Jira 400 body name the field `level`? Reads only `errorMessages` and the keys of `errors`. */
+export function bodyNamesLevel(text: string): boolean {
+  try {
+    const body = JSON.parse(text) as { errorMessages?: unknown; errors?: unknown };
+    const messages = Array.isArray(body?.errorMessages) ? body.errorMessages.filter((m): m is string => typeof m === 'string') : [];
+    const keys = body?.errors && typeof body.errors === 'object' ? Object.keys(body.errors) : [];
+    // The field by name: quoted ('level'), or as 'field level'. A word such as 'service level' is not enough.
+    return keys.some((k) => k.toLowerCase() === 'level') || messages.some((m) => /(['"])level\1|\bfield\s+level\b/i.test(m));
+  } catch {
+    return false;
+  }
+}

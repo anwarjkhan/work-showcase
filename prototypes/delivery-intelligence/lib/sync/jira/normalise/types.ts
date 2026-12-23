@@ -62,6 +62,18 @@ export interface NormaliserInput {
   previousKeys: ReadonlyMap<number, string>;
   /** Reconcile only: every Jira id in scope. */
   inScopeJiraIds?: readonly number[];
+  /** Slots that a purge of a restricted issue holds at a ceiling (`sync.held_slot`). Each shows no better than its ceiling (N83 to N87). */
+  heldSlots?: readonly HeldSlotInput[];
+}
+
+/** A row of `sync.held_slot`: the slot, and the state it may show at best. */
+export interface HeldSlotInput {
+  pdlcRunId: string;
+  stageId: string;
+  slotKind: 'review' | 'work-product';
+  /** The role id, or the work product id. */
+  slot: string;
+  ceiling: string;
 }
 
 /** The writer sets these two, so the normaliser never does. */

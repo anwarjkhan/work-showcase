@@ -57,6 +57,8 @@ try {
     client: createJiraClient(env),
     cloudId: env.cloudId,
     projectKeys: env.projectKeys,
+    // The restricted query covers every configured project, so a link into another project is found too (13.1).
+    allProjectKeys: env.projectKeys,
     boardIds: env.boardIds,
     directory,
     config: JIRA_CONFIG,

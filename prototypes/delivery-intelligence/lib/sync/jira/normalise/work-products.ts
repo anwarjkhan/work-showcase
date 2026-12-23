@@ -1,6 +1,7 @@
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { documentUrl } from '@/lib/work-product';
 import { idOf, type Context } from './context';
+import { lowerHeldProducts } from './held';
 import type { JiraIssue } from '../types';
 import type { CoreRows } from './types';
 
@@ -67,4 +68,6 @@ export function workProducts(c: Context) {
     if (state === 'drafted' || (state === 'complete' && ownerId && documentLink)) row.state = state;
   }
   for (const [row, matches] of claims) c.attempt(matches[0]!, () => complete(row, matches));
+  // A slot held after a purge shows no better than it did before it (packet 13, 6.4).
+  lowerHeldProducts(c.rows, c.input.heldSlots);
 }

@@ -140,6 +140,19 @@ describe('a list is whole or it is an error', () => {
 });
 
 describe('the count query', () => {
+  it('counts only issues with no security level, in every form of the query', async () => {
+    const bodies: string[] = [];
+    const client = createEstateClient(
+      options(async (_input, init) => {
+        bodies.push(String(init?.body));
+        return new Response('{"count":1}');
+      }),
+    );
+    await client.count({ projectId: '12' });
+    await client.count({ projectId: '12', issueTypeIds: ['3'] });
+    await client.count({ projectId: '12', filledFieldId: 5 });
+    expect(bodies.map((b) => JSON.parse(b).jql)).toEqual(['project = 12 AND level is EMPTY', 'project = 12 AND issuetype in (3) AND level is EMPTY', 'project = 12 AND cf[5] is not EMPTY AND level is EMPTY']);
+  });
   it('holds ids and nothing else', async () => {
     const bodies: string[] = [];
     const client = createEstateClient(
@@ -149,7 +162,7 @@ describe('the count query', () => {
       }),
     );
     expect(await client.count({ projectId: '12', issueTypeIds: ['3', '4'], filledFieldId: 99 })).toBe(7);
-    expect(JSON.parse(bodies[0]!)).toEqual({ jql: 'project = 12 AND issuetype in (3, 4) AND cf[99] is not EMPTY' });
+    expect(JSON.parse(bodies[0]!)).toEqual({ jql: 'project = 12 AND issuetype in (3, 4) AND cf[99] is not EMPTY AND level is EMPTY' });
     for (const bad of ['ABC', '1 OR project = 2', '', '0']) await expect(client.count({ projectId: bad })).rejects.toThrow('not a number');
     await expect(client.count({ projectId: '1', issueTypeIds: ['2)'] })).rejects.toThrow('not a number');
     // No issue types means no issues. Asking without the clause would count them all.

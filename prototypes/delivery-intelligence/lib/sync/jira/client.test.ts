@@ -270,7 +270,7 @@ describe('a short list is never returned as a complete one (response shapes)', (
 
   it('accepts a null token as the last page', async () => {
     const { client } = setup([() => json({ issues: [{ id: '1' }], nextPageToken: null })]);
-    expect(await client.idsInScope('x')).toEqual(['1']);
+    expect(await client.idsInScope('x')).toEqual([{id: '1', restricted: false}]);
   });
 
   it('changelogs throws for each malformed body, also on page 2', async () => {
@@ -377,10 +377,17 @@ describe('searchAll', () => {
 });
 
 describe('idsInScope', () => {
-  it('asks for fields=id only and returns the ids across pages', async () => {
-    const { client, f } = setup([() => json({ issues: [{ id: '1' }, { id: '2' }], nextPageToken: 't' }), () => json({ issues: [{ id: '3' }] })]);
-    expect(await client.idsInScope('project = DEMO')).toEqual(['1', '2', '3']);
-    expect((f.calls[0]!.body as { fields: string[] }).fields).toEqual(['id']);
+  it('asks for fields=id,security only and returns the ids across pages, each saying whether it has a security level', async () => {
+    const { client, f } = setup([
+      () => json({ issues: [{ id: '1' }, { id: '2', fields: { security: { id: '10000', name: 'Restricted' } } }], nextPageToken: 't' }),
+      () => json({ issues: [{ id: '3', fields: { security: null } }] }),
+    ]);
+    expect(await client.idsInScope('project = DEMO')).toEqual([
+      { id: '1', restricted: false },
+      { id: '2', restricted: true },
+      { id: '3', restricted: false },
+    ]);
+    expect((f.calls[0]!.body as { fields: string[] }).fields).toEqual(['id', 'security']);
   });
 });
 
@@ -736,7 +743,7 @@ describe('retries and rate limits', () => {
 
   it('retries a cut body inside a paged read, and gives up as JiraUnavailableError without leaking', async () => {
     const a = setup([() => json({ issues: [{ id: '1' }], nextPageToken: 't' }), cutBody, () => json({ issues: [{ id: '2' }] })]);
-    expect(await a.client.idsInScope('x')).toEqual(['1', '2']);
+    expect(await a.client.idsInScope('x')).toEqual([{id: '1', restricted: false}, {id: '2', restricted: false}]);
     const b = setup([cutBody], { maxTries: 2 });
     const err = await caught(b.client.fields());
     expect(err).toBeInstanceOf(JiraUnavailableError);
