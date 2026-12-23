@@ -48,8 +48,15 @@ try {
     for (const f of result.findings) if (f.refs) console.log(f.message, f.refs);
     console.log('Review the deletions and rerun with --confirm-deletions', result.extractId);
   }
-  if (values.json) writeFileSync(values.json, JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
   if (result.status !== 'succeeded') process.exitCode = 1;
+  if (values.json) {
+    try {
+      writeFileSync(values.json, JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
+    } catch {
+      console.error('Could not save the JSON report.');
+      process.exitCode = 1;
+    }
+  }
 } catch {
   // A database error carries the SQL and the row, with people's emails in it.
   console.error('Portfolio import failed unexpectedly. Check database connectivity and the sync run log.');

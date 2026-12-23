@@ -5,10 +5,12 @@ import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { plannedRetirements, upsertJiraRows } from '@/lib/db/upsert';
 import type { JiraClient } from './client';
-import { defaultDirectory, ensureDirectory, readDirectory, type JiraDirectory } from './directory';
+import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type JiraDirectory } from './directory';
 import { JiraError } from './errors';
 import { resolveFieldMap } from './fields';
 import { normaliseJira } from './normalise';
+import { storedPdlcIssues, type PdlcIssues } from './pdlc-issues';
+import { countOf, dependentsOf, sameListing, type Dependent, type Item } from './retirements';
 import { buildStatusMap, missingStatuses } from './normalise/status-map';
 import type { NormaliserInput, NormaliserOutput } from './normalise/types';
 import {
@@ -44,6 +46,8 @@ interface Notice {
   table?: string;
   issueKeys?: string[];
   issueIds?: number[];
+  /** The records that leave only because a record listed above leaves, named under it. They do not count. */
+  dependents?: Dependent[];
 }
 export interface JiraResult {
   runId: string;
@@ -118,22 +122,30 @@ async function readApproval(db: Database, { confirmDeletions: id, mode }: Option
   return run.findings as Notice[];
 }
 
-type Issue = { id: number; key: string };
-const list = (issues: Issue[]) => ({ issueKeys: issues.map((v) => v.key), issueIds: issues.map((v) => v.id) });
-function allListed(notice: Notice | undefined, issues: Issue[]) {
-  const keys = new Map(notice?.issueIds?.map((id, i) => [id, notice.issueKeys?.[i]]));
-  return issues.every((v) => keys.get(v.id) === v.key);
+const list = (issues: Item[]) => ({ issueKeys: issues.map((v) => v.key), issueIds: issues.map((v) => v.id) });
+/** The issues, and the records that go with them when there are any. */
+function listWith(issues: Item[], dependents: Dependent[]) {
+  const under = dependentsOf(
+    dependents,
+    issues.map((v) => v.id),
+  );
+  return { ...list(issues), ...(under.length ? { dependents: under } : {}) };
 }
+const withThem = (dependents: Dependent[] | undefined, what: string) => {
+  const n = countOf(dependents ?? []);
+  return n ? ` With ${what} go ${n} records that cannot exist without ${what}, although their issues are still in Jira.` : '';
+};
+const differs = (): Notice => ({
+  code: 'confirmation-differs',
+  message: 'What this run would remove differs from the list that was confirmed. Review the new list.',
+});
 const isLarge = (lost: number, live: number, share: number) => lost > 5 && lost > share * live;
 
-async function reconcile(
-  db: Database,
-  options: Options,
-  scope: string,
-  startedAt: string,
-  approved: Notice[] | undefined,
-  result: JiraResult,
-) {
+/**
+ * Marks the issues that Jira no longer has as deleted. Whether that may happen is decided once the run knows every
+ * record that goes with them, after normalising: the savepoint rolls this back when the run pauses.
+ */
+async function reconcile(db: Database, options: Options, scope: string, startedAt: string, result: JiraResult) {
   const { projectKeys, config } = options;
   const ids = new Set((await options.client.idsInScope(scope)).map(numericId));
   if (!ids.size) throw new JiraError('The reconcile search returned no ids. Check project access before retrying.');
@@ -142,81 +154,127 @@ async function reconcile(
     .from(t.jiraIssue)
     .where(and(inArray(t.jiraIssue.projectKey, projectKeys), isNull(t.jiraIssue.deletedAt)))
     .orderBy(t.jiraIssue.jiraId);
-  const removed: number[] = [];
+  const removed = previous.filter((v) => !ids.has(v.id));
+  const notices: Notice[] = [];
+  let large = false;
   for (const project of projectKeys) {
     const live = previous.filter((v) => v.project === project);
     const missing = live.filter((v) => !ids.has(v.id));
     if (!missing.length) continue;
-    const listed = approved?.find((n) => n.code === 'deletions' && n.project === project);
-    if (
-      approved
-        ? !allListed(listed, missing)
-        : missing.length === live.length || isLarge(missing.length, live.length, config.maxDeletionShare)
-    )
-      result.status = 'paused';
-    result.findings.push({
-      code: 'deletions',
-      project,
-      ...list(missing),
-      message: `${project} would lose ${missing.length} of ${live.length} issues.`,
-    });
-    removed.push(...missing.map((v) => v.id));
+    if (missing.length === live.length || isLarge(missing.length, live.length, config.maxDeletionShare)) large = true;
+    notices.push({ code: 'deletions', project, ...list(missing), message: `${project} would lose ${missing.length} of ${live.length} issues.` });
   }
+  result.findings.push(...notices);
   result.counts['raw.removed'] = removed.length;
-  if (result.status === 'paused') throw new Paused();
   for (let i = 0; i < removed.length; i += 500)
     await db
       .update(t.jiraIssue)
       .set({ deletedAt: startedAt })
-      .where(inArray(t.jiraIssue.jiraId, removed.slice(i, i + 500)));
+      .where(
+        inArray(
+          t.jiraIssue.jiraId,
+          removed.slice(i, i + 500).map((v) => v.id),
+        ),
+      );
   const live = new Set(previous.map((v) => v.id));
-  return { ids: [...ids], added: [...ids].filter((id) => !live.has(id)) };
+  return { ids: [...ids], added: [...ids].filter((id) => !live.has(id)), deletions: { notices, large } };
 }
 
 /**
  * Records can go although their issues are still in Jira: a renamed issue type, or a field that was cleared.
- * Many at once usually means a change to the site, so a person looks first. A confirmed list is exact. When the
- * paused run never got this far, it has no list, and the threshold applies as in any other run.
+ * Many at once usually means a change to the site, so a person looks first, as for many deletions. Records that
+ * leave only with a deliverable or outcome do not count. They are named under it, in every case: under the
+ * deletion of the issue, or under the record that leaves. A pause lists all that would go, so that one
+ * confirmation covers it, and a confirmation is exact: the same records, and the same records with them, no more
+ * and no less. Losses below the limit go through, but never in silence: a few in every run would empty a table.
  */
 async function checkRetirements(
   db: Database,
   output: NormaliserOutput,
   { projectKeys, config }: Options,
+  fieldMap: NormaliserInput['fieldMap'],
+  stored: PdlcIssues,
   approved: Notice[] | undefined,
+  deletions: { notices: Notice[]; large: boolean },
   result: JiraResult,
 ) {
-  const reviewed = approved?.some((n) => n.code === 'retirements');
-  const tables = await plannedRetirements(db, output, projectKeys);
-  const pause = tables.some(({ table, live, retired }) =>
-    reviewed
-      ? !allListed(
-          approved!.find((n) => n.code === 'retirements' && n.table === table),
-          retired,
-        )
-      : isLarge(retired.length, live, config.maxDeletionShare),
-  );
-  if (pause || reviewed)
-    for (const { table, live, retired } of tables)
-      if (retired.length)
-        result.findings.push({
-          code: 'retirements',
-          table,
-          ...list(retired),
-          message: `${table} would lose ${retired.length} of ${live} live records although their issues are still in Jira.`,
-        });
+  const { tables, dependents } = await plannedRetirements(db, output, { projectKeys, stored, fieldMap, issueTypes: config.issueTypes });
+  // Records that leave with an issue deleted in Jira are named under its deletion, or under the issue that lost its key.
+  const replaced = result.findings.filter((f) => f.code === 'key-reused');
+  for (const notice of [...deletions.notices, ...replaced]) {
+    const under = dependentsOf(dependents, notice.issueIds!);
+    if (under.length) Object.assign(notice, { dependents: under, message: notice.message + withThem(under, 'them') });
+  }
+  const lost = tables.filter((v) => v.retired.length);
+  // An issue deleted before this run, in a run that did not cover the records that need it, has no finding of its own.
+  const named = new Set([...deletions.notices, ...replaced].flatMap((n) => n.issueIds!));
+  for (const { retired } of lost) for (const item of retired) named.add(item.id);
+  const orphaned = [...new Map(dependents.filter((d) => !named.has(d.ofId)).map((d) => [d.ofId, d])).values()].map(({ ofId, ofKey }) => {
+    const under = dependentsOf(dependents, [ofId]);
+    return {
+      code: 'records-orphaned',
+      ...list([{ id: ofId, key: ofKey }]),
+      dependents: under,
+      message: `${ofKey} was deleted in Jira before this run.` + withThem(under, 'it'),
+    };
+  });
+  result.findings.push(...orphaned);
+  const listings = lost.map(({ table, live, retired }) => {
+    const listing = listWith(retired, dependents);
+    return {
+      code: 'retirements',
+      table,
+      ...listing,
+      message:
+        `${table} would lose ${retired.length} of ${live} live records although their issues are still in Jira.` + withThem(listing.dependents, 'them'),
+    };
+  });
+  // Everything that goes is compared, also what goes with a replaced or an earlier deleted issue.
+  const compared = new Set(['deletions', 'retirements', 'key-reused', 'records-orphaned']);
+  const confirmed =
+    approved &&
+    sameListing(
+      approved.filter((n) => compared.has(n.code)),
+      [...deletions.notices, ...listings, ...replaced, ...orphaned],
+    );
+  const pause = approved ? !confirmed : deletions.large || lost.some(({ live, retired }) => isLarge(retired.length, live, config.maxDeletionShare));
+  if (pause || approved) result.findings.push(...listings);
   if (pause) {
+    if (approved) result.findings.push(differs());
     result.status = 'paused';
     throw new Paused();
   }
-  for (const item of tables.find((v) => v.table === 'deliverable')?.retired ?? [])
+  if (!approved)
+    for (const { table, live, retired } of lost)
+      if (table !== 'deliverable') {
+        const listing = listWith(retired, dependents);
+        result.findings.push({
+          code: 'records-retired',
+          table,
+          ...listing,
+          message:
+            `${table} lost ${retired.length} of ${live} live records although their issues are still in Jira. Check the issue type and fields of these issues.` +
+            withThem(listing.dependents, 'them'),
+        });
+      }
+  for (const item of tables.find((v) => v.table === 'deliverable')?.retired ?? []) {
+    const listing = listWith([item], dependents);
     result.findings.push({
       code: 'deliverable-retired',
-      ...list([item]),
-      message: `${item.ref} (${item.key}) is no longer shown although its issue is still in Jira. Check its issue type, Deliverable ID and status.`,
+      table: 'deliverable',
+      ...listing,
+      message:
+        `${item.ref} (${item.key}) is no longer shown although its issue is still in Jira. Check its issue type, Deliverable ID and status.` +
+        withThem(listing.dependents, 'it'),
     });
+  }
 }
 
-/** Jira sometimes answers with an empty list. What we hold is better than nothing, and the finding says so. */
+/**
+ * Jira sometimes answers with an empty list. What we hold is better than nothing, and the finding says so. A board
+ * also lists sprints that belong to another one, and raw does not say which board listed a sprint. So when any
+ * board comes back empty, every stored sprint that the others did not return is kept.
+ */
 async function readSprints(db: Database | undefined, { client, boardIds }: Options, findings: Notice[]) {
   const found = new Map<number, JiraSprint>();
   const empty: number[] = [];
@@ -225,14 +283,13 @@ async function readSprints(db: Database | undefined, { client, boardIds }: Optio
     if (!sprints.length) empty.push(boardId);
     for (const sprint of sprints) found.set(sprint.id, { ...sprint, originBoardId: sprint.originBoardId ?? boardId });
   }
-  // A board can list sprints that belong to another one. When no board returned any, everything stored counts.
-  const kept = db && empty.length ? await storedSprints(db, found.size ? empty : undefined) : [];
+  const kept = db && empty.length ? (await storedSprints(db)).filter((sprint) => !found.has(sprint.id)) : [];
   if (kept.length)
     findings.push({
       code: 'sprints-empty',
-      message: `Jira returned no sprints for board ${empty.join(', ')}. The ${kept.length} stored sprints were kept.`,
+      message: `Jira returned no sprints for board ${empty.join(', ')}. ${kept.length} stored sprints that no other board returned were kept: ${kept.map((s) => s.name).join(', ')}.`,
     });
-  for (const sprint of kept) if (!found.has(sprint.id)) found.set(sprint.id, sprint);
+  for (const sprint of kept) found.set(sprint.id, sprint);
   return [...found.values()];
 }
 
@@ -258,6 +315,24 @@ async function moveCursors(db: Database, projectKeys: string[], fetched: Iterabl
       .insert(t.syncCursor)
       .values({ projectKey, lastUpdated: value })
       .onConflictDoUpdate({ target: t.syncCursor.projectKey, set: { lastUpdated: sql`least(${moved}, ${startedAt}::timestamptz)` } });
+  }
+}
+
+/** These references are unique over every source, so the demo and Jira cannot share one. */
+async function refuseSyntheticBook(db: Database, rows: NormaliserOutput['rows']) {
+  for (const [what, table, column, live, wanted] of [
+    ['deliverable ID', 'deliverable', 'ref', true, rows.deliverable.map((r) => r.ref)],
+    ['work item key', 'work_item', 'key', false, rows.workItem.map((r) => r.key)],
+    ['RAID item key', 'raid_item', 'key', false, rows.raidItem.map((r) => r.key)],
+    ['outcome key', 'outcome', 'ref', false, rows.outcome.map((r) => r.ref)],
+  ] as const) {
+    // A deliverable ID can be used again once its first record is deleted. The others cannot.
+    const found = await db.execute<{ ref: string }>(sql`select ${sql.identifier(column)} ref from core.${sql.identifier(table)}
+ where source='synthetic' and (deleted_at is null or not ${live}) order by 1`);
+    const taken = new Set<string>(wanted);
+    const shared = found.rows.filter((row) => taken.has(row.ref)).map((row) => row.ref);
+    if (shared.length)
+      throw new JiraError(`A Jira ${what} is already in the synthetic demo (${shared.slice(0, 10).join(', ')}). Use a separate migrated database for imports.`);
   }
 }
 
@@ -306,9 +381,13 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   const requested = [...new Set([...systemFields, ...Object.values(map)])];
   const queries: { jql: string; answerBy: number }[] = [];
   let inScopeJiraIds: number[] | undefined;
+  let deletions = { notices: [] as Notice[], large: false };
+  let stored: PdlcIssues = { pdlcReview: [], pdlcWorkProduct: [] };
+  if (db) stored = await storedPdlcIssues(db, { fieldMap: map, issueTypes: config.issueTypes }, cloudId);
   if (mode === 'reconcile' && db) {
-    const checked = await reconcile(db, options, scope, startedAt, approved, result);
+    const checked = await reconcile(db, options, scope, startedAt, result);
     inScopeJiraIds = checked.ids;
+    deletions = checked.deletions;
     for (let i = 0; i < checked.added.length; i += 100)
       queries.push({ jql: scope + ' AND id in (' + checked.added.slice(i, i + 100).join(',') + ')', answerBy: Infinity });
   } else queries.push(await searchQuery(db, options, scope, startedAt));
@@ -405,19 +484,13 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   });
   result.errors.push(...output.errors);
   result.findings.push(...output.findings);
-  if (db) await checkRetirements(db, output, options, approved, result);
+  if (db) await checkRetirements(db, output, options, map, stored, approved, deletions, result);
   Object.assign(result.counts, output.counts);
   if (!db) return;
-  const synthetic = await db
-    .select({ ref: t.deliverable.ref })
-    .from(t.deliverable)
-    .where(and(eq(t.deliverable.source, 'synthetic'), isNull(t.deliverable.deletedAt)));
-  const occupied = new Set(synthetic.map((d) => d.ref));
-  if (output.rows.deliverable.some((d) => occupied.has(d.ref))) {
-    throw new JiraError('A Jira deliverable ID is already in the synthetic demo. Use a separate migrated database for imports.');
-  }
+  await refuseSyntheticBook(db, output.rows);
   result.counts['raw.changed'] = changed.size;
   result.findings.push(...(await upsertJiraRows(db, output, { now: startedAt, mode, projectKeys, runId: result.runId })));
+  await refreshPeople(db, startedAt);
   if (mode !== 'reconcile') await moveCursors(db, projectKeys, fetched.values(), startedAt);
 }
 
@@ -460,10 +533,12 @@ export async function runJiraSync(options: Options & { db: Database }): Promise<
     try {
       await tx.transaction((inner) => execute(inner, options, startedAt, result));
     } catch (e) {
+      // Everything was rolled back, so nothing was counted. A pause keeps its findings, because they are the list to review.
+      result.counts = {};
       if (!(e instanceof Paused)) {
         result.status = 'failed';
         result.errors.push(failure(e));
-        result.counts = {};
+        result.findings = [];
         if (!(e instanceof JiraError)) unexpected = { error: e };
       }
     }

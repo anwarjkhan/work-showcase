@@ -1,4 +1,4 @@
-import { isNull } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 import { HUBS } from '@/lib/data/synthetic/reference';
 import { DELIVERY_PORTFOLIOS } from '@/lib/data/synthetic/catalogue';
 import type { Database } from '@/lib/db/client';
@@ -16,6 +16,12 @@ export function defaultDirectory(defaultHubId: string): JiraDirectory {
   if (!hub) throw Error('Unknown Jira default hub');
   return { defaultHubId, hubs: [hub], people: [], pods: [], agentIdentities: [] };
 }
+
+/** The first letter or digit of the first and last word that has one: "Ada E. (Contractor)" gives "AC". */
+const initialsOf = (name: string) => {
+  const first = name.split(/\s+/).flatMap((word) => word.match(/[\p{L}\p{N}]/u) ?? []);
+  return ((first[0] ?? '') + (first.length > 1 ? first.at(-1)! : '')).toUpperCase();
+};
 
 /** Pod leads are people, so write those directory records before the pods. Existing local records take precedence. */
 export async function ensureDirectory(db: Database, directory: JiraDirectory, syncedAt: string) {
@@ -37,11 +43,7 @@ export async function ensureDirectory(db: Database, directory: JiraDirectory, sy
           ...meta(i),
           roles: [],
           title: '',
-          initials: p.name
-            .split(/\s+/)
-            .map((s) => s[0])
-            .join('')
-            .toUpperCase(),
+          initials: initialsOf(p.name),
         })),
       )
       .onConflictDoNothing();
@@ -78,6 +80,41 @@ export async function ensureDirectory(db: Database, directory: JiraDirectory, sy
         .insert(t.podAgentIdentity)
         .values(agents.map((a, position) => ({ podId: pod.podId, position, agentIdentityId: a.id })))
         .onConflictDoNothing();
+  }
+}
+
+/**
+ * A name that says who someone is. Jira shows "Former user" or "Deleted user" for accounts that are gone, and some
+ * sites show an address or the account id. A name without a letter, or with invisible or direction characters,
+ * cannot be trusted either.
+ */
+function isName(name: string, accountId: string | null) {
+  return (
+    /\p{L}/u.test(name) &&
+    !/[\p{Cc}\p{Cf}]/u.test(name) &&
+    !/^(former|deleted) user$/i.test(name) &&
+    !/\S@\S/.test(name) &&
+    name !== accountId
+  );
+}
+
+/**
+ * Gives the people that came from Jira the names that raw holds now. The normaliser names a person only once, and
+ * calls an account that Jira did not return "Former user". A known name is never replaced by a name that is not one
+ * (see isName). People of another source keep the name they have.
+ */
+export async function refreshPeople(db: Database, syncedAt: string) {
+  const people = await db
+    .select({ id: t.person.id, accountId: t.person.accountId, name: t.person.name, initials: t.person.initials, displayName: t.jiraUser.displayName })
+    .from(t.person)
+    .innerJoin(t.jiraUser, eq(t.jiraUser.accountId, t.person.accountId))
+    .where(eq(t.person.source, 'jira'));
+  for (const person of people) {
+    const name = person.displayName.trim();
+    if (!isName(name, person.accountId)) continue;
+    const initials = initialsOf(name);
+    if (name !== person.name || initials !== person.initials)
+      await db.update(t.person).set({ name, initials, syncedAt }).where(eq(t.person.id, person.id));
   }
 }
 
