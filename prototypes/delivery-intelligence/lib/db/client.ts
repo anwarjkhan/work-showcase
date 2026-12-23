@@ -7,6 +7,8 @@ export type Database = NodePgDatabase<typeof schema>;
 
 export interface DbHandle {
   db: Database;
+  /** The pool behind `db`. A Jira run takes its two dedicated connections from it. */
+  pool: Pool;
   /** Ends the connection pool. */
   close: () => Promise<void>;
 }
@@ -18,5 +20,5 @@ export function createDb(url: string | undefined = process.env.DATABASE_URL): Db
   // hidden: the next query on that connection is refused. The pool listens only while a connection is idle.
   pool.on('error', () => {});
   pool.on('connect', (client) => client.on('error', () => {}));
-  return { db: drizzle(pool, { schema }), close: () => pool.end() };
+  return { db: drizzle(pool, { schema }), pool, close: () => pool.end() };
 }

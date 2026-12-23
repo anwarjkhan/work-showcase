@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { Pool } from 'pg';
 import type { JiraConfig } from '@/lib/config/jira';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { plannedRetirements, upsertJiraRows } from '@/lib/db/upsert';
+import { openRunConnections, readDbConnection } from '../connections';
+import { takeWriterLock, tryProjectLock, unlockAll } from '../locks';
 import type { JiraClient } from './client';
 import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type JiraDirectory } from './directory';
 import { JiraError } from './errors';
@@ -16,12 +19,15 @@ import { countOf, dependentsOf, sameListing, type Dependent, type Item } from '.
 import { buildStatusMap, missingStatuses } from './normalise/status-map';
 import type { NormaliserInput, NormaliserOutput } from './normalise/types';
 import {
-  dropReusedKeys,
+  findReusedKeys,
   loadIssues,
+  markReplaced,
   newest,
   numericId,
+  previewHistories,
   saveAccounts,
   saveHistories,
+  saveMaps,
   usableUsers,
   storedSprints,
   storedUsers,
@@ -54,7 +60,12 @@ interface Notice {
 }
 export interface JiraResult {
   runId: string;
-  status: 'succeeded' | 'failed' | 'paused';
+  /** `refused` is returned, never stored: another run holds a project of this one, so nothing ran and nothing was written. */
+  status: 'succeeded' | 'failed' | 'paused' | 'refused';
+  /** Only for `refused`. */
+  reason?: 'locked' | 'backfill-unfinished';
+  /** Only for `refused`: the project whose lock another run holds. */
+  project?: string;
   counts: Record<string, number>;
   /** Jira issues that gave at least one record. */
   recordCount: number;
@@ -76,6 +87,7 @@ const systemFields = [
   'issuelinks',
   'parent',
 ];
+const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 const clock = (now: Options['now']) => new Date(typeof now === 'function' ? now() : now).toISOString();
 function failure(e: unknown): Notice {
   if (e instanceof JiraError) return { code: e.name, message: e.message };
@@ -176,9 +188,12 @@ async function reconcile(db: Database, options: Options, scope: string, startedA
       .update(t.jiraIssue)
       .set({ deletedAt: startedAt })
       .where(
-        inArray(
-          t.jiraIssue.jiraId,
-          removed.slice(i, i + 500).map((v) => v.id),
+        and(
+          inArray(
+            t.jiraIssue.jiraId,
+            removed.slice(i, i + 500).map((v) => v.id),
+          ),
+          inArray(t.jiraIssue.projectKey, projectKeys),
         ),
       );
   const live = new Set(previous.map((v) => v.id));
@@ -352,9 +367,14 @@ function accountIds(values: unknown[]) {
   return [...ids].sort();
 }
 
+/**
+ * The main data transaction has two phases. The fetch phase makes every request to Jira and writes only
+ * `raw.jira_issue` rows of the run's own projects. The write phase starts with the writer lock, and every write to a
+ * table that projects share comes after it, with its values worked out in memory first.
+ */
 async function execute(db: Database | undefined, options: Options, startedAt: string, result: JiraResult) {
   const { config, mode, projectKeys, client, cloudId } = options;
-  if (!projectKeys.length || projectKeys.some((k) => !/^[A-Z][A-Z0-9]{1,9}$/.test(k))) throw new JiraError('Invalid project scope.');
+  if (!projectKeys.length || projectKeys.some((k) => !PROJECT_KEY.test(k))) throw new JiraError('Invalid project scope.');
   if (db) {
     // Jira numeric ids and project cursors have no site column in this schema.
     const [other] = await db
@@ -405,19 +425,6 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     // A deleted issue no longer speaks for its key once another issue has it.
     const taken = new Set(known.filter((row) => !row.deleted).map((row) => row.key));
     for (const row of known) if (!row.deleted || !taken.has(row.key)) previousKeys.set(row.id, row.key);
-    const site = cloudId;
-    await db.delete(t.fieldMap).where(eq(t.fieldMap.site, site));
-    await db.delete(t.statusMap).where(eq(t.statusMap.site, site));
-    await db.insert(t.fieldMap).values(
-      Object.entries(map).map(([logicalName, fieldId]) => ({
-        site,
-        logicalName,
-        fieldId,
-        fieldName: fields.find((f) => f.id === fieldId)!.name,
-        resolvedAt: startedAt,
-      })),
-    );
-    if (statuses.length) await db.insert(t.statusMap).values(statuses.map((s) => ({ ...s, site, resolvedAt: startedAt })));
   }
   const changed = new Set<number>();
   const fetched = new Map<string, JiraIssue>();
@@ -435,18 +442,18 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
       }
     }
   }
-  if (db) {
-    const replaced = await dropReusedKeys(db, projectKeys, fetched, startedAt);
-    if (replaced.length)
-      result.findings.push({
-        code: 'key-reused',
-        ...list(replaced),
-        message: `${replaced.length} issues were replaced in Jira by other issues with the same keys.`,
-      });
-  }
-  const issues = db ? await loadIssues(db, projectKeys) : [...fetched.values()];
+  // What the write phase will hold, worked out from reads, so that every request to Jira is made before the writer lock.
+  const replaced = db ? await findReusedKeys(db, projectKeys, fetched) : [];
+  if (replaced.length)
+    result.findings.push({
+      code: 'key-reused',
+      ...list(replaced),
+      message: `${replaced.length} issues were replaced in Jira by other issues with the same keys.`,
+    });
+  const gone = new Set(replaced.map((row) => row.id));
+  const coming = db ? (await loadIssues(db, projectKeys)).filter((issue) => !gone.has(Number(issue.id))) : [...fetched.values()];
   if (inScopeJiraIds) {
-    const loaded = new Set(issues.map((v) => Number(v.id)));
+    const loaded = new Set(coming.map((v) => Number(v.id)));
     if (loaded.size !== inScopeJiraIds.length || inScopeJiraIds.some((id) => !loaded.has(id)))
       throw new JiraError('Scope changed during reconcile. Retry the run.');
   }
@@ -461,17 +468,36 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     if (known.some((row) => missing.has(String(row.id))))
       throw new JiraError('Previously available Jira history is missing. Check issue permissions and retry.');
   }
-  const changelogs = db ? await saveHistories(db, histories, projectKeys) : histories;
   // A sprint in no known state cannot be stored or read. Issues in it are reported as in a sprint not read.
   const sprints = clean(await readSprints(db, options, result.findings)).filter((s) => ['future', 'active', 'closed'].includes(s?.state));
-  const accounts = accountIds([issues, ...changelogs.values()]);
+  const upcoming = db ? await previewHistories(db, histories, projectKeys, gone) : histories;
+  const accounts = accountIds([coming, ...upcoming.values()]);
   const users = usableUsers(clean(await readUsers(db, client, accounts, result.findings)));
   const reference = options.directory ?? defaultDirectory(config.defaultHubId);
+
+  // ---- The write phase. No request to Jira is made from here on. ----
+  let issues = coming;
+  let changelogs = histories;
   if (db) {
+    // Take the writer lock before anything shared is written, and before either writer can insert reference rows.
+    await takeWriterLock(db);
+    await markReplaced(db, replaced, startedAt);
+    issues = await loadIssues(db, projectKeys);
+    changelogs = await saveHistories(db, histories, projectKeys);
     await writeLinks(db, issues, projectKeys);
     await saveAccounts(db, accounts, users, sprints);
-    // Take the portfolio import lock before either writer can insert reference rows.
-    await db.execute(sql`select pg_advisory_xact_lock(727202)`);
+    await saveMaps(
+      db,
+      cloudId,
+      Object.entries(map).map(([logicalName, fieldId]) => ({
+        site: cloudId,
+        logicalName,
+        fieldId,
+        fieldName: fields.find((f) => f.id === fieldId)!.name,
+        resolvedAt: startedAt,
+      })),
+      statuses.map((s) => ({ ...s, site: cloudId, resolvedAt: startedAt })),
+    );
     await ensureDirectory(db, reference, startedAt);
   }
   const directory = db ? await readDirectory(db) : reference;
@@ -516,19 +542,47 @@ export async function dryRunJira(options: Omit<Options, 'mode' | 'confirmDeletio
   return result;
 }
 
-export async function runJiraSync(options: Options & { db: Database }): Promise<JiraResult> {
+/** Ends the data transaction without a status: the run failed and the lock connection says so. It carries the errors already in the result. */
+class Stopped extends Error {}
+
+const INTERRUPTED = [{ code: 'interrupted', message: 'The last Jira sync was interrupted.' }];
+const textArray = (values: string[]) => sql`array[${sql.join(
+  values.map((v) => sql`${v}`),
+  sql`, `,
+)}]::text[]`;
+
+/**
+ * One run over two connections (packet 12, 2.1 and 2.4). The lock connection holds the project locks for the whole
+ * run and writes the run's record before and after the data transaction. The data connection writes the data and, as
+ * the last statement before COMMIT, the final status of a run that succeeded or paused.
+ */
+export async function runJiraSync(options: Options & { pool: Pool }): Promise<JiraResult> {
   const result = fresh(),
     startedAt = clock(options.now);
   const initialRequests = options.client.requestCount;
-  let unexpected: { error: unknown } | undefined;
-  await options.db.transaction(async (tx) => {
-    const lock = await tx.execute(sql`select pg_try_advisory_xact_lock(727201) as acquired`);
-    if (!lock.rows[0]?.acquired) throw new JiraError('Another Jira sync is running.');
-    await tx
+  const { projectKeys } = options;
+  if (!projectKeys.length || projectKeys.some((k) => !PROJECT_KEY.test(k))) {
+    result.status = 'failed';
+    result.errors.push(failure(new JiraError('Invalid project scope.')));
+    return result;
+  }
+  readDbConnection();
+  const conns = await openRunConnections(options.pool, result.runId);
+  let destroy: unknown;
+  try {
+    const { lockDb, dataDb } = conns;
+    for (const key of [...projectKeys].sort()) {
+      if (await tryProjectLock(lockDb, key)) continue;
+      await unlockAll(lockDb);
+      return { ...result, status: 'refused', reason: 'locked', project: key };
+    }
+    // Seam, step 3 (12.2): a project with an unfinished backfill refuses every mode but `backfill`, `reason: 'backfill-unfinished'`.
+    // Any live run that shares a project would hold its lock, which this run now holds. Their reservations keep counting.
+    await lockDb
       .update(t.syncRun)
-      .set({ status: 'failed', finishedAt: startedAt, errors: [{ code: 'interrupted', message: 'The last Jira sync was interrupted.' }] })
-      .where(and(eq(t.syncRun.source, 'jira'), eq(t.syncRun.status, 'running')));
-    await tx.insert(t.syncRun).values({
+      .set({ status: 'failed', finishedAt: startedAt, errors: INTERRUPTED })
+      .where(and(eq(t.syncRun.source, 'jira'), eq(t.syncRun.status, 'running'), sql`${t.syncRun.projectKeys} && ${textArray(projectKeys)}`));
+    await lockDb.insert(t.syncRun).values({
       id: result.runId,
       system: 'work-tracker',
       source: 'jira',
@@ -536,28 +590,51 @@ export async function runJiraSync(options: Options & { db: Database }): Promise<
       startedAt,
       asOf: startedAt,
       status: 'running',
+      projectKeys,
     });
-    // A savepoint keeps the run audit even if fetching or writing fails.
+    // Seams: step 6, the budget reservation (12.2), and step 7, the restricted-issue purge (13.1), come here.
+    let finishing = false;
     try {
-      await tx.transaction((inner) => execute(inner, options, startedAt, result));
+      await dataDb.transaction(async (tx) => {
+        // A savepoint lets a pause keep its findings while everything it wrote is rolled back.
+        try {
+          await tx.transaction((inner) => execute(inner, options, startedAt, result));
+        } catch (e) {
+          if (!(e instanceof Paused)) throw e;
+          // Everything was rolled back, so nothing was counted. A pause keeps its findings, because they are the list to review.
+          result.counts = {};
+        }
+        if (result.status === 'failed') throw new Stopped();
+        result.counts['jira.requests'] = options.client.requestCount - initialRequests;
+        const { counts, errors, findings } = result;
+        const status = result.status as 'succeeded' | 'paused';
+        const recordCount = status === 'succeeded' ? result.recordCount : 0;
+        // The last statement before COMMIT, so the data and the status land together.
+        await tx
+          .update(t.syncRun)
+          .set({ status, counts, errors, findings, recordCount, finishedAt: clock(options.now) })
+          .where(eq(t.syncRun.id, result.runId));
+        finishing = true;
+      });
     } catch (e) {
-      // Everything was rolled back, so nothing was counted. A pause keeps its findings, because they are the list to review.
-      result.counts = {};
-      if (!(e instanceof Paused)) {
-        result.status = 'failed';
-        result.errors.push(failure(e));
-        result.findings = [];
-        if (!(e instanceof JiraError)) unexpected = { error: e };
+      const stopped = e instanceof Stopped;
+      const errors = stopped ? result.errors : [...result.errors, failure(e)];
+      const findings = stopped ? result.findings : [];
+      const counts = { 'jira.requests': options.client.requestCount - initialRequests };
+      // Only a run still marked running: a commit that landed before the connection was lost is not overwritten.
+      const wrote = await lockDb
+        .update(t.syncRun)
+        .set({ status: 'failed', counts, errors, findings, recordCount: 0, finishedAt: clock(options.now) })
+        .where(and(eq(t.syncRun.id, result.runId), eq(t.syncRun.status, 'running')))
+        .returning({ id: t.syncRun.id });
+      if (wrote.length || !finishing) {
+        Object.assign(result, { status: 'failed', counts, errors, findings, recordCount: 0 });
+        if (!stopped && !(e instanceof JiraError)) destroy = e;
+        if (destroy) throw destroy;
       }
     }
-    result.counts['jira.requests'] = options.client.requestCount - initialRequests;
-    const { counts, errors, findings, status } = result;
-    const recordCount = status === 'succeeded' ? result.recordCount : 0;
-    await tx
-      .update(t.syncRun)
-      .set({ status, counts, errors, findings, recordCount, finishedAt: clock(options.now) })
-      .where(eq(t.syncRun.id, result.runId));
-  });
-  if (unexpected) throw unexpected.error;
-  return result;
+    return result;
+  } finally {
+    await conns.release(destroy);
+  }
 }
