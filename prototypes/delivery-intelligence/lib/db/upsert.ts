@@ -3,6 +3,7 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import * as t from './schema';
 import type { NormaliserInput, NormaliserOutput, KeyChange } from '../sync/jira/normalise/types';
 import { showsReview, type PdlcIssues, type ReviewNames } from '../sync/jira/pdlc-issues';
+import { classify, type Item, type StoredRecord } from '../sync/jira/retirements';
 import type { JiraIssue } from '../sync/jira/types';
 import type { Database } from './client';
 
@@ -130,25 +131,19 @@ interface RetirementScope extends ReviewNames {
   /** The issues behind the stored reviews and work products, read before this run wrote to raw. */
   stored: PdlcIssues;
 }
-type Candidate = { id: number; key: string; deletedAt: string | null; parents: string[]; ref?: string };
+
+/** The issues that raw holds as deleted in Jira, by the id of the record they would be. */
+async function deletedIssues(db: Database): Promise<Map<string, Item>> {
+  const deleted = await db.select({ id: t.jiraIssue.jiraId, key: t.jiraIssue.key }).from(t.jiraIssue).where(isNotNull(t.jiraIssue.deletedAt));
+  return new Map(deleted.map((v) => ['jira-' + v.id, v]));
+}
 
 /**
- * The records this output leaves out although raw still holds their issue as live, by table. A record is an
- * issue that the app shows, never a row: the normaliser fills every review and work product slot anyway.
- * A record that goes because its issue, deliverable or outcome was deleted in Jira is not one of them, and
- * does not count as live either: the reconcile guard has already dealt with that deletion.
+ * The live Jira records that a run of these projects replaces, each with its issue as raw holds it now. A record is
+ * an issue that the app shows, never a row: the normaliser fills every review and work product slot anyway.
  */
-export async function plannedRetirements(db: Database, output: NormaliserOutput, { projectKeys, stored, ...names }: RetirementScope) {
-  const deleted = await db.select({ id: t.jiraIssue.jiraId }).from(t.jiraIssue).where(isNotNull(t.jiraIssue.deletedAt));
-  const gone = new Set(deleted.map((v) => 'jira-' + v.id));
-  const parents = new Map<string, string[]>();
-  const orphaned = (ids: string[]): boolean => ids.some((id) => gone.has(id) || orphaned(parents.get(id) ?? []));
-  const result: { table: string; live: number; retired: { id: number; key: string; ref?: string }[] }[] = [];
-  function compare<T extends Candidate>(table: string, candidates: T[], isKept: (row: T) => boolean) {
-    const rows = candidates.filter((row) => !row.deletedAt).map((row) => ({ row, kept: isKept(row) }));
-    const live = rows.filter(({ row, kept }) => kept || !orphaned(row.parents));
-    result.push({ table, live: live.length, retired: live.filter((v) => !v.kept).map(({ row: { id, key, ref } }) => ({ id, key, ref })) });
-  }
+async function storedRecords(db: Database, projectKeys: string[], stored: PdlcIssues): Promise<StoredRecord[]> {
+  const records: StoredRecord[] = [];
   for (const [name, entry] of Object.entries(issueTables)) {
     const table = entry as typeof t.deliverable;
     const rows = await db
@@ -163,9 +158,7 @@ export async function plannedRetirements(db: Database, output: NormaliserOutput,
       .innerJoin(t.jiraIssue, eq(t.jiraIssue.jiraId, table.jiraId))
       .where(and(eq(table.source, 'jira'), isNull(table.deletedAt), inArray(t.jiraIssue.projectKey, projectKeys)))
       .orderBy(t.jiraIssue.jiraId);
-    for (const row of rows) parents.set('jira-' + row.id, row.parents);
-    const kept = new Set(output.rows[name as keyof typeof issueTables].map((row) => row.jiraId));
-    compare(name, rows, (row) => kept.has(row.id));
+    records.push(...rows.map((row) => ({ table: name, ...row })));
   }
   // The writer replaces these two by the project of the deliverable, not by that of their own issue.
   const runs = await db
@@ -175,25 +168,33 @@ export async function plannedRetirements(db: Database, output: NormaliserOutput,
     .innerJoin(t.jiraIssue, eq(t.jiraIssue.jiraId, t.deliverable.jiraId))
     .where(and(eq(t.pdlcRun.source, 'jira'), isNull(t.pdlcRun.deletedAt), inArray(t.jiraIssue.projectKey, projectKeys)));
   const inScope = new Set(runs.map((run) => run.id));
-  const isShown = showsReview(output.rows.pdlcReview, names);
-  const productKeys = new Set(output.rows.pdlcWorkProduct.map((row) => row.issueKey));
-  for (const [name, isKept] of [
-    ['pdlcReview', ({ project, payload }) => projectKeys.includes(project) && isShown(payload as JiraIssue)],
-    ['pdlcWorkProduct', ({ key }) => productKeys.has(key)],
-  ] as [keyof PdlcIssues, (row: { key: string; project: string; payload: unknown }) => boolean][]) {
+  for (const name of ['pdlcReview', 'pdlcWorkProduct'] as const) {
     const runOf = new Map(stored[name].filter((v) => inScope.has(v.runId)).map((v) => [v.id, v.runId]));
     const issues = await db
       .select({ id: t.jiraIssue.jiraId, key: t.jiraIssue.key, deletedAt: t.jiraIssue.deletedAt, project: t.jiraIssue.projectKey, payload: t.jiraIssue.payload })
       .from(t.jiraIssue)
       .where(sql`jira_id in (select value::bigint from json_array_elements_text(${JSON.stringify([...runOf.keys()])}::json))`)
       .orderBy(t.jiraIssue.jiraId);
-    compare(
-      name,
-      issues.map((issue) => ({ ...issue, parents: [runOf.get(issue.id)!] })),
-      isKept,
-    );
+    records.push(...issues.map((issue) => ({ table: name, ...issue, parents: [runOf.get(issue.id)!] })));
   }
-  return result;
+  return records;
+}
+
+/**
+ * The records this output leaves out although raw still holds their issue as live, by table, and the records that
+ * leave only with a deliverable or outcome. Records whose issue was deleted in Jira are neither: the reconcile
+ * guard deals with them, and names what goes with them.
+ */
+export async function plannedRetirements(db: Database, output: NormaliserOutput, { projectKeys, stored, ...names }: RetirementScope) {
+  const records = await storedRecords(db, projectKeys, stored);
+  const kept = new Map(Object.keys(issueTables).map((name) => [name, new Set(output.rows[name as keyof typeof issueTables].map((row) => row.jiraId))]));
+  const isShown = showsReview(output.rows.pdlcReview, names);
+  const productKeys = new Set(output.rows.pdlcWorkProduct.map((row) => row.issueKey));
+  return classify(records, await deletedIssues(db), (r) => {
+    if (r.table === 'pdlcReview') return projectKeys.includes(r.project!) && isShown(r.payload as JiraIssue);
+    if (r.table === 'pdlcWorkProduct') return productKeys.has(r.key);
+    return kept.get(r.table)!.has(r.id);
+  });
 }
 
 /** Release live refs (including swaps) and remove stale child rows. Only rows
