@@ -317,7 +317,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
           }
           trailing={
             <>
-              <span className="text-[11px] text-fg-muted tabular-nums">weight {o.weight}</span>
+              <span className="text-[11px] text-fg-muted tabular-nums">weight {o.weight ?? 'not recorded'}</span>
               <span className="text-[11px] text-fg-muted tabular-nums">
                 {om ? (om.workCompletion.computable ? `${om.workCompletion.value.percent}% work` : terms.measures.notComputable) : ''}
               </span>

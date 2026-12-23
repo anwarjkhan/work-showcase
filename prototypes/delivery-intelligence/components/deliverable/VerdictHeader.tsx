@@ -111,11 +111,13 @@ function MeasureExplanations({ model }: { model: DeliverableModel }) {
   const ao = measures.acceptedOutcomes;
   const r = measures.readiness;
   const heldPassing = r.held.filter((h) => h.state === 'passing').length;
+  const undated = r.held.filter((h) => h.state === 'undated').length;
   const tier = r.riskTier && terms.riskTiers[r.riskTier];
   const parts = [
     r.failing.length > 0 ? `${r.failing.length} failing` : null,
     r.missing.length > 0 ? `${r.missing.length} missing` : null,
     r.stale.length > 0 ? `${r.stale.length} stale` : null,
+    undated > 0 ? `${undated} with no date` : null,
     r.blockingDependencyIds.length > 0 ? `${r.blockingDependencyIds.length} critical dependenc${r.blockingDependencyIds.length === 1 ? 'y' : 'ies'} open` : null,
   ].filter(Boolean);
   return (

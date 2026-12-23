@@ -17,12 +17,13 @@ import type { MeasuresResult } from './measures';
 import { date, days, listPhrases, lowerFirst, plural, portfolioSystem, quote } from './messages';
 import { RULE_DESCRIPTIONS, WEIGHTED_RAG } from '@/lib/config/thresholds';
 import { isDependencyOpen } from './dependencies';
+import { isDated } from './evidence';
 import { compareIds, dayDiff, RAG_RANK, SEVERITY_RANK } from './util';
 
-/** Milestones that are missed, or planned with their date already passed. */
+/** Milestones that are missed (with or without a date), or planned with their date already passed. */
 export function missedMilestones(ctx: EngineContext, deliverableId: string): Milestone[] {
   return (ctx.milestonesByDeliverable.get(deliverableId) ?? []).filter(
-    (m) => m.status === 'missed' || (m.status === 'planned' && dayDiff(m.date, ctx.clock.today) > 0),
+    (m) => m.status === 'missed' || (m.status === 'planned' && m.date !== null && dayDiff(m.date, ctx.clock.today) > 0),
   );
 }
 
@@ -64,7 +65,7 @@ export function deliverableEvidenceRag(
   for (const m of missedMilestones(ctx, d.id)) {
     redReasons.push({
       code: 'missed-milestone',
-      message: `${m.regulatory ? 'Regulatory milestone' : 'Milestone'} ${quote(m.title)} was due on ${date(m.date)} and has not been met.`,
+      message: `${m.regulatory ? 'Regulatory milestone' : 'Milestone'} ${quote(m.title)} ${m.date ? `was due on ${date(m.date)} and has not been met` : 'was missed; its date is not recorded'}.`,
       refs: [{ kind: 'milestone', id: m.id }],
     });
   }
@@ -103,11 +104,23 @@ export function deliverableEvidenceRag(
       refs: [{ kind: 'dependency', id: dep.id }],
     });
   }
+  for (const m of ctx.milestonesByDeliverable.get(d.id) ?? []) {
+    if (m.status !== 'planned' || m.date) continue;
+    tooLittle.push({
+      code: 'milestone-no-date',
+      message: `Milestone ${quote(m.title)} has no date, so missed dates cannot be ruled out.`,
+      refs: [{ kind: 'milestone', id: m.id }],
+    });
+  }
   if (stories.length < RAG_RULES.minWorkItemsForRag) {
     tooLittle.push({ code: 'no-work', message: `No story-level work is linked yet, so status cannot be judged from evidence.`, refs: [{ kind: 'deliverable', id: d.id }] });
   }
   if (evidence.length === 0) {
     tooLittle.push({ code: 'no-evidence', message: `No evidence records are held yet, so status cannot be judged from evidence.`, refs: [{ kind: 'deliverable', id: d.id }] });
+  }
+
+  if (evidence.length > 0 && !evidence.some(isDated)) {
+    tooLittle.push({ code: 'no-dated-evidence', message: 'No evidence record has a date, so none can be called current.', refs: evidence.map((e) => ({ kind: 'evidence', id: e.id })) });
   }
 
   let status: EvidenceRagStatus;
@@ -125,10 +138,12 @@ export function deliverableEvidenceRag(
     status = 'green';
     const undated = ctx.data.outcomes.filter((o) => o.deliverableId === d.id && !o.dueDate).length;
     const undatedNote = undated > 0 ? ` ${plural(undated, 'outcome')} ${undated === 1 ? 'has' : 'have'} no due date, so overdue outcomes could not be checked.` : '';
+    const unstated = ctx.data.outcomes.filter((o) => o.deliverableId === d.id && !o.reportedStatus).length;
+    const unstatedNote = unstated > 0 ? ` ${plural(unstated, 'outcome')} ${unstated === 1 ? 'has' : 'have'} no reported status, so it could not be compared with acceptance.` : '';
     reasons = [
       {
         code: 'no-exceptions',
-        message: (reportAge === null ? 'No critical or high findings or missed dates. Report freshness cannot be assessed.' : 'No critical or high findings, no missed dates and the reported status is current.') + undatedNote,
+        message: (reportAge === null ? 'No critical or high findings or missed dates. Report freshness cannot be assessed.' : 'No critical or high findings, no missed dates and the reported status is current.') + undatedNote + unstatedNote,
         refs: [{ kind: 'deliverable', id: d.id }],
       },
     ];

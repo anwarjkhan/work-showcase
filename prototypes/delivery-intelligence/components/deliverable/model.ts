@@ -8,6 +8,7 @@ import { terms } from '@/lib/config/terminology';
 import { RULE_THRESHOLDS } from '@/lib/config/thresholds';
 import { buildContext, coreTeamSeats, workStartedAt, dependencyKnockOn, dependencyLateDays, evidenceStaleness, isClosed, type EngineContext, type KnockOn } from '@/lib/engine';
 import { currentEvidenceByKind, recordState } from '@/lib/engine/evidence';
+import { byDate } from '@/lib/recorded';
 import { indexPortfolio } from '@/lib/store/indexes';
 import type {
   CoreRole,
@@ -110,7 +111,8 @@ export interface DependencyRow {
 
 export interface MilestoneRow {
   milestone: Milestone;
-  daysAway: number;
+  /** Null when the milestone has no date. */
+  daysAway: number | null;
   shiftedTo: string | null;
   shiftDays: number;
   drivenBy: string | null;
@@ -240,6 +242,8 @@ function buildVerdict(
     clauses.push(`the required ${terms.evidenceKinds[kind].toLowerCase()}${rec ? ` (${rec.title})` : ''} is failing`);
   }
   if (r.missing.length > 0) clauses.push(`${listWords(r.missing.map((k) => terms.evidenceKinds[k].toLowerCase()))} ${r.missing.length === 1 ? 'evidence is' : 'evidence are'} missing`);
+  const undated = r.held.filter((h) => h.state === 'undated').map((h) => terms.evidenceKinds[h.kind].toLowerCase());
+  if (undated.length > 0) clauses.push(`${listWords(undated)} evidence has no date`);
   if (r.stale.length > 0) clauses.push(`${listWords(r.stale.map((k) => terms.evidenceKinds[k].toLowerCase()))} evidence is stale`);
 
   const depIds = new Set<string>(r.blockingDependencyIds);
@@ -248,7 +252,7 @@ function buildVerdict(
     const dep = idx.dependencies.get(id);
     if (!dep) continue;
     const provider = idx.deliverables.get(dep.fromDeliverableId);
-    const hub = idx.hubs.get(dep.fromHubId);
+    const hub = dep.fromHubId ? idx.hubs.get(dep.fromHubId) : undefined;
     const late = dependencyLateDays(dep, clock);
     clauses.push(
       `a dependency from ${hub ? `${hub.city}` : (provider?.ref ?? 'another deliverable')} is ${dep.status === 'blocked' ? 'blocked' : late > 0 ? `${plural(late, 'day')} late` : 'at risk'}`,
@@ -402,7 +406,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
   const intoKnock = knockOns.filter((k) => k.receiverId === id);
   const milestones: MilestoneRow[] = (ctx.milestonesByDeliverable.get(id) ?? [])
     .slice()
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort((a, b) => byDate(a.date, b.date))
     .map((milestone) => {
       let shiftedTo: string | null = null;
       let drivenBy: string | null = null;
@@ -413,7 +417,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
           drivenBy = k.dependencyId;
         }
       }
-      return { milestone, daysAway: daysBetween(today, milestone.date), shiftedTo, shiftDays: shiftedTo ? daysBetween(milestone.date, shiftedTo) : 0, drivenBy };
+      return { milestone, daysAway: milestone.date ? daysBetween(today, milestone.date) : null, shiftedTo, shiftDays: shiftedTo && milestone.date ? daysBetween(milestone.date, shiftedTo) : 0, drivenBy };
     });
 
   // --- Pod ---------------------------------------------------------------

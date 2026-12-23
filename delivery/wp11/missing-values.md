@@ -25,16 +25,31 @@ Migration `0001` permits the following 21 fields to be null. The [domain types](
 | RAID item (1) | `severity` | Show no severity colour, sort after ranked items of the same open state and skip severity-based deadlines. Keep ownership and age checks. |
 | Dependency (1) | `needBy` | Do not calculate days late or a shifted end. Explicit late, blocked and delivered states still count. Show “Timing unknown” when an on-track default lacks a date. |
 
+Migration `0003_jira_missing_values` adds seven more, for what Jira may leave empty. None is ever given a default.
+
+| Record | Field | Treatment |
+| --- | --- | --- |
+| Outcome | `weight` | Weighted acceptance is not computable for the deliverable and for every rollup above it: "2 outcomes have no weight". A weight of 0 is a real 0. |
+| Outcome | `reportedStatus` | Show “Not recorded”. The outcome stays in the list, is never accepted, and is left out of the comparison of reports with acceptance, which says how many were left out. |
+| Evidence | `observedAt` | Show “date not recorded”. It is never current and never passing (held state **undated**), and readiness is **Unknown**. A failing record still counts as failing, and no later pass is assumed to clear it. It sorts last. |
+| Milestone | `date` | Show “date not recorded”. It has no place on a timeline, and the plan and the slide notes say how many were not drawn. A planned one prevents a green judgement. A missed one still counts as missed. |
+| Dependency | `fromHubId`, `toHubId` | Show “Hub not recorded”. It is not drawn on the map or counted as crossing hubs. It is listed beside the map. |
+| Person | `hubId` | Show “Hub not recorded”. The person is counted under no hub and listed beside the map. |
+
+A deliverable whose Epics have no known pod has no hub at all. The Global screen lists it with the other records it cannot place.
+
+Values the sync could not use are in `sync_run.errors` and `sync_run.findings`, and records it left out are in `sync_run.counts` under `skipped.<name>`. The [case file](../phase-2/normaliser-cases.md) defines each code. Task 12.3 shows the count beside the freshness label.
+
 ### Other nullable and optional fields
 
 | Record | Meaning of an absent value |
 | --- | --- |
-| People and agent identities | A missing pod or hub supplies no membership or location. An absent agent identity gives no named operator. Never substitute a human approver. |
+| People and agent identities | A missing pod or hub supplies no membership or location. The sync never puts a person in a default hub. An absent agent identity gives no named operator. Never substitute a human approver. |
 | Requests, nodes and deliverables | No `approvedOn` means no dated approval. A null node parent marks a root. A null deliverable `pmNodeId` uses the standalone route. Keep a missing investment request explicit on either route. A missing `reportedForecastEnd` leaves only the separately labelled calculated forecast. |
 | Governance and team | A missing governance record is “Not set”. Omit absent setter, date or advice from attribution. Empty core seats stay unfilled. An absent reviewer, decision, reason or note supplies no approval or explanation. |
 | Acceptance criteria | Use the recorded state and the named person. Missing acceptance or rejection actors, times and reasons cannot supply a signature, a date or a reason. A missing timestamp never becomes today. |
 | Work items | Follow known deliverable, Epic, parent and outcome links only. Missing assignee, reviewer, owner, pod, hub and sprint fields create no assignment. An item without a tier inherits the deliverable tier if known. Exclude missing points from totals. Skip absent due, start, target and resolution dates in comparisons. Epic bars can use the containing deliverable’s dated window. |
-| Evidence | A missing outcome, work-item or stage link cannot establish that association. Use the remaining recorded scope. A null recorder denotes a system source. Omitted conditions add no terms. Keep missing evidence IDs, observation times and work-change times out of freshness claims. |
+| Evidence | A missing observation time is covered above. A missing outcome, work-item or stage link cannot establish that association. Use the remaining recorded scope. A null recorder denotes a system source. Omitted conditions add no terms. Keep missing evidence IDs, observation times and work-change times out of freshness claims. |
 | RAID and dependencies | Missing owner or mitigation date can trigger R4. No commitment means uncommitted. A delivery date or delivered state closes the dependency. Missing RAID and work-item links provide no citation. |
 | Workflow, review and activity | Missing entry, exit and completion times give no event or duration. Missing person, reference, decision, draft or run identifiers produce no invented links or attribution. Preserve explicit pending states. Optional reason, note and detail values supply no narrative. |
 | Derived rows, metadata and drafts | A root row can lack a parent. Unscoped findings and drafts keep their scope. An absent weighted result or score supplies no rating. Non-synthetic data needs no seed. An omitted generation limit uses the configured default. |
@@ -44,7 +59,7 @@ Migration `0001` permits the following 21 fields to be null. The [domain types](
 | Question | Calculation with incomplete records |
 | --- | --- |
 | How much work is complete? | Divide closed estimated story points by all estimated story points. Count unestimated items separately. With no linked work or no positive total, explain why the result cannot be computed. Roll up the underlying totals. |
-| How much has been accepted? | Require at least one mandatory criterion, all mandatory criteria accepted by named humans and passing business acceptance evidence for that outcome. Show accepted count and weight. No outcomes or zero total weight makes the weighted result uncomputable. |
+| How much has been accepted? | Require at least one mandatory criterion, all mandatory criteria accepted by named humans and passing business acceptance evidence for that outcome. Show accepted count and weight. No outcomes, zero total weight or one outcome with no weight makes the weighted result uncomputable. |
 | Is release supported? | A failing required record or open critical dependency gives **Not ready**. With no tier, the evidence kinds that every tier requires are still checked, so a known failing test stays **Not ready**. Otherwise an absent tier, missing requirement, stale result or pending result gives **Unknown**. Only a known tier with passing current requirements and no blocker gives **Ready**. |
 | Do statuses agree? | A report needs a colour to count as reported and both a colour and date for freshness. Assess evidence independently. Red and amber findings take priority. Insufficient work, no evidence, a missing tier, a missing planned end or an open critical dependency with no need-by date prevents an otherwise green judgement. Work is finished only when every item is closed, so an open item with no points is not finished. A green judgement says how many outcomes have no due date. Compare only known pairs. Show how many were comparable. |
 | What rolls up? | Count missing reports separately. A request uses the worst known child report or no report. Nodes keep their own report. Evidence rolls up by worst status, with unknown above green. Exclude unknown evidence and zero weights from a weighted score. An empty denominator gives unknown. |
@@ -88,7 +103,7 @@ Portfolio and Deliverable detail were selected for 11.3 so the same gap can be f
 | Lifecycle `/lifecycle` | Keep stage counts independent of template and tier. Identify unknown reviews and missing evidence. | 11.4 |
 | Workflow `/lifecycle/[id]` | Show recorded milestones, people, decisions and conditions only. Keep incomplete gates open. | 11.4 |
 | Evidence `/evidence` | Explain missing requirements and timestamps. Keep failing, stale, pending and absent records distinct. | 11.4 |
-| Global `/global` | Preserve unassigned work without mapping it to a fictitious hub. Omit unsupported delay figures. | 11.4 |
+| Global `/global` | Preserve unassigned work without mapping it to a fictitious hub. List deliverables, dependencies and people with no hub under “Hub not recorded”. Omit unsupported delay figures. | 11.4 |
 | Agents `/agents` | Count and explain skipped proposals. Count RAID items with no severity as not rated. Name a missing risk tier in checklists. Keep citations resolvable and label gaps in reports, histories and approvals. | 11.4 |
 | Slides `/slides` and exported packs | Use the same words, denominators and dates in preview, downloaded slides, speaker notes and charts. Check empty panels and labels for clipping. | 11.4 |
 | Roles `/roles` | Identify vacant seats, unknown owners and absent reviewers without granting permissions. | 11.4 |

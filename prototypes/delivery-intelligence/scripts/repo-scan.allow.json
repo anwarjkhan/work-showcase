@@ -78,5 +78,25 @@
     "rule": "url-password",
     "print": "e9501a252b77",
     "reason": "Earlier password of the same local container. History only."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "1b92d8039939",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "b2074ed4be8a",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "url-password",
+    "print": "2bb80d537b1d",
+    "reason": "Invented password in a test that proves a link with a password is never shown."
+  },
+  {
+    "rule": "url-password",
+    "print": "e2580302de80",
+    "reason": "Invented marker, used by tests that prove credentials never leak."
   }
 ]

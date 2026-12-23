@@ -18,7 +18,6 @@ import type { JiraBulkChangelogPage, JiraFieldDefinition, JiraSearchPage, JiraSp
 
 /** The directory the normaliser is given. Not a Jira response. */
 export interface DirectoryFixture {
-  defaultHubId: string;
   hubs: Array<{ id: string; name: string }>;
   people: Array<{ id: string; name: string; accountId: string; hubId: string; podId: string | null }>;
   /** Jira pod option value to pod id and hub. */

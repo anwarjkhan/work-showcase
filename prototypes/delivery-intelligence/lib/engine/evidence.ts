@@ -9,8 +9,13 @@
  *   observed. A record linked to a work item covers that item and everything under
  *   it; one linked only to an outcome covers the items carrying that Outcome ID.
  *   A deliverable-wide record has no linked work and cannot go stale.
+ * - No date: a record with no observed time is never current or passing, so it
+ *   supersedes nothing. A failing one still counts as failing: no later pass is
+ *   known to be later. Any other one is listed only when no dated record covers
+ *   the same scope.
  */
 import type { Evidence, EvidenceHeldState, EvidenceKind, IsoDateTime } from '@/lib/types';
+import { isPassing } from '@/lib/config/pdlc';
 import type { EngineContext } from './context';
 import { compareIds, toMs } from './util';
 
@@ -20,6 +25,35 @@ export interface EvidenceStaleness {
   workChangedAt: IsoDateTime | null;
   /** Item whose change made it stale (or the latest-changed covered item). */
   changedItemKey: string | null;
+}
+
+export function isDated<T extends { observedAt: string | null }>(e: T): e is T & { observedAt: IsoDateTime } {
+  return e.observedAt !== null;
+}
+
+/** A pass or conditional pass with a date. Without a date it cannot be called current, so it does not count. */
+export function countsAsPass(e: Evidence): boolean {
+  return isDated(e) && isPassing(e.result);
+}
+
+/**
+ * The record that speaks for a list of the same kind: the latest by observed time, then id.
+ * A failing record with no date comes first (nothing is known to have cleared it), and any
+ * other record with no date comes last.
+ */
+export function latestRecord<T extends Pick<Evidence, 'id' | 'result' | 'observedAt'>>(records: Iterable<T>): T | null {
+  const rank = (e: T) => (isDated(e) ? 1 : e.result === 'fail' ? 2 : 0);
+  let best: T | null = null;
+  for (const e of records) {
+    if (!best) {
+      best = e;
+      continue;
+    }
+    const a = e.observedAt ?? '';
+    const b = best.observedAt ?? '';
+    if (rank(e) > rank(best) || (rank(e) === rank(best) && (a > b || (a === b && e.id > best.id)))) best = e;
+  }
+  return best;
 }
 
 function scopeKey(ctx: EngineContext, e: Evidence): string {
@@ -47,9 +81,9 @@ export function currentEvidenceByKind(ctx: EngineContext, deliverableId: string)
 }
 
 function computeCurrent(ctx: EngineContext, deliverableId: string): Map<EvidenceKind, Evidence[]> {
-  const records = [...(ctx.evidenceByDeliverable.get(deliverableId) ?? [])].sort(
-    (a, b) => toMs(a.observedAt) - toMs(b.observedAt) || compareIds(a.id, b.id),
-  );
+  const all = ctx.evidenceByDeliverable.get(deliverableId) ?? [];
+  const records = all.filter(isDated).sort((a, b) => toMs(a.observedAt) - toMs(b.observedAt) || compareIds(a.id, b.id));
+  const undated = all.filter((e) => !isDated(e)).sort((a, b) => compareIds(a.id, b.id));
   const byKind = new Map<EvidenceKind, Map<string, Evidence>>();
   for (const e of records) {
     let scopes = byKind.get(e.kind);
@@ -60,6 +94,12 @@ function computeCurrent(ctx: EngineContext, deliverableId: string): Map<Evidence
     const key = scopeKey(ctx, e);
     if (key === 'deliverable') scopes.clear();
     scopes.set(key, e);
+  }
+  for (const e of undated) {
+    const scopes: Map<string, Evidence> = byKind.get(e.kind) ?? new Map();
+    if (e.result !== 'fail' && (scopes.has(scopeKey(ctx, e)) || scopes.has('deliverable'))) continue;
+    scopes.set(`undated:${e.id}`, e);
+    byKind.set(e.kind, scopes);
   }
   const out = new Map<EvidenceKind, Evidence[]>();
   for (const [kind, scopes] of byKind) out.set(kind, [...scopes.values()]);
@@ -93,7 +133,7 @@ function computeStaleness(ctx: EngineContext, e: Evidence): EvidenceStaleness {
       }
     }
   }
-  if (!latest) return { stale: false, workChangedAt: null, changedItemKey: null };
+  if (!latest || !isDated(e)) return { stale: false, workChangedAt: null, changedItemKey: null };
   return {
     stale: latest.ms > toMs(e.observedAt),
     workChangedAt: new Date(latest.ms).toISOString(),
@@ -101,11 +141,12 @@ function computeStaleness(ctx: EngineContext, e: Evidence): EvidenceStaleness {
   };
 }
 
-const HELD_RANK: Record<Exclude<EvidenceHeldState, 'missing'>, number> = { failing: 3, stale: 2, pending: 1, passing: 0 };
+const HELD_RANK: Record<Exclude<EvidenceHeldState, 'missing'>, number> = { failing: 4, stale: 3, undated: 2, pending: 1, passing: 0 };
 
 /** State of one record: failing beats stale (a stale failure is still a failure). A conditional pass counts as passing. */
 export function recordState(e: Evidence, staleness: EvidenceStaleness): Exclude<EvidenceHeldState, 'missing'> {
   if (e.result === 'fail') return 'failing';
+  if (!isDated(e)) return 'undated';
   if (staleness.stale) return 'stale';
   if (e.result === 'pending') return 'pending';
   return 'passing';

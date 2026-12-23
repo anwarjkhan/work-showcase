@@ -7,9 +7,10 @@
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import type { WorkflowView } from '@/lib/agents/workflow';
 import { formatDate } from '@/lib/config/clock';
-import { GATE_ROLE, isPassing, PDLC_STAGES, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
+import { GATE_ROLE, PDLC_STAGES, reviewConfirmation, stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
-import { recordedLabel } from '@/lib/recorded';
+import { countsAsPass, latestRecord } from '@/lib/engine';
+import { byDate, NO_DATE, recordedLabel } from '@/lib/recorded';
 import type {
   AcceptanceCriterion,
   Actor,
@@ -90,20 +91,17 @@ export function heldState(measures: DeliverableMeasures, kind: EvidenceKind): Ev
   return measures.readiness.held.find((h) => h.kind === kind)?.state ?? 'missing';
 }
 
-/** Latest evidence of a kind (by observed time, then id). */
+/** Latest evidence of a kind (`latestRecord`: by observed time, then id; an undated failure first, any other undated record last). */
 export function latestOf(evidence: Evidence[], kind: EvidenceKind): Evidence | null {
-  let best: Evidence | null = null;
-  for (const e of evidence) {
-    if (e.kind !== kind) continue;
-    if (!best || e.observedAt > best.observedAt || (e.observedAt === best.observedAt && e.id > best.id)) best = e;
-  }
-  return best;
+  return latestRecord(evidence.filter((e) => e.kind === kind));
 }
 
 /** True when the deliverable was already moved back after this failing record (the rework happened; a rerun is due). */
 export function failureReworked(run: PdlcRun, failing: Evidence | null): boolean {
-  if (!failing) return false;
-  return run.moves.some((m) => m.direction === 'back' && m.at >= failing.observedAt);
+  // With no date on the failure, no move is known to have come after it.
+  const at = failing?.observedAt;
+  if (!at) return false;
+  return run.moves.some((m) => m.direction === 'back' && m.at >= at);
 }
 
 /** Failing evidence that drives the move-back offer, if any. */
@@ -179,13 +177,13 @@ export function deriveNextStep(input: NextStepInput): NextStep | null {
     // Evidence the stage requires before this review, at every tier (the requirements validation before the first gate).
     const gateKind = stage.evidenceRequiredBefore?.[next.roleId];
     const gateHeld = gateKind ? latestOf(input.evidence, gateKind) : null;
-    if (gateKind && !(gateHeld && isPassing(gateHeld.result)) && !view.nextReview?.blocked) {
+    if (gateKind && !(gateHeld && countsAsPass(gateHeld)) && !view.nextReview?.blocked) {
       const pm = next.personId;
       return {
         target: `record:${gateKind}`,
         label: `Record the ${lower(terms.evidenceKinds[gateKind])}${pm && pm !== input.actingAs ? ` as ${input.personName(pm)}, the ${next.roleLabel}` : ''}`,
         detail: gateHeld
-          ? `The latest is ${lower(terms.evidenceResults[gateHeld.result])}. The ${next.roleLabel} needs a ${lower(terms.evidenceResults.pass)} or ${lower(terms.evidenceResults.conditional)} before the gate.`
+          ? `The latest is ${lower(terms.evidenceResults[gateHeld.result])}${gateHeld.observedAt ? '' : `, ${NO_DATE}`}. The ${next.roleLabel} needs a ${lower(terms.evidenceResults.pass)} or ${lower(terms.evidenceResults.conditional)} before the gate.`
           : `The ${next.roleLabel} needs it before the gate: ${lower(terms.evidenceResults.pass)}, ${lower(terms.evidenceResults.conditional)} or ${lower(terms.evidenceResults.fail)}.`,
         tone: 'action',
         ...(pm && pm !== input.actingAs ? { actAs: pm } : {}),
@@ -273,7 +271,8 @@ export type HistoryKind = 'move-forward' | 'move-back' | 'review-approved' | 're
 
 export interface HistoryItem {
   id: string;
-  at: string;
+  /** Null for a record with no date: it is listed last. */
+  at: string | null;
   kind: HistoryKind;
   actor: HistoryActor;
   title: string;
@@ -346,7 +345,7 @@ export function buildHistory({ data, deliverableId, run, audit, proposals }: His
       actor: e.recordedById ? person(e.recordedById) : { kind: 'system', name: terms.systems[e.source] },
       title: `${terms.evidenceKinds[e.kind]}: ${terms.evidenceResults[e.result].toLowerCase()}`,
       detail: e.recordedById ? `${e.title} · ${terms.systems[e.source]} ${e.sourceRef}` : `${e.title} · ${e.sourceRef}`,
-      tone: e.result === 'pass' ? 'green' : e.result === 'fail' ? 'red' : 'neutral',
+      tone: e.result === 'pass' && e.observedAt ? 'green' : e.result === 'fail' ? 'red' : 'neutral',
       provenance: e.provenance,
     });
   }
@@ -399,11 +398,12 @@ export function buildHistory({ data, deliverableId, run, audit, proposals }: His
     }
   }
 
-  return items.sort((a, b) => (a.at === b.at ? b.id.localeCompare(a.id, 'en', { numeric: true }) : a.at < b.at ? 1 : -1));
+  return items.sort((a, b) => (a.at === b.at ? b.id.localeCompare(a.id, 'en', { numeric: true }) : a.at && b.at ? (a.at < b.at ? 1 : -1) : byDate(a.at, b.at)));
 }
 
 /** "8 Mar 2027, 09:14" for timestamps on the store clock; dates only for plain dates. */
-export function formatStamp(at: string): string {
+export function formatStamp(at: string | null): string {
+  if (at === null) return 'Date not recorded';
   if (at.length <= 10) return formatDate(at);
   return `${formatDate(at)}, ${at.slice(11, 16)}`;
 }

@@ -5,7 +5,7 @@ import type { JiraDirectory } from './directory';
 import { resolveFieldMap } from './fields';
 import { normaliseJira } from './normalise';
 import { buildStatusMap } from './normalise/status-map';
-import type { JiraChangelogHistory } from './types';
+import type { JiraChangelogHistory, JiraIssue } from './types';
 import { newest } from './raw';
 
 export const sandboxDirectory: JiraDirectory = {
@@ -49,7 +49,7 @@ export function byCode(items: ReadonlyArray<{ code: string }>) {
   return counts;
 }
 
-export function expectedBook() {
+function normalised(bookIssues: JiraIssue[], bookHistories: Map<string, JiraChangelogHistory[]>, sprints = fx.sprints.values) {
   const { counts, errors, findings } = normaliseJira({
     mode: 'backfill',
     runAt: '2026-11-20T12:00:00.000Z',
@@ -57,36 +57,61 @@ export function expectedBook() {
     fieldMap: mapping,
     statusMap: buildStatusMap(fx.statuses),
     directory: sandboxDirectory,
-    issues: pages,
-    changelogs: histories,
-    sprints: fx.sprints.values,
+    issues: bookIssues,
+    changelogs: bookHistories,
+    sprints,
     users: fx.users.response.values,
     previousKeys: new Map(),
   });
   return { counts, errors: byCode(errors), findings: byCode(findings) };
 }
+export type Book = ReturnType<typeof normalised>;
+export const expectedBook = () => normalised(pages, histories);
+
+/** The counts and codes that differ between two books, as `counts.deliverable`. */
+export function differences(a: Book, b: Book): string[] {
+  return (['counts', 'errors', 'findings'] as const).flatMap((group) =>
+    [...new Set([...Object.keys(a[group]), ...Object.keys(b[group])])]
+      .filter((k) => (a[group][k] ?? 0) !== (b[group][k] ?? 0))
+      .map((k) => group + '.' + k),
+  ).sort();
+}
 export const sandboxIssues = issues;
 
-export const manualCases = [
+interface ManualCase {
+  id: string;
+  issue: string;
+  field: string;
+  value: string | number | null;
+  /** Jira refuses to store the value, so only the offline tests cover it. */
+  offline?: true;
+}
+export const manualCases: ManualCase[] = [
   {
     id: 'N02',
     issue: 'DEMO-6',
     field: 'Deliverable ID',
     value: 'td-1004',
-    affects: ['skipped.deliverable', 'deliverable', 'invalid-pattern'],
   },
-  { id: 'N03', issue: 'DEMO-7', field: 'Deliverable ID', value: null, affects: ['skipped.deliverable', 'deliverable', 'missing-required'] },
-  { id: 'N04', issue: 'DEMO-27', field: 'Risk Tier', value: 'Tier 4', affects: ['unknown-option'] },
-  { id: 'N06', issue: 'DEMO-26', field: 'Pod', value: 'Pod Zeta', affects: ['unknown-pod'] },
-  { id: 'N08', issue: 'DEMO-24', field: 'Story point estimate', value: -1, affects: ['out-of-range'] },
-  { id: 'N09', issue: 'DEMO-29', field: 'Agent ID', value: 'Code-Bot', affects: ['invalid-pattern'] },
-  { id: 'N10', issue: 'DEMO-25', field: 'Due date', value: '2026-02-30', affects: ['invalid-date'] },
+  { id: 'N03', issue: 'DEMO-7', field: 'Deliverable ID', value: null },
+  { id: 'N04', issue: 'DEMO-27', field: 'Risk Tier', value: 'Tier 4' },
+  { id: 'N06', issue: 'DEMO-26', field: 'Pod', value: 'Pod Zeta' },
+  { id: 'N08', issue: 'DEMO-24', field: 'Story point estimate', value: -1 },
+  { id: 'N09', issue: 'DEMO-29', field: 'Agent ID', value: 'Code-Bot' },
+  { id: 'N10', issue: 'DEMO-25', field: 'Due date', value: '2026-02-30', offline: true },
 ];
 export function expectedFile() {
+  const live = liveBook();
   return {
-    ...expectedBook(),
-    manualCases: manualCases.map((m) => m.id),
-    manualEffects: Object.fromEntries(manualCases.map((m) => [m.id, m.affects])),
+    /** The fixture files themselves, read offline. */
+    offline: expectedBook(),
+    /**
+     * What a sandbox load should give after a complete seed, with every account mapped, the seed
+     * run as a person, the manual cases set and no board read. Sprints come from the board you choose.
+     */
+    live,
+    /** What each manual case changes in the live load. Nothing, when it is offline only. */
+    manualEffects: Object.fromEntries(manualCases.map((m) => [m.id, m.offline ? [] : differences(live, liveBook({ without: m.id }))])),
   };
 }
 
@@ -232,4 +257,91 @@ export function sandboxPlan(accounts: Record<string, string> = {}) {
   });
   const moves = transitions(notes);
   return { create, edits, links: [...links.values()], moves, notes: [...notes], manualCases };
+}
+
+/** Every account in the fixtures, mapped to itself: the sandbox with a complete account map. */
+export const allAccounts = (() => {
+  const found: Record<string, string> = {};
+  const visit = (v: unknown) => {
+    if (!v || typeof v !== 'object') return;
+    if ('accountId' in v && typeof v.accountId === 'string') found[v.accountId] = v.accountId;
+    Object.values(v).forEach(visit);
+  };
+  visit(issues);
+  return found;
+})();
+
+/**
+ * The book as Jira would hold it after the seed: the plan's own creates, edits, links and moves,
+ * then the manual cases. It assumes that every planned transition is allowed. It is worked out
+ * here, not read from a site, so the first real load is what proves it.
+ */
+export function liveBook({ without }: { without?: string } = {}): Book {
+  const plan = sandboxPlan(allAccounts);
+  const at = (minutes: number) => new Date(Date.parse('2026-11-20T09:00:00.000Z') + minutes * 1000).toISOString();
+  const statusOf = (name: string) => fx.statuses.find((s) => s.name === name)!;
+  const live = new Map<string, JiraIssue>();
+  for (const [index, item] of plan.create.entries()) {
+    const source = issues.find((i) => i.key === item.key)!;
+    const type = Object.keys(JIRA_CONFIG.issueTypes).find((k) => JIRA_CONFIG.issueTypes[k] === source.fields.issuetype.name);
+    const workflow = WORKFLOWS.find((w) => w.issueTypes.some((t) => t === type))!;
+    const custom = Object.fromEntries(
+      Object.entries(item.fields).flatMap(([name, value]) => (['summary', 'issuetype', 'description', 'labels'].includes(name) ? [] : [[mapping[name]!, value]])),
+    );
+    const parent = item.parent ? live.get(item.parent)! : undefined;
+    live.set(item.key, {
+      id: String(50001 + index),
+      key: 'DEMO-' + (index + 1),
+      fields: {
+        assignee: null,
+        ...custom,
+        summary: item.fields.summary,
+        description: item.fields.description ?? null,
+        labels: item.fields.labels,
+        issuetype: source.fields.issuetype,
+        project: source.fields.project,
+        status: statusOf(workflow.statuses[0]!.name),
+        reporter: null,
+        created: at(index),
+        updated: at(index),
+        resolutiondate: null,
+        issuelinks: [],
+        ...(parent ? { parent: { id: parent.id, key: parent.key, fields: {} } } : {}),
+      },
+    } as unknown as JiraIssue);
+  }
+  const fieldsOf = (key: string) => live.get(key)!.fields as unknown as Record<string, unknown>;
+  for (const { key, outcome } of plan.edits) fieldsOf(key)[mapping.outcomeId!] = live.get(outcome)!.key;
+  for (const [index, l] of plan.links.entries()) {
+    const [inward, outward] = [live.get(l.inward)!, live.get(l.outward)!];
+    const link = { id: String(70001 + index), type: { name: l.type } };
+    const end = (i: JiraIssue) => ({ id: i.id, key: i.key, fields: {} });
+    (inward.fields.issuelinks as unknown[]).push({ ...link, outwardIssue: end(outward) });
+    (outward.fields.issuelinks as unknown[]).push({ ...link, inwardIssue: end(inward) });
+  }
+  const liveHistories = new Map<string, JiraChangelogHistory[]>([...live.values()].map((i) => [i.id, []]));
+  for (const [index, move] of plan.moves.entries()) {
+    const issue = live.get(move.key)!;
+    const [from, to] = [issue.fields.status, statusOf(move.to)];
+    const created = at(200 + index);
+    const changed = Object.entries(move.fields).map(([name, value]) => {
+      fieldsOf(move.key)[mapping[name]!] = value;
+      const text = JSON.stringify(value).match(/"text":"([^"]*)"/)?.[1] ?? null;
+      return { field: name, fieldId: mapping[name]!, from: null, fromString: null, to: null, toString: text };
+    });
+    liveHistories.get(issue.id)!.push({
+      id: String(90001 + index),
+      created,
+      author: { accountId: 'seed-person', accountType: 'atlassian', displayName: 'Seed person' },
+      items: [...changed, { field: 'status', fieldId: 'status', from: from.id, fromString: from.name, to: to.id, toString: to.name }],
+    } as unknown as JiraChangelogHistory);
+    Object.assign(issue.fields, { status: to, updated: created });
+  }
+  for (const m of manualCases) {
+    if (m.offline || m.id === without) continue;
+    const field = fx.fields.find((f) => f.name === m.field)!;
+    const select = typeof m.value === 'string' && ['Risk Tier', 'Pod'].includes(m.field);
+    fieldsOf(m.issue)[field.id] = select ? { value: m.value } : m.value;
+  }
+  return normalised([...live.values()], liveHistories, []);
 }

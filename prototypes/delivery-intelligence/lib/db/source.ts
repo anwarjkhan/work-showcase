@@ -397,7 +397,7 @@ export class DbSource implements DataSource {
         result: e.result,
         source: e.sourceSystem,
         sourceRef: e.sourceRef,
-        observedAt: iso(e.observedAt),
+        observedAt: isoOrNull(e.observedAt),
         recordedById: e.recordedById,
         provenance: e.provenance,
       };

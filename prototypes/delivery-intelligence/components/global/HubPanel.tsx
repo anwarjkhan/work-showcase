@@ -10,7 +10,8 @@ import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
 import { useSection } from '@/lib/sections/hooks';
 import { usePortfolioIndex, useEngineResult } from '@/lib/store';
-import type { DependencyStatus } from '@/lib/types';
+import { dependencyStatusLabel } from '@/lib/engine';
+import type { Dependency, DependencyStatus } from '@/lib/types';
 import { ARC_STYLE } from './WorldMap';
 import { CONTINENT_LABEL, HEALTH_RULE, type DependencyView, type GlobalModel, type HubView } from './model';
 
@@ -91,6 +92,23 @@ export function DependencyRow({ view, perspective }: { view: DependencyView; per
         {toneStatus(view) !== view.dep.status ? <span className="text-fg-subtle">reported {terms.dependencyStatus[view.dep.status].toLowerCase()}</span> : null}
         {!view.crossHub ? <span className="text-fg-subtle">Within hub</span> : null}
       </div>
+    </li>
+  );
+}
+
+/** A dependency with a hub missing at one end or both. */
+export function UnplacedDependencyRow({ dep }: { dep: Dependency }) {
+  const index = usePortfolioIndex();
+  const hub = (id: string | null) => (id ? index.hubs.get(id)?.name ?? id : 'Hub not recorded');
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5 last:border-b-0">
+      <span className="font-medium text-fg">{dep.title}</span>
+      <span className="text-xs text-fg-muted">
+        {hub(dep.fromHubId)} <ArrowRight aria-label="to" className="inline size-3" /> {hub(dep.toHubId)}
+      </span>
+      <span className="text-xs text-fg-muted">
+        {dependencyStatusLabel(dep)} · Need by {formatDate(dep.needBy)}
+      </span>
     </li>
   );
 }

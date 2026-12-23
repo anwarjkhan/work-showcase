@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { StageView } from '@/lib/agents/workflow';
 import { daysBetween } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
-import { recordedLabel } from '@/lib/recorded';
+import { NO_DATE, recordedLabel } from '@/lib/recorded';
 import { ProvenanceBadge } from '@/components/shell';
 import { DemoNote, Badge, Button, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
@@ -129,10 +129,11 @@ function EvidenceRow({ item }: { item: StageView['evidence'][number] }) {
               Conditions: {e.conditions}
             </div>
           ) : null}
+          {!e.observedAt && e.result !== 'fail' ? <div>With no date it cannot be called current, so it does not count as passing.</div> : null}
           {held?.state === 'stale' ? (
             <div className="text-status-amber-fg">
               Stale: the work it covers changed {held.workChangedAt ? formatStamp(held.workChangedAt) : 'after it was observed'}
-              {held.workChangedAt ? ` (${Math.max(0, daysBetween(e.observedAt, held.workChangedAt))} days later)` : ''}.
+              {held.workChangedAt && e.observedAt ? ` (${Math.max(0, daysBetween(e.observedAt, held.workChangedAt))} days later)` : ''}.
             </div>
           ) : null}
         </div>
@@ -311,7 +312,7 @@ function OutcomeAcceptanceCard({ outcome: o }: { outcome: Outcome }) {
         </Button>
         {ba ? (
           <span className="text-[11px] text-fg-muted">
-            Held: {terms.evidenceResults[ba.result].toLowerCase()}, {formatStamp(ba.observedAt)}
+            Held: {terms.evidenceResults[ba.result].toLowerCase()}, {ba.observedAt ? formatStamp(ba.observedAt) : `${NO_DATE}, so it does not count`}
           </span>
         ) : (
           <span className="text-[11px] text-fg-subtle">Acceptances alone do not accept the outcome.</span>
