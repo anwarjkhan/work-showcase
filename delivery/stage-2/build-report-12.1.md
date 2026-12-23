@@ -70,3 +70,41 @@ See the end of this file (filled in when the last run finished).
 - The 11 minute L17 on its own (`DI_LONG_TESTS=1`, one `changelogs` call held 11 minutes, database default `5min`): passed, 664 s. (Two earlier attempts timed out because the fake held both pages of the call, and the client's 60 s per-request timeout applied; the test was corrected, not the code.)
 - `import.test.ts` "serialises competing loads" changed: the second of two simultaneous imports is now `refused` (or `rejected` as a duplicate if it starts just after).
 - `npm run db:generate` after the migration: "No schema changes".
+
+## Fixes after review
+
+Review: `review-12.1.md` (commit 41d5e67). Migration number is unchanged: 0004 (`0004_sync_run_projects`); the coordinator regenerates it as 0005 after packet 08 merges.
+
+### M1, a lost lock connection went unnoticed
+- `idle_session_timeout = 0` is now set on both connections and is in the reset list (`lib/sync/connections.ts`).
+- `assertProjectLocks(db, lockPid, keys)` is exported from `lib/sync/locks.ts`. It reads `pg_locks` from the data connection and throws when the lock connection's backend no longer holds every project lock. `openRunConnections` returns `lockPid`. `runJiraSync` calls it just before the final status statement, which is still the last statement before `COMMIT`. The transaction rolls back and the run ends `failed` with "The run lost its project lock ... Nothing was saved." 13.1's purge and 12.2's steps call the same function before their commits.
+- The failure write on a dead lock connection no longer replaces the run's own error (m1): the write error is swallowed, the record stays `running` for the next run to mark, and the run's own error is returned or thrown. A write error while `finishing` is still rethrown (the commit may have landed).
+- Tests: L18 (lock backend killed during fetch; run 2 gets in; run 1 ends `failed`, saves nothing, the `interrupted` record is not overwritten) and an L11 variant (`idle_session_timeout='2s'` on the database, a 4.5 s fetch: both connections show `0`, the run succeeds with the lock held). L11 in `connections.test.ts` also asserts `idle_session_timeout` is `0` on both. L18 was added to the packet's L table, to 2.1 (the sentence, and `application_name`/`idle_session_timeout` in the settings SQL), and to T18 in the threat model.
+- Packet 2.2 and 2.4 now say `feed.kind` (parameter renamed `feedKey` in `tryFeedLock`).
+
+### S1 to S5
+- S1: L08 has an old `running` row for `[A]` and for `[B]` and a run for `[A,B]`; the `[A]` and `[A,B]` rows are marked `interrupted`, `[B]` too (it shares B), and an unrelated `[]` row stays.
+- S2: L07 has a held `running` record of another project that stays `running` after A fails.
+- S3: `writeLinks` mirror case, a link whose end in the run's project is the outward one and which is no longer listed, is deleted.
+- S4: L04 holds the writer lock in another transaction and the feed lock in a third; a second import returns `refused` at once.
+- S5: the settings-reset test takes two clients after release and checks all of `application_name`, the three keepalives, `idle_session_timeout` and `idle_in_transaction_session_timeout` (the database default of `idle_session_timeout` is set to `1h` so the reset is visible).
+
+### Minors
+- m5: `runId` is used: `application_name` is `di-sync:<runId>` on both connections.
+- m2 (for the reader): a cut `COMMIT` can stall the failure write until the keepalives notice (about a minute).
+- m3 (for 12.2): its retry should treat SQLSTATE `40P01` (deadlock detected) as retryable.
+- m4, m6: no change, as the review said.
+
+### Breaks for the fixes (each applied alone, the named test failed, file restored)
+| Break | Failing test |
+|---|---|
+| remove `SET idle_session_timeout = 0` from the session settings | L11 idle_session_timeout variant |
+| remove the `assertProjectLocks` call | L18 |
+| failure write rethrows instead of keeping the run's error | L18 |
+| remove `|| !finishing` | L18 |
+| `&&` to `@>` in the interrupted marking (B01) | L08 |
+| failure write marks every running Jira row (B02) | L07 |
+| drop `or outward_issue_id in (scoped)` (B05) | writeLinks |
+| writer lock before feed lock in `import.ts` (B06) | L04 |
+| drop `idle_in_transaction_session_timeout` from RESET (B07) | settings reset |
+| drop `idle_session_timeout` from RESET | settings reset |

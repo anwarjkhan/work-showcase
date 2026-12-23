@@ -60,8 +60,8 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
   const runs = () => db.select().from(t.syncRun);
   const issuesOf = (...list: JiraIssue[]) => list;
   /** A database default reaches only new connections, so the pool's idle ones are ended first. */
-  const setDefault = async (value: string | null) => {
-    await scratch.admin.query(`alter database ${scratch.name} ${value ? 'set idle_in_transaction_session_timeout = ' + value : 'reset idle_in_transaction_session_timeout'}`);
+  const setDefault = async (value: string | null, setting = 'idle_in_transaction_session_timeout') => {
+    await scratch.admin.query(`alter database ${scratch.name} ${value ? 'set ' + setting + ' = ' + value : 'reset ' + setting}`);
     const probe = (await scratch.probe.query('select pg_backend_pid() p')).rows[0].p;
     await scratch.admin.query('select pg_terminate_backend(pid) from pg_stat_activity where datname = $1 and pid <> $2', [scratch.name, probe]);
     await sleep(300);
@@ -235,6 +235,22 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
       holder.release();
     }
     expect((await importExtract(db, feed(), { now: '2026-12-02T00:00:00Z' })).status).not.toBe('refused');
+    // The feed lock comes before the writer lock: a second import of a held feed is refused at once, whoever holds the writer lock.
+    const feedHolder = await pool.connect();
+    const writerHolder = await pool.connect();
+    try {
+      await feedHolder.query('begin');
+      expect(await tryFeedLock(drizzle(feedHolder, { schema }), 'csv-folder')).toBe(true);
+      await writerHolder.query('begin');
+      await takeWriterLock(drizzle(writerHolder, { schema }));
+      const answer = await Promise.race([importExtract(db, feed(), { now: '2026-12-03T00:00:00Z' }), sleep(4000).then(() => 'waited')]);
+      expect(answer).toMatchObject({ status: 'refused' });
+    } finally {
+      await writerHolder.query('rollback');
+      await feedHolder.query('rollback');
+      writerHolder.release();
+      feedHolder.release();
+    }
   }, 120000);
 
   /** Starts the child of test-child.mjs. `said(text)` resolves when it prints that text. */
@@ -309,6 +325,11 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
     const before = await dump();
     const log: string[] = [];
     const spied = spy(log);
+    // A run of another project is going: a failure of this one must not touch its record.
+    const [other] = await db
+      .insert(t.syncRun)
+      .values({ status: 'running', system: 'work-tracker', mode: 'backfill', source: 'jira', projectKeys: [B] })
+      .returning({ id: t.syncRun.id });
     const bad = fakeJira();
     bad.client.sprints = async () => {
       throw new JiraError('Sprints cannot be read.');
@@ -329,6 +350,7 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
     expect(failed.at(-1)).toBeGreaterThan(rolledBack);
     expect(await dump()).toEqual(before);
     expect(await lockFree(A)).toBe(true);
+    expect((await db.select().from(t.syncRun).where(eq(t.syncRun.id, other!.id)))[0]).toMatchObject({ status: 'running', finishedAt: null });
   });
 
   it('L08 an interrupted record for B is left alone when a run for A starts; one that shares a project is marked', async () => {
@@ -336,13 +358,13 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
       db.insert(t.syncRun).values({ status: 'running', system: 'work-tracker', mode: 'backfill', source: 'jira', projectKeys }).returning({ id: t.syncRun.id });
     const [[b], [a], [ab], [none]] = [await insert([B]), await insert([A]), await insert([A, B]), await insert([])];
     const jira = fakeJira();
-    jira.state.issues = issuesOf(story(1));
-    const result = await run(jira);
+    jira.state.issues = issuesOf(story(1), story(2, B));
+    // A run for A and B overlaps a row of A alone, and a row of B alone, as well as one of both.
+    const result = await run(jira, { projectKeys: [A, B] });
     expect(result.status).toBe('succeeded');
     const status = async (id: string) => (await db.select().from(t.syncRun).where(eq(t.syncRun.id, id)))[0]!;
-    expect(await status(b!.id)).toMatchObject({ status: 'running', finishedAt: null });
     expect(await status(none!.id)).toMatchObject({ status: 'running' });
-    for (const row of [a!, ab!]) expect(await status(row.id)).toMatchObject({ status: 'failed', errors: [{ code: 'interrupted' }] });
+    for (const row of [a!, ab!, b!]) expect(await status(row.id)).toMatchObject({ status: 'failed', errors: [{ code: 'interrupted' }] });
   });
 
   it('L09 another connection reads the running record and the old data while a run goes', async () => {
@@ -414,6 +436,54 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
       await setDefault(null);
     }
   });
+
+  it('L11 with idle_session_timeout set on the database, both connections show 0 and a run longer than it keeps its project lock', async () => {
+    await setDefault("'2s'", 'idle_session_timeout');
+    try {
+      const spied = spy([]);
+      const jira = fakeJira();
+      jira.state.issues = issuesOf(story(1));
+      const seen: string[] = [];
+      let heldAfter: boolean | undefined;
+      jira.state.hooks.before = async (kind) => {
+        if (kind !== 'status') return;
+        await sleep(4500);
+        for (const client of spied.clients.slice(-2)) seen.push(((await client.query('show idle_session_timeout')).rows[0] as Record<string, string>).idle_session_timeout!);
+        heldAfter = !(await lockFree(A));
+      };
+      expect((await run(jira, { pool: spied.pool })).status).toBe('succeeded');
+      expect(seen).toEqual(['0', '0']);
+      expect(heldAfter).toBe(true);
+    } finally {
+      await setDefault(null, 'idle_session_timeout');
+    }
+  }, 60000);
+
+  it('L18 the lock connection is killed during fetching: run 2 gets in, and run 1 neither commits nor writes succeeded over the interrupted record', async () => {
+    const log: string[] = [];
+    const spied = spy(log);
+    const one = fakeJira();
+    one.state.issues = issuesOf(story(1));
+    const two = fakeJira();
+    two.state.issues = issuesOf(story(2));
+    let second: JiraResult | undefined;
+    one.state.hooks.before = async (kind) => {
+      if (kind !== 'status') return;
+      const pid = (await spied.clients[0]!.query('select pg_backend_pid() p')).rows[0].p as number;
+      await scratch.admin.query('select pg_terminate_backend($1)', [pid]);
+      await expect.poll(() => lockFree(A), { timeout: 10000 }).toBe(true);
+      second = await run(two);
+    };
+    const first = await run(one, { pool: spied.pool });
+    expect(second?.status).toBe('succeeded');
+    // Run 1 knows: it ends failed with a clear message and saved nothing.
+    expect(first.status).toBe('failed');
+    expect(first.errors.at(-1)?.message).toMatch(/lost its project lock/);
+    const [record] = await db.select().from(t.syncRun).where(eq(t.syncRun.id, first.runId));
+    expect(record).toMatchObject({ status: 'failed', errors: [{ code: 'interrupted' }] });
+    expect((await db.select().from(t.jiraIssue)).map((r) => r.key)).toEqual(['DEMO-2002']);
+    expect((await db.select().from(t.syncRun).where(eq(t.syncRun.id, second!.runId)))[0]).toMatchObject({ status: 'succeeded' });
+  }, 60000);
 
   it('L12 SYNC_DB_CONNECTION=transaction-pooler, and =foo: the run refuses to start, naming the variable, with no request and no record', async () => {
     for (const value of ['transaction-pooler', 'foo']) {

@@ -19,23 +19,28 @@ import { unlockAll } from './locks';
 export interface RunConnections {
   lock: PoolClient;
   lockDb: Database;
+  /** The server's process id of the lock connection: `assertProjectLocks` asks `pg_locks` who holds the project locks. */
+  lockPid: number;
   data: PoolClient;
   dataDb: Database;
   /** Unlocks everything on `lock`, then releases both. Destroys a connection that saw an error. */
   release(error?: unknown): Promise<void>;
 }
 
-const BOTH = [
-  'SET tcp_keepalives_idle = 30',
-  'SET tcp_keepalives_interval = 10',
-  'SET tcp_keepalives_count = 3',
-  "SET application_name = 'di-sync'",
-];
+/** `idle_session_timeout` (Postgres 14 and later) ends a session that sits outside a transaction, which is where the lock connection is for the whole run, so a firm default of it would free the locks. 0 overrides it. */
+const BOTH = ['SET tcp_keepalives_idle = 30', 'SET tcp_keepalives_interval = 10', 'SET tcp_keepalives_count = 3', 'SET idle_session_timeout = 0'];
 /** The data transaction waits through whole client calls that can last hours, so no fixed limit is safe. 0 overrides the database's own default. */
 const DATA_ONLY = ['SET idle_in_transaction_session_timeout = 0'];
 /** The lock connection is in a transaction only for a budget reservation, which lasts milliseconds. */
 const LOCK_ONLY = ["SET idle_in_transaction_session_timeout = '1min'"];
-const RESET = ['tcp_keepalives_idle', 'tcp_keepalives_interval', 'tcp_keepalives_count', 'application_name', 'idle_in_transaction_session_timeout'];
+const RESET = [
+  'tcp_keepalives_idle',
+  'tcp_keepalives_interval',
+  'tcp_keepalives_count',
+  'application_name',
+  'idle_session_timeout',
+  'idle_in_transaction_session_timeout',
+];
 
 /** `direct` or `session-pooler`. Session advisory locks cannot work behind a transaction pooler. */
 export function readDbConnection(env: Readonly<Record<string, string | undefined>> = process.env): 'direct' | 'session-pooler' {
@@ -45,7 +50,7 @@ export function readDbConnection(env: Readonly<Record<string, string | undefined
   throw new JiraError('SYNC_DB_CONNECTION is not valid. Session advisory locks need a direct connection or session pooling.');
 }
 
-export async function openRunConnections(pool: Pool, _runId: string): Promise<RunConnections> {
+export async function openRunConnections(pool: Pool, runId: string): Promise<RunConnections> {
   const taken: PoolClient[] = [];
   const failed = new Set<PoolClient>();
   // A lost connection raises an event, and Node ends the process when nobody listens for it. The failure is not
@@ -66,11 +71,15 @@ export async function openRunConnections(pool: Pool, _runId: string): Promise<Ru
     }
   }
   let lock: PoolClient, data: PoolClient;
+  let lockPid: number;
   try {
     lock = take(await pool.connect());
     data = take(await pool.connect());
-    for (const text of [...BOTH, ...LOCK_ONLY]) await lock.query(text);
-    for (const text of [...BOTH, ...DATA_ONLY]) await data.query(text);
+    // The run's id in the name makes `pg_stat_activity` readable during an incident.
+    const name = `SET application_name = '${('di-sync:' + runId).replace(/[^A-Za-z0-9:_-]/g, '')}'`;
+    for (const text of [...BOTH, name, ...LOCK_ONLY]) await lock.query(text);
+    for (const text of [...BOTH, name, ...DATA_ONLY]) await data.query(text);
+    lockPid = (await lock.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]!.pid;
   } catch (e) {
     discard();
     throw e;
@@ -79,6 +88,7 @@ export async function openRunConnections(pool: Pool, _runId: string): Promise<Ru
   return {
     lock,
     lockDb: drizzle(lock, { schema }),
+    lockPid,
     data,
     dataDb: drizzle(data, { schema }),
     async release(error) {

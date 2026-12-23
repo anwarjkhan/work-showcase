@@ -6,7 +6,7 @@ import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { plannedRetirements, upsertJiraRows } from '@/lib/db/upsert';
 import { openRunConnections, readDbConnection } from '../connections';
-import { takeWriterLock, tryProjectLock, unlockAll } from '../locks';
+import { assertProjectLocks, takeWriterLock, tryProjectLock, unlockAll } from '../locks';
 import type { JiraClient } from './client';
 import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type JiraDirectory } from './directory';
 import { JiraError } from './errors';
@@ -609,6 +609,8 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
         const { counts, errors, findings } = result;
         const status = result.status as 'succeeded' | 'paused';
         const recordCount = status === 'succeeded' ? result.recordCount : 0;
+        // Still the holder of every project lock? If not, nothing may commit: another run for a project may be going.
+        await assertProjectLocks(tx, conns.lockPid, projectKeys);
         // The last statement before COMMIT, so the data and the status land together.
         await tx
           .update(t.syncRun)
@@ -622,11 +624,18 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
       const findings = stopped ? result.findings : [];
       const counts = { 'jira.requests': options.client.requestCount - initialRequests };
       // Only a run still marked running: a commit that landed before the connection was lost is not overwritten.
-      const wrote = await lockDb
-        .update(t.syncRun)
-        .set({ status: 'failed', counts, errors, findings, recordCount: 0, finishedAt: clock(options.now) })
-        .where(and(eq(t.syncRun.id, result.runId), eq(t.syncRun.status, 'running')))
-        .returning({ id: t.syncRun.id });
+      let wrote: { id: string }[] | undefined;
+      try {
+        wrote = await lockDb
+          .update(t.syncRun)
+          .set({ status: 'failed', counts, errors, findings, recordCount: 0, finishedAt: clock(options.now) })
+          .where(and(eq(t.syncRun.id, result.runId), eq(t.syncRun.status, 'running')))
+          .returning({ id: t.syncRun.id });
+      } catch (writeError) {
+        // The lock connection is gone: the record stays `running` and the next run marks it. Its error must not hide the run's own.
+        if (finishing) throw writeError; // a commit that may have landed, and no way to ask: do not guess
+        wrote = [];
+      }
       if (wrote.length || !finishing) {
         Object.assign(result, { status: 'failed', counts, errors, findings, recordCount: 0 });
         if (!stopped && !(e instanceof JiraError)) destroy = e;

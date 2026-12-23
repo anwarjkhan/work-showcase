@@ -48,7 +48,8 @@ describe.skipIf(!process.env.DATABASE_URL)('the two connections of a run', () =>
           expect(await show(client, 'tcp_keepalives_idle')).toMatch(/^30(s)?$/);
           expect(await show(client, 'tcp_keepalives_interval')).toMatch(/^10(s)?$/);
           expect(await show(client, 'tcp_keepalives_count')).toBe('3');
-          expect(await show(client, 'application_name')).toBe('di-sync');
+          expect(await show(client, 'application_name')).toBe('di-sync:run-1');
+          expect(await show(client, 'idle_session_timeout')).toBe('0');
         }
         expect(await show(conns.data, 'idle_in_transaction_session_timeout')).toBe('0');
         expect(await show(conns.lock, 'idle_in_transaction_session_timeout')).toBe('1min');
@@ -66,16 +67,30 @@ describe.skipIf(!process.env.DATABASE_URL)('the two connections of a run', () =>
     }
   });
 
-  it('puts the session settings back before a connection returns to the pool', async () => {
-    const conns = await openRunConnections(pool, 'run-2');
-    await conns.release();
-    const again = await pool.connect();
+  it('puts every session setting back before a connection returns to the pool', async () => {
+    // The data connection and the lock connection come back, so look at both: take two clients.
+    await scratch.admin.query(`alter database ${scratch.name} set idle_session_timeout = '1h'`);
     try {
-      expect(await show(again, 'application_name')).not.toBe('di-sync');
-      expect(await show(again, 'tcp_keepalives_idle')).not.toMatch(/^30/);
-      expect(await show(again, 'idle_in_transaction_session_timeout')).not.toBe('1min');
+      await pool.end().catch(() => {});
+      pool = new pg.Pool({ connectionString: scratch.url, max: 6 });
+      const conns = await openRunConnections(pool, 'run-2');
+      await conns.release();
+      const both = [await pool.connect(), await pool.connect()];
+      try {
+        for (const again of both) {
+          expect(await show(again, 'application_name')).not.toMatch(/^di-sync/);
+          expect(await show(again, 'tcp_keepalives_idle')).not.toMatch(/^30/);
+          expect(await show(again, 'tcp_keepalives_interval')).not.toMatch(/^10/);
+          expect(await show(again, 'tcp_keepalives_count')).not.toBe('3');
+          // Back to the database's own defaults, whatever the run had set.
+          expect(await show(again, 'idle_session_timeout')).toBe('1h');
+          expect(await show(again, 'idle_in_transaction_session_timeout')).toBe('0');
+        }
+      } finally {
+        for (const again of both) again.release();
+      }
     } finally {
-      again.release();
+      await scratch.admin.query(`alter database ${scratch.name} reset idle_session_timeout`);
     }
   });
 
@@ -105,7 +120,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the two connections of a run', () =>
     expect(await alive(keptPids)).toBe(2);
     const conns = await openRunConnections(pool, 'run-4');
     const pids = await pidsOf(conns.lock, conns.data);
-    expect(await backends('di-sync')).toBe(2);
+    expect(await backends('di-sync:run-4')).toBe(2);
     await conns.release(new Error('the data connection said something unexpected'));
     await expect.poll(() => alive(pids), { timeout: 5000 }).toBe(0);
   });

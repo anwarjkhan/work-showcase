@@ -9,6 +9,7 @@
  */
 import { sql } from 'drizzle-orm';
 import type { Database } from '@/lib/db/client';
+import { JiraError } from './jira/errors';
 
 /** The writer lock: from the start of the write phase to commit, in the Jira run, the importer and the purge. */
 const WRITER = 727202;
@@ -26,14 +27,32 @@ export async function tryProjectLock(db: Runner, key: string): Promise<boolean> 
   return found.rows[0]?.acquired === true;
 }
 
+/**
+ * Run on the data connection, inside the transaction that is about to commit: every project lock must still be held
+ * by the lock connection (`lockPid`). A lock connection that was lost, or ended by the database, has lost them, and
+ * another run for the project may be going. Throws, so that the transaction rolls back. 12.2's backfill steps and
+ * 13.1's purge call it before their commits too.
+ */
+export async function assertProjectLocks(db: Runner, lockPid: number, keys: string[]): Promise<void> {
+  const wanted = [...new Set(keys)];
+  const found = await db.execute<{ n: number }>(sql`select count(distinct objid)::int as n from pg_locks
+ where locktype = 'advisory' and classid = ${PROJECT_CLASS} and objsubid = 2 and granted and pid = ${lockPid}
+ and database = (select oid from pg_database where datname = current_database())
+ and objid in (select hashtext('jira:' || k)::oid from unnest(array[${sql.join(wanted.map((k) => sql`${k}`), sql`, `)}]::text[]) as k)`);
+  const expected = (
+    await db.execute<{ n: number }>(sql`select count(distinct hashtext('jira:' || k))::int as n from unnest(array[${sql.join(wanted.map((k) => sql`${k}`), sql`, `)}]::text[]) as k`)
+  ).rows[0]!.n;
+  if ((found.rows[0]?.n ?? 0) < expected) throw new JiraError('The run lost its project lock, so another run for the project may be going. Nothing was saved.');
+}
+
 /** Frees every session lock of the connection. */
 export async function unlockAll(db: Runner): Promise<void> {
   await db.execute(sql`select pg_advisory_unlock_all()`);
 }
 
 /** Transaction level, the first statement of an import. False when another import of the same feed holds it. */
-export async function tryFeedLock(db: Runner, feedName: string): Promise<boolean> {
-  const found = await db.execute<{ acquired: boolean }>(sql`select pg_try_advisory_xact_lock(${FEED_CLASS}, hashtext('feed:' || ${feedName})) as acquired`);
+export async function tryFeedLock(db: Runner, feedKey: string): Promise<boolean> {
+  const found = await db.execute<{ acquired: boolean }>(sql`select pg_try_advisory_xact_lock(${FEED_CLASS}, hashtext('feed:' || ${feedKey})) as acquired`);
   return found.rows[0]?.acquired === true;
 }
 

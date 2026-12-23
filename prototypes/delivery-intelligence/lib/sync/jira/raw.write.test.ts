@@ -54,9 +54,15 @@ describe.skipIf(!process.env.DATABASE_URL)('2.3 the shared writes', () => {
     d1.fields.issuelinks = [outwardLink('Needs', '59001', { id: '40002', key: 'XYZ-2002' })];
     await writeLinks(handle.db, [d1, x1], ['DEMO']);
     expect((await handle.db.select().from(t.jiraIssueLink)).map((l) => l.linkId)).toEqual([59001]);
+    // The mirror: link 59001 has its OUTWARD end in XYZ and its inward end in DEMO. A run for XYZ that no longer lists it removes it.
+    x1.fields.issuelinks = [outwardLink('Needs', '59003', { id: '40001', key: 'DEMO-2001' })];
+    await writeLinks(handle.db, [x1], ['XYZ']);
+    expect((await handle.db.select().from(t.jiraIssueLink)).map((l) => l.linkId)).toEqual([59003]);
+    d1.fields.issuelinks = [outwardLink('Needs', '59001', { id: '40002', key: 'XYZ-2002' })];
+    await writeLinks(handle.db, [d1], ['DEMO']);
     // Writing the same links again changes nothing and does not fail on the key.
     await writeLinks(handle.db, [d1, x1], ['DEMO']);
-    expect(await handle.db.select().from(t.jiraIssueLink)).toHaveLength(1);
+    expect(await handle.db.select().from(t.jiraIssueLink)).toHaveLength(2);
   });
 
   it('saveMaps: rows are upserted and only the site\'s rows that are not in the new set go', async () => {
