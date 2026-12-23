@@ -186,6 +186,23 @@ npm run sync:jira -- --mode reconcile
 
 The incremental search reads each project back to its own cursor, plus five minutes. It uses a relative date, so time zones do not matter. Reconcile fails on an empty list. It pauses when a project loses every issue, or more than five issues and over 10% of its live issues. A run in any mode fails when a status of the template is not on the site. It pauses when more than five records and over 10% of one table would disappear although their issues are still in Jira, for example after an issue type was renamed. This covers PDLC reviews and work products too, and records deleted in the same run do not count towards the 10%. A smaller loss does not stop the run, but the command prints it and the run lists it as `records-retired` (or `deliverable-retired`) with the table and the issue keys. Look at these: a few in every run add up. Check permissions and the Jira settings, and review the printed keys. Then repeat the run in the same mode with `--confirm-deletions <paused-run-id>`. Additional losses require a new review. When a board returns no sprints, the stored sprints that no other board returned are kept, and the run names them. People from Jira follow the name that Jira shows. Keep JSON reports private as they can contain field values.
 
+### Estate scan
+
+The scan reads how every Jira project is set up, to see how far each is from the template. It only reads: the code can send the requests `--dry-run` lists and no others. When everything is read, the scan compares each project with template 0.3.0 (scores in seven dimensions, gaps, suggested maps, site warnings, and a class for every configuration and project) and ends `complete`. A scan that stops part-way stays `partial`, and the last complete one stays in view. A suggested map never applies itself: a person approves it, and the classes are then worked out again from the stored rows with `reassess` in `lib/estate/assess.ts`, with no new scan. The approval screen is a later task.
+
+```bash
+npm run estate:scan -- --full --dry-run       # checks the settings; no Jira, no database
+npm run estate:scan -- --full                 # every project
+npm run estate:scan -- --delta                # projects, and schemes not seen before
+npm run estate:scan -- --project DEMO --json scan.json
+```
+
+**Only the product owner runs it against Jira.** It has its own settings, `JIRA_DISCOVERY_*` in `.env.example`, and never uses the sync's. The account must see every project and its settings. A project hidden from it looks empty, so the scan leaves it as not assessed when its counts disagree.
+
+`JIRA_DISCOVERY_SCOPES` lists the scopes the token was given. The scan refuses to start when the list is empty or holds anything but `read:` scopes. This checks what you wrote there, **not what the token can really do**. Check the token itself when you make it.
+
+A run sends at most 5,000 requests (`lib/config/estate-scan.ts`). If it stops part-way, run the same command within 7 days to carry on, also after the database connection was lost. What Jira refuses, or answers in a shape that cannot be used, is listed as not read, and the scan goes on. A scan in which no scheme at all could be read fails and leaves the last complete scan in view. A delta cannot notice an edit inside a scheme it already knows, so run a full scan every week. Names, emails and descriptions of people are not stored, except the account id of a project's lead.
+
 ### Data source and clock
 
 Two build-time switches, read from the environment or `.env` (see `.env.example`):

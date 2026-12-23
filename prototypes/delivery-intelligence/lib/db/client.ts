@@ -1,12 +1,14 @@
 /** Database connection from `DATABASE_URL`. Server and script use only; the static app never imports this. */
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import * as schema from './schema';
 
 export type Database = NodePgDatabase<typeof schema>;
 
 export interface DbHandle {
   db: Database;
+  /** A connection of its own, for a lock that must outlive a transaction. The caller releases it. */
+  connect: () => Promise<PoolClient>;
   /** Ends the connection pool. */
   close: () => Promise<void>;
 }
@@ -18,5 +20,5 @@ export function createDb(url: string | undefined = process.env.DATABASE_URL): Db
   // hidden: the next query on that connection is refused. The pool listens only while a connection is idle.
   pool.on('error', () => {});
   pool.on('connect', (client) => client.on('error', () => {}));
-  return { db: drizzle(pool, { schema }), close: () => pool.end() };
+  return { db: drizzle(pool, { schema }), connect: () => pool.connect(), close: () => pool.end() };
 }
