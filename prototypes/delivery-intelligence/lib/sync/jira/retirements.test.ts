@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, sameListing, type Listing, type StoredRecord } from './retirements';
+import { classify, emptied, sameListing, type Listing, type StoredRecord } from './retirements';
 
 const record = (table: string, id: number, parents: number[] = [], deletedAt: string | null = null): StoredRecord => ({
   table,
@@ -15,6 +15,31 @@ const keptExcept =
     !ids.includes(r.id);
 const lossOf = (result: ReturnType<typeof classify>, table: string) => result.tables.find((t) => t.table === table);
 
+describe('emptied', () => {
+  it('is true for a table that had records and keeps none, whether they leave on their own or with a deliverable', () => {
+    const own = classify([record('deliverable', 1), record('deliverable', 2)], none, keptExcept(1, 2));
+    expect(own.tables.filter(emptied).map((t) => t.table)).toEqual(['deliverable']);
+    const with_ = classify([record('deliverable', 1), record('outcome', 2, [1])], none, keptExcept(1, 2));
+    expect(with_.tables.filter(emptied).map((t) => t.table)).toEqual(['deliverable', 'outcome']);
+  });
+  it('is false for a table that keeps one record, or that was already empty', () => {
+    const records = [record('deliverable', 1), record('deliverable', 2), record('outcome', 3, [], 'deleted')];
+    expect(classify(records, none, keptExcept(1)).tables.filter(emptied)).toEqual([]);
+    expect(classify([record('outcome', 3, [], 'deleted')], none, () => true).tables.filter(emptied)).toEqual([]);
+  });
+});
+
+describe('before', () => {
+  it('counts the records whose issue this run deleted, and not those that an earlier run deleted', () => {
+    const records = [record('raidItem', 1, [], 'deleted'), record('raidItem', 2, [], 'deleted'), record('milestone', 3)];
+    const gone = new Map([['jira-1', { id: 1, key: 'K-1' }], ['jira-2', { id: 2, key: 'K-2' }]]);
+    const result = classify(records, gone, () => true, new Set([1]));
+    expect(result.tables.find((t) => t.table === 'raidItem')).toMatchObject({ live: 0, before: 1 });
+    expect(result.tables.filter(emptied).map((t) => t.table)).toEqual(['raidItem']);
+    expect(classify(records, gone, () => true).tables.filter(emptied)).toEqual([]);
+  });
+});
+
 describe('classify', () => {
   it('counts the deliverable, not the records that leave with it, and names them under it', () => {
     const records = [
@@ -26,10 +51,10 @@ describe('classify', () => {
       record('pdlcReview', 5, [9]),
     ];
     const result = classify(records, none, keptExcept(1, 2, 3, 4));
-    expect(lossOf(result, 'deliverable')).toEqual({ table: 'deliverable', live: 2, retired: [{ id: 1, key: 'K-1' }] });
-    for (const table of ['outcome', 'acceptanceCriterion']) expect(lossOf(result, table)).toEqual({ table, live: 0, retired: [] });
+    expect(lossOf(result, 'deliverable')).toEqual({ table: 'deliverable', live: 2, retired: [{ id: 1, key: 'K-1' }], before: 2 });
+    for (const table of ['outcome', 'acceptanceCriterion']) expect(lossOf(result, table)).toEqual({ table, live: 0, retired: [], before: 1 });
     // The base leaves them out as well: one review is left, and it stays.
-    expect(lossOf(result, 'pdlcReview')).toEqual({ table: 'pdlcReview', live: 1, retired: [] });
+    expect(lossOf(result, 'pdlcReview')).toEqual({ table: 'pdlcReview', live: 1, retired: [], before: 2 });
     expect(result.dependents).toEqual([
       { ofId: 1, ofKey: 'K-1', table: 'outcome', issueIds: [2], issueKeys: ['K-2'] },
       { ofId: 1, ofKey: 'K-1', table: 'acceptanceCriterion', issueIds: [3], issueKeys: ['K-3'] },
@@ -50,7 +75,7 @@ describe('classify', () => {
     const gone = new Map([['jira-1', { id: 1, key: 'K-1' }]]);
     const records = [record('deliverable', 1, [], 'deleted'), ...[2, 3, 4, 5, 6, 7, 8].map((id) => record('outcome', id, [1])), record('outcome', 9)];
     const result = classify(records, gone, keptExcept(1, 9));
-    expect(lossOf(result, 'outcome')).toEqual({ table: 'outcome', live: 8, retired: [{ id: 9, key: 'K-9' }] });
+    expect(lossOf(result, 'outcome')).toEqual({ table: 'outcome', live: 8, retired: [{ id: 9, key: 'K-9' }], before: 8 });
     expect(result.dependents).toEqual([]);
   });
   it('leaves out records whose own issue is deleted, also when only the gone list says so', () => {
@@ -60,7 +85,7 @@ describe('classify', () => {
     ]);
     const records = [record('deliverable', 1), record('outcome', 2, [1]), record('outcome', 3, [1]), record('outcome', 4, [], 'deleted')];
     const result = classify(records, gone, keptExcept(1, 2, 3, 4));
-    expect(lossOf(result, 'outcome')).toEqual({ table: 'outcome', live: 0, retired: [] });
+    expect(lossOf(result, 'outcome')).toEqual({ table: 'outcome', live: 0, retired: [], before: 2 });
     expect(result.dependents).toEqual([{ ofId: 1, ofKey: 'K-1', table: 'outcome', issueIds: [2], issueKeys: ['K-2'] }]);
   });
   it('names a record under a gone issue that has no record of its own', () => {
