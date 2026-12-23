@@ -23,6 +23,8 @@ export interface WorkflowContextValue {
   person: (id: string | null | undefined) => Person | undefined;
   personName: (id: string | null | undefined) => string;
   next: NextStep | null;
+  /** The panel of the current stage's agent is on the page (the agent panel and that agent are shown for this deliverable). */
+  agentPanel: boolean;
   actions: DemoActions;
   /**
    * Who acts for a control. For the highlighted next step that asks for another person

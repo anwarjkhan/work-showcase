@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { realClock } from '@/lib/config/clock';
+import { useSectionsConfig } from '@/lib/sections/context';
 import { createDemoActions, type DemoActions } from './actions';
 import { createDemoStore, type DemoStoreApi } from './store';
 
@@ -21,8 +22,9 @@ const StoreContext = createContext<StoreContextValue | null>(null);
  * returns to the seeded state (nothing is persisted, design section 7).
  */
 export function DemoStoreProvider({ children, store: injected }: { children: ReactNode; store?: DemoStoreApi }) {
+  const sections = useSectionsConfig();
   const [value] = useState<StoreContextValue>(() => {
-    const store = injected ?? createDemoStore();
+    const store = injected ?? createDemoStore(undefined, undefined, sections);
     return { store, actions: createDemoActions(store) };
   });
 

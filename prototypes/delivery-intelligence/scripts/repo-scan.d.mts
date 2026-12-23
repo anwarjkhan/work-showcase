@@ -21,12 +21,15 @@ export interface ScanFinding extends ScanHit {
 export interface AllowEntry {
   rule: string;
   print: string;
+  /** Path patterns where the value is accepted: `**` crosses folders, `*` does not, case counts. */
+  paths?: string[];
   reason: string;
 }
 export declare const RULES: ScanRule[];
 export declare function termRules(text: string): ScanRule[];
 export declare function scanText(text: string, rules?: ScanRule[]): ScanHit[];
-export declare function zipText(buffer: Buffer): string;
+export declare function zipText(buffer: Buffer, depth?: number): { text: string; skipped: string[] };
+export declare function globMatch(patterns: string[] | undefined, where: string): boolean;
 export declare function scanRepository(
   root: string,
   options?: { rules?: ScanRule[]; allow?: AllowEntry[] },

@@ -75,7 +75,7 @@ export const portfolioQuarter: SlideBuilder = (input) => {
       milestones: env.data.milestones
         .flatMap((m) => (m.deliverableId === d.id && m.date && m.date >= q.start && m.date <= q.end ? [{ ...m, date: m.date }] : []))
         .map((m) => ({ date: m.date, label: m.title, regulatory: m.regulatory, tone: (regulatoryIds.has(m.id) ? 'red' : 'neutral') as Tone })),
-      ...(k && k.lateDays > 0 ? { note: `+${k.lateDays}d knock-on from ${env.idx.deliverables.get(k.providerId)?.ref ?? 'a provider'}` } : {}),
+      ...(k && k.lateDays > 0 ? { note: `+${k.lateDays}d knock-on from ${env.refOf(k.providerId) ?? 'a provider'}` } : {}),
     };
   });
   const end = rows.reduce((a, r) => (r.projectedEnd && r.projectedEnd > a ? r.projectedEnd : a), q.end);

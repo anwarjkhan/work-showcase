@@ -9,6 +9,7 @@ import { HERO_DELIVERABLE_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story
 import { usePortfolioIndex } from '@/lib/store';
 import { demoStore } from './demo-state';
 import { useDemoController } from './useDemoController';
+import { positionOf } from './useDemoSteps';
 
 /** Roles whose widgets use the arrow keys themselves. */
 const WIDGET = '[role=tree],[role=treeitem],[role=tab],[role=tablist],[role=grid],[role=listbox],[role=menu],[role=radiogroup],[role=slider],[role=combobox],[role=toolbar]';
@@ -80,12 +81,15 @@ export function DemoOverlay() {
     };
   }, [idx]);
 
-  const step = useMemo(() => resolveDemoStep(DEMO_STEPS[state.step] ?? DEMO_STEPS[0]!, tokens), [state.step, tokens]);
+  const shownIndex = ctl.steps[ctl.position] ?? state.step;
+  const step = useMemo(() => resolveDemoStep(DEMO_STEPS[shownIndex] ?? DEMO_STEPS[0]!, tokens), [shownIndex, tokens]);
   const stepElapsed = useElapsed(state.stepStartedAt, state.running);
   const totalElapsed = useElapsed(state.runStartedAt, state.running);
-  const running = state.running;
+  // Running and shown: its part is on, and at least two steps are left.
+  const running = state.running && ctl.partShown && ctl.offered;
   const collapsed = state.collapsed;
-  const total = DEMO_STEPS.length;
+  const total = ctl.count;
+  const position = ctl.position;
 
   // Reset demo ends the guided run (the shell button is the only reset).
   useEffect(() => {
@@ -106,8 +110,8 @@ export function DemoOverlay() {
       if (action === 'collapse') {
         if (listOpen) setListOpen(false);
         else demoStore.setCollapsed(!current.collapsed);
-      } else if (action === 'next' && current.step < total - 1) ctl.next();
-      else if (action === 'prev' && current.step > 0) ctl.prev();
+      } else if (action === 'next' && positionOf(ctl.steps, current.step) < total - 1) ctl.next();
+      else if (action === 'prev' && positionOf(ctl.steps, current.step) > 0) ctl.prev();
       else return;
       // Capture phase: Alt+arrows must win over a widget's own arrow handling.
       e.preventDefault();
@@ -182,12 +186,12 @@ export function DemoOverlay() {
               data-testid="demo-expand"
               onClick={() => ctl.setCollapsed(false)}
               aria-expanded={false}
-              aria-label={`Guided demo, step ${step.n} of ${total}: ${step.title}. Expand`}
+              aria-label={`Guided demo, step ${position + 1} of ${total}: ${step.title}. Expand`}
               className="inline-flex h-9 max-w-[420px] items-center gap-2 rounded-pill border border-accent-line bg-surface px-3.5 text-xs font-medium text-fg shadow-raised transition-colors hover:bg-accent-soft focus-visible:shadow-focus focus-visible:outline-none"
             >
               <Presentation aria-hidden className="size-3.5 shrink-0 text-accent" />
               <span className="shrink-0 font-semibold text-accent">
-                Step {step.n} of {total}
+                Step {position + 1} of {total}
               </span>
               <span className="truncate text-fg-muted">{step.title}</span>
               <ChevronUp aria-hidden className="size-3.5 shrink-0 text-fg-subtle" />
@@ -197,7 +201,7 @@ export function DemoOverlay() {
           <div className="pointer-events-auto mx-auto max-w-[var(--di-content-max)] rounded-xl border border-accent-line bg-surface shadow-overlay">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2">
               <span data-testid="demo-overlay-step" className="rounded-pill bg-accent-soft px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-accent">
-                Step {step.n} of {total}
+                Step {position + 1} of {total}
               </span>
               <h2 data-testid="demo-step-title" className="min-w-0 flex-1 truncate font-display text-[15px] font-semibold text-title">
                 {step.title}
@@ -219,7 +223,9 @@ export function DemoOverlay() {
                     aria-label="Jump to a step"
                     className="absolute right-0 bottom-full z-10 mb-2 max-h-[60vh] w-[360px] overflow-auto rounded-lg border border-line-strong bg-surface p-1 shadow-overlay"
                   >
-                    {DEMO_STEPS.map((s, i) => (
+                    {ctl.steps.map((i, at) => {
+                      const s = DEMO_STEPS[i]!;
+                      return (
                       <li key={s.n}>
                         <button
                           type="button"
@@ -230,16 +236,17 @@ export function DemoOverlay() {
                             i === state.step ? 'bg-accent-soft font-semibold text-accent' : 'text-fg hover:bg-hover',
                           )}
                         >
-                          <span className="w-5 shrink-0 text-right tabular-nums text-fg-subtle">{s.n}</span>
+                          <span className="w-5 shrink-0 text-right tabular-nums text-fg-subtle">{at + 1}</span>
                           <span className="min-w-0 flex-1 truncate">{s.title}</span>
                           <span className="shrink-0 text-fg-subtle">{s.screen}</span>
                         </button>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ol>
                 ) : null}
-                <IconButton label="Previous step" icon={<ChevronLeft />} size="sm" disabled={state.step === 0} data-testid="demo-prev" onClick={ctl.prev} />
-                <Button variant="primary" size="sm" iconRight={<ChevronRight />} disabled={state.step >= total - 1} data-testid="demo-next" onClick={ctl.next}>
+                <IconButton label="Previous step" icon={<ChevronLeft />} size="sm" disabled={position === 0} data-testid="demo-prev" onClick={ctl.prev} />
+                <Button variant="primary" size="sm" iconRight={<ChevronRight />} disabled={position >= total - 1} data-testid="demo-next" onClick={ctl.next}>
                   Next
                 </Button>
                 <IconButton label="Collapse guided demo" icon={<ChevronDown />} size="sm" data-testid="demo-collapse" onClick={() => ctl.setCollapsed(true)} />

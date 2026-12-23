@@ -6,6 +6,7 @@ import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
 import { usePortfolioIndex } from '@/lib/store';
 import { AssigneeCell, Flag, PersonCell } from './bits';
+import { useAgentAllowed, useSectionFor } from '@/lib/sections/hooks';
 import type { DeliverableModel, EpicRow, WorkRow } from './model';
 import { RecordChip } from './records';
 import { useOpenRecord } from './records';
@@ -24,6 +25,8 @@ const pointsOf = (rows: WorkRow[], closedOnly: boolean) => rows.reduce((s, r) =>
 export function WorkTab({ model }: { model: DeliverableModel }) {
   const idx = usePortfolioIndex();
   const open = useOpenRecord();
+  const panelShown = useSectionFor('workflow.agents', model.deliverable.id).visible;
+  const agentAllowed = useAgentAllowed(model.deliverable.id);
   const [grouping, setGrouping] = useState<Grouping>('outcome');
 
   const epicColumns: Column<EpicRow>[] = [
@@ -170,7 +173,7 @@ export function WorkTab({ model }: { model: DeliverableModel }) {
           />
         </div>
         {model.work.length === 0 ? (
-          <EmptyState title="No story-level items yet" description="The Epics have no stories under them. Requirements structuring can propose them in the workflow." />
+          <EmptyState title="No story-level items yet" description={`The Epics have no stories under them.${panelShown && agentAllowed('requirements-structuring') ? ' Requirements structuring can propose them in the workflow.' : ''}`} />
         ) : (
           groups.map((g) => (
             <section data-testid={`work-group-${g.id}`} key={g.id} aria-label={typeof g.title === 'string' ? g.title : g.id} className="flex flex-col gap-2" data-group={g.id}>

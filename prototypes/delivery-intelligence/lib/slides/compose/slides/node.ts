@@ -132,7 +132,7 @@ export const nodePlan: SlideBuilder = (input) => {
       const ends = [l.forecast?.forecastEnd ?? d.plannedEnd, k && k.lateDays > 0 ? k.receiverEndWithDelay : d.plannedEnd];
       const projected = ends.reduce((a, b) => (b > a ? b : a), d.plannedEnd);
       const work = l.measures?.workCompletion;
-      const provider = k ? env.idx.deliverables.get(k.providerId)?.ref ?? 'a provider' : '';
+      const provider = k ? env.refOf(k.providerId) ?? 'a provider' : '';
       return {
         label: d.ref,
         plannedStart: d.plannedStart,

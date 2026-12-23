@@ -1,15 +1,15 @@
 # Inventory of rules, data checks and agents
 
-**For model risk.** It lists everything in Delivery Intelligence that judges, scores or recommends, so you can decide what counts as a model and what validation it needs (WP04). As of 20 December 2026, on invented data only.
+**For model risk.** It lists everything in Delivery Intelligence that judges, scores or recommends, so you can decide what counts as a model and what validation it needs (WP04). It describes the code on branch `codex/stage-1-and-wp11` at commit `4cc26d5` of 23 December 2026, with the fixes made after review, on invented data only.
 
 **In short**
 
-- 17 detection rules, 8 data-quality checks, 4 calculations and 9 agents.
+- 17 detection rules, 12 data-quality checks, 4 calculations, 2 other judgements and 9 agents.
 - All of them are fixed logic. The same data on the same date always gives the same answer.
 - **No machine learning and no language model is used.** The agents fill templates from the data. There is a place to connect a firm-approved model later, and nothing is connected.
 - Nothing here changes the status reported in the PTS, approves anything or writes to Jira.
 
-Paths are inside `prototypes/delivery-intelligence`. Numbers such as "14 days" are in [thresholds.ts](../../prototypes/delivery-intelligence/lib/config/thresholds.ts) and were set by the product team. **No rule owner has agreed them yet.**
+Paths are inside `prototypes/delivery-intelligence`. Numbers such as "14 days" are in [thresholds.ts](../../prototypes/delivery-intelligence/lib/config/thresholds.ts), and the numbers for the forecast are in [constants.ts](../../prototypes/delivery-intelligence/lib/engine/constants.ts). The product team set them. Three tolerances in `thresholds.ts` are judgements too, all 0 days today: how late a dependency may be before R5 treats it as troubled (`dependencyLateDays`), how far the PTS and Jira dates may differ before R8 raises it (`reconciliationDateToleranceDays`), and how late a Core Four member may join before R16 raises it (`coreTeamLateJoinToleranceDays`). **No rule owner has agreed them yet.**
 
 ## Detection rules
 
@@ -21,7 +21,7 @@ A critical finding makes the evidence-based status Red. A high one makes it at l
 | R2 | An Epic is closed while work under it is open | Medium | [rules-work.ts](../../prototypes/delivery-intelligence/lib/engine/rules-work.ts) |
 | R3 | A due date has passed and the item is not closed | Medium | [rules-schedule.ts](../../prototypes/delivery-intelligence/lib/engine/rules-schedule.ts) |
 | R4 | An open RAID item has no owner, no mitigation date, or no update for 14 days | Medium | [rules-raid.ts](../../prototypes/delivery-intelligence/lib/engine/rules-raid.ts) |
-| R5 | A deliverable is reported Green while a critical dependency is blocked or late | Critical | [rules-schedule.ts](../../prototypes/delivery-intelligence/lib/engine/rules-schedule.ts) |
+| R5 | A deliverable is reported Green, or has no reported status, while a critical dependency is blocked or late | Critical | [rules-schedule.ts](../../prototypes/delivery-intelligence/lib/engine/rules-schedule.ts) |
 | R6 | A dependency is committed for after the date it is needed | High | [rules-schedule.ts](../../prototypes/delivery-intelligence/lib/engine/rules-schedule.ts) |
 | R7 | Two open RAID items of one deliverable share at least 60% of the words in their titles | Low | [rules-raid.ts](../../prototypes/delivery-intelligence/lib/engine/rules-raid.ts) |
 | R8 | The PTS and a Jira Epic disagree on dates, owner or Deliverable ID, or the Epic does not exist | Medium | [rules-records.ts](../../prototypes/delivery-intelligence/lib/engine/rules-records.ts) |
@@ -39,7 +39,7 @@ R1 to R16 are tested in [rules.test.ts](../../prototypes/delivery-intelligence/l
 
 ## Data-quality checks
 
-These run when data is loaded. They are recorded with the load, and do not change a status.
+These run when data is loaded: DQ8 when the portfolio import is read, the others when Jira is synced. They are recorded with the load, and do not change a status. DQ6 and R10 test the same condition, DQ6 when the data is loaded and R10 when the rules run. The codes are listed in `DATA_QUALITY_CODES` in [types.ts](../../prototypes/delivery-intelligence/lib/sync/jira/normalise/types.ts), and a test fails if one has no row here.
 
 | Check | Raises a finding when | Code |
 |---|---|---|
@@ -50,7 +50,11 @@ These run when data is loaded. They are recorded with the load, and do not chang
 | DQ5 | Story-level work has no Epic above it | [work.ts](../../prototypes/delivery-intelligence/lib/sync/jira/normalise/work.ts) |
 | DQ6 | Work assigned to an agent has no human reviewer | [work.ts](../../prototypes/delivery-intelligence/lib/sync/jira/normalise/work.ts) |
 | DQ7 | The Product Manager decided a gate before the required reviews | [pdlc.ts](../../prototypes/delivery-intelligence/lib/sync/jira/normalise/pdlc.ts) |
-| DQ8 | Two investment requests claim the same target | [validate.ts](../../prototypes/delivery-intelligence/lib/sync/portfolio/validate.ts) |
+| DQ8 | Two investment requests claim the same target (portfolio import) | [validate.ts](../../prototypes/delivery-intelligence/lib/sync/portfolio/validate.ts) |
+| DQ9 | A deliverable's history disagrees with its status, and the history decides the stage | [pdlc.ts](../../prototypes/delivery-intelligence/lib/sync/jira/normalise/pdlc.ts) |
+| DQ10 | Issues are in a sprint that is on no board the sync reads | [work.ts](../../prototypes/delivery-intelligence/lib/sync/jira/normalise/work.ts) |
+| DQ11 | A review is in doubt, so approvals it may replace are shown as pending or the review as returned | [pdlc.ts](../../prototypes/delivery-intelligence/lib/sync/jira/normalise/pdlc.ts) |
+| DQ12 | An issue has a type the sync does not know, and is left out | [work.ts](../../prototypes/delivery-intelligence/lib/sync/jira/normalise/work.ts) |
 
 ## Calculations
 
@@ -59,7 +63,14 @@ These run when data is loaded. They are recorded with the load, and do not chang
 | Evidence-based status | Red, Amber, Green or Unknown for a deliverable, always shown beside the reported status | Which severities count; a report over 14 days old makes Amber; a parent takes its worst child, with a size-weighted view beside it | [rag.ts](../../prototypes/delivery-intelligence/lib/engine/rag.ts) |
 | Three measures | Work completion, outcome acceptance and release readiness, never combined into one score | Points are trusted as a measure of size | [measures.ts](../../prototypes/delivery-intelligence/lib/engine/measures.ts) |
 | Readiness | Compares the evidence held with what the risk tier requires | The list of evidence for each tier | [readiness.ts](../../prototypes/delivery-intelligence/lib/engine/readiness.ts) |
-| Forecast end | Projects the finish from points closed in the last 42 days | The gates for having enough history. A slip over 120 days is shown as low confidence | [forecast.ts](../../prototypes/delivery-intelligence/lib/engine/forecast.ts) |
+| Forecast end | Projects the finish from points closed in the last 42 days | The gates for having enough history: 28 days, 25% complete and 5 recent closed items. A slip over 120 days is shown as low confidence. The numbers are in [constants.ts](../../prototypes/delivery-intelligence/lib/engine/constants.ts) | [forecast.ts](../../prototypes/delivery-intelligence/lib/engine/forecast.ts) |
+
+## Other judgements
+
+| Judgement | What it does | Judgement inside it | Code |
+|---|---|---|---|
+| Order of deliverables on the executive timeline | Decides which deliverables an executive sees first when there are too many to show | Fixed weights: slipping 4, knock-on delay 2, evidence-based Red 1; then the earlier planned end | [portfolio-more.ts](../../prototypes/delivery-intelligence/lib/slides/compose/slides/portfolio-more.ts) |
+| Suggestion to move a deliverable back a stage | Recommends sending a deliverable back one stage. A person decides | Offered only when failing required evidence was produced by an earlier stage | [pdlc.ts](../../prototypes/delivery-intelligence/lib/engine/pdlc.ts) |
 
 ## Agents
 

@@ -23,7 +23,9 @@ export function PortfolioComparison() {
   const clock = useClock();
   const scope = useScope();
   const actions = useDemoActions();
-  const ids = portfoliosInScope(data, scope.id);
+  // Only the portfolios this part includes: one it leaves out is neither listed nor counted.
+  const included = scope.section?.included;
+  const ids = new Set([...portfoliosInScope(data, scope.id)].filter((id) => !included || included.has(id)));
   const portfolios = data.portfolios.filter((p) => ids.has(p.id));
   if (portfolios.length < 2) return null;
 

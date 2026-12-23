@@ -29,7 +29,7 @@ const KIND_LABEL: Record<HistoryItem['kind'], string> = {
 };
 
 /** This deliverable's workflow events, newest first, from its records and the audit trail. */
-export function HistorySection({ items }: { items: HistoryItem[] }) {
+export function HistorySection({ items, runAgent = true }: { items: HistoryItem[]; runAgent?: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, 14);
   return (
@@ -40,7 +40,7 @@ export function HistorySection({ items }: { items: HistoryItem[] }) {
       actions={<ProvenanceBadge kind="computed" size="sm" />}
     >
       {items.length === 0 ? (
-        <EmptyState variant="boxed" title="No workflow events yet" description="Run the stage agent to start the record." />
+        <EmptyState variant="boxed" title="No workflow events yet" description={runAgent ? 'Run the stage agent to start the record.' : 'Reviews, evidence and stage moves appear here as they happen.'} />
       ) : (
         <div className="di-card px-5 py-4">
           <ol className="flex flex-col" data-testid="workflow-history">

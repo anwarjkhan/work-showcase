@@ -74,7 +74,7 @@ C1 to C22 were settled on 19 December 2026. C23 to C32 were added on 20 December
 | `DQ5 orphan` | A story-level item or sub-task has no Epic up its parent chain |
 | `DQ6 agent-without-reviewer` | Agent-assigned work has no Human Reviewer (rule R10 will also catch it in phase 3; the finding lets the gate count it now) |
 | `DQ7 review-out-of-order` | A PDLC Review decision by the Product Manager comes before a required review of the same stage is decided |
-| `DQ8 unknown-type` | Issues have a type the sync does not know. One finding for each type and project, naming the first issue and the number (C1) |
+| `DQ12 unknown-type` | Issues have a type the sync does not know. One finding for each type and project, naming the first issue and the number (C1) |
 | `DQ9 history-mismatch` | A Tech Deliverable's history ends at another status than the one it has (C28) |
 | `DQ11 review-in-doubt` | An older Review issue was returned by a person last, or an unreadable Review may replace approvals (C20) |
 | `DQ10 sprint-not-read` | Issues are in a sprint that is on no board the sync reads. One finding for each sprint (C31) |

@@ -136,7 +136,12 @@ export interface SyncError {
   message: string;
 }
 
-export type DataQualityCode = 'DQ1' | 'DQ2' | 'DQ3' | 'DQ4' | 'DQ5' | 'DQ6' | 'DQ7' | 'DQ8' | 'DQ9' | 'DQ10' | 'DQ11';
+/**
+ * Every data-quality code. DQ8 belongs to the portfolio import (two requests claim one target), which
+ * does not use this type; DQ12 is the sync's unknown issue type. The model risk inventory is tested against this list.
+ */
+export const DATA_QUALITY_CODES = ['DQ1', 'DQ2', 'DQ3', 'DQ4', 'DQ5', 'DQ6', 'DQ7', 'DQ8', 'DQ9', 'DQ10', 'DQ11', 'DQ12'] as const;
+export type DataQualityCode = (typeof DATA_QUALITY_CODES)[number];
 
 /** One data-quality finding. Goes to `sync_run.findings`. */
 export interface DataQualityFinding {

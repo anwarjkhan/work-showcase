@@ -8,6 +8,7 @@ import './globals.css';
 import { AppShell } from '@/components/shell/AppShell';
 import { THEME_INIT_SCRIPT } from '@/components/shell/theme-script';
 import { terms } from '@/lib/config/terminology';
+import { SectionsProvider } from '@/lib/sections/context';
 import { DemoStoreProvider } from '@/lib/store/provider';
 
 export const metadata: Metadata = {
@@ -29,9 +30,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
-        <DemoStoreProvider>
-          <AppShell>{children}</AppShell>
-        </DemoStoreProvider>
+        <SectionsProvider>
+          <DemoStoreProvider>
+            <AppShell>{children}</AppShell>
+          </DemoStoreProvider>
+        </SectionsProvider>
       </body>
     </html>
   );

@@ -19,15 +19,15 @@ describe('the migration journal', () => {
       expect(existsSync(path.join(full, tag + '.sql')), tag).toBe(true);
       expect(existsSync(path.join(full, 'meta', String(idx).padStart(4, '0') + '_snapshot.json')), tag).toBe(true);
     }
-    expect(journal.entries.at(-1)!.tag).toBe('0004_sync_run_projects');
+    expect(journal.entries.at(-1)!.tag).toBe('0005_sync_run_projects');
   });
 });
 
 /** Migration `sync_run_projects` (12.1): on a database at the migration before it, and on an empty one. */
-describe.skipIf(!url)('migration 0004 sync_run_projects', () => {
-  const scratch = `di_migration_0004_${process.pid}`;
+describe.skipIf(!url)('migration 0005 sync_run_projects', () => {
+  const scratch = `di_migration_0005_${process.pid}`;
   let admin: pg.Client;
-  let upTo0003: string;
+  let upTo0004: string;
   const address = () => {
     const u = new URL(url!);
     u.pathname = '/' + scratch;
@@ -40,25 +40,25 @@ describe.skipIf(!url)('migration 0004 sync_run_projects', () => {
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: url });
     await admin.connect();
-    upTo0003 = mkdtempSync(path.join(tmpdir(), 'di-mig3-'));
-    mkdirSync(path.join(upTo0003, 'meta'));
-    const kept = journal.entries.filter((e) => e.idx <= 3);
-    writeFileSync(path.join(upTo0003, 'meta/_journal.json'), JSON.stringify({ ...JSON.parse(readFileSync(path.join(full, 'meta/_journal.json'), 'utf8')), entries: kept }));
-    for (const { tag } of kept) cpSync(path.join(full, tag + '.sql'), path.join(upTo0003, tag + '.sql'));
+    upTo0004 = mkdtempSync(path.join(tmpdir(), 'di-mig4-'));
+    mkdirSync(path.join(upTo0004, 'meta'));
+    const kept = journal.entries.filter((e) => e.idx <= 4);
+    writeFileSync(path.join(upTo0004, 'meta/_journal.json'), JSON.stringify({ ...JSON.parse(readFileSync(path.join(full, 'meta/_journal.json'), 'utf8')), entries: kept }));
+    for (const { tag } of kept) cpSync(path.join(full, tag + '.sql'), path.join(upTo0004, tag + '.sql'));
   });
   afterAll(async () => {
     await admin?.query(`drop database if exists ${scratch} with (force)`);
     await admin?.end();
-    if (upTo0003) rmSync(upTo0003, { recursive: true, force: true });
+    if (upTo0004) rmSync(upTo0004, { recursive: true, force: true });
   });
 
   it('marks every run that was running as interrupted, leaves the others, and gives each project_keys of none', async () => {
     await recreate();
     const handle = createDb(address());
     try {
-      await migrate(handle.db, { migrationsFolder: upTo0003 });
+      await migrate(handle.db, { migrationsFolder: upTo0004 });
       const cols = await handle.db.execute<{ n: number }>(sql`select count(*)::int n from information_schema.columns where table_schema='sync' and table_name='sync_run' and column_name='project_keys'`);
-      expect(cols.rows[0]!.n).toBe(0); // really at 0003
+      expect(cols.rows[0]!.n).toBe(0); // really at 0004
       await handle.db.execute(sql`insert into sync.sync_run (id,system,source,mode,status,started_at,finished_at,errors) values
         ('00000000-0000-0000-0000-000000000001','work-tracker','jira','incremental','running','2026-12-01T10:00:00Z',null,'[]'),
         ('00000000-0000-0000-0000-000000000002','work-tracker','jira','backfill','succeeded','2026-12-01T09:00:00Z','2026-12-01T09:05:00Z','[]'),

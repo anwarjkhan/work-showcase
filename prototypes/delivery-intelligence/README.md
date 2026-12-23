@@ -192,6 +192,23 @@ The incremental search reads each project back to its own cursor, plus five minu
 
 **Deploying a version that has migration `sync_run_projects`: stop the sync first** (stop `sync:watch`, or the scheduler that calls `sync:due`), then run `npm run db:migrate`, then start it again. The migration marks every run that is `running` as `failed` (`interrupted`), because old records name no project, so it would also mark a run that is live during the deploy.
 
+### Estate scan
+
+The scan reads how every Jira project is set up, to see how far each is from the template. It only reads: the code can send the requests `--dry-run` lists and no others. When everything is read, the scan compares each project with template 0.3.0 (scores in seven dimensions, gaps, suggested maps, site warnings, and a class for every configuration and project) and ends `complete`. A scan that stops part-way stays `partial`, and the last complete one stays in view. A suggested map never applies itself: a person approves it, and the classes are then worked out again from the stored rows with `reassess` in `lib/estate/assess.ts`, with no new scan. The approval screen is a later task.
+
+```bash
+npm run estate:scan -- --full --dry-run       # checks the settings; no Jira, no database
+npm run estate:scan -- --full                 # every project
+npm run estate:scan -- --delta                # projects, and schemes not seen before
+npm run estate:scan -- --project DEMO --json scan.json
+```
+
+**Only the product owner runs it against Jira.** It has its own settings, `JIRA_DISCOVERY_*` in `.env.example`, and never uses the sync's. The account must see every project and its settings. A project hidden from it looks empty, so the scan leaves it as not assessed when its counts disagree.
+
+`JIRA_DISCOVERY_SCOPES` lists the scopes the token was given. The scan refuses to start when the list is empty or holds anything but `read:` scopes. This checks what you wrote there, **not what the token can really do**. Check the token itself when you make it.
+
+A run sends at most 5,000 requests (`lib/config/estate-scan.ts`). If it stops part-way, run the same command within 7 days to carry on, also after the database connection was lost. What Jira refuses, or answers in a shape that cannot be used, is listed as not read, and the scan goes on. A scan in which no scheme at all could be read fails and leaves the last complete scan in view. A delta cannot notice an edit inside a scheme it already knows, so run a full scan every week. Names, emails and descriptions of people are not stored, except the account id of a project's lead.
+
 ### Data source and clock
 
 Two build-time switches, read from the environment or `.env` (see `.env.example`):
@@ -227,7 +244,7 @@ With labels off these are hidden completely, not shrunk: provenance badges (Scri
 
 `lib/config/sections.ts` lists every screen and switchable part; `lib/config/section-switches.ts` says which are on; `lib/sections/evaluate.ts` is the one rule that decides what is visible. The profile is `NEXT_PUBLIC_SECTIONS_PROFILE`: `sample` (everything on; the default for a synthetic build), `production` (must be named for a `db` build; every entry starts off) or `test` (browser tests, synthetic data only). Any other value, or unset with `DATA_SOURCE=db`, stops the build. `NEXT_PUBLIC_SECTIONS_PREVIEW=1` lets the build show preview sections; nothing else can. An entry with no switch is off. A change takes effect at the next build.
 
-**Hiding is not access control.** In the static build a hidden screen's code and data are still in the files that are served. The switches decide what the app shows; they do not keep anyone from reading the files. The screens follow the switches from task 32.3 on.
+**Hiding is not access control.** In the static build a hidden screen's code and data are still in the files that are served. The switches decide what the app shows; they do not keep anyone from reading the files. Every screen, part, link, slide and demo step follows the switches (task 32.3): a hidden screen's address shows "Not available", a hidden part is not drawn, no link is offered to either, totals and slides leave out portfolios an entry does not include (the scope banner says "Leaves out: ..."), and the guided demo skips steps whose screen or part is hidden. A decision that waits is never hidden: the Approvals screen (`/approvals/`, always on, holding the audit trail) lists waiting proposals and reviews, and a hidden workflow opens a decision view while a review waits. Links go through `SectionLink` and `useSectionNav` (`components/sections`); a lint rule (`eslint-rules/sections.mjs`, in `app/`, `components/` and `lib/**/*.tsx`) refuses `next/link` however it is brought in, the Next router and `redirect`, writes to `window.location`, screen addresses written out (whole, relative or built from pieces) and a plain `<a>` to an address from `hrefs` elsewhere. With every switch on, every screen shows what it showed before the switches existed; `components/sections/merge-base.test.tsx` checks this. `npm run slides` follows the switches. It refuses when `slides` is hidden, when the one slide named with `--kinds` is hidden, and when a pack has no slide with content left. It says how many slides were left out. Browser tests for the switches: `npm run e2e:sections` (builds with the `test` profile).
 
 ### What the browser tests cover (`e2e/`)
 

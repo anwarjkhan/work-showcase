@@ -6,7 +6,7 @@
  * `resolveRef` against the live store, so the panel always shows current data.
  */
 import { ArrowUpRight, FileSearch } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { Badge, Drawer, KeyValue, RagPair, ReadinessPill, SeverityBadge, WeightedRagPill, cx, type KeyValueItem } from '@/components/ui';
@@ -150,12 +150,13 @@ function RecordCard({ state, refValue }: { state: DemoState; refValue: EntityRef
       </header>
       {items.length > 0 ? <KeyValue items={items} layout="inline" /> : null}
       {deliverable ? (
-        <Link
+        <SectionLink
+          plain="hide"
           href={hrefs.deliverable(deliverable.id)}
           className="inline-flex w-fit items-center gap-1 rounded-sm text-[13px] font-medium text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none"
         >
           Open {deliverable.ref} <ArrowUpRight aria-hidden className="size-3.5" />
-        </Link>
+        </SectionLink>
       ) : null}
     </article>
   );

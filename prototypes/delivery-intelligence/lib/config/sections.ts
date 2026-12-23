@@ -20,8 +20,8 @@ import type { SlideKind } from '@/lib/slides/types';
 import type { AgentId } from '@/lib/types';
 import { ROUTES, type RouteId } from './routes';
 
-/** Screens. `approvals` is the new always-on screen of section 5; its route is added by 32.3, after which this becomes plain `RouteId`. */
-export type ScreenSectionId = RouteId | 'approvals';
+/** Screens: one for each `RouteId`, `approvals` (the always-on screen of section 5) included. */
+export type ScreenSectionId = RouteId;
 
 export type PartSectionId =
   | 'portfolio.disagreements'
@@ -98,6 +98,8 @@ const SCREEN_RULES: Record<RouteId, { always?: true; waiting?: 'reviews' | 'prop
   workflow: { waiting: 'reviews' },
   roles: {},
   agents: { waiting: 'proposals' },
+  // Holds the audit trail and the decisions waiting, so it can never be hidden.
+  approvals: { always: true },
   deliverable: {},
   blueprint: {},
   evidence: {},
@@ -114,8 +116,6 @@ const SCREENS: SectionDefinition[] = [
     needs: [],
     ...SCREEN_RULES[r.id],
   })),
-  // Holds the audit trail and the decisions waiting, so it can never be hidden.
-  { id: 'approvals', kind: 'screen', label: 'Approvals and audit', parent: null, needs: [], always: true },
 ];
 
 // ---------------------------------------------------------------------------
@@ -319,6 +319,10 @@ export const NOT_SWITCHABLE: Readonly<Record<string, string>> = Object.fromEntri
   ...group('The role queues are the body of the By role screen; only the seat gaps are a part.', ['role-summary', 'role-counts', 'role-person', 'role-item', 'role-waiting', 'role-coming']),
   ...group(SHELL, ['labels-toggle', 'portfolio-menu', 'portfolio-preview', 'portfolio-preview-load', 'portfolio-preview-load-note', 'portfolio-preview-note', 'portfolio-preview-parent', 'portfolio-preview-return', 'portfolio-preview-status', 'portfolio-switcher', 'portfolio-switcher-name', 'portfolio-switcher-parent', 'scope-banner', 'scope-banner-count', 'scope-banner-name', 'scope-banner-partial', 'scope-banner-reset', 'page-title', 'prototype-marker', 'topbar-eyebrow', 'unloaded-deliverable', 'unloaded-deliverable-load']),
   ...group('Resets the local demo state: it must always be reachable.', ['reset-demo']),
+  ...group(APPROVAL, ['approvals-screen', 'approvals-headline', 'approvals-proposal-count', 'approvals-review-count', 'approvals-hidden-count', 'approvals-proposals', 'approvals-reviews', 'approvals-review-row', 'approvals-move-row', 'approvals-review-blocked', 'approvals-open-decision', 'approvals-audit', 'workflow-decision-view']),
+  ...group('Says how many decisions wait on a screen that is hidden, and links to the Approvals screen.', ['decisions-waiting']),
+  ...group(SHELL, ['not-available', 'not-available-home', 'preview-badge', 'scope-banner-left-out', 'book-left-out']),
+  ...group(SLIDE_TOOL, ['basket-item-unavailable', 'pack-left-out']),
   ...group(SLIDE_TOOL, ['add-to-slides', 'slide-hover-preview', 'basket-button', 'basket-clear', 'basket-count', 'basket-down', 'basket-export', 'basket-footer-text', 'basket-item', 'basket-item-title', 'basket-list', 'basket-live', 'basket-name', 'basket-remove', 'basket-thumb', 'basket-toast', 'basket-up', 'entity-list', 'entity-option', 'entity-search', 'export-pack', 'export-pack-go', 'pack-preview', 'export-done', 'export-status', 'order-item', 'order-list', 'opt-narrative', 'opt-outcome-summaries', 'opt-role-queue', 'opt-topn', 'opt-verdicts', 'slide-viewer', 'viewer-next', 'viewer-prev', 'viewer-title', 'builder-error', 'builder-export', 'builder-footer-text', 'builder-problem', 'deck-name', 'deck-preview', 'kind-list', 'dialog-footer', 'slides-builder', 'slides-section-build', 'slides-basket-card', 'slides-section-preview']),
 ]);
 
@@ -372,10 +376,10 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
   'open-workflow-as': { kind: 'link', leadsTo: 'workflow' },
   'blueprint-open-builder': { kind: 'link', leadsTo: 'slides' },
   'basket-open-builder': { kind: 'link', leadsTo: 'slides' },
-  'portfolio-preview-plan': { kind: 'link', leadsTo: 'plan' },
+  'portfolio-preview-plan': { kind: 'link', leadsTo: 'about' },
   'effect-deliverable-link': { kind: 'link', leadsTo: 'deliverable' },
   'plan-late-tile': { kind: 'follows', section: 'plan.dependencies' },
-  'plan-headline': { kind: 'follows', section: 'plan.dependencies' },
+  'plan-headline': { kind: 'follows', section: 'plan.totals' },
 };
 
 /** Every id a switchable part names, its root ids first. */

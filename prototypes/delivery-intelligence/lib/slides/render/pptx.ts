@@ -14,7 +14,7 @@ import type PptxGenJS from 'pptxgenjs';
 import type { DeckSpec, SlideSpec } from '@/lib/slides/types';
 import { placeBlocks } from './layout';
 import { drawBlock, type DrawContext } from './pptx-blocks';
-import { BANDS, COLOURS, COVER, FONTS, LAYOUT_NAME, MASTER_NAME, SLIDE_H, SLIDE_W, TYPE, titleSize } from './theme';
+import { BANDS, COLOURS, COVER, FONTS, LAYOUT_NAME, MASTER_NAME, SLIDE_H, SLIDE_W, TYPE, subtitleFit, titleSize } from './theme';
 
 export type PptxGenJSCtor = new () => PptxGenJS;
 
@@ -81,7 +81,11 @@ function drawChrome(pptx: PptxGenJS, slide: PptxGenJS.Slide, spec: SlideSpec) {
     return;
   }
   slide.addText(spec.title, { ...BANDS.title, ...base, fontSize: titleSize(spec.title), lineSpacingMultiple: 0.95, bold: true, color: COLOURS.ink, valign: 'bottom' });
-  if (spec.subtitle) slide.addText(spec.subtitle, { ...BANDS.subtitle, ...base, fontFace: FONTS.body, fontSize: TYPE.subtitle, color: COLOURS.muted, valign: 'middle' });
+  if (spec.subtitle) {
+    // A long subtitle (a deep path and what the slide leaves out) steps down and wraps to stay inside its band.
+    const fit = subtitleFit(spec.subtitle);
+    slide.addText(spec.subtitle, { ...BANDS.subtitle, ...base, fontFace: FONTS.body, fontSize: fit.fontSize, lineSpacingMultiple: fit.lineSpacingMultiple, color: COLOURS.muted, valign: 'middle' });
+  }
   slide.addShape(pptx.ShapeType.line, { ...BANDS.rule, line: { color: COLOURS.line, width: 0.75 } });
   slide.addShape(pptx.ShapeType.rect, { x: BANDS.rule.x, y: BANDS.rule.y - 0.025, w: 0.9, h: 0.05, fill: { color: COLOURS.accent }, line: { type: 'none' } });
 }

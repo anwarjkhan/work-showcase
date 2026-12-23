@@ -3,6 +3,7 @@
 import { Bot, FileCheck2, UserCheck } from 'lucide-react';
 import { Avatar, Badge, cx, EmptyState } from '@/components/ui';
 import { agentsForStage } from '@/lib/agents/catalogue';
+import { useShownAgents } from '@/lib/sections/hooks';
 import { GATE_ROLE, type PdlcStageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
 import { DeliverableCard } from './DeliverableCard';
@@ -32,7 +33,8 @@ export function StageColumn({
   visible: CardModel[];
   compact: boolean;
 }) {
-  const agents = agentsForStage(def.id);
+  const offered = useShownAgents('scope');
+  const agents = agentsForStage(def.id).filter((a) => offered.includes(a.id));
   const { figures } = view;
   const total = figures.share.human + figures.share.agent;
   const humanShare = total === 0 ? 0 : figures.share.human / total;
@@ -52,6 +54,7 @@ export function StageColumn({
           <p className="mt-1 text-[12px] leading-snug text-fg-muted">{def.summary}</p>
         </div>
 
+        {agents.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <Label icon={<Bot aria-hidden />}>Agents assist</Label>
           <ul className="flex flex-col gap-1.5">
@@ -64,6 +67,7 @@ export function StageColumn({
             ))}
           </ul>
         </div>
+        ) : null}
 
         <div className="flex flex-col gap-1">
           <Label icon={<UserCheck aria-hidden />}>The Core Four review</Label>

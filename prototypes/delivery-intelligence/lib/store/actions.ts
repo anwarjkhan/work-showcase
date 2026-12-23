@@ -36,6 +36,8 @@ import { CONDITIONAL_PASS_KINDS, GATE_ROLE, neighbourStage, reviewConfirmation, 
 import { buildScopeTree, isSelectable } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
 import { canMoveBack, canMoveForward } from '@/lib/engine';
+import { scopeSnapshot } from '@/lib/engine/scope';
+import { bookIdsFor, evaluateForBook, evaluateForDeliverable, portfolioOfDeliverable } from '@/lib/sections/scope';
 import type {
   AcceptanceCriterion,
   ActionResult,
@@ -203,7 +205,23 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     if (!agent) return fail('That agent does not exist.');
     const who = requirePerson(state.data, by, 'start an agent run');
     if (!who.ok) return blocked(who, by, { kind: 'agent-run', id: agentId });
-    const scopeProblem = checkScope(agent, scope, state.data);
+    // A hidden agent does not run, by any route (the Agent centre, a deliverable's status report, a stage's agent).
+    // A run about one deliverable is judged by that deliverable's portfolio and reads the whole book, as the
+    // deliverable's own page does. A run across the portfolio or a programme reads only the portfolios that both
+    // the agent and the run console (the one place it starts from) include.
+    const entry = `agent.${agentId}` as const;
+    const aboutOne = scope.kind === 'deliverable' || scope.kind === 'pdlc-stage';
+    const allowed = aboutOne ? evaluateForDeliverable(entry, store.sections, state.data, scope.deliverableId) : evaluateForBook(entry, store.sections, state.data);
+    if (!allowed.visible) return fail(`${agent.name} is not available.`);
+    const consoleShown = evaluateForBook('agents.run', store.sections, state.data).visible;
+    const readable = bookIdsFor(state.data, store.sections, aboutOne ? [] : consoleShown ? [entry, 'agents.run'] : [entry]);
+    const view = readable.size === state.data.deliverables.length ? state : { ...state, ...scopeSnapshot(state.data, state.results, readable, state.clock) };
+    // A run that reads less than the book says what it leaves out, in its summary and in the run history.
+    const leftOut = view === state ? [] : leftOutOf(state.data, readable);
+    if (scope.kind === 'programme' && view !== state && !view.data.pmNodes.some((n) => n.id === scope.pmNodeId) && state.data.pmNodes.some((n) => n.id === scope.pmNodeId)) {
+      return fail('That programme is not available here.');
+    }
+    const scopeProblem = checkScope(agent, scope, view.data);
     if (scopeProblem) return fail(scopeProblem);
 
     const runId = store.nextId('run');
@@ -213,7 +231,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     const agentActor: Actor = { kind: 'agent', agentId, identityId: null };
     store.appendAudit({ at: startedAt, actor: { kind: 'human', personId: by }, action: 'agent-run.started', subject: runRef, summary: `${personName(by)} started ${agent.name}.`, refs: [runRef], details: { agentId, scope: scope.kind } });
 
-    const result = runAgent(agentId, scope, { data: state.data, results: state.results, clock: state.clock });
+    const result = runAgent(agentId, scope, { data: view.data, results: view.results, clock: state.clock });
     const completedAt = store.now();
     const base = { id: runId, agentId, scope: storedScope, runScope: scope, startedById: by, startedAt, completedAt, providerId: activeProvider().id, provenance: 'scripted-agent' as const };
     if (!result.ok) {
@@ -236,7 +254,10 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       }
       return { ...spec, id: `${runId}-p${i + 1}`, runId, status, createdAt: completedAt, decision: null };
     });
-    const draft: StatusDraft | null = out.draft ? { ...out.draft, id: `${runId}-draft`, runId, generatedAt: completedAt } : null;
+    // A draft written from less than the book carries what it leaves out, in its title and for the slides built from it.
+    const draft: StatusDraft | null = out.draft
+      ? { ...out.draft, id: `${runId}-draft`, runId, generatedAt: completedAt, ...(leftOut.length > 0 ? { title: narrowedTitle(out.draft.title, leftOut), leftOut } : {}) }
+      : null;
     const run: ScriptedAgentRun = {
       ...base,
       status: 'completed',
@@ -244,7 +265,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       findingIds: findings.map((f) => f.id),
       proposalIds: proposals.map((p) => p.id),
       draftId: draft?.id ?? null,
-      summary: out.summary,
+      summary: withLeftOut(out.summary, leftOut),
       findings,
     };
     if (alsoChange) nextData = alsoChange(nextData, run, draft);
@@ -272,7 +293,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       const dRef: EntityRef = { kind: 'status-draft', id: draft.id };
       store.appendAudit({ at: completedAt, actor: agentActor, action: 'draft.created', subject: dRef, summary: `${agent.name} drafted ${draft.title}.`, refs: [dRef, runRef], details: { kind: draft.kind } });
     }
-    store.appendAudit({ at: completedAt, actor: agentActor, action: 'agent-run.completed', subject: runRef, summary: out.summary, refs: [runRef], details: { steps: steps.length, proposals: proposals.length, findings: findings.length, draft: draft !== null } });
+    store.appendAudit({ at: completedAt, actor: agentActor, action: 'agent-run.completed', subject: runRef, summary: withLeftOut(out.summary, leftOut), refs: [runRef], details: { steps: steps.length, proposals: proposals.length, findings: findings.length, draft: draft !== null } });
     return ok({ runId });
   }
 
@@ -704,3 +725,20 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     return done;
   }
 }
+
+/** The names of the portfolios (and "deliverables in no portfolio") with a deliverable a run could not read. */
+function leftOutOf(data: PortfolioData, readable: ReadonlySet<string>): string[] {
+  const out = new Set<string | null>();
+  for (const d of data.deliverables) if (!readable.has(d.id)) out.add(portfolioOfDeliverable(data, d.id));
+  const names = data.portfolios.filter((p) => out.has(p.id)).map((p) => p.name);
+  if (out.has(null)) names.push('deliverables in no portfolio');
+  return names;
+}
+
+/** "Executive brief: the portfolio, 8 Mar 2027" becomes "Executive brief: the portfolios in view, leaving out …, 8 Mar 2027". */
+function narrowedTitle(title: string, leftOut: readonly string[]): string {
+  const names = leftOut.join(', ');
+  return title.includes(': the portfolio, ') ? title.replace(': the portfolio, ', `: the portfolios in view, leaving out ${names}, `) : `${title} (leaving out ${names})`;
+}
+
+const withLeftOut = (summary: string, leftOut: readonly string[]): string => (leftOut.length > 0 ? `${summary} Leaves out: ${leftOut.join(', ')}.` : summary);
