@@ -1390,7 +1390,9 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     const withDemo3 = {
       outcome: ['DEMO-40', 'DEMO-41', 'DEMO-42'],
       acceptanceCriterion: ['DEMO-43', 'DEMO-44', 'DEMO-45', 'DEMO-46', 'DEMO-47', 'DEMO-48'],
-      // Not the evidence: it names TD-1001, which DEMO-5 also claims and then holds alone. DEMO-101 is never loaded.
+      // The evidence goes too: the normaliser gives it the deliverable of its outcome (DEMO-40, under DEMO-3),
+      // not the deliverable its TD-1001 names, which DEMO-5 also claims and then holds alone. DEMO-101 is never loaded.
+      evidence: ['DEMO-80', 'DEMO-81', 'DEMO-82'],
       milestone: ['DEMO-110', 'DEMO-111'],
       raidItem: ['DEMO-90', 'DEMO-91', 'DEMO-92'],
       dependency: ['DEMO-100'],
@@ -1450,7 +1452,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       expect(listed(result)).toEqual([]);
       const [finding, ...rest] = result.findings.filter((f) => f.code === 'deliverable-retired');
       expect(rest).toEqual([]);
-      expect(finding).toMatchObject({ table: 'deliverable', issueKeys: ['DEMO-3'], message: expect.stringContaining('With it go 27 records') });
+      expect(finding).toMatchObject({ table: 'deliverable', issueKeys: ['DEMO-3'], message: expect.stringContaining('With it go 30 records') });
       expect(under(finding, 'DEMO-3')).toEqual(withDemo3);
       // Named once: a deliverable that leaves is not also an issue deleted before this run.
       expect(result.findings.filter((f) => f.code === 'records-orphaned')).toEqual([]);
@@ -1506,7 +1508,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const result = await run(client, 'reconcile');
       expect(result.status).toBe('succeeded');
       const deletion = result.findings.find((f) => f.code === 'deletions');
-      expect(deletion).toMatchObject({ project: 'DEMO', issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go 27 records') });
+      expect(deletion).toMatchObject({ project: 'DEMO', issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go 30 records') });
       expect(under(deletion, 'DEMO-3')).toEqual(withDemo3);
       expect(listed(result)).toEqual([]);
     });
