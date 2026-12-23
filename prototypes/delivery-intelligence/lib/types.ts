@@ -1152,6 +1152,10 @@ export interface StatusDraft {
    * switches narrowed what it read. Absent when it read the whole book. A slide built from the draft says so.
    */
   leftOut?: string[];
+  /** What an executive brief from a programme (or project, or initiative) run is about. Absent for a portfolio-wide brief. */
+  subject?: { id: string; label: string; level: PmNodeLevel };
+  /** Executive briefs: the portfolios the brief draws on (names, as in `leftOut`). A slide that leaves one of them out does not show the brief. */
+  covers?: string[];
 }
 
 // --- Model provider (interface ready for an approved model; only the scripted provider exists) ---

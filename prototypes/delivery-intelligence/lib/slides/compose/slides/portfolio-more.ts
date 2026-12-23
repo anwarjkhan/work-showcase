@@ -165,6 +165,20 @@ export const portfolioHubs: SlideBuilder = (input) => {
 export const portfolioBrief: SlideBuilder = (input) => {
   const brief = input.env.extras.executiveBrief;
   const agentName = AGENT_CATALOGUE['executive-briefing'].name;
+  if (!brief && input.env.briefOutOfView) {
+    const names = input.env.leftOut.join(', ');
+    return [
+      makeSlide(input, {
+        kind: 'portfolio-brief',
+        title: 'Executive brief: none in view',
+        layout: 'statement',
+        blocks: [at('main', callout('neutral', `Every executive brief generated so far draws on a portfolio this slide leaves out (${names}), so none is shown. Generate one that does not, or change what this slide includes.`, 'No brief in view'))],
+        say: `No executive brief is in view: each draws on a portfolio this slide leaves out (${names}), so no narrative is shown.`,
+        refs: [],
+        provenance: ['computed'],
+      }),
+    ];
+  }
   if (!brief) {
     const how = `In the app, open the ${routeById('agents').title}, run the ${agentName} agent for the portfolio, then build this slide again.`;
     return [
@@ -186,7 +200,7 @@ export const portfolioBrief: SlideBuilder = (input) => {
       title: 'Executive brief (scripted agent draft)',
       layout: 'document',
       blocks: [at('main', doc.block)],
-      say: `This is the ${agentName} agent’s scripted draft of ${date(brief.generatedAt)}, not a person’s brief; every sentence cites the records it rests on.`,
+      say: `This is the ${agentName} agent’s scripted draft${input.env.briefOf ? ` (a ${input.env.briefOf.kind} for ${input.env.briefOf.label}, not the whole portfolio)` : ''} of ${date(brief.generatedAt)}, not a person’s brief; every sentence cites the records it rests on.`,
       refs: [],
       citations: doc.citations,
       provenance: ['scripted-agent'],

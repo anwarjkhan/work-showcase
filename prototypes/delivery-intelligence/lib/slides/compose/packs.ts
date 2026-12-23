@@ -87,8 +87,9 @@ function build(ctx: SlideContext, planned: PlannedSlide[], options: PackOptions,
   }
   const sections = sectionsOf(planned);
   const leftOut = [...new Set(planned.flatMap((p) => (p.kind === 'record-index' ? [] : envFor(p).leftOut)))];
+  const briefOf = planned.map((p) => (p.kind === 'portfolio-brief' ? envFor(p).briefOf : undefined)).find((x) => x !== undefined);
   const built: (SlideSpec[] | null)[] = planned.map(() => null);
-  const input = (p: PlannedSlide, slides: readonly SlideSpec[]): BuildInput => ({ env: p.kind === 'record-index' ? env : envFor(p), scope: p.scope, options, pack: { ...pack, sections, slides, leftOut } });
+  const input = (p: PlannedSlide, slides: readonly SlideSpec[]): BuildInput => ({ env: p.kind === 'record-index' ? env : envFor(p), scope: p.scope, options, pack: { ...pack, sections, slides, leftOut, ...(briefOf ? { briefOf } : {}) } });
   const finish = (specs: SlideSpec[]) => specs.flatMap((s) => paginate(capTables(s, options.topN)));
 
   planned.forEach((p, i) => {

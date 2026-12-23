@@ -106,6 +106,11 @@ export function scopeName(env: SlideEnv, scope: SlideScope): string {
 /** Path above and including the scope: "IR-2027-001 › Counterparty Credit Risk Modernisation › TD-1001". */
 export function scopePath(env: SlideEnv, scope: SlideScope): string {
   // A slide that leaves something out says so, and is never called the whole portfolio.
+  // A programme brief on the portfolio-brief slide is labelled as one, and never called the whole portfolio.
+  if (scope.kind === 'portfolio' && env.briefOf) {
+    const head = `${env.briefOf.kind[0]!.toUpperCase()}${env.briefOf.kind.slice(1)}: ${env.briefOf.label}`;
+    return env.leftOut.length > 0 ? `${head}, leaving out ${env.leftOut.join(', ')}` : head;
+  }
   if (env.leftOut.length > 0) {
     const names = env.leftOut.join(', ');
     return scope.kind === 'portfolio' ? `The portfolios in view, leaving out ${names}` : `${wholePath(env, scope)} · leaving out ${names}`;
