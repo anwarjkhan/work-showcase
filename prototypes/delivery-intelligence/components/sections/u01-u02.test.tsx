@@ -9,6 +9,7 @@ import { AgentsScreen } from '@/components/agents/AgentsScreen';
 import { ApprovalsScreen } from '@/components/agents/ApprovalsScreen';
 import { BlueprintScreen } from '@/components/blueprint/BlueprintScreen';
 import { DeliverableScreen } from '@/components/deliverable/DeliverableScreen';
+import { EstateScreen } from '@/components/estate/EstateScreen';
 import { EvidenceScreen } from '@/components/evidence/EvidenceScreen';
 import { GlobalScreen } from '@/components/global/GlobalScreen';
 import { HierarchyScreen } from '@/components/hierarchy/HierarchyScreen';
@@ -46,6 +47,7 @@ const SCREEN_ELEMENT: Record<string, () => React.ReactNode> = {
   slides: () => <SlidesScreen />,
   about: () => <AboutScreen />,
   approvals: () => <ApprovalsScreen />,
+  estate: () => <EstateScreen />,
 };
 
 const topScreen = (id: SectionId): SectionId => {

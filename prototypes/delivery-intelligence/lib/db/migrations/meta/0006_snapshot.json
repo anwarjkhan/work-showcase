@@ -1,5 +1,5 @@
 {
-  "id": "c97f94c4-2b6a-4568-bb1a-57192fa51254",
+  "id": "f16c6e8d-2a2c-4366-9a1b-4e370ddc4d74",
   "prevId": "c754f288-edb5-4015-999b-9ae324b69d7f",
   "version": "7",
   "dialect": "postgresql",
@@ -4619,184 +4619,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "sync.held_release": {
-      "name": "held_release",
-      "schema": "sync",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "pdlc_run_id": {
-          "name": "pdlc_run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stage_id": {
-          "name": "stage_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot_kind": {
-          "name": "slot_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ceiling": {
-          "name": "ceiling",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "held_at": {
-          "name": "held_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "released_by": {
-          "name": "released_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "basis": {
-          "name": "basis",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "released_at": {
-          "name": "released_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "held_release_reason_ck": {
-          "name": "held_release_reason_ck",
-          "value": "length(btrim(\"sync\".\"held_release\".\"reason\")) >= 10"
-        },
-        "held_release_basis_ck": {
-          "name": "held_release_basis_ck",
-          "value": "\"sync\".\"held_release\".\"basis\" in ('gate-seat', 'product-owner')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "sync.held_slot": {
-      "name": "held_slot",
-      "schema": "sync",
-      "columns": {
-        "pdlc_run_id": {
-          "name": "pdlc_run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stage_id": {
-          "name": "stage_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot_kind": {
-          "name": "slot_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ceiling": {
-          "name": "ceiling",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "held_at": {
-          "name": "held_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "held_slot_pk": {
-          "name": "held_slot_pk",
-          "columns": [
-            "pdlc_run_id",
-            "stage_id",
-            "slot_kind",
-            "slot"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "held_slot_kind_ck": {
-          "name": "held_slot_kind_ck",
-          "value": "\"sync\".\"held_slot\".\"slot_kind\" in ('review', 'work-product')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "sync.scrub_marker": {
-      "name": "scrub_marker",
-      "schema": "sync",
-      "columns": {
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "applied_at": {
-          "name": "applied_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "sync.snapshot": {
       "name": "snapshot",
       "schema": "sync",
@@ -5162,31 +4984,6 @@
       },
       "isRLSEnabled": false
     },
-    "sync.withheld_ref": {
-      "name": "withheld_ref",
-      "schema": "sync",
-      "columns": {
-        "ref_hash": {
-          "name": "ref_hash",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "since": {
-          "name": "since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "estate.approved_map": {
       "name": "approved_map",
       "schema": "estate",
@@ -5250,6 +5047,12 @@
         "lapsed_at": {
           "name": "lapsed_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "withdrawn_by": {
+          "name": "withdrawn_by",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         }
@@ -5356,6 +5159,10 @@
         "approved_map_person_ck": {
           "name": "approved_map_person_ck",
           "value": "btrim(\"estate\".\"approved_map\".\"approved_by\") <> ''"
+        },
+        "approved_map_withdrawn_ck": {
+          "name": "approved_map_withdrawn_ck",
+          "value": "\"estate\".\"approved_map\".\"withdrawn_by\" IS NULL OR (btrim(\"estate\".\"approved_map\".\"withdrawn_by\") <> '' AND \"estate\".\"approved_map\".\"lapsed_at\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false

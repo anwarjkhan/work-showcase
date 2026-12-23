@@ -100,6 +100,7 @@ const SCREEN_RULES: Record<RouteId, { always?: true; waiting?: 'reviews' | 'prop
   agents: { waiting: 'proposals' },
   // Holds the audit trail and the decisions waiting, so it can never be hidden.
   approvals: { always: true },
+  estate: {},
   deliverable: {},
   blueprint: {},
   evidence: {},
@@ -290,6 +291,7 @@ const RECORD = 'The record panel and citations: how any cited record opens. It k
 const GROUP = 'A heading and layout wrapper around switchable parts: 32.3 removes it when every part inside is hidden.';
 const BOARD = 'The stage board of the workflow screen; the decision view shows only the blocks listed as decision parts.';
 const FRESHNESS = 'The freshness footer of Home. It is the data health view until that screen exists, so it always shows.';
+const ESTATE = 'The body of the estate discovery screen: it goes when the screen is hidden, and not on its own.';
 const APPROVAL = 'Drawn inside the approval queue, which can never be hidden (packet section 5).';
 
 const group = (reason: string, ids: string[]): Array<[string, string]> => ids.map((id) => [id, reason]);
@@ -302,6 +304,8 @@ const group = (reason: string, ids: string[]): Array<[string, string]> => ids.ma
  */
 export const NOT_SWITCHABLE: Readonly<Record<string, string>> = Object.fromEntries([
   ...group(BODY, ['about-screen', 'agents-screen', 'blueprint-screen', 'deliverable-screen', 'evidence-screen', 'portfolio-screen', 'roles-screen', 'slides-screen', 'workflow-screen', 'hub-panel', 'hero-callout', 'lifecycle-card', 'core-gap', 'shown-count', 'stage-count', 'lifecycle-model', 'lifecycle-note']),
+  // Estate discovery (08.8): every block is the body of its one screen, which is a preview in the sample build and off in production.
+  ...group(ESTATE, ['estate-screen', 'estate-sample', 'estate-scan-info', 'estate-export', 'estate-rescan', 'estate-server-note', 'estate-notice', 'estate-warnings', 'estate-warning', 'estate-headline', 'estate-projects-scanned', 'estate-configurations', 'estate-ready', 'estate-classes', 'estate-class-bar', 'estate-class-legend', 'estate-configs', 'estate-silos', 'estate-set-aside', 'estate-notes', 'estate-detail', 'estate-detail-title', 'estate-detail-class', 'estate-detail-counts', 'estate-detail-reasons', 'estate-detail-scores', 'estate-detail-set-aside-only', 'estate-detail-gaps', 'estate-detail-maps', 'estate-detail-projects', 'estate-score-detail-usage', 'estate-usage-not-measured']),
   ...group(BODY, ['about-data-volumes', 'about-register', 'about-built', 'about-plugging-in', 'about-limits']),
   ...group(BODY, ['blueprint-templates', 'blueprint-hierarchy-section', 'blueprint-mapping-section', 'blueprint-fields-section', 'blueprint-governance-section', 'blueprint-autonomy-section', 'blueprint-rollout-section', 'blueprint-current-hierarchy', 'blueprint-target-additions', 'blueprint-rollout-today', 'blueprint-rollout-waves']),
   ...group(BODY, ['evidence-measures', 'evidence-baseline', 'evidence-gathering', 'evidence-pilot-shape', 'evidence-ask', 'evidence-criteria']),
@@ -334,6 +338,19 @@ export const NOT_SWITCHABLE: Readonly<Record<string, string>> = Object.fromEntri
  */
 export const NOT_SWITCHABLE_PREFIXES: Readonly<Record<string, string>> = {
   'about-step-': BODY,
+  'estate-class-': ESTATE,
+  'estate-config-id-': ESTATE,
+  'estate-config-projects-': ESTATE,
+  'estate-config-class-': ESTATE,
+  'estate-config-open-': ESTATE,
+  'estate-score-': ESTATE,
+  'estate-score-detail-': ESTATE,
+  'estate-silo-projects-': ESTATE,
+  'estate-silo-': ESTATE,
+  'estate-gap-': ESTATE,
+  'estate-map-': ESTATE,
+  'estate-approve-': ESTATE,
+  'estate-project-': ESTATE,
   'pilot-card-': BODY,
   'pilot-measure-': BODY,
   'stage-': 'Stage columns of the lifecycle board and the stage rows of Home: ' + BODY,

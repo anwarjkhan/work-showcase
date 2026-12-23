@@ -197,3 +197,7 @@ On `rev_131b`, from the capital-drive path:
 - `npx eslint .`: clean.
 - Full `npx vitest run --maxWorkers=3` with `DATABASE_URL`: 132 files passed; 2747 tests passed, 1 skipped (the 11-minute L17).
 - A second `npm run db:generate`: "No schema changes, nothing to migrate".
+
+## At merge
+
+The migration was renumbered from 0006 to `0007_restricted_issues` when the main branch was merged in, because 08.7 had taken 0006 (`0006_estate_map_withdrawn_by`). The SQL, including the hand-written functions and triggers, is unchanged. The test is now `lib/db/migration-0007.test.ts`. Earlier sections of this report and the review still say 0006.

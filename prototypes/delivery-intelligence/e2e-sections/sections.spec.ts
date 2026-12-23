@@ -32,3 +32,36 @@ test('with agents on, the Approvals screen is not in the navigation and its addr
   await page.goto('/approvals/');
   await expect(page.getByTestId('approvals-screen')).toBeVisible();
 });
+
+// Estate discovery (task 08.8): a preview, so this build (previews on) shows it, marked as a preview.
+test('estate discovery: in the navigation as a preview, marked as sample data, with counts that add up', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('nav-estate').getByTestId('preview-badge')).toBeVisible();
+  await page.getByTestId('nav-estate').click();
+  await expect(page.getByTestId('page-title')).toHaveText('Estate discovery');
+  await expect(page.getByTestId('estate-sample')).toHaveText('Sample data');
+  const tile = (await page.getByTestId('estate-projects-scanned').innerText()).replace('Projects scanned', '');
+  const scanned = Number(/\d[\d,]*/.exec(tile)![0].replace(/,/g, ''));
+  expect(scanned).toBeGreaterThan(0);
+  let total = 0;
+  let share = 0;
+  for (const k of ['conformant', 'mappable', 'remediable', 'incompatible', 'not-assessed']) {
+    const t = await page.getByTestId(`estate-class-${k}`).innerText();
+    total += Number(/([\d,]+) projects?/.exec(t)![1]!.replace(/,/g, ''));
+    share += Number(/(\d+)%/.exec(t)![1]);
+  }
+  expect(total).toBe(scanned);
+  expect(share).toBe(100);
+});
+
+test('estate discovery: a configuration opens its detail, Rescan and Approve are off with their reason, and the report downloads', async ({ page }) => {
+  await page.goto('/estate/');
+  await expect(page.getByTestId('estate-rescan')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('estate-server-note')).toContainText('need the server');
+  await page.locator('[data-testid^="estate-config-open-"]').first().click();
+  await expect(page.getByTestId('estate-detail')).toBeVisible();
+  await expect(page.getByTestId('estate-detail-scores')).toContainText('Usage');
+  await page.keyboard.press('Escape');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('estate-export').click()]);
+  expect(download.suggestedFilename()).toMatch(/\.csv$/);
+});

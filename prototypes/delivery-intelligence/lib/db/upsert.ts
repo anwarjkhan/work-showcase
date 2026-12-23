@@ -139,6 +139,8 @@ interface RetirementScope extends ReviewNames {
   projectKeys: string[];
   /** The issues behind the stored reviews and work products, read before this run wrote to raw. */
   stored: PdlcIssues;
+  /** The issues that this run marked deleted in raw. Records of earlier deletions are not in this list. */
+  deletedNow?: number[];
 }
 
 /** The issues that raw holds as deleted in Jira, by the id of the record they would be. */
@@ -194,7 +196,7 @@ async function storedRecords(db: Database, projectKeys: string[], stored: PdlcIs
  * leave only with a deliverable or outcome. Records whose issue was deleted in Jira are neither: the reconcile
  * guard deals with them, and names what goes with them.
  */
-export async function plannedRetirements(db: Database, output: NormaliserOutput, { projectKeys, stored, ...names }: RetirementScope) {
+export async function plannedRetirements(db: Database, output: NormaliserOutput, { projectKeys, stored, deletedNow = [], ...names }: RetirementScope) {
   const records = await storedRecords(db, projectKeys, stored);
   const kept = new Map(Object.keys(issueTables).map((name) => [name, new Set(output.rows[name as keyof typeof issueTables].map((row) => row.jiraId))]));
   const isShown = showsReview(output.rows.pdlcReview, names);
@@ -203,7 +205,7 @@ export async function plannedRetirements(db: Database, output: NormaliserOutput,
     if (r.table === 'pdlcReview') return projectKeys.includes(r.project!) && isShown(r.payload as JiraIssue);
     if (r.table === 'pdlcWorkProduct') return productKeys.has(r.key);
     return kept.get(r.table)!.has(r.id);
-  });
+  }, new Set(deletedNow));
 }
 
 /** Release live refs (including swaps) and remove stale child rows. Only rows

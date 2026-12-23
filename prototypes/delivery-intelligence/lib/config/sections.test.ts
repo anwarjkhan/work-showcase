@@ -37,7 +37,7 @@ describe('S01 a screen with no entry', () => {
 // The parents and needs of packet 32, section 2, written out here on purpose: the list is
 // checked against the packet, not against itself. Slide rules are the packet's, widened by
 // the review (a slide goes with every part it repeats).
-const SCREENS: Record<string, null> = Object.fromEntries(['portfolio', 'hierarchy', 'plan', 'global', 'lifecycle', 'workflow', 'roles', 'agents', 'deliverable', 'blueprint', 'evidence', 'slides', 'about', 'approvals'].map((id) => [id, null]));
+const SCREENS: Record<string, null> = Object.fromEntries(['portfolio', 'hierarchy', 'plan', 'global', 'lifecycle', 'workflow', 'roles', 'agents', 'deliverable', 'blueprint', 'evidence', 'slides', 'about', 'approvals', 'estate'].map((id) => [id, null]));
 
 const PARTS: Record<string, [parent: string | null, needs: string[]]> = {
   'portfolio.disagreements': ['portfolio', []],
