@@ -155,7 +155,7 @@ function unknownTypes(c: Context) {
   }
   for (const { name, project, keys } of groups.values()) {
     c.finding(
-      'DQ8',
+      'DQ12',
       keys.sort(byKey).slice(0, 1),
       'is the first of ' + counted(keys.length) + ' of type "' + name + '" in project ' + project + ', a type the sync does not know',
     );
