@@ -11,18 +11,22 @@ import { canonicalJson } from './canonical';
 import { matchName } from './match';
 import { contextsFor, type RawIssueType, type RawKind, type RawScheme, type RawSite } from './raw';
 import type { ConfigDimension, ProjectStyle } from './types';
-import { CUSTOM_FIELDS, ISSUE_TYPES, LINK_TYPES } from '@/lib/jira/template';
+import { CUSTOM_FIELDS, FIELD_KIND_SCHEMA, ISSUE_TYPES, LINK_TYPES } from '@/lib/jira/template';
 
 export interface ResolvedStatus {
   name: string;
   /** `to-do`, `in-progress` or `done`, as the template says it. Any other word is kept as Jira sent it. */
   category: string;
 }
-/** One from-and-to pair. A transition from several statuses is several pairs. The initial transition is not compared, so it is left out. */
+/**
+ * One from-and-to pair. A transition from several statuses is several pairs, and two transitions with the same ends
+ * are one pair: they are compared by their ends, not their names. The initial transition is not compared, so it is left out.
+ */
 export interface ResolvedTransition {
   /** Null for a transition from any status. */
   from: string | null;
-  to: string;
+  /** Null only for a global transition that loops: from any status back to itself. */
+  to: string | null;
   global: boolean;
 }
 export interface ResolvedWorkflow {
@@ -40,7 +44,7 @@ export interface ResolvedField {
    * Null options: the field's type has no options.
    */
   contexts: Array<{ issueType: string; options: string[] | null }>;
-  /** The issue types the field scheme limits it to. Null: every type has it. */
+  /** The issue types the field scheme limits it to. Null: every compared type has it, whether the scheme says so by naming none or by naming them all. */
   schemeTypes: string[] | null;
   /** The issue types whose create or edit screen shows it. */
   screenTypes: string[];
@@ -91,8 +95,8 @@ export interface SchemeEntry<T> {
   why?: string | null;
 }
 export type Schemes = { [K in RawKind]: ReadonlyMap<string, SchemeEntry<RawScheme[K]>> };
-/** Null: that row was not read. */
-export type SiteRows = { [K in keyof RawSite]: RawSite[K] | null };
+/** Null: that row was not read. `unreadIssueTypes`: site issue types in an odd shape, by id, with why. */
+export type SiteRows = { [K in keyof RawSite]: RawSite[K] | null } & { unreadIssueTypes?: ReadonlyMap<string, string> };
 export type ProjectUses = Partial<Record<'issue-type-scheme' | 'workflow-scheme' | 'field-scheme' | 'issue-type-screen-scheme', string>>;
 
 const CATEGORY: Record<string, string> = { TODO: 'to-do', IN_PROGRESS: 'in-progress', DONE: 'done' };
@@ -103,7 +107,12 @@ const sortedBy = <T>(list: readonly T[], key: (x: T) => string) => [...list].sor
 const text = (x: unknown) => canonicalJson(x);
 
 const couldBeTemplateType = (name: string) => ISSUE_TYPES.some((d) => matchName('issue-type', d.name, name) !== null);
-const couldBeTemplateField = (name: string) => CUSTOM_FIELDS.some((d) => matchName('field', d.name, name) !== null);
+/** A similar name counts only with the template field's kind (packet 08, section 5). Same words and an alias count whatever the kind, because a wrong kind is a gap. */
+const couldBeTemplateField = (name: string, kind: string | null) =>
+  CUSTOM_FIELDS.some((d) => {
+    const match = matchName('field', d.name, name);
+    return match !== null && (match !== 'similar' || (kind !== null && FIELD_KIND_SCHEMA[d.kind].includes(kind)));
+  });
 const couldBeTemplateLink = (name: string) => LINK_TYPES.some((d) => matchName('link-type', d.name, name) !== null);
 
 function sortField(f: ResolvedField): ResolvedField {
@@ -196,8 +205,10 @@ export function resolveProject(site: SiteRows, schemes: Schemes, project: { id: 
     const byId = new Map(siteTypes.map((x) => [x.id, x]));
     const found = typeScheme.raw.issueTypeIds.map((id) => byId.get(id));
     const unknown = typeScheme.raw.issueTypeIds.filter((_, i) => found[i] === undefined);
-    if (unknown.length > 0) note('issue-type-scheme', typeScheme.id, ['issue-types', 'hierarchy'], `The scheme names issue types the site list does not have: ${unknown.join(', ')}.`);
-    else types = found as RawIssueType[];
+    const odd = unknown.filter((id) => site.unreadIssueTypes?.has(id));
+    if (odd.length > 0) note('site', 'issue-types', ['issue-types', 'hierarchy'], odd.map((id) => `Issue type ${id}: ${site.unreadIssueTypes!.get(id)}`).join(' '));
+    if (unknown.length > odd.length) note('issue-type-scheme', typeScheme.id, ['issue-types', 'hierarchy'], `The scheme names issue types the site list does not have: ${unknown.filter((id) => !odd.includes(id)).join(', ')}.`);
+    if (unknown.length === 0) types = found as RawIssueType[];
   }
   if (!types) return { notRead: missing };
   const relevant = types.filter((x) => couldBeTemplateType(x.name));
@@ -213,14 +224,17 @@ export function resolveProject(site: SiteRows, schemes: Schemes, project: { id: 
         note('workflow', found?.id ?? `name:${name}`, ['workflows'], found?.entry.why ?? `The workflow ${name} was not read.`);
         continue;
       }
-      const transitions: ResolvedTransition[] = [];
+      const ends = new Map<string, ResolvedTransition>();
+      const add = (pair: ResolvedTransition) => ends.set(text(pair), pair);
       let odd = false;
       for (const t of found.entry.raw.transitions) {
         if (t.type === 'INITIAL') continue;
-        if (t.type === 'GLOBAL') transitions.push({ from: null, to: t.to, global: true });
-        else if (t.type === 'DIRECTED' && t.from.length > 0) for (const from of t.from) transitions.push({ from, to: t.to, global: false });
+        // A transition with no end loops back to where it came from.
+        if (t.type === 'GLOBAL') add({ from: null, to: t.to, global: true });
+        else if (t.type === 'DIRECTED' && t.from.length > 0) for (const from of t.from) add({ from, to: t.to ?? from, global: false });
         else odd = true;
       }
+      const transitions = [...ends.values()];
       if (odd) {
         note('workflow', found.id, ['workflows'], `The workflow ${name} has a transition that could not be read.`);
         continue;
@@ -264,8 +278,11 @@ export function resolveProject(site: SiteRows, schemes: Schemes, project: { id: 
   const pairs: Array<{ field: ResolvedField; source: ConfigSources['fields'][number] }> = [];
   if (siteFields && fieldScheme) {
     const inScheme = new Map(fieldScheme.raw.fields.map((f) => [f.id, f]));
+    const onSite = new Set(siteFields.map((f) => f.id));
+    // A field of the scheme that the site list gave in an odd shape has a row with nothing read.
+    for (const f of fieldScheme.raw.fields) if (!onSite.has(f.id) && schemes.field.has(f.id)) piece('field', f.id, ['fields']);
     for (const f of siteFields) {
-      if (!couldBeTemplateField(f.name)) continue;
+      if (!couldBeTemplateField(f.name, f.custom)) continue;
       const entry = inScheme.get(f.id);
       if (!entry) continue;
       const raw = piece('field', f.id, ['fields']);
@@ -274,12 +291,13 @@ export function resolveProject(site: SiteRows, schemes: Schemes, project: { id: 
       const contexts = used.flatMap((c) =>
         (c.issueTypeIds === 'any' ? relevant : relevant.filter((x) => (c.issueTypeIds as string[]).includes(x.id))).map((x) => ({ issueType: x.name, options: c.options })),
       );
+      const limitedTo = relevant.filter((x) => entry.onlyTypes.includes(x.id));
       pairs.push({
         field: sortField({
           name: f.name,
           kind: f.custom,
           contexts,
-          schemeTypes: entry.onlyTypes.length === 0 ? null : relevant.filter((x) => entry.onlyTypes.includes(x.id)).map((x) => x.name),
+          schemeTypes: entry.onlyTypes.length === 0 || limitedTo.length === relevant.length ? null : limitedTo.map((x) => x.name),
           screenTypes: relevant.filter((x) => shown.get(x.id)?.has(f.id)).map((x) => x.name),
         }),
         source: { name: f.name, fieldId: f.id, contextIds: used.map((c) => c.id).sort(byValue) },

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JiraAuthError, JiraNotFoundError } from '@/lib/sync/jira/errors';
 import { assertRequest } from '@/lib/sync/jira/transport';
 import { canonicalJson, sha256 } from './canonical';
-import { createEstateClient, ESTATE_REQUESTS, ESTATE_SCOPES } from './client';
+import { createEstateClient, ESTATE_REQUESTS, ESTATE_SCOPES, oddOf } from './client';
 import { matchName, plainName } from './match';
 import { incompatibleReasons, type ProjectFacts } from './project-rules';
 import { E35_UNLISTED_REQUESTS } from './sample/cases';
@@ -67,20 +67,69 @@ describe('a list is whole or it is an error', () => {
   it.each([
     ['no values', {}],
     ['no isLast', { values: [] }],
-    ['an item without an id', page([{ name: 'x', schema: {} }], { isLast: true })],
-    ['an item of the wrong kind', page(['x'], { isLast: true })],
     ['nothing on a page that is not the last', page([], { isLast: false })],
+    ['a total below what it gave', page([field(1), field(2)], { isLast: true, total: 1 })],
     ['more to come and no page size', { values: [field(1)], isLast: false }],
     ['a page size smaller than the page', page([field(1), field(2), field(3)], { isLast: false })],
   ])('refuses %s', async (_name, body) => {
     await expect(answering(body).client.customFields()).rejects.toThrow(/expected shape|incomplete/);
   });
 
-  it('refuses a workflow whose status it was not given, and a count that is not a number', async () => {
+  it('marks an item in another shape, and keeps the rest of the list (review M1)', async () => {
+    const listed = await answering(page([{ name: 'x', schema: {} }, 'x', field(3)], { isLast: true })).client.customFields();
+    expect(listed.map((x) => oddOf(x))).toEqual(['id not in the expected form', 'an item was not an object', null]);
+    expect(listed[2]).toEqual(field(3));
+  });
+
+  it('refuses a project list that holds less than its total (review S1)', async () => {
+    const project = (id: number) => ({ id: String(id), key: `K${id}`, name: 'x' });
+    await expect(answering(page([project(1)], { isLast: true, total: 60 })).client.projects()).rejects.toThrow('incomplete');
+    await expect(answering(page([project(1)], { isLast: true })).client.projects()).rejects.toThrow('incomplete');
+    expect(await answering(page([project(1)], { isLast: true, total: 1 })).client.projects()).toHaveLength(1);
+  });
+
+  it('refuses a screen with no tabs: every screen has one (review S2)', async () => {
+    await expect(answering([]).client.screen('1')).rejects.toThrow('no tabs');
+    expect(await answering([{ id: 1 }], [{ id: 'customfield_1' }]).client.screen('1')).toEqual(['customfield_1']);
+  });
+
+  it('marks a workflow whose status it was not given, and refuses a count that is not a number', async () => {
     const workflow = { id: 'a', name: 'W', statuses: [{ statusReference: 'r1' }], transitions: [] };
-    await expect(answering({ ...page([workflow], { isLast: true }), statuses: [] }).client.workflows()).rejects.toThrow('expected shape');
+    for (const body of [{ ...page([workflow], { isLast: true }), statuses: [] }, { ...page([workflow], { isLast: true }), statuses: [{ statusReference: 'r1', name: 'Open' }] }]) {
+      const [w] = await answering(body).client.workflows();
+      expect(Object.fromEntries(Object.entries(w!))).toEqual({ id: 'a', name: 'W' });
+      expect(oddOf(w!)).toContain('names a status the reply does not list');
+    }
     await expect(answering({ ...page([workflow], { isLast: true }) }).client.workflows()).rejects.toThrow('expected shape');
     for (const count of [undefined, '3', -1, 1.5]) await expect(answering({ count }).client.count({ projectId: '1' })).rejects.toThrow('expected shape');
+  });
+
+  it('reads a transition with no end as a loop, and leaves out what belongs to one team-managed project (review M1)', async () => {
+    const statuses = [{ statusReference: 'r1', name: 'Open', statusCategory: 'TODO' }];
+    const loops = { id: 'a', name: 'W', statuses: [{ statusReference: 'r1' }], transitions: [{ name: 'Again', type: 'GLOBAL', links: [] }, { name: 'Back', type: 'DIRECTED', links: [{ fromStatusReference: 'r1' }] }] };
+    const team = { id: 'b', name: 'Team', scope: { type: 'PROJECT', project: { id: '9' } }, statuses: 'odd', transitions: [{ type: 'ODD' }] };
+    const [w, ...rest] = await answering({ ...page([loops, team], { isLast: true }), statuses }).client.workflows();
+    expect(rest).toEqual([]);
+    expect(oddOf(w!)).toBeNull();
+    expect(w!.transitions).toEqual([
+      { name: 'Again', type: 'GLOBAL', to: null, from: [] },
+      { name: 'Back', type: 'DIRECTED', to: null, from: ['Open'] },
+    ]);
+    const [noStatus] = await answering({ ...page([{ ...loops, statuses: [] }], { isLast: true }), statuses }).client.workflows();
+    expect(oddOf(noStatus!)).toBe('it has no statuses');
+    const [unknownType] = await answering({ ...page([{ ...loops, transitions: [{ type: 'LOOPED' }] }], { isLast: true }), statuses }).client.workflows();
+    const [unknownEnd] = await answering({ ...page([{ ...loops, transitions: [{ name: 'Lost', type: 'GLOBAL', toStatusReference: 'r9', links: [] }] }], { isLast: true }), statuses }).client.workflows();
+    expect(oddOf(unknownEnd!)).toBe('it names a status the reply does not list');
+    expect(oddOf(unknownType!)).toBe('a transition is of no known type');
+    const types = await answering([
+      { id: '1', name: 'Epic', hierarchyLevel: 1 },
+      { id: '2', name: 'Story', scope: { type: 'PROJECT', project: { id: '9' } } },
+      { id: '3', name: 'Odd' },
+    ]).client.issueTypes();
+    expect(types.map((x) => [x.id, oddOf(x)])).toEqual([
+      ['1', null],
+      ['3', 'hierarchyLevel not in the expected form'],
+    ]);
   });
 
   it('reads the same estate when Jira sends small pages', async () => {

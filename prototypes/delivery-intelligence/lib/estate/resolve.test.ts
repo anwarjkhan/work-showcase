@@ -484,6 +484,81 @@ describe('fingerprintOf', () => {
   });
 });
 
+describe('one configuration, one fingerprint (review R1 to R3)', () => {
+  const print = (w: World) => fingerprintOf(resolved(w).resolved, '0.3.0');
+  const workflow = (w: World) => w.schemes.workflow.get('w1')!.raw!;
+
+  it('reads a field scheme that names every compared type as one that names none (R1)', () => {
+    const w = world();
+    const before = print(w);
+    w.schemes['field-scheme'] = new Map([['fs', entry({ fields: [{ id: 'customfield_1', onlyTypes: ['1', '2'] }] })]]);
+    expect(resolved(w).resolved.fields[0]!.schemeTypes).toBeNull();
+    expect(print(w)).toBe(before);
+    // A type outside the template does not count, either way.
+    w.schemes['field-scheme'] = new Map([['fs', entry({ fields: [{ id: 'customfield_1', onlyTypes: ['1', '2', '3'] }] })]]);
+    expect(print(w)).toBe(before);
+    w.schemes['field-scheme'] = new Map([['fs', entry({ fields: [{ id: 'customfield_1', onlyTypes: ['1', '3'] }] })]]);
+    expect(resolved(w).resolved.fields[0]!.schemeTypes).toEqual(['Epic']);
+  });
+
+  it('counts two transitions with the same ends once (R2)', () => {
+    const w = world();
+    const before = print(w);
+    workflow(w).transitions.push({ name: 'Reject', type: 'DIRECTED', from: ['To do'], to: 'Done' });
+    expect(resolved(w).resolved.workflows[0]!.transitions).toEqual([{ from: 'To do', to: 'Done', global: false }]);
+    expect(print(w)).toBe(before);
+    workflow(w).transitions.push({ name: 'Any', type: 'GLOBAL', from: [], to: 'Done' }, { name: 'Again', type: 'GLOBAL', from: [], to: 'Done' });
+    expect(resolved(w).resolved.workflows[0]!.transitions).toHaveLength(2);
+  });
+
+  it('keeps a similar field name only with the template kind; same words and an alias whatever the kind (R3)', () => {
+    const add = (name: string, custom: string) => {
+      const w = world();
+      const f = { id: 'customfield_2', name, custom, customId: 2 };
+      w.site.fields = [...w.site.fields!, f];
+      w.schemes['field-scheme'] = new Map([['fs', entry({ fields: [{ id: 'customfield_1', onlyTypes: [] }, { id: 'customfield_2', onlyTypes: [] }] })]]);
+      w.schemes.field.set('customfield_2', entry({ ...f, contexts: [] }));
+      return w;
+    };
+    const before = print(world());
+    expect(print(add('Risk Tiers', TEXT))).toBe(before);
+    expect(resolved(add('Risk Tiers', SELECT)).resolved.fields.map((f) => f.name).sort()).toEqual(['Risk Tier', 'Risk Tiers']);
+    expect(resolved(add('risk-tier', TEXT)).resolved.fields.map((f) => f.name).sort()).toEqual(['Risk Tier', 'risk-tier']);
+  });
+
+  it('reads a transition with no end as a loop', () => {
+    const w = world();
+    workflow(w).transitions.push({ name: 'Again', type: 'DIRECTED', from: ['Done'], to: null }, { name: 'Refresh', type: 'GLOBAL', from: [], to: null });
+    expect(resolved(w).resolved.workflows[0]!.transitions).toHaveLength(3);
+    expect(resolved(w).resolved.workflows[0]!.transitions).toEqual(
+      expect.arrayContaining([
+        { from: null, to: null, global: true },
+        { from: 'Done', to: 'Done', global: false },
+        { from: 'To do', to: 'Done', global: false },
+      ]),
+    );
+  });
+});
+
+describe('what the scan could not read of a list', () => {
+  it('makes a project not read when its scheme names a site issue type in an odd shape, and says why', () => {
+    const w = world();
+    w.site['issue-types'] = w.site['issue-types']!.filter((x) => x.id !== '1');
+    w.site.unreadIssueTypes = new Map([['1', 'hierarchyLevel not in the expected form']]);
+    expect(notRead(w)).toEqual([{ kind: 'site', id: 'issue-types', dimensions: ['issue-types', 'hierarchy'], reason: 'Issue type 1: hierarchyLevel not in the expected form' }]);
+  });
+
+  it('makes a project not read when its field scheme has a field the site list gave in an odd shape', () => {
+    const w = world();
+    w.schemes['field-scheme'] = new Map([['fs', entry({ fields: [{ id: 'customfield_1', onlyTypes: [] }, { id: 'customfield_7', onlyTypes: [] }] })]]);
+    w.schemes.field.set('customfield_7', entry(null, 'Pod', 'schema not in the expected form'));
+    expect(notRead(w)).toEqual([{ kind: 'field', id: 'customfield_7', dimensions: ['fields'], reason: 'schema not in the expected form' }]);
+    // A field the site list does not have, and the scan has no row of, is another field: a system one, say.
+    w.schemes.field.delete('customfield_7');
+    expect(resolved(w).resolved.fields).toHaveLength(1);
+  });
+});
+
 describe('shortIds', () => {
   const fp = (start: string) => start.padEnd(64, '0');
 

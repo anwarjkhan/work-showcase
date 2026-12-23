@@ -3,8 +3,10 @@
  * requests, so the sync never gains these endpoints and this never gains the sync's. The address, the
  * queue, retries and limits are the shared transport's.
  *
- * A short list is never returned as a complete one: a page in an unexpected shape, or one that says more
- * follows and gives nothing, is an error.
+ * A short list is never returned as a complete one: a page in an unexpected shape, one that says more
+ * follows and gives nothing, or one that gives fewer than its `total`, is an error. One item in an
+ * unexpected shape is not: it comes back marked with `ODD` and the reason, and the scan decides what it
+ * means (packet 08, section 8). Items that belong to one team-managed project are dropped before any check.
  *
  * The paths, their page limits and scopes were checked on 20 December 2026 against Atlassian's published
  * API description, https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json, and for
@@ -72,7 +74,45 @@ const isTextList = (value: unknown) => Array.isArray(value) && value.every(isTex
 const isRowList = (value: unknown) => Array.isArray(value) && value.every(isRow);
 
 type Shape = Record<string, (value: unknown) => boolean>;
-const badShape = (path: string) => new JiraError(`GET ${path}: the response was not in the expected shape, so it was not used.`);
+/** An answer that cannot be used: in another shape, cut short, or empty where Jira always has something. */
+export class OddAnswer extends JiraError {}
+const badShape = (path: string) => new OddAnswer(`GET ${path}: the response was not in the expected shape, so it was not used.`);
+
+/** The key under which an item of a list that is not in the expected shape carries why. Only the names of its keys are said, never a value. */
+export const ODD: unique symbol = Symbol('odd item');
+type Marked = Row & { [ODD]?: string };
+/** Why an item of a list is not in the expected shape, or null when it is. */
+export const oddOf = (row: Row): string | null => (row as Marked)[ODD] ?? null;
+const markOdd = (row: Row, why: string): Row => Object.assign({ ...row }, { [ODD]: why });
+/** A type or workflow of one team-managed project. Its shape is no concern of the scan. */
+const isProjectScoped = (row: Row) => isRow(row.scope) && row.scope.type === 'PROJECT';
+const isLevel = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value);
+
+/** Each item on its own: one that is not in the shape is marked, not thrown. Items `keep` refuses are dropped first. */
+function sift(path: string, rows: unknown, shape: Shape, keep: (row: Row) => boolean = () => true): Row[] {
+  if (!Array.isArray(rows)) throw badShape(path);
+  const out: Row[] = [];
+  for (const row of rows as unknown[]) {
+    if (!isRow(row)) {
+      out.push(markOdd({}, 'an item was not an object'));
+      continue;
+    }
+    if (!keep(row)) continue;
+    const wrong = Object.keys(shape).filter((key) => !shape[key]!(row[key]));
+    out.push(wrong.length === 0 ? row : markOdd(row, `${wrong.join(', ')} not in the expected form`));
+  }
+  return out;
+}
+
+interface ListOptions {
+  /** Check each item on its own (see `sift`). Otherwise one odd item makes the whole list an error. */
+  each?: boolean;
+  keep?: (row: Row) => boolean;
+  /** The list must hold exactly its `total`, and say it. */
+  whole?: boolean;
+  /** Sees the whole reply of each page, for what comes beside the values. */
+  onPage?: (body: Row) => void;
+}
 
 export interface EstateClient {
   /** Live and archived. Each with `key`, `name`, `simplified`, `lead`, and, when Jira sends them, `archived` and `insight`. */
@@ -118,26 +158,36 @@ export function createEstateClient(options: JiraTransportOptions): EstateClient 
     return rows as Row[];
   }
 
-  /** Every page of a list. `onPage` sees the whole reply, for what comes beside the values. */
-  async function all(path: string, params: Array<[string, string]>, shape: Shape, onPage?: (body: Row) => void): Promise<Row[]> {
+  /** Every page of a list. */
+  async function all(path: string, params: Array<[string, string]>, shape: Shape, list: ListOptions = {}): Promise<Row[]> {
     const out: Row[] = [];
     let startAt = 0;
+    let read = 0;
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const body = await get(path, new URLSearchParams([...params, ['startAt', String(startAt)], ['maxResults', String(PAGE_SIZE)]]));
-      if (!isRow(body) || typeof body.isLast !== 'boolean') throw badShape(path);
-      const values = check(path, body.values, shape);
-      onPage?.(body);
+      if (!isRow(body) || typeof body.isLast !== 'boolean' || !Array.isArray(body.values)) throw badShape(path);
+      const given = body.values.length;
+      const values = list.each ? sift(path, body.values, shape, list.keep) : check(path, body.values, shape);
+      list.onPage?.(body);
       out.push(...values);
-      if (body.isLast) return out;
+      read += given;
+      const total = body.total;
+      // A total below what was read, or a whole list that holds less than it says, is cut short.
+      if (typeof total === 'number' && total < read) throw incomplete(path);
+      if (body.isLast) {
+        if (list.whole && (typeof total !== 'number' || total !== read)) throw incomplete(path);
+        return out;
+      }
       // Jira may give smaller pages than it was asked for, and says so in `maxResults`.
       const size = body.maxResults;
-      if (values.length === 0 || typeof size !== 'number' || !Number.isSafeInteger(size) || size < values.length) {
-        throw new JiraError(`GET ${path}: Jira said more follows but gave no way to read it, so the list is incomplete.`);
+      if (given === 0 || typeof size !== 'number' || !Number.isSafeInteger(size) || size < given) {
+        throw new OddAnswer(`GET ${path}: Jira said more follows but gave no way to read it, so the list is incomplete.`);
       }
       startAt += size;
     }
-    throw new JiraError(`GET ${path} did not end after ${MAX_PAGES} pages. Stopping.`);
+    throw new OddAnswer(`GET ${path} did not end after ${MAX_PAGES} pages. Stopping.`);
   }
+  const incomplete = (path: string) => new OddAnswer(`GET ${path}: Jira gave fewer items than its total, so the list is incomplete.`);
 
   const naming = (projectIds: string[]) => projectIds.map((id): [string, string] => ['projectId', id]);
   const context = (fieldId: string, rest = '') => `${api}/field/${fieldId}/context${rest}`;
@@ -148,54 +198,50 @@ export function createEstateClient(options: JiraTransportOptions): EstateClient 
         `${api}/project/search`,
         [['status', 'live'], ['status', 'archived'], ['expand', 'insight,lead'], ['orderBy', 'key'], ...(key ? [['keys', key] as [string, string]] : [])],
         { id: isId, key: isText, name: isText },
+        { whole: true },
       ),
 
-    issueTypes: async () => check(`${api}/issuetype`, await get(`${api}/issuetype`), { id: isId, name: isText, hierarchyLevel: (v) => typeof v === 'number' }),
+    issueTypes: async () => sift(`${api}/issuetype`, await get(`${api}/issuetype`), { id: isId, name: isText, hierarchyLevel: isLevel }, (x) => !isProjectScoped(x)),
 
     async linkTypes() {
       const path = `${api}/issueLinkType`;
       const body = await get(path);
-      return check(path, isRow(body) ? body.issueLinkTypes : null, { name: isText, inward: isText, outward: isText });
+      return sift(path, isRow(body) ? body.issueLinkTypes : null, { name: isText, inward: isText, outward: isText });
     },
 
-    customFields: () => all(`${api}/field/search`, [['type', 'custom']], { id: isId, name: isText, schema: isRow }),
+    customFields: () => all(`${api}/field/search`, [['type', 'custom']], { id: isId, name: isText, schema: isRow }, { each: true }),
 
     async workflows() {
       const path = `${api}/workflows/search`;
       const statuses = new Map<string, { name: string; category: string }>();
-      const found = await all(path, [['expand', 'values.transitions']], { id: isId, name: isText, statuses: isRowList, transitions: isRowList }, (body) => {
-        for (const s of check(path, body.statuses, { statusReference: isText, name: isText, statusCategory: isText }))
-          statuses.set(s.statusReference as string, { name: s.name as string, category: s.statusCategory as string });
+      const found = await all(
+        path,
+        [['expand', 'values.transitions']],
+        { id: isId, name: isText, statuses: isRowList, transitions: isRowList },
+        {
+          each: true,
+          keep: (w) => !isProjectScoped(w),
+          onPage: (body) => {
+            // A status in another shape is left out. A workflow that uses it then cannot be read.
+            for (const s of sift(path, body.statuses, { statusReference: isText, name: isText, statusCategory: isText }))
+              if (oddOf(s) === null) statuses.set(s.statusReference as string, { name: s.name as string, category: s.statusCategory as string });
+          },
+        },
+      );
+      return found.map((w) => {
+        if (oddOf(w) !== null) return w;
+        const why = unreadableWorkflow(w, statuses);
+        return typeof why === 'string' ? markOdd({ id: w.id, name: w.name }, why) : why;
       });
-      const statusOf = (reference: unknown) => {
-        const status = statuses.get(String(reference));
-        if (!status) throw badShape(path);
-        return status;
-      };
-      return found.map((w) => ({
-        id: w.id,
-        name: w.name,
-        scope: w.scope,
-        statuses: (w.statuses as Row[]).map((s) => statusOf(s.statusReference)),
-        transitions: (w.transitions as Row[]).map((t) => {
-          if (!['INITIAL', 'GLOBAL', 'DIRECTED'].includes(String(t.type)) || !isRowList(t.links ?? [])) throw badShape(path);
-          return {
-            name: t.name,
-            type: t.type,
-            to: statusOf(t.toStatusReference).name,
-            from: ((t.links ?? []) as Row[]).filter((l) => l.fromStatusReference != null).map((l) => statusOf(l.fromStatusReference).name),
-          };
-        }),
-      }));
     },
 
-    issueTypeSchemesOf: (ids) => all(`${api}/issuetypescheme/project`, naming(ids), { issueTypeScheme: isRow, projectIds: isTextList }),
-    screenSchemesOf: (ids) => all(`${api}/issuetypescreenscheme/project`, naming(ids), { issueTypeScreenScheme: isRow, projectIds: isTextList }),
-    fieldSchemesOf: (ids) => all(`${api}/config/fieldschemes/projects`, naming(ids), { projectId: isId, schemeId: isId }),
+    issueTypeSchemesOf: (ids) => all(`${api}/issuetypescheme/project`, naming(ids), { issueTypeScheme: isRow, projectIds: isTextList }, { each: true }),
+    screenSchemesOf: (ids) => all(`${api}/issuetypescreenscheme/project`, naming(ids), { issueTypeScreenScheme: isRow, projectIds: isTextList }, { each: true }),
+    fieldSchemesOf: (ids) => all(`${api}/config/fieldschemes/projects`, naming(ids), { projectId: isId, schemeId: isId }, { each: true }),
     async workflowSchemesOf(ids) {
       const path = `${api}/workflowscheme/project`;
       const body = await get(path, new URLSearchParams(naming(ids)));
-      return check(path, isRow(body) ? body.values : null, { workflowScheme: isRow, projectIds: isTextList });
+      return sift(path, isRow(body) ? body.values : null, { workflowScheme: isRow, projectIds: isTextList });
     },
 
     issueTypeScheme: async (id) => (await all(`${api}/issuetypescheme/mapping`, [['issueTypeSchemeId', id]], { issueTypeId: isId })).map((m) => String(m.issueTypeId)),
@@ -209,7 +255,10 @@ export function createEstateClient(options: JiraTransportOptions): EstateClient 
     async screen(id) {
       const path = `${api}/screens/${id}/tabs`;
       const fields = new Set<string>();
-      for (const tab of check(path, await get(path), { id: isId })) {
+      const tabs = check(path, await get(path), { id: isId });
+      // Jira gives every screen a tab. None means the answer cannot be trusted, not that the screen shows nothing.
+      if (tabs.length === 0) throw new OddAnswer(`GET ${path}: Jira gave the screen no tabs, so it was not used.`);
+      for (const tab of tabs) {
         const tabPath = `${path}/${tab.id}/fields`;
         for (const field of check(tabPath, await get(tabPath), { id: isText })) fields.add(field.id as string);
       }
@@ -243,7 +292,7 @@ export function createEstateClient(options: JiraTransportOptions): EstateClient 
       ].join(' AND ');
       const body = await transport.request<unknown>({ method: 'POST', path, body: { jql } });
       if (!isRow(body) || typeof body.count !== 'number' || !Number.isSafeInteger(body.count) || body.count < 0)
-        throw new JiraError(`POST ${path}: the response was not in the expected shape, so it was not used.`);
+        throw new OddAnswer(`POST ${path}: the response was not in the expected shape, so it was not used.`);
       return body.count;
     },
 
@@ -251,4 +300,26 @@ export function createEstateClient(options: JiraTransportOptions): EstateClient 
       return transport.requestCount;
     },
   };
+}
+
+/**
+ * A workflow with its statuses by name and category, or why it cannot be read. A transition with no
+ * `toStatusReference` (Atlassian marks it optional) loops: it goes back to the status it came from, and a
+ * global one goes from any status back to itself. Its `to` is then null.
+ */
+function unreadableWorkflow(w: Row, statuses: Map<string, { name: string; category: string }>): Row | string {
+  const unknown = 'it names a status the reply does not list';
+  const statusOf = (reference: unknown) => statuses.get(String(reference)) ?? null;
+  const own = (w.statuses as Row[]).map((s) => statusOf(s.statusReference));
+  if (own.length === 0) return 'it has no statuses';
+  if (own.some((s) => s === null)) return unknown;
+  const transitions: Row[] = [];
+  for (const t of w.transitions as Row[]) {
+    if (!['INITIAL', 'GLOBAL', 'DIRECTED'].includes(String(t.type)) || !isRowList(t.links ?? [])) return 'a transition is of no known type';
+    const to = t.toStatusReference == null ? null : statusOf(t.toStatusReference);
+    const from = ((t.links ?? []) as Row[]).filter((l) => l.fromStatusReference != null).map((l) => statusOf(l.fromStatusReference));
+    if ((t.toStatusReference != null && to === null) || from.some((s) => s === null)) return unknown;
+    transitions.push({ name: t.name, type: t.type, to: to?.name ?? null, from: from.map((s) => s!.name) });
+  }
+  return { id: w.id, name: w.name, statuses: own, transitions };
 }

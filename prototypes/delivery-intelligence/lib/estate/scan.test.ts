@@ -272,7 +272,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
     expect((await scan(world(), { requestBudget: 20 })).resumed).toBe(true);
   });
 
-  it('stops when the connection that holds its lock is lost', async () => {
+  it('stops when the connection that holds its lock is lost, writes nothing more, and is carried on', async () => {
     const fake = world();
     const result = await scan(fake, {
       createClient: (beforeRequest) => {
@@ -280,16 +280,17 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
         return {
           ...client,
           linkTypes: async () => {
-            await db().execute(sql`select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and objid = 727203 and database = (select oid from pg_database where datname = current_database())`);
-            await new Promise((resolve) => setTimeout(resolve, 100));
+            await h.killLock();
             return client.linkTypes();
           },
         };
       },
     });
-    // Another scan could have started by now, so nothing more is written.
-    expect(result).toMatchObject({ status: 'failed', errors: [{ text: expect.stringContaining('scan lock was lost') }] });
+    // Another scan could have started by now, so nothing more is written, its end included.
+    expect(result).toMatchObject({ status: 'partial', errors: [{ code: 'lock-lost', text: expect.stringContaining('scan lock was lost') }] });
     expect((await schemes(result.runId, 'site')).map((s) => s.externalId)).toEqual(['issue-types']);
+    expect(await run(result.runId)).toMatchObject({ status: 'running', errors: [] });
+    expect(await scan(world())).toMatchObject({ runId: result.runId, resumed: true, status: 'complete' });
   });
 
   it('frees the lock when a scan throws', async () => {

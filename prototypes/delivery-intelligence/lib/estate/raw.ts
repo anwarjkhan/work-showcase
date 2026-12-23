@@ -36,7 +36,8 @@ export interface RawTransition {
   name: string;
   type: 'INITIAL' | 'GLOBAL' | 'DIRECTED';
   from: string[];
-  to: string;
+  /** Null for a transition that loops: back to the status it came from, or for a global one from any status back to itself. */
+  to: string | null;
 }
 
 /** The rows of kind `site`, by external id. */
@@ -63,6 +64,9 @@ export interface RawScheme {
   screen: { fieldIds: string[] };
 }
 export type RawKind = Exclude<SchemeKind, 'site'>;
+
+/** The kind of the scan units for site issue types in an odd shape. A scheme that names one cannot be read either. */
+export const UNREAD_ISSUE_TYPE = 'issue-type';
 
 /** The external id of the Default Workflow Scheme, which Jira gives no id. */
 export const DEFAULT_WORKFLOW_SCHEME = 'default';

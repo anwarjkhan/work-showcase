@@ -80,3 +80,22 @@ The fourth is not caught on purpose: removing the `new Set(...)` in `shortIds`. 
 - A real Jira site, as in 08.4.
 - Time on a large site: `load` reads each table once, but `resolveProject` is done one project at a time, with a name index for workflows built once per stored map.
 - 08.6's use of `sources` and `dimensions`: nothing here proves they are enough for the backlog.
+
+## Review fixes
+
+These fix the findings of `review-08.4-08.5.md`, Part 3, in `lib/estate/resolve.ts`, `load.ts` and `match.ts`. `lib/estate/sample/expected.ts` was not changed, and it still agrees: `load` finds its 16 configurations.
+
+- **R1:** a limit to every compared type means the same as no limit.
+- **R2:** a from and to pair given twice counts once.
+- **R3:** a similar name counts only with the same kind (packet section 5).
+- **A transition with no end** (`to` null) is a loop to its own status if it is directed. A global one keeps no end.
+- **What the scan could not read of a list** is now named:
+  - A site issue type that was not read gives a note with its reason, not "unknown type".
+  - A field scheme entry whose field was not read is marked not read.
+- `FINGERPRINT_VERSION` is now 2, because R1 to R3 change some fingerprints.
+
+Breaks: these are counted with 08.4's, 87 in all. The miss on this side is the version constant: no test can see it.
+
+Checks: see the 08.4 report. The new resolver tests failed on the HEAD code (6 failures) and pass now.
+
+Not checked: the same as in 08.4. The whole suite with the database was not run after the last test edits.

@@ -16,5 +16,9 @@ export interface DbHandle {
 export function createDb(url: string | undefined = process.env.DATABASE_URL): DbHandle {
   if (!url) throw new Error('DATABASE_URL is not set. Copy .env.example to .env, or export DATABASE_URL, and run `npm run db:up`.');
   const pool = new Pool({ connectionString: url });
+  // A lost connection also raises an event, and Node ends the process when nobody listens for it. The failure is not
+  // hidden: the next query on that connection is refused. The pool listens only while a connection is idle.
+  pool.on('error', () => {});
+  pool.on('connect', (client) => client.on('error', () => {}));
   return { db: drizzle(pool, { schema }), connect: () => pool.connect(), close: () => pool.end() };
 }

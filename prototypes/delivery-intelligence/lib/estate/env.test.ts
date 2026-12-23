@@ -77,6 +77,32 @@ describe('npm run estate:scan', () => {
     expect([db.code, db.text]).toEqual([1, expect.stringContaining('DATABASE_URL is required')]);
   }, 30_000);
 
+  it('says that a dry run saves no JSON report, rather than ignoring --json', () => {
+    const { code, text } = run(['--full', '--dry-run', '--json', 'report.json']);
+    expect([code, text]).toEqual([1, expect.stringContaining('--json is not used with --dry-run')]);
+  }, 30_000);
+
+  // Invented names: none of them may come back in what the command prints (review M4).
+  const secrets = ['leakuser', 'leakpassword', 'leakdatabase'];
+  const quiet = (text: string, parts: string[]) => {
+    for (const part of [...secrets, ...parts].filter((p) => p !== '')) expect(text).not.toContain(part);
+  };
+
+  it('names no part of a database address it cannot reach', () => {
+    const { code, text } = run(['--full'], { ...good, DATABASE_URL: 'postgres://leakuser:leakpassword@127.0.0.1:9/leakdatabase' });
+    expect([code, text]).toEqual([1, expect.stringContaining('The database could not be reached')]);
+    quiet(text, ['127.0.0.1', ':9']);
+  }, 30_000);
+
+  it.skipIf(!process.env.DATABASE_URL)('names no part of a database address that refuses the sign-in', () => {
+    const real = new URL(process.env.DATABASE_URL!);
+    const url = `postgres://leakuser:leakpassword@${real.host}/leakdatabase`;
+    const { code, text } = run(['--full'], { ...good, DATABASE_URL: url });
+    expect(code).toBe(1);
+    expect(text).toMatch(/^The (database|estate scan)/m);
+    quiet(text, [real.hostname, real.port]);
+  }, 30_000);
+
   it('takes one kind of scan, and repeats no argument it does not know', () => {
     for (const args of [[], ['--full', '--delta'], ['--full', '--project', 'DEMO']]) expect(run(args), args.join(' ')).toMatchObject({ code: 1, text: expect.stringContaining('npm run estate:scan') });
     for (const args of [['--full', '--token=hunter2'], ['--full', 'hunter2'], ['--project', 'hunter2']]) {

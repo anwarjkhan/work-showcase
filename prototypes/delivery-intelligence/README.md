@@ -197,7 +197,7 @@ npm run estate:scan -- --project DEMO --json scan.json
 
 `JIRA_DISCOVERY_SCOPES` lists the scopes the token was given. The scan refuses to start when the list is empty or holds anything but `read:` scopes. This checks what you wrote there, **not what the token can really do**. Check the token itself when you make it.
 
-A run sends at most 5,000 requests (`lib/config/estate-scan.ts`). If it stops part-way, run the same command within 7 days to carry on. What Jira refuses is listed as not read. A delta cannot notice an edit inside a scheme it already knows, so run a full scan every week. Names, emails and descriptions of people are not stored, except the account id of a project's lead.
+A run sends at most 5,000 requests (`lib/config/estate-scan.ts`). If it stops part-way, run the same command within 7 days to carry on, also after the database connection was lost. What Jira refuses, or answers in a shape that cannot be used, is listed as not read, and the scan goes on. A scan in which no scheme at all could be read fails and leaves the last complete scan in view. A delta cannot notice an edit inside a scheme it already knows, so run a full scan every week. Names, emails and descriptions of people are not stored, except the account id of a project's lead.
 
 ### Data source and clock
 

@@ -15,6 +15,18 @@ import { SAMPLE_CLOUD_ID, SCAN_AT, type Estate } from './model';
 
 export const DAY = 86_400_000;
 
+/** The same fake, with the JSON of each reply whose path matches changed on its way back, as if Jira had sent it so. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a reply of any shape is edited here
+export function tamper(fake: FakeJira, path: RegExp, edit: (body: any, url: URL) => unknown): FakeJira {
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const reply = await fake.fetch(input, init);
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (!path.test(url.pathname) || reply.status !== 200) return reply;
+    return new Response(JSON.stringify(edit(await reply.json(), url)), { status: 200, headers: reply.headers });
+  }) as typeof globalThis.fetch;
+  return { ...fake, fetch };
+}
+
 /** Call it inside `describe.skipIf(!process.env.DATABASE_URL)`. The name keeps two files running at once apart. */
 export function scanHarness(name: string) {
   const url = process.env.DATABASE_URL;
@@ -89,6 +101,16 @@ export function scanHarness(name: string) {
   const schemes = (runId: string, kind: typeof t.estateScheme.$inferSelect.kind) => h.db.select().from(t.estateScheme).where(and(eq(t.estateScheme.runId, runId), eq(t.estateScheme.kind, kind))).orderBy(t.estateScheme.externalId);
   const run = async (id: string) => (await h.db.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, id)))[0]!;
   const idOf = (fake: FakeJira, key: string) => fake.site().projectIdOf.get(key)!;
+  /** Ends the backend that holds the scan lock, and waits until the lock is free. */
+  const killLock = async () => {
+    const lock = sql`from pg_locks where locktype = 'advisory' and objid = 727203 and database = (select oid from pg_database where datname = current_database())`;
+    await h.db.execute(sql`select pg_terminate_backend(pid) ${lock}`);
+    for (let i = 0; i < 100; i += 1) {
+      if ((await h.db.execute(sql`select 1 ${lock}`)).rows.length === 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error('The lock was not freed.');
+  };
 
   return {
     /** Made before the first test, so read it inside one. */
@@ -99,6 +121,8 @@ export function scanHarness(name: string) {
     later: (ms: number) => {
       clock += ms;
     },
-    assess, clientOf, scan, world, projects, schemes, run, idOf,
+    /** A connection of its own from the scans' pool. */
+    connect: () => h.connect(),
+    assess, clientOf, scan, world, projects, schemes, run, idOf, killLock,
   };
 }

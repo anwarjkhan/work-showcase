@@ -3,11 +3,12 @@ import { and, eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import * as t from '@/lib/db/schema';
 import { currentScan } from './current';
+import { loadConfigurations } from './load';
 import { contextsFor, type RawScheme } from './raw';
 import { e31ProjectGone, removeProject } from './sample/cases';
 import { buildEstate } from './sample/estate';
 import { SAMPLE_CLOUD_ID } from './sample/model';
-import { scanHarness } from './sample/scan-harness';
+import { scanHarness, tamper } from './sample/scan-harness';
 
 describe.skipIf(!process.env.DATABASE_URL)('a delta scan of the estate', () => {
   const h = scanHarness('delta');
@@ -79,6 +80,41 @@ describe.skipIf(!process.env.DATABASE_URL)('a delta scan of the estate', () => {
     const last = await scan(fake);
     expect((await projects(last.runId)).get('MAPLE')!.goneAt).not.toBeNull();
     expect((await projects((await scan(fake, { kind: 'delta' })).runId)).get('MAPLE')!.goneAt).not.toBeNull();
+  }, 120_000);
+
+  it('keeps a project it does not see exactly as it was, its field contexts too (S3)', async () => {
+    const fake = world();
+    const full = await scan(fake);
+    const umbel = idOf(fake, 'UMBEL');
+    const risk = async (runId: string) => (await schemes(runId, 'field')).map((f) => f.raw as RawScheme['field']).find((f) => f.name === 'Risk Tier')!;
+    const own = (await risk(full.runId)).contexts.find((c) => !c.global && c.projectIds.includes(umbel))!;
+    const configOf = async (runId: string) => (await loadConfigurations(db(), runId)).configurations.find((c) => c.projects.some((p) => p.projectId === umbel))?.fingerprint;
+    const was = await configOf(full.runId);
+    expect(was).toBeDefined();
+    fake.change(removeProject('UMBEL'));
+    const delta = await scan(fake, { kind: 'delta' });
+    expect(await configOf(delta.runId)).toBe(was);
+    expect(contextsFor((await risk(delta.runId)).contexts, umbel)).toEqual([own]);
+    // Its context is deleted too: it keeps it all the same, and no other project gains it.
+    const drop = (body: { values: Array<{ id?: unknown; contextId?: unknown }> }) => ({ ...body, values: body.values.filter((c) => String(c.id ?? c.contextId) !== own.id), total: undefined });
+    const gone = tamper(fake, /\/context(\/issuetypemapping|\/projectmapping)?$/, drop);
+    const second = await scan(gone, { kind: 'delta' });
+    expect(await configOf(second.runId)).toBe(was);
+    const after = (await risk(second.runId)).contexts;
+    expect(contextsFor(after, umbel).map((c) => [c.id, c.options, c.projectIds])).toEqual([[own.id, own.options, [umbel]]]);
+    expect(contextsFor(after, idOf(fake, 'VERBENA')).map((c) => c.global)).toEqual([true]);
+    // A project kept on a global context is not written into it.
+    for (const f of await schemes(second.runId, 'field')) for (const c of (f.raw as RawScheme['field']).contexts) if (c.global) expect(c.projectIds, f.name!).toEqual([]);
+    // Its context is still there, with other options, and Jira gives the field again: it keeps the options it had.
+    const global = (await risk(full.runId)).contexts.find((c) => c.global)!;
+    const changed = tamper(
+      tamper(fake, /\/context(\/issuetypemapping|\/projectmapping)?$/, (body: { values: Array<{ id?: unknown; contextId?: unknown }> }) => ({ ...body, values: body.values.filter((c) => String(c.id ?? c.contextId) !== global.id), total: undefined })),
+      new RegExp(`/context/${own.id}/option$`),
+      (body: { values: Array<{ value: string }> }) => ({ ...body, values: body.values.slice(0, -1), total: undefined }),
+    );
+    const third = await scan(changed, { kind: 'delta' });
+    expect(await configOf(third.runId)).toBe(was);
+    expect(contextsFor((await risk(third.runId)).contexts, umbel).map((c) => c.options)).toEqual([own.options]);
   }, 120_000);
 
   it('lets a new project take the key of one that is no longer listed', async () => {

@@ -3,7 +3,7 @@ import { ALIASES } from './aliases';
 import type { MapItem, MapMatch } from './types';
 
 /** Raise when the aliases or these rules change, so old and new fingerprints are never compared. */
-export const FINGERPRINT_VERSION = 1;
+export const FINGERPRINT_VERSION = 2;
 
 /** A name without case, spaces or punctuation. */
 export const plainName = (name: string) => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');

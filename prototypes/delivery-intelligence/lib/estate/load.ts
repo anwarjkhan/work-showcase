@@ -7,7 +7,7 @@ import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { fingerprintOf, shortIds } from './fingerprint';
 import { FINGERPRINT_VERSION } from './match';
-import type { RawKind, RawSite } from './raw';
+import { UNREAD_ISSUE_TYPE, type RawKind, type RawSite } from './raw';
 import { resolveProject, type ConfigSources, type NotReadPart, type ProjectUses, type ResolvedConfig, type SchemeEntry, type Schemes, type SiteRows } from './resolve';
 
 export interface LoadedConfiguration {
@@ -52,6 +52,7 @@ export async function loadConfigurations(db: Pick<Database, 'select'>, runId: st
     'issue-types': (siteRaw.get('issue-types') ?? null) as RawSite['issue-types'] | null,
     'link-types': (siteRaw.get('link-types') ?? null) as RawSite['link-types'] | null,
     fields: (siteRaw.get('fields') ?? null) as RawSite['fields'] | null,
+    unreadIssueTypes: new Map(units.filter((u) => u.kind === UNREAD_ISSUE_TYPE).map((u) => [u.externalId, u.reason!])),
   };
   const usesOf = new Map<string, ProjectUses>();
   for (const u of uses) {
