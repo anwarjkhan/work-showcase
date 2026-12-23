@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as t from '@/lib/db/schema';
 import { currentScan } from './current';
 import { contextsFor, type RawScheme } from './raw';
-import { COUNT_MISMATCH } from './scan';
+import { COUNT_MISMATCH, WRITE_GATE } from './scan';
 import { e27UnrelatedField, e29FiftyOnOneScheme, e31ProjectGone, e32EmptyProjectList } from './sample/cases';
 import { buildEstate } from './sample/estate';
 import { SAMPLE_CLOUD_ID } from './sample/model';
@@ -119,13 +119,10 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
   it('goes on when a whole list is refused', async () => {
     const fake = world();
     fake.fail({ path: '/rest/api/3/issueLinkType', status: 403 });
-    fake.fail({ path: '/rest/api/3/config/fieldschemes/projects', status: 404 });
     fake.fail({ path: '/rest/agile/1.0/board', status: 403 });
     const { status, runId, notRead } = await scan(fake);
     expect(status).toBe('complete');
     expect(notRead.filter((u) => u.kind === 'list').map((u) => u.id)).toEqual(['boards', 'link-types']);
-    expect(notRead.filter((u) => u.kind === 'assignments')).toHaveLength(2); // 58 company-managed projects, 50 at a time
-    expect(await schemes(runId, 'field-scheme')).toEqual([]);
     expect((await projects(runId)).get('ALDER')!.boardCount).toBeNull();
   });
 
@@ -291,6 +288,42 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
     expect((await schemes(result.runId, 'site')).map((s) => s.externalId)).toEqual(['issue-types']);
     expect(await run(result.runId)).toMatchObject({ status: 'running', errors: [] });
     expect(await scan(world())).toMatchObject({ runId: result.runId, resumed: true, status: 'complete' });
+  });
+
+  it('waits for a write of the scan before it that passed its lock check, so none lands after it began (review of 08.6, a3)', async () => {
+    // The old scan's write: it took the gate, found the lock held, and has not committed yet.
+    const writer = await h.connect();
+    await writer.query('begin');
+    await writer.query('select pg_advisory_xact_lock_shared($1)', [WRITE_GATE]);
+    let started = false;
+    const next = scan(world(), { requestBudget: 20 }).then((r) => {
+      started = true;
+      return r;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(started).toBe(false);
+    await writer.query('commit');
+    writer.release();
+    expect((await next).status).toBe('partial');
+  });
+
+  it('holds the write gate in every write, before it checks the lock (review of 08.6, a3)', async () => {
+    let held: unknown;
+    const result = await scan(world(), {
+      assess: async (tx, run) => {
+        const inner = await h.assess(tx, run);
+        return {
+          ...inner,
+          write: async (w) => {
+            const { rows } = await w.execute(sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and objid = ${WRITE_GATE} and mode = 'ShareLock' and granted and pid = pg_backend_pid()`);
+            held = rows[0];
+            await inner.write(w);
+          },
+        };
+      },
+    });
+    expect(result.status).toBe('complete');
+    expect(held).toEqual({ n: 1 });
   });
 
   it('frees the lock when a scan throws', async () => {

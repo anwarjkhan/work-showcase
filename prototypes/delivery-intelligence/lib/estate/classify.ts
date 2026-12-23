@@ -88,7 +88,7 @@ const REASON_TEXT: Record<ClassReason, string> = {
   'epic-count-not-read': 'The number of Epic-level issues could not be read.',
   'count-mismatch': 'Jira reports issues but the count says 0. Check the account\'s Browse Projects permission.',
   'required-item-missing-or-wrong': 'At least one required item is missing or wrong, and no map absorbs it.',
-  'differences-absorbed': 'Every difference is absorbed by a map.',
+  'differences-absorbed': 'Every difference is absorbed, and no Jira change is needed.',
   'extra-type-issues': 'The project has issues of a type the template does not have. The sync leaves them out.',
   'all-match': 'Every required item matches.',
 };

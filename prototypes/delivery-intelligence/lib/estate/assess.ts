@@ -6,7 +6,7 @@
  * `assess` runs when a scan has read everything but usage, and its `write` runs in the transaction that completes the
  * scan. `reassess` works the same out again from the stored rows alone, after a person approves a map: no new scan.
  */
-import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { TEMPLATE_VERSION } from '@/lib/jira/template';
@@ -36,6 +36,13 @@ interface Plan {
   warnings: EstateReason[];
 }
 
+/** An approval whose candidate was never suggested for its item applies to nothing. It is said so, and the scan goes on. */
+export const APPROVAL_NOT_APPLIED = 'approval-not-applied';
+const ignoredWarning = (shortId: string, a: ApprovedChoice): EstateReason => ({
+  code: APPROVAL_NOT_APPLIED,
+  text: `The approved map of ${a.itemKind} "${a.templateItem}"${a.issueType === '' ? '' : ` for ${a.issueType}`} to "${a.candidate}" in configuration ${shortId} was not used: that name was never suggested for it. Approve one of the names suggested.`,
+});
+
 const batches = <T>(rows: readonly T[], size: number) => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size));
 
 /** Reads the stored rows of one run and works out everything that can be known before the counts are in. */
@@ -61,7 +68,7 @@ async function planOf(db: Reader, run: ScanRun): Promise<Plan> {
     configs.push({ loaded: loadedConfig, scored, class: classifyConfiguration(scored), gaps: gapsOf(scored.findings) });
     for (const p of loadedConfig.projects) usage.set(p.projectId, usagePlans(scored, loadedConfig.resolved, p.sources, (id) => customIds.get(id)));
   }
-  return { loaded, configs, usage, warnings: siteWarnings(fields) };
+  return { loaded, configs, usage, warnings: [...siteWarnings(fields), ...configs.flatMap((c) => c.scored.ignoredApprovals.map((a) => ignoredWarning(c.loaded.shortId, a)))] };
 }
 
 export const assess: Assess = async (db, run) => {
@@ -84,7 +91,8 @@ export async function reassess(db: Pick<Database, 'transaction'>, runId: string)
     const [run] = await tx.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, runId));
     if (!run) throw new Error(`There is no scan ${runId}.`);
     if (run.status !== 'complete') throw new Error(`Scan ${runId} is ${run.status}. Only a complete scan has classes to work out again.`);
-    return persist(tx, run, { warnings: false, lapse: false });
+    // The warnings are worked out again too: an approval made since the scan may name a candidate that applies to nothing.
+    return persist(tx, run, { warnings: true, lapse: false });
   });
 }
 
@@ -203,10 +211,34 @@ async function persist(tx: Tx, run: ScanRun, options: { warnings: boolean; lapse
   if (options.lapse) {
     const live = plan.configs.map((c) => c.loaded.fingerprint);
     const a = t.estateApprovedMap;
-    await tx
-      .update(a)
-      .set({ lapsedAt: sql`now()` })
+    const missing = await tx
+      .selectDistinct({ fingerprint: a.fingerprint })
+      .from(a)
       .where(and(eq(a.site, run.site), isNull(a.lapsedAt), live.length > 0 ? notInArray(a.fingerprint, live) : undefined));
+    // Not reading a configuration is not changing it. A map lapses only when every project that last had its
+    // fingerprint was read again and has another one now. A project not read, gone, unlisted or late keeps it.
+    const linked = new Set(plan.configs.flatMap((c) => c.loaded.projects.map((p) => p.projectId)));
+    const lapsed: string[] = [];
+    for (const { fingerprint } of missing) {
+      const last = await tx
+        .select({ id: t.estateScanRun.id })
+        .from(t.estateProjectConfiguration)
+        .innerJoin(t.estateScanRun, eq(t.estateScanRun.id, t.estateProjectConfiguration.runId))
+        .where(and(eq(t.estateScanRun.site, run.site), ne(t.estateScanRun.id, run.id), eq(t.estateProjectConfiguration.fingerprint, fingerprint)))
+        .orderBy(desc(t.estateScanRun.startedAt), desc(t.estateScanRun.id))
+        .limit(1);
+      // No earlier scan shows who had it, so nothing says it was only not read.
+      if (last.length === 0) {
+        lapsed.push(fingerprint);
+        continue;
+      }
+      const had = await tx
+        .select({ projectId: t.estateProjectConfiguration.projectId })
+        .from(t.estateProjectConfiguration)
+        .where(and(eq(t.estateProjectConfiguration.runId, last[0]!.id), eq(t.estateProjectConfiguration.fingerprint, fingerprint)));
+      if (had.every((p) => linked.has(p.projectId))) lapsed.push(fingerprint);
+    }
+    if (lapsed.length > 0) await tx.update(a).set({ lapsedAt: sql`now()` }).where(and(eq(a.site, run.site), isNull(a.lapsedAt), inArray(a.fingerprint, lapsed)));
   }
   return classes;
 }

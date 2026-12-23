@@ -152,6 +152,13 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan, when Jira answers o
     ];
     for (const [kind, path, edit, reason] of cases) {
       const result = await scan(tamper(world(), path, edit));
+      // A whole kind of scheme with nothing in it is a kind lost: the scan is partial and the last good view stays (review of 08.6, a1).
+      if (['issue-type-scheme', 'field-scheme', 'issue-type-screen-scheme'].includes(kind)) {
+        expect(result, reason).toMatchObject({ status: 'partial', errors: [{ text: expect.stringContaining(kind) }] });
+        // Jira mends, and the same scan carries on to the end, so the next case starts clean.
+        expect(await scan(world()), reason).toMatchObject({ runId: result.runId, status: 'complete' });
+        continue;
+      }
       expect(result.status, reason).toBe('complete');
       const loaded = await loadConfigurations(db(), result.runId);
       expect(loaded.configurations, reason).toEqual([]);
@@ -164,7 +171,13 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan, when Jira answers o
     let fake = tamper(world(), /\/context\/projectmapping$/, (body: Values & Reply) => ({ ...body, values: body.values.filter((m) => m.isGlobalContext === true), total: undefined }));
     let result = await scan(fake);
     expect(result.notRead.filter((u) => u.kind === 'field').map((u) => u.reason)).toContain('A context came without its projects, so the field was not used.');
-    fake = tamper(world(), /\/fieldschemes\/\d+\/fields$/, (body: Values & Reply) => ({ ...body, values: body.values.map((f, i) => (i === 0 ? { ...f, restrictedToWorkTypes: '10001' } : f)) }));
+    // One scheme only: all of them would lose a whole kind, which ends the scan partial (review of 08.6, a1).
+    let first = true;
+    fake = tamper(world(), /\/fieldschemes\/\d+\/fields$/, (body: Values & Reply) => {
+      const odd = first;
+      first = false;
+      return { ...body, values: body.values.map((f, i) => (odd && i === 0 ? { ...f, restrictedToWorkTypes: '10001' } : f)) };
+    });
     result = await scan(fake);
     const refused = result.notRead.filter((u) => u.kind === 'field-scheme');
     expect(refused.length).toBeGreaterThan(0);
@@ -201,6 +214,33 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan, when Jira answers o
     const refused = await scan(fake);
     expect(refused).toMatchObject({ status: 'failed', errors: [{ text: expect.stringContaining('none of the schemes') }] });
     expect((await currentScan(db(), SAMPLE_CLOUD_ID))?.id).toBe(good.runId);
+  }, 60_000);
+
+  it('ends partial, and keeps the last good view, when one whole kind of scheme is refused (review of 08.6, a1)', async () => {
+    const good = await scan(world());
+    const fake = world();
+    fake.fail({ path: '/rest/api/3/workflowscheme/project', status: 403 });
+    const refused = await scan(fake);
+    expect(refused).toMatchObject({ status: 'partial', errors: [{ text: expect.stringContaining('workflow-scheme') }] });
+    expect((await currentScan(db(), SAMPLE_CLOUD_ID))?.id).toBe(good.runId);
+    // The permission is put right: the same scan carries on, asks again what was refused, and completes.
+    fake.clearFaults();
+    const mended = await scan(fake);
+    expect(mended).toMatchObject({ runId: refused.runId, resumed: true, status: 'complete' });
+    expect(mended.notRead).toHaveLength(5); // as with the sample as it is
+    expect((await currentScan(db(), SAMPLE_CLOUD_ID))?.id).toBe(mended.runId);
+  }, 120_000);
+
+  it('does not read a field as having no context when the mappings name contexts the list leaves out (review of 08.6, a2)', async () => {
+    const fake = tamper(world(), /\/field\/[^/]+\/context$/, (body: Values & Reply) => ({ ...body, values: [], total: 0, isLast: true }));
+    const result = await scan(fake);
+    expect(result.status).toBe('complete');
+    const fields = result.notRead.filter((u) => u.kind === 'field');
+    expect(fields.length).toBeGreaterThan(0);
+    for (const u of fields) expect(u.reason).toBe('A context was named by the project or issue type mapping but not listed, so the field was not used.');
+    // No field is a field with no context: every configuration that uses one of them is not read.
+    const loaded = await loadConfigurations(db(), result.runId);
+    expect(loaded.configurations.flatMap((c) => c.resolved.fields.filter((f) => f.contexts.length === 0).map((f) => f.name))).toEqual([]);
   }, 60_000);
 
   it('does not mark gone a project a later scan has listed, when a full scan carries on (M2)', async () => {

@@ -156,6 +156,18 @@ describe('the fields counted for usage', () => {
     expect(byField['Pod']).toEqual(['Epic', 'Story', 'New Feature', 'Task', 'Bug', 'Improvement', 'Spike', 'Production Issue']);
     expect(byField['Risk Tier']).toHaveLength(9);
   });
+  it('says a Mappable configuration needs no Jira change, not that a map absorbed it (review of 08.6, b2 minor)', () => {
+    expect(reasonRows({ class: 'mappable', reasons: ['differences-absorbed'], notes: [] })).toEqual([{ code: 'differences-absorbed', text: 'Every difference is absorbed, and no Jira change is needed.' }]);
+  });
+  it('count only the issue types the field scheme gives the field (review of 08.6, b3)', () => {
+    const c = perfectConfig();
+    c.fields.find((f) => f.name === 'Risk Tier')!.schemeTypes = ['Epic'];
+    const p = plan(c, scoreConfiguration(c)).find((x) => x.field === 'Risk Tier')!;
+    expect(p.types).toEqual(['Epic']);
+    expect(p.issueTypeIds).toHaveLength(1);
+    // A field the scheme gives to every type is counted on all of them.
+    expect(plan().find((x) => x.field === 'Risk Tier')!.types).toHaveLength(9);
+  });
   it('count a field that is present under another name, and give its number', () => {
     const c = perfectConfig();
     c.fields.find((f) => f.name === 'Deliverable ID')!.name = 'deliverable-id';

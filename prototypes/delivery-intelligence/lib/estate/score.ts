@@ -72,7 +72,7 @@ export type NameMatch<T> =
  * unless several could, and then nothing does. A similar name never does. One site name can stand for only one
  * template item: an exact name is kept for its own, and a name once absorbed is not offered again.
  */
-export function matchNames<T>(kind: MapItem, templates: readonly string[], candidates: readonly Named<T>[], approved: (template: string) => string | undefined = () => undefined, similarOk: (template: string, ref: T) => boolean = () => true): Map<string, NameMatch<T>> {
+export function matchNames<T>(kind: MapItem, templates: readonly string[], candidates: readonly Named<T>[], approved: (template: string) => string | undefined = () => undefined, similarOk: (template: string, ref: T) => boolean = () => true, onIgnored: (template: string, candidate: string) => void = () => undefined): Map<string, NameMatch<T>> {
   const out = new Map<string, NameMatch<T>>();
   const claimed = new Set<Named<T>>();
   for (const template of templates) {
@@ -85,7 +85,13 @@ export function matchNames<T>(kind: MapItem, templates: readonly string[], candi
     if (out.has(template)) continue;
     const pool = candidates.filter((c) => !claimed.has(c));
     const wanted = approved(template);
-    const chosen = wanted === undefined ? [] : pool.filter((c) => c.name === wanted);
+    const named = wanted === undefined ? [] : pool.filter((c) => c.name === wanted);
+    // Only a name that was suggested for it can be approved. Another, from a person or a bad write, applies to nothing.
+    const chosen = named.filter((c) => {
+      const m = matchName(kind, template, c.name);
+      return m !== null && (m !== 'similar' || similarOk(template, c.ref));
+    });
+    if (named.length > 0 && chosen.length === 0) onIgnored(template, wanted!);
     if (chosen.length === 1) {
       claimed.add(chosen[0]!);
       const m = matchName(kind, template, chosen[0]!.name);
@@ -159,6 +165,8 @@ export interface Scored {
   optionalAbsent: boolean;
   /** Template names with a missing item and some name that may be the same. */
   maybe: Array<{ item: string; candidates: string[] }>;
+  /** Approvals that apply to nothing, because their candidate was never suggested for the item. They change no score. */
+  ignoredApprovals: ApprovedChoice[];
 }
 
 class Tally {
@@ -189,6 +197,10 @@ export function scoreConfiguration(config: ResolvedConfig, approved: readonly Ap
   const findings: Finding[] = [];
   const suggestions: Suggestion[] = [];
   const maybe: Scored['maybe'] = [];
+  const ignoredApprovals: ApprovedChoice[] = [];
+  const ignoring = (itemKind: MapItem, issueType: string) => (templateItem: string, candidate: string) => {
+    if (!ignoredApprovals.some((a) => a.itemKind === itemKind && a.issueType === issueType && a.templateItem === templateItem && a.candidate === candidate)) ignoredApprovals.push({ itemKind, issueType, templateItem, candidate });
+  };
   const tallies = Object.fromEntries(CONFIG_DIMENSIONS.map((d) => [d, new Tally()])) as Record<ConfigDimension, Tally>;
   const approvedFor = (itemKind: MapItem, issueType: string) => (template: string) => approved.find((a) => a.itemKind === itemKind && a.issueType === issueType && a.templateItem === template)?.candidate;
   const find = (f: Omit<Finding, 'problem'> & { problem?: string }) => findings.push({ problem: '', ...f });
@@ -204,7 +216,7 @@ export function scoreConfiguration(config: ResolvedConfig, approved: readonly Ap
   };
 
   // ---- issue types and hierarchy
-  const typeMatches = matchNames('issue-type', REQUIRED_TYPES.map((t) => t.name), config.issueTypes.map((x, i) => ({ name: x.name, ref: i })), approvedFor('issue-type', ''));
+  const typeMatches = matchNames('issue-type', REQUIRED_TYPES.map((t) => t.name), config.issueTypes.map((x, i) => ({ name: x.name, ref: i })), approvedFor('issue-type', ''), undefined, ignoring('issue-type', ''));
   const present = new Map<IssueTypeId, { name: string; level: number }>();
   const usedTypes = new Set<number>();
   for (const def of REQUIRED_TYPES) {
@@ -243,7 +255,7 @@ export function scoreConfiguration(config: ResolvedConfig, approved: readonly Ap
   }
   const optionalAbsent = OPTIONAL_TYPES.some((id) => {
     const def = ISSUE_TYPES.find((t) => t.id === id)!;
-    const m = matchNames('issue-type', [def.name], config.issueTypes.map((x, i) => ({ name: x.name, ref: i })), approvedFor('issue-type', '')).get(def.name)!;
+    const m = matchNames('issue-type', [def.name], config.issueTypes.map((x, i) => ({ name: x.name, ref: i })), approvedFor('issue-type', ''), undefined, ignoring('issue-type', '')).get(def.name)!;
     const index = found(m);
     if (index !== null) usedTypes.add(index);
     return index === null;
@@ -254,7 +266,7 @@ export function scoreConfiguration(config: ResolvedConfig, approved: readonly Ap
   const typesOf = (f: FieldDefinition) => REQUIRED_TYPES.filter((t) => f.on.includes(t.id) && present.has(t.id));
 
   // ---- fields
-  const fieldMatches = matchNames('field', CUSTOM_FIELDS.map((f) => f.name), config.fields.map((f, i) => ({ name: f.name, ref: i })), approvedFor('field', ''), (name, i) => kindOk(CUSTOM_FIELDS.find((d) => d.name === name)!, config.fields[i]!));
+  const fieldMatches = matchNames('field', CUSTOM_FIELDS.map((f) => f.name), config.fields.map((f, i) => ({ name: f.name, ref: i })), approvedFor('field', ''), (name, i) => kindOk(CUSTOM_FIELDS.find((d) => d.name === name)!, config.fields[i]!), ignoring('field', ''));
   const presentFields = new Map<string, number>();
   for (const def of CUSTOM_FIELDS) {
     const types = typesOf(def);
@@ -319,11 +331,11 @@ export function scoreConfiguration(config: ResolvedConfig, approved: readonly Ap
     const template = WORKFLOWS.find((w) => w.issueTypes.includes(def.id))!;
     const site = config.workflows.find((w) => w.issueType === p.name);
     if (!site) throw new Error(`The resolved configuration has no workflow for ${p.name}.`);
-    scoreWorkflow(template, def, site, workflowTally, approvedFor('status', def.name), find, record);
+    scoreWorkflow(template, def, site, workflowTally, approvedFor('status', def.name), find, record, ignoring('status', def.name));
   }
 
   // ---- links
-  const linkMatches = matchNames('link-type', LINK_TYPES.map((l) => l.name), config.linkTypes.map((l, i) => ({ name: l.name, ref: i })), approvedFor('link-type', ''));
+  const linkMatches = matchNames('link-type', LINK_TYPES.map((l) => l.name), config.linkTypes.map((l, i) => ({ name: l.name, ref: i })), approvedFor('link-type', ''), undefined, ignoring('link-type', ''));
   for (const def of LINK_TYPES) {
     const m = linkMatches.get(def.name)!;
     record('link-type', '', def.name, m, (i) => config.linkTypes[i]!.name);
@@ -386,6 +398,7 @@ export function scoreConfiguration(config: ResolvedConfig, approved: readonly Ap
     extraTypes,
     optionalAbsent,
     maybe,
+    ignoredApprovals,
   };
 }
 
@@ -398,9 +411,10 @@ function scoreWorkflow(
   approvedStatus: (template: string) => string | undefined,
   find: (f: Omit<Finding, 'problem'> & { problem?: string }) => void,
   record: <T>(itemKind: MapItem, issueType: string, template: string, m: NameMatch<T>, nameOf: (x: T) => string) => void,
+  onIgnored: (template: string, candidate: string) => void,
 ) {
   const base = { dimension: 'workflows' as const, types: [def.name], fix: { change: 'workflow-scheme' } as Fix };
-  const statusMatches = matchNames('status', template.statuses.map((s) => s.name), site.statuses.map((s, i) => ({ name: s.name, ref: i })), approvedStatus);
+  const statusMatches = matchNames('status', template.statuses.map((s) => s.name), site.statuses.map((s, i) => ({ name: s.name, ref: i })), approvedStatus, undefined, onIgnored);
   /** The site's name for each template status that was found. */
   const siteName = new Map<string, string>();
   const matchedSite = new Set<number>();

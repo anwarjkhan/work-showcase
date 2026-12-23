@@ -25,7 +25,7 @@ export interface UsagePlan {
 
 /**
  * What to count in one project: for each usage field that is present, the issue types in the template's list for it
- * that have a context for it here. A field that is not present, or has no such type, is not measured.
+ * that the field scheme gives the field and that have a context for it here. A field that is not present, or has no such type, is not measured.
  */
 export function usagePlans(scored: Scored, config: ResolvedConfig, sources: ConfigSources, customIdOf: (fieldId: string) => number | undefined): UsagePlan[] {
   const out: UsagePlan[] = [];
@@ -35,7 +35,9 @@ export function usagePlans(scored: Scored, config: ResolvedConfig, sources: Conf
     const customId = customIdOf(sources.fields[index]!.fieldId);
     if (customId === undefined) continue;
     const wanted = COUNTED_ON[def.key] ?? def.on;
-    const types = ISSUE_TYPES.filter((t) => wanted.includes(t.id) && scored.types.has(t.id) && config.fields[index]!.contexts.some((c) => c.issueType === scored.types.get(t.id)!.name));
+    const field = config.fields[index]!;
+    // Only a type the field scheme gives the field can have it filled: counting the others would call them empty.
+    const types = ISSUE_TYPES.filter((t) => wanted.includes(t.id) && scored.types.has(t.id) && (field.schemeTypes === null || field.schemeTypes.includes(scored.types.get(t.id)!.name)) && field.contexts.some((c) => c.issueType === scored.types.get(t.id)!.name));
     const ids = types.flatMap((t) => sources.issueTypes.filter((x) => x.name === scored.types.get(t.id)!.name).map((x) => x.id));
     if (ids.length === 0) continue;
     out.push({ field: def.name, customId, issueTypeIds: [...new Set(ids)], types: types.map((t) => t.name) });

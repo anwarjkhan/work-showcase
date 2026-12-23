@@ -12,7 +12,7 @@
  *
  * What the configurations mean is not decided here: `assess` is handed in.
  */
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
@@ -82,6 +82,13 @@ export interface ScanResult {
 
 /** 727201 and 727202 belong to the sync and the portfolio import. */
 const LOCK = 727203;
+/**
+ * Closes the window between a write's check that the lock is still held and its commit. A write holds this shared for
+ * its whole transaction, and takes it before it checks. A scan that has just taken `LOCK` takes it exclusively, once,
+ * before it reads or writes anything: it waits for every write of the scan before it that passed its check, so none
+ * lands after the new scan has begun. A write that checks after that finds the lock gone and stops.
+ */
+export const WRITE_GATE = 727204;
 /** In the order they are read: an earlier kind can name schemes of a later one. */
 const FETCHED = ['issue-type-scheme', 'workflow-scheme', 'field-scheme', 'issue-type-screen-scheme', 'screen-scheme', 'screen', 'field'] as const;
 const ASSIGNED = ['issue-type-scheme', 'workflow-scheme', 'field-scheme', 'issue-type-screen-scheme'] as const;
@@ -95,6 +102,8 @@ export const COUNT_MISMATCH = 'count-mismatch';
 class BudgetSpent extends Error {}
 /** The scan cannot go on, and carrying on later would not help. */
 class ScanFailed extends JiraError {}
+/** A whole kind of scheme could not be read. A permission put right later mends it, so the scan is partial, not failed. */
+class SchemesLost extends JiraError {}
 /** The lock is no longer this scan's, so it may write nothing more. */
 class LockLost extends Error {}
 const LOCK_LOST: EstateReason = {
@@ -178,6 +187,9 @@ export async function runScan(options: ScanOptions): Promise<ScanResult> {
       throw new JiraError('Another estate scan is running.');
     }
     const holder: Holder = { pid: rows[0].pid, since: rows[0].since };
+    // Wait for the writes of the scan that had the lock before, if one is still committing.
+    await connection.query('select pg_advisory_lock($1)', [WRITE_GATE]);
+    await connection.query('select pg_advisory_unlock($1)', [WRITE_GATE]);
     // The event comes first when it comes. A connection that dies without a word is caught by the query.
     const result = await new Scan(options, async (tx) => !lost && (await stillHeld(tx, holder))).run();
     // A lost connection has given the lock back already, and must not hide how the scan ended.
@@ -282,6 +294,8 @@ class Scan {
   /** Every write goes through here: one transaction, and only while the lock is still this scan's. */
   private write<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return this.db.transaction(async (tx) => {
+      // The gate first, then the check: a scan that took the lock after the check waits here for this commit.
+      await tx.execute(sql`select pg_advisory_xact_lock_shared(${WRITE_GATE})`);
       if (!(await this.lockHeld(tx))) throw new LockLost();
       return fn(tx);
     });
@@ -657,11 +671,27 @@ class Scan {
    * A scan that could read no scheme at all that a project uses, because every list of them or every scheme was
    * refused or odd (a token without admin rights, say), knows nothing of any configuration. It must not replace a
    * good view, and carrying it on would ask nothing again, so it fails.
+   *
+   * One whole kind lost (the workflow schemes refused, say) is no scan either: every company-managed project would be
+   * Not assessed or Incompatible because a permission was lost, not because of its configuration. It ends partial, so
+   * the last complete scan stays in view, and what was refused is put back to be asked again when the scan carries on.
    */
   private async mustHaveSchemes(listed: ProjectRow[]) {
     if (!listed.some((p) => p.style === 'company')) return;
-    for (const kind of ASSIGNED) if ((await this.stored(kind)).size > 0) return;
-    throw new ScanFailed('Jira gave none of the schemes the projects use: each was refused or could not be used. Check that the account can see the configuration. The last complete scan stays in view.');
+    const lost: Array<(typeof ASSIGNED)[number]> = [];
+    for (const kind of ASSIGNED) if ((await this.stored(kind)).size === 0) lost.push(kind);
+    if (lost.length === 0) return;
+    if (lost.length === ASSIGNED.length) throw new ScanFailed('Jira gave none of the schemes the projects use: each was refused or could not be used. Check that the account can see the configuration. The last complete scan stays in view.');
+    await this.write(async (tx) => {
+      const u = t.estateScanUnit;
+      for (const kind of lost) {
+        // The lists are asked again only when they wrote nothing, so a second reading cannot meet its own rows.
+        const [written] = await tx.select({ n: sql<number>`count(*)::int` }).from(t.estateProjectScheme).where(and(eq(t.estateProjectScheme.runId, this.id), eq(t.estateProjectScheme.kind, kind)));
+        const again = written!.n === 0 ? or(eq(u.kind, kind), and(eq(u.kind, 'assignments'), like(u.externalId, `${kind}:%`))) : eq(u.kind, kind);
+        await tx.update(u).set({ state: 'pending', reason: null }).where(and(eq(u.runId, this.id), eq(u.state, 'not-read'), again));
+      }
+    });
+    throw new SchemesLost(`Jira gave no ${lost.join(', ')} for any project: each was refused or could not be used. The scan stops here and the last complete scan stays in view. Check that the account can see the configuration, then run it again.`);
   }
 
   /** Reads every scheme of a kind that is still to be read. A delta copies those its base has, whatever was edited inside them. */
@@ -748,7 +778,12 @@ class Scan {
       else if (m.issueTypeId != null) types.set(id, [...sofar, String(m.issueTypeId)]);
     }
     const contexts: RawContext[] = [];
-    for (const c of await client.contexts(fieldId)) {
+    const listed = await client.contexts(fieldId);
+    // The mappings and the list must agree. A context they name that the list leaves out is not "no context": the list is not whole.
+    const inList = new Set(listed.map((c) => String(c.id)));
+    for (const id of [...projects.keys(), ...globals, ...types.keys()])
+      if (!inList.has(id)) throw new OddAnswer('A context was named by the project or issue type mapping but not listed, so the field was not used.');
+    for (const c of listed) {
       const id = String(c.id);
       const issueTypeIds = types.get(id);
       if (issueTypeIds === undefined) throw new OddAnswer('A context came without its issue types, so the field was not used.');

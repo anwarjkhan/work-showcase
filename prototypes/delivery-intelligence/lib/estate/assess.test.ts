@@ -375,6 +375,53 @@ describe.skipIf(!process.env.DATABASE_URL)('the assessment of a scan', () => {
     });
   });
 
+  describe('an approval and a scan that did not read its configuration (review of 08.6, b1)', () => {
+    it('keeps the map when its projects were not read for one scan, and uses it again when they are', async () => {
+      await scan();
+      await approve('H');
+      const fake = createFakeJira(buildEstate(), { requireAuth: true });
+      fake.fail({ path: `/rest/api/3/workflowscheme/${locators.get('ws:H:1')}`, status: 403 });
+      const blind = await scan(fake);
+      expect(blind.status).toBe('complete');
+      const seen = await readAll(h.db, blind.runId);
+      expect(seen.projects.filter((p) => ['JASMINE', 'KALE'].includes(p.key)).map((p) => p.class)).toEqual(['not-assessed', 'not-assessed']);
+      expect((await h.db.select().from(t.estateApprovedMap))[0]!.lapsedAt).toBeNull();
+      const { runId } = await scan();
+      const again = await readAll(h.db, runId);
+      expect(again.projects.filter((p) => ['JASMINE', 'KALE'].includes(p.key)).map((p) => p.class)).toEqual(['mappable', 'mappable']);
+    });
+    it('still lapses it when the configuration was read and has changed', async () => {
+      await scan();
+      await approve('H');
+      await scan(createFakeJira(e36ConfigEdited(buildEstate()), { requireAuth: true }));
+      expect((await h.db.select().from(t.estateApprovedMap))[0]!.lapsedAt).not.toBeNull();
+    });
+  });
+
+  describe('an approval for a name that was never suggested (review of 08.6, b2)', () => {
+    it('does not stop the scan or reassess: it applies to nothing, and a reason is recorded', async () => {
+      // Configuration L has no Evidence. Customer Request is a type the template never heard of, and nothing suggests it for Evidence.
+      const withCustomer = (e: ReturnType<typeof buildEstate>) => {
+        const copy = structuredClone(e);
+        copy.configs.L.types.push({ id: 'x-customer-request', name: 'Customer Request', level: 0, subtask: false });
+        return copy;
+      };
+      const first = await scan(createFakeJira(withCustomer(buildEstate()), { requireAuth: true }));
+      expect(first.status).toBe('complete');
+      const before = await readAll(h.db, first.runId);
+      const quince = before.links.find((l) => l.projectId === idOf.get('QUINCE'))!;
+      await h.db.insert(t.estateApprovedMap).values({ site: SAMPLE_CLOUD_ID, fingerprint: quince.fingerprint, itemKind: 'issue-type', issueType: '', templateItem: 'Evidence', candidate: 'Customer Request', approvedBy: 'sample-account-01', approvedAt: SCAN_AT });
+      const counts = await reassess(h.db, first.runId);
+      const after = await readAll(h.db, first.runId);
+      expect(counts).toEqual(classCounts(before));
+      expect(after.configs.find((c) => c.fingerprint === quince.fingerprint)!.class).toBe('remediable');
+      expect(after.run.warnings).toContainEqual({ code: 'approval-not-applied', text: expect.stringContaining('Customer Request') });
+      // The next scan goes on too.
+      const next = await scan(createFakeJira(withCustomer(buildEstate()), { requireAuth: true }));
+      expect(next.status).toBe('complete');
+    });
+  });
+
   it('never leaves the tables with rows of a run that was replaced by a second write', async () => {
     const { runId } = await scan();
     await reassess(h.db, runId);

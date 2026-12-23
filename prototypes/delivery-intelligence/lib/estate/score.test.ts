@@ -582,3 +582,59 @@ describe('gaps, in a stable order', () => {
     expect(gapTargets({ change: 'screen', siteTypes: ['Story', 'Task'] }, [{ projectId: 'p', sources: shared }])).toEqual([{ kind: 'screen', externalId: 'shared', projectId: 'p' }]);
   });
 });
+
+describe('an approval for a name that was never suggested (review of 08.6, b2)', () => {
+  /** A configuration without Bug, with an issue type outside the template that has no workflow. */
+  const withoutBug = () =>
+    edit((x) => {
+      x.issueTypes = x.issueTypes.filter((t) => t.name !== 'Bug').concat({ name: 'Customer Request', level: 0 } as ResolvedConfig['issueTypes'][number]);
+      x.workflows = x.workflows.filter((w) => w.issueType !== 'Bug');
+      for (const f of x.fields) f.contexts = f.contexts.filter((c) => c.issueType !== 'Bug');
+    });
+  const approved: ApprovedChoice = { itemKind: 'issue-type', issueType: '', templateItem: 'Bug', candidate: 'Customer Request' };
+
+  it('does not throw, is not used, and is reported as not applied', () => {
+    const plain = score(withoutBug());
+    const s = score(withoutBug(), [approved]);
+    expect(s.ignoredApprovals).toEqual([approved]);
+    expect(s.types.has('bug')).toBe(false);
+    expect(s.dimensions).toEqual(plain.dimensions);
+    expect(s.findings).toEqual(plain.findings);
+    expect(s.suggestions.some((x) => x.approved)).toBe(false);
+  });
+  it('is reported once however often the item is matched, and a suggested candidate is not reported', () => {
+    expect(score(perfectConfig(), []).ignoredApprovals).toEqual([]);
+    const c = edit((x) => (field(x, 'Deliverable ID').name = 'Deliverable IDs'));
+    const ok = score(c, [{ itemKind: 'field', issueType: '', templateItem: 'Deliverable ID', candidate: 'Deliverable IDs' }]);
+    expect(ok.ignoredApprovals).toEqual([]);
+    expect(matchNames('field', ['Pod'], [{ name: 'Squad', ref: 0 }], () => 'Squad').get('Pod')).toEqual({ state: 'missing', similar: [] });
+  });
+  it('a status approved with a name nothing suggests applies to nothing, and does not change the workflow', () => {
+    const c = edit((x) => {
+      const w = workflowOf(x, 'Task');
+      dropStatus('Done')(w);
+      w.statuses.push({ name: 'Archived forever', category: 'done' });
+    });
+    const plain = score(c);
+    const s = score(c, [{ itemKind: 'status', issueType: 'Task', templateItem: 'Done', candidate: 'Archived forever' }]);
+    expect(s.ignoredApprovals).toHaveLength(1);
+    expect(s.dimensions.workflows).toEqual(plain.dimensions.workflows);
+  });
+});
+
+describe('a global transition where the template allows none (review of 08.6, b4)', () => {
+  it('does not stand in for the directed transition the template requires', () => {
+    const s = score(
+      edit((x) => {
+        const w = workflowOf(x, 'Tech Deliverable');
+        const gone = w.transitions.find((t) => t.from !== null && !t.global)!;
+        w.transitions = w.transitions.filter((t) => t !== gone);
+        w.transitions.push({ from: null, to: gone.to, global: true });
+      }),
+    );
+    const missing = s.findings.filter((f) => f.kind === 'missing' && f.item.includes(' > '));
+    expect(missing).toHaveLength(1);
+    expect(s.findings.some((f) => f.kind === 'wrong')).toBe(true);
+    expect(classifyConfiguration(s).class).toBe('remediable');
+  });
+});

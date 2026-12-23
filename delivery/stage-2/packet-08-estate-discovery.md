@@ -110,6 +110,7 @@ The first rule that fits wins. Each class carries its reasons.
 
 - "Not assessed" is added to the plan's four classes. Without it, a permission error would look like a missing field, or worse, like a pass.
 - A project in a Conformant configuration that has issues of an extra type is Mappable: the sync leaves those issues out.
+- An extra status in a workflow that allows global transitions scores 0.75, as an absorbed difference does, so it counts towards Mappable even though no map is involved and no Jira change is needed. A configuration whose only difference is such a status is Mappable.
 - Rules about activity and Epics belong to the project; the rest belong to the configuration. So a configuration shows the class of its setup and, beside it, how many of its projects are set aside and why. Headline counts use the project's class and add up to the projects scanned.
 - For an issue type the project does not have, its workflow, fields and screens are not scored again. One missing type is one gap, not twenty.
 - A workflow is compared by shape, not by its name. Transitions are compared after absorbed status names are applied. An extra transition, or one from any status, is wrong where the template allows none, because it gets round a gate.
