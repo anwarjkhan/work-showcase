@@ -180,6 +180,7 @@ export const executiveBriefingAgent: ScriptedAgent = {
     return kit.output(`Executive brief for ${label}: ${plural(decisionSentences.length, 'decision')}, ${plural(order.length, 'status disagreement')}.`, {
       kind: 'executive-brief',
       deliverableId: null,
+      ...(node ? { programmeId: node.id } : {}),
       title: `Executive brief: ${label}, ${date(kit.today)}`,
       agentId: 'executive-briefing',
       sections: kit.sections,

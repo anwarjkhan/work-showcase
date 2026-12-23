@@ -1152,6 +1152,8 @@ export interface StatusDraft {
    * switches narrowed what it read. Absent when it read the whole book. A slide built from the draft says so.
    */
   leftOut?: string[];
+  /** The programme a brief is about (an executive brief from a programme run). Absent for a portfolio-wide brief. */
+  programmeId?: string;
 }
 
 // --- Model provider (interface ready for an approved model; only the scripted provider exists) ---

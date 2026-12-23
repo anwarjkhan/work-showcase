@@ -88,6 +88,8 @@ export interface SlideEnv {
   synthetic: boolean;
   /** What this slide leaves out (portfolio names, "deliverables in no portfolio"); empty when nothing is. */
   leftOut: readonly string[];
+  /** Set on the portfolio-brief slide when its brief is a programme brief: the programme's ref and title. */
+  briefProgramme?: string;
   /** The ref of any deliverable of the whole book (a knock-on may come from a portfolio the slide leaves out). */
   refOf: (deliverableId: string) => string | undefined;
 }
@@ -142,7 +144,9 @@ export function withDraftLeftOut(env: SlideEnv, kind: SlideKind, scope: SlideSco
   const draft =
     kind === 'portfolio-brief' ? env.extras.executiveBrief : kind === 'td-status' && scope.kind === 'deliverable' ? env.extras.statusDrafts.get(scope.deliverableId) : undefined;
   const extra = (draft?.leftOut ?? []).filter((name) => !env.leftOut.includes(name));
-  return extra.length > 0 ? { ...env, leftOut: [...env.leftOut, ...extra] } : env;
+  const node = kind === 'portfolio-brief' && env.extras.executiveBrief?.programmeId ? env.idx.pmNodes.get(env.extras.executiveBrief.programmeId) : undefined;
+  const out = extra.length > 0 ? { ...env, leftOut: [...env.leftOut, ...extra] } : env;
+  return node ? { ...out, briefProgramme: `${node.ref} ${node.title}` } : out;
 }
 
 export function slideEnv(ctx: SlideContext): SlideEnv {
