@@ -64,7 +64,7 @@ try {
   };
   if (!dry && !process.env.DATABASE_URL) fail('DATABASE_URL is required for a database sync.');
   if (!dry) handle = createDb();
-  const result = dry ? await dryRunJira(options) : await runJiraSync({ ...options, db: handle.db, mode, confirmDeletions });
+  const result = dry ? await dryRunJira(options) : await runJiraSync({ ...options, pool: handle.pool, mode, confirmDeletions });
   console.log(dry ? 'Dry run' : 'Run', result.runId, result.status);
   console.log('Counts', result.counts);
   console.log('Errors', byCode(result.errors));
@@ -82,6 +82,8 @@ try {
   if (result.status === 'succeeded')
     for (const f of result.findings)
       if (['deletions', 'retirements', 'key-reused', 'records-orphaned', 'records-retired', 'deliverable-retired', 'sprints-empty'].includes(f.code)) show(f);
+  // Another run holds a project of this one: nothing ran and nothing was written.
+  if (result.status === 'refused') console.error(`Another Jira sync is running for ${result.project}. Nothing was run.`);
   if (result.status !== 'succeeded') process.exitCode = 1;
   if (values.json) {
     try {

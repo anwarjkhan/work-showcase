@@ -36,6 +36,13 @@
       "when": 1798015029174,
       "tag": "0004_estate_discovery",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798030842229,
+      "tag": "0005_sync_run_projects",
+      "breakpoints": true
     }
   ]
 }
