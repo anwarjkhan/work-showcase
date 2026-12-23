@@ -15,7 +15,7 @@ import { normaliseJira } from './normalise';
 import { clean } from './normalise/clean';
 import { issueTypeIds } from './normalise/issue-types';
 import { storedPdlcIssues, type PdlcIssues } from './pdlc-issues';
-import { countOf, dependentsOf, sameListing, type Dependent, type Item } from './retirements';
+import { countOf, dependentsOf, emptied, sameListing, type Dependent, type Item } from './retirements';
 import { buildStatusMap, missingStatuses } from './normalise/status-map';
 import type { NormaliserInput, NormaliserOutput } from './normalise/types';
 import {
@@ -207,6 +207,9 @@ async function reconcile(db: Database, options: Options, scope: string, startedA
  * deletion of the issue, or under the record that leaves. A pause lists all that would go, so that one
  * confirmation covers it, and a confirmation is exact: the same records, and the same records with them, no more
  * and no less. Losses below the limit go through, but never in silence: a few in every run would empty a table.
+ * One exception to the limit: a run that would leave a table with no live records, of those it had, pauses whatever
+ * the count (decision 20). That includes records that go only with their deliverable or because their issue was
+ * deleted in Jira by this reconcile. A pause for it is confirmed like any other.
  */
 async function checkRetirements(
   db: Database,
@@ -218,7 +221,13 @@ async function checkRetirements(
   deletions: { notices: Notice[]; large: boolean },
   result: JiraResult,
 ) {
-  const { tables, dependents } = await plannedRetirements(db, output, { projectKeys, stored, fieldMap, issueTypes: config.issueTypes });
+  const { tables, dependents } = await plannedRetirements(db, output, {
+    projectKeys,
+    stored,
+    fieldMap,
+    issueTypes: config.issueTypes,
+    deletedNow: deletions.notices.flatMap((n) => n.issueIds ?? []),
+  });
   // Records that leave with an issue deleted in Jira are named under its deletion, or under the issue that lost its key.
   const replaced = result.findings.filter((f) => f.code === 'key-reused');
   for (const notice of [...deletions.notices, ...replaced]) {
@@ -257,7 +266,7 @@ async function checkRetirements(
       approved.filter((n) => compared.has(n.code)),
       [...deletions.notices, ...listings, ...replaced, ...orphaned],
     );
-  const pause = approved ? !confirmed : deletions.large || lost.some(({ live, retired }) => isLarge(retired.length, live, config.maxDeletionShare));
+  const pause = approved ? !confirmed : deletions.large || lost.some(({ live, retired }) => isLarge(retired.length, live, config.maxDeletionShare)) || tables.some(emptied);
   if (pause || approved) result.findings.push(...listings);
   if (pause) {
     if (approved) result.findings.push(differs());
