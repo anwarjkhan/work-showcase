@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ESTATE_SCAN } from '@/lib/config/estate-scan';
 import { createDb } from '@/lib/db/client';
 import { estateScanRun } from '@/lib/db/schema';
@@ -140,7 +142,30 @@ describe('npm run estate:scan, the command', () => {
 
   // A Jira that answers 503 to everything stops the scan as partial (packet 08, section 8).
   describe.skipIf(!process.env.DATABASE_URL)('a partial run, against the test database (S3)', () => {
-    const site = () => ({ ...good, JIRA_DISCOVERY_CLOUD_ID: crypto.randomUUID(), DATABASE_URL: process.env.DATABASE_URL! });
+    // Its own scratch database, migrated here, so the result does not depend on which other test file ran first.
+    const scratch = `di_estate_command_${process.pid}`;
+    let admin: pg.Client | undefined;
+    let scratchUrl = '';
+    beforeAll(async () => {
+      admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
+      await admin.connect();
+      await admin.query(`drop database if exists ${scratch} with (force)`);
+      await admin.query(`create database ${scratch}`);
+      const u = new URL(process.env.DATABASE_URL!);
+      u.pathname = `/${scratch}`;
+      scratchUrl = u.toString();
+      const h = createDb(scratchUrl);
+      try {
+        await migrate(h.db, { migrationsFolder: fileURLToPath(new URL('../db/migrations', import.meta.url)) });
+      } finally {
+        await h.close();
+      }
+    }, 60_000);
+    afterAll(async () => {
+      await admin?.query(`drop database if exists ${scratch} with (force)`);
+      await admin?.end();
+    });
+    const site = () => ({ ...good, JIRA_DISCOVERY_CLOUD_ID: crypto.randomUUID(), DATABASE_URL: scratchUrl });
 
     it('--full ends partial: exit 1, the carry-on sentence, and the JSON file', () => {
       const file = join(dir, 'partial.json');
