@@ -4,13 +4,13 @@ import { BookLock, Eye, FilePenLine, GitPullRequestArrow, ListChecks, ScrollText
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { DemoNote, Disclosure, cx } from '@/components/ui';
-import { AGENT_CATALOGUE, AGENT_IDS, GOVERNANCE_RULES } from '@/lib/agents';
+import { AGENT_CATALOGUE, GOVERNANCE_RULES } from '@/lib/agents';
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { RISK_TIERS, RISK_TIER_POLICIES } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import type { AgentId, AgentMode } from '@/lib/types';
 import { AgentGlyph } from './icons';
-import { autoApplyFieldsText, consoleScopeKinds, tierStrip, type TierCell } from './model';
+import { autoApplyFieldsText, consoleScopeKinds, countWord, tierStrip, type TierCell } from './model';
 
 const MODE_ICON: Record<AgentMode, typeof Eye> = { 'read-only': Eye, draft: FilePenLine, 'propose-change': GitPullRequestArrow };
 
@@ -95,14 +95,15 @@ function AgentCard({ id, selected, onSelect, stageLabel }: { id: AgentId; select
   );
 }
 
-/** Nine agents: the PDLC stage agents in stage columns, then the cross-cutting ones. */
-export function Catalogue({ selectedId, onSelect }: { selectedId: AgentId; onSelect: (id: AgentId) => void }) {
-  const stageAgents = AGENT_IDS.filter((id) => AGENT_CATALOGUE[id].stages.length > 0);
-  const cross = AGENT_IDS.filter((id) => AGENT_CATALOGUE[id].stages.length === 0);
+/** The agents offered: the PDLC stage agents in stage columns, then the cross-cutting ones. */
+export function Catalogue({ agents, selectedId, onSelect }: { agents: readonly AgentId[]; selectedId: AgentId | null; onSelect: (id: AgentId) => void }) {
+  const stageAgents = agents.filter((id) => AGENT_CATALOGUE[id].stages.length > 0);
+  const cross = agents.filter((id) => AGENT_CATALOGUE[id].stages.length === 0);
   const stageName = (id: AgentId) =>
     AGENT_CATALOGUE[id].stages.map((s) => PDLC_STAGES.find((x) => x.id === s)?.shortName ?? s).join(' and ');
   return (
     <div className="flex flex-col gap-3" data-testid="agent-catalogue">
+      {stageAgents.length > 0 ? (
       <div className="flex flex-col gap-2">
         <h3 className="di-eyebrow">By PDLC stage</h3>
         {/* Stage header aligned with the cards at the widest layout. */}
@@ -126,6 +127,8 @@ export function Catalogue({ selectedId, onSelect }: { selectedId: AgentId; onSel
           })}
         </div>
       </div>
+      ) : null}
+      {cross.length > 0 ? (
       <div className="flex flex-col gap-2">
         <h3 className="di-eyebrow">Cross-cutting</h3>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
@@ -134,6 +137,7 @@ export function Catalogue({ selectedId, onSelect }: { selectedId: AgentId; onSel
           ))}
         </div>
       </div>
+      ) : null}
     </div>
   );
 }
@@ -150,7 +154,7 @@ function Rule({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 /** The rules in plain words, and the autonomy ceiling by risk tier as a matrix. */
-export function GovernanceSummary() {
+export function GovernanceSummary({ agentCount }: { agentCount: number }) {
   return (
     <div className="di-card grid grid-cols-1 gap-0 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" data-testid="governance-summary">
       <div className="flex flex-col gap-3 border-b border-line p-5 xl:border-r xl:border-b-0">
@@ -166,7 +170,7 @@ export function GovernanceSummary() {
           <Rule icon={<UserCheck />}>Every change needs a named person to approve it, and that person cannot be the item&apos;s assignee.</Rule>
           <Rule icon={<BookLock />}>What an agent may do depends on the item&apos;s risk tier (right). Critical and regulated items get advice only.</Rule>
           <Rule icon={<ScrollText />}>Every run, step, proposal, approval, rejection and refusal is written to the audit trail below.</Rule>
-          <Rule icon={<ListChecks />}>All nine agents are deterministic scripts computing over the records shown. No language model is called.</Rule>
+          <Rule icon={<ListChecks />}>{agentCount === 1 ? 'The agent is a deterministic script' : `All ${countWord(agentCount)} agents are deterministic scripts`} computing over the records shown. No language model is called.</Rule>
         </ul>
         <Disclosure summary={<span className="text-xs font-medium text-fg-muted">The rules as enforced in code ({GOVERNANCE_RULES.length})</span>}>
           <ol className="mt-2 flex list-none flex-col gap-1.5 p-0 text-xs text-fg-muted">

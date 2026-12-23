@@ -54,7 +54,7 @@ export function dependencyKnockOn(ctx: EngineContext): KnockOn[] {
     if (!receiver?.plannedEnd || !needBy) continue;
     const late = dependencyLateDays(dep, ctx.clock);
     const affected = (ctx.milestonesByDeliverable.get(receiver.id) ?? [])
-      .filter((m: Milestone) => m.status === 'planned' && m.date >= needBy)
+      .filter((m): m is Milestone & { date: IsoDate } => m.status === 'planned' && m.date !== null && m.date >= needBy)
       .map((m) => ({ milestoneId: m.id, date: m.date, shiftedTo: addDaysTo(m.date, late), regulatory: m.regulatory }));
     const downstream = (ctx.dependenciesFrom.get(receiver.id) ?? []).filter(isDependencyOpen).map((x) => x.id);
     const endWithDelay = addDaysTo(receiver.plannedEnd, late);

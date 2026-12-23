@@ -10,6 +10,7 @@ const HELD: Record<EvidenceHeldState, { tone: BadgeTone; icon: React.ReactNode }
   passing: { tone: 'green', icon: <CircleCheck /> },
   failing: { tone: 'red', icon: <CircleX /> },
   stale: { tone: 'amber', icon: <Clock3 /> },
+  undated: { tone: 'unknown', icon: <Clock3 /> },
   pending: { tone: 'neutral', icon: <CircleDashed /> },
   missing: { tone: 'unknown', icon: <CircleAlert /> },
 };
@@ -31,6 +32,11 @@ export function Flag({ children, title }: { children: React.ReactNode; title?: s
       {children}
     </Badge>
   );
+}
+
+/** City of a hub in words: an empty hub is said to be empty, never left blank. */
+export function hubCity(idx: ReturnType<typeof usePortfolioIndex>, id: string | null): string {
+  return id ? (idx.hubs.get(id)?.city ?? id) : 'hub not recorded';
 }
 
 export function PersonCell({ id, fallback = 'Nobody named' }: { id: string | null; fallback?: string }) {

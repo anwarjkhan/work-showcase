@@ -1,13 +1,13 @@
 'use client';
 
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { dependencyStatusLabel } from '@/lib/engine';
 import { Badge, DataTable, EmptyState, SectionHeading, SeverityBadge, type Column } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
 import { usePortfolioIndex } from '@/lib/store';
-import { Flag, PersonCell, pluralise } from './bits';
+import { Flag, hubCity, PersonCell, pluralise } from './bits';
 import type { DependencyRow, DeliverableModel, RaidRow } from './model';
 import { RecordChip, useOpenRecord } from './records';
 
@@ -62,13 +62,13 @@ export function RaidTab({ model }: { model: DeliverableModel }) {
         return (
           <span className="flex flex-col leading-tight">
             {other ? (
-              <Link href={hrefs.deliverable(other.id)} className="font-mono text-xs font-medium text-accent hover:underline">
+              <SectionLink href={hrefs.deliverable(other.id)} className="font-mono text-xs font-medium text-accent hover:underline">
                 {other.ref}
-              </Link>
+              </SectionLink>
             ) : (
               otherId
             )}
-            <span className="text-[11px] text-fg-subtle">{idx.hubs.get(hubId)?.city}</span>
+            <span className="text-[11px] text-fg-subtle">{hubCity(idx, hubId)}</span>
           </span>
         );
       },
@@ -77,8 +77,8 @@ export function RaidTab({ model }: { model: DeliverableModel }) {
     {
       id: 'hubs',
       header: 'Hubs',
-      accessor: (r) => `${r.dependency.fromHubId}${r.dependency.toHubId}`,
-      cell: (r) => `${idx.hubs.get(r.dependency.fromHubId)?.city ?? ''} to ${idx.hubs.get(r.dependency.toHubId)?.city ?? ''}`,
+      accessor: (r) => `${r.dependency.fromHubId ?? ''}${r.dependency.toHubId ?? ''}` || null,
+      cell: (r) => `${hubCity(idx, r.dependency.fromHubId)} to ${hubCity(idx, r.dependency.toHubId)}`,
       minWidth: 170,
     },
     { id: 'need', header: 'Need by', accessor: (r) => r.dependency.needBy, cell: (r) => formatDate(r.dependency.needBy, { withYear: false }), minWidth: 90 },

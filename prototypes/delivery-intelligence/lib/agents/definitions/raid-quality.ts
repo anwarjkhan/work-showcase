@@ -12,7 +12,7 @@ import { RULE_THRESHOLDS } from '@/lib/config/thresholds';
 import { terms } from '@/lib/config/terminology';
 import { recordedLabel } from '@/lib/recorded';
 import { titleSimilarity } from '@/lib/engine';
-import type { AgentRunOutput, RaidItem, Severity } from '@/lib/types';
+import type { AgentRunOutput, Milestone, RaidItem, Severity } from '@/lib/types';
 import { AgentKit, bySeverity, compareKeys, date, days, listPhrases, lowerFirst, plural, quote, ref } from '../kit';
 import type { ScriptedAgent, ScriptedAgentInput } from '../types';
 
@@ -77,7 +77,7 @@ export const raidQualityAgent: ScriptedAgent = {
       if (!d?.riskTier || !r.severity) continue;
       let due = kit.plusDays(MITIGATION_DAYS[r.severity]);
       let why = `${MITIGATION_DAYS[r.severity]} days for a ${lowerFirst(recordedLabel(terms.severity, r.severity))} item`;
-      const nextMs = (kit.ctx.milestonesByDeliverable.get(d.id) ?? []).filter((m) => m.status === 'planned' && m.date > kit.today).sort((a, b) => a.date.localeCompare(b.date))[0];
+      const nextMs = (kit.ctx.milestonesByDeliverable.get(d.id) ?? []).filter((m): m is Milestone & { date: string } => m.status === 'planned' && m.date !== null && m.date > kit.today).sort((a, b) => a.date.localeCompare(b.date))[0];
       if (nextMs && nextMs.date < due) {
         due = nextMs.date;
         why = `the date of ${quote(nextMs.title)}, the next milestone`;

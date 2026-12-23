@@ -105,6 +105,15 @@ export function scopeName(env: SlideEnv, scope: SlideScope): string {
 
 /** Path above and including the scope: "IR-2027-001 › Counterparty Credit Risk Modernisation › TD-1001". */
 export function scopePath(env: SlideEnv, scope: SlideScope): string {
+  // A slide that leaves something out says so, and is never called the whole portfolio.
+  if (env.leftOut.length > 0) {
+    const names = env.leftOut.join(', ');
+    return scope.kind === 'portfolio' ? `The portfolios in view, leaving out ${names}` : `${wholePath(env, scope)} · leaving out ${names}`;
+  }
+  return wholePath(env, scope);
+}
+
+function wholePath(env: SlideEnv, scope: SlideScope): string {
   const parts: string[] = [];
   const addDeliverable = (deliverableId: string) => {
     const d = env.idx.deliverables.get(deliverableId);

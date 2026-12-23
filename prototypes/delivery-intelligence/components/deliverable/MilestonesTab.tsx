@@ -23,7 +23,7 @@ export function MilestonesTab({ model }: { model: DeliverableModel }) {
       header: 'From today',
       numeric: true,
       accessor: (m) => m.daysAway,
-      cell: (m) => (m.milestone.status !== 'planned' ? '' : m.daysAway === 0 ? 'Today' : m.daysAway > 0 ? `in ${m.daysAway} days` : `${-m.daysAway} days ago`),
+      cell: (m) => (m.milestone.status !== 'planned' ? '' : m.daysAway === null ? 'Not computable' : m.daysAway === 0 ? 'Today' : m.daysAway > 0 ? `in ${m.daysAway} days` : `${-m.daysAway} days ago`),
       minWidth: 110,
     },
     {

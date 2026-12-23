@@ -1,7 +1,7 @@
 'use client';
 
 import { CheckCircle2, UserRoundX, UsersRound, Clock3, TriangleAlert } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { DemoNote, Avatar, Badge, Card, EmptyState } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
 import { GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-modes';
@@ -114,12 +114,9 @@ function GovernancePanel({ model }: { model: DeliverableModel }) {
             {recordedLabel(terms.riskTiers, d.riskTier)} work in {label(g.mode)} governance raises rule R17.
           </span>
         ) : null}
-        <span>
-          <Link href={hrefs.workflow(d.id)} className="text-accent hover:underline">
-            Change it on the workflow page
-          </Link>
-          , acting as the {terms.coreRoles['product-manager']}.
-        </span>
+        <SectionLink href={hrefs.workflow(d.id)} plain="hide" className="text-accent hover:underline">
+          Change it on the workflow page, acting as the {terms.coreRoles['product-manager']}.
+        </SectionLink>
       </div>
     </Card>
   );

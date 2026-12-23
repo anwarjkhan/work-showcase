@@ -10,7 +10,6 @@ import type { NormaliserOutput } from './normalise/types';
 import { at, compareKeys, errorTriples, errorsFor, expectRow, findingPairs, oneFinding, rowWhere, values } from './normalise/test-assert';
 import {
   ACCT as A,
-  DIRECTORY,
   FIELD_MAP_A,
   SPRINTS,
   adf,
@@ -96,7 +95,7 @@ describe('Conventions the cases leave open', () => {
     expect(findingPairs(out)).toEqual([]);
   });
 
-  it("C4 a deliverable's pod is its first Epic by key with a known pod; its hubs are those Epics' pod hubs in key order, no repeats; with no known pod, pod null and the one hub the default", () => {
+  it("C4 a deliverable's pod is its first Epic by key with a known pod; its hubs are those Epics' pod hubs in key order, no repeats; with no known pod, pod null and no hub (M5)", () => {
     const epic = (n: number, deliverableId: string, pod: string | null) =>
       edit(fixtureIssue('DEMO-10'), { key: key(n), id: String(20000 + n), noLinks: true, fields: { deliverableId, pod: pod === null ? null : option(pod) } });
     const copyOfTd8 = edit(fixtureIssue('DEMO-8'), { key: 'DEMO-18', id: '20018', fields: { deliverableId: 'TD-1018' } });
@@ -117,7 +116,7 @@ describe('Conventions the cases leave open', () => {
       epic(17, 'TD-1002', null),
       copyOfTd8,
     ];
-    const out = normaliseJira(inputFor(issues, { directory: { ...DIRECTORY, defaultHubId: 'hub-pune' } }));
+    const out = normaliseJira(inputFor(issues));
     const hubsOf = (id: string) =>
       out.rows.deliverableHub
         .filter((h) => h.deliverableId === id)
@@ -128,9 +127,9 @@ describe('Conventions the cases leave open', () => {
     expectRow(rowWhere(out.rows.deliverable, 'ref', 'TD-1005', 'deliverable'), { podId: 'pod-beta' }, 'TD-1005');
     expect(hubsOf('jira-20008')).toEqual([[0, 'hub-pune'], [1, 'hub-london']]);
     expectRow(rowWhere(out.rows.deliverable, 'ref', 'TD-1002', 'deliverable'), { podId: null }, 'TD-1002');
-    expect(hubsOf('jira-20004')).toEqual([[0, 'hub-pune']]);
+    expect(hubsOf('jira-20004')).toEqual([]);
     expectRow(rowWhere(out.rows.deliverable, 'ref', 'TD-1018', 'deliverable'), { podId: null }, 'TD-1018');
-    expect(hubsOf('jira-20018')).toEqual([[0, 'hub-pune']]);
+    expect(hubsOf('jira-20018')).toEqual([]);
     expect(errorTriples(out)).toEqual([]);
     expect(findingPairs(out)).toEqual([]);
   });
@@ -156,14 +155,11 @@ describe('Conventions the cases leave open', () => {
     expect(errorTriples(out)).toEqual([]);
   });
 
-  it('C6 a value a NOT NULL column cannot do without (a Milestone with no date, Evidence with no Observed At): row not written, error missing-required, counted under skipped', () => {
-    const milestone = edit(fixtureIssue('DEMO-110'), { fields: { duedate: null } });
-    const evidence = edit(fixtureIssue('DEMO-82'), { fields: { observedAt: null } });
-    const out = normaliseJira(inputFor([...TD, 'DEMO-10', 'DEMO-20', milestone, evidence]));
-    expect(errorTriples(out)).toEqual(['missing-required|DEMO-110|dueDate', 'missing-required|DEMO-82|observedAt']);
-    expect(out.rows.milestone).toEqual([]);
+  it.each(['evidenceKind', 'evidenceResult', 'sourceSystem', 'sourceRef'])('C6 a value the table cannot do without (Evidence with no %s): row not written, error missing-required, counted under skipped', (field) => {
+    const evidence = edit(fixtureIssue('DEMO-82'), { fields: { [field]: null } });
+    const out = normaliseJira(inputFor([...TD, 'DEMO-10', 'DEMO-20', evidence]));
+    expect(errorTriples(out)).toEqual([`missing-required|DEMO-82|${field}`]);
     expect(out.rows.evidence).toEqual([]);
-    expect(out.counts['skipped.milestone']).toBe(1);
     expect(out.counts['skipped.evidence']).toBe(1);
     // The rest of the input is still written.
     expectRow(rowWhere(out.rows.deliverable, 'ref', 'TD-1001', 'deliverable'), { id: 'jira-20003' }, 'TD-1001');
@@ -367,6 +363,20 @@ describe('Conventions the cases leave open', () => {
     expect(findingPairs(out)).toEqual(['DQ3:DEMO-100', 'DQ3:DEMO-110']);
   });
 
+  it('C14 a criterion or a review with an unmapped status is open or pending, with DQ3', () => {
+    const unmapped = (k: string) => {
+      const issue = fixtureIssue(k);
+      issue.fields.status = { id: '19004', name: 'Paused', statusCategory: { id: 4, key: 'indeterminate', name: 'In Progress' } };
+      return issue;
+    };
+    const out = normaliseJira(inputFor([...TD, 'DEMO-40', unmapped('DEMO-43'), unmapped('DEMO-60')]));
+    expectRow(rowWhere(out.rows.acceptanceCriterion, 'id', 'jira-20043', 'criterion'), { state: 'open' }, 'criterion');
+    const review = out.rows.pdlcReview.filter((r) => r.stageId === 'design-specifications' && r.roleId === 'tech-lead');
+    expect(review.map((r) => r.state)).toEqual(['pending']);
+    expect(errorTriples(out)).toEqual([]);
+    expect(findingPairs(out)).toEqual(['DQ3:DEMO-43', 'DQ3:DEMO-60']);
+  });
+
   it('C15 a RAID item with no Severity has severity null, and a Dependency with no Need By has need_by null and status on-track under by-date, with no error', () => {
     const raid = edit(fixtureIssue('DEMO-91'), { fields: { severity: null } });
     const dependency = edit(fixtureIssue('DEMO-100'), { fields: { needBy: null } });
@@ -391,6 +401,15 @@ describe('Conventions the cases leave open', () => {
     it('C16 advice set while Governance Mode is empty: the advice columns are null, with the same error', () => {
       const noMode = edit(fixtureIssue('DEMO-3'), { fields: { governanceMode: null } });
       const out = normaliseJira(inputFor([...TOP, noMode], {}, true));
+      expectRow(rowWhere(out.rows.deliverable, 'ref', 'TD-1001', 'deliverable'), { governanceMode: null, advicePersonId: null, adviceMode: null, adviceOn: null }, 'deliverable TD-1001');
+      expect(errorTriples(out)).toEqual(['missing-required|DEMO-3|governanceModeAdvice']);
+    });
+
+    it('C16 advice from a named person is still left out while Governance Mode is empty', () => {
+      const entry = structuredClone(fixtureHistories('70008')[0]!);
+      entry.items = [{ field: 'Governance Mode Advice', fieldId: FIELD_MAP_A.governanceModeAdvice, fieldtype: 'custom', from: null, fromString: null, to: '10505', toString: 'standard' }];
+      const noMode = edit(fixtureIssue('DEMO-3'), { fields: { governanceMode: null } });
+      const out = normaliseJira(inputFor([...TOP, noMode], { changelogs: changelogsOf({ '20003': [entry] }) }, true));
       expectRow(rowWhere(out.rows.deliverable, 'ref', 'TD-1001', 'deliverable'), { governanceMode: null, advicePersonId: null, adviceMode: null, adviceOn: null }, 'deliverable TD-1001');
       expect(errorTriples(out)).toEqual(['missing-required|DEMO-3|governanceModeAdvice']);
     });
@@ -433,7 +452,7 @@ describe('Conventions the cases leave open', () => {
   it('C18 a review returned with no reason takes the N52 constant as its reason, with error missing-required on returnReason', () => {
     const returned = structuredClone(fixtureHistories('71001')[0]!);
     returned.items = returned.items.filter((i) => i.field === 'status');
-    const out = normaliseJira(inputFor([...TD, 'DEMO-60'], { changelogs: changelogsOf({ '20060': [returned] }) }));
+    const out = normaliseJira(inputFor([...TD, edit(fixtureIssue('DEMO-60'), { status: 'Returned' })], { changelogs: changelogsOf({ '20060': [returned] }) }));
     const decisions = out.rows.pdlcReviewDecision.filter((d) => d.runId === 'jira-20003');
     expect(decisions).toHaveLength(1);
     expectRow(decisions[0], { id: 'jira-decision-71001', decision: 'returned', reason: '(no reason recorded in Jira)' }, 'decision 71001');
@@ -466,7 +485,8 @@ describe('Conventions the cases leave open', () => {
 
     it('C20 several Review issues for one stage and role become one review: all decisions in time order, the state from the newest issue', () => {
       const approvedAgain = (status: string) => {
-        const again = edit(fixtureIssue('DEMO-60'), { key: 'DEMO-99', id: '20099', status });
+        // The newest by creation date, although its id is the lowest.
+        const again = edit(fixtureIssue('DEMO-60'), { key: 'DEMO-99', id: '20059', status });
         again.fields.created = '2026-03-01T09:00:00.000+0000';
         return again;
       };
@@ -476,7 +496,7 @@ describe('Conventions the cases leave open', () => {
         ['Pending', [], 'pending', ['jira-decision-71001', 'jira-decision-71003']],
       ] as const) {
         const out = normaliseJira(
-          inputFor([...TD, 'DEMO-60', approvedAgain(status)], { changelogs: changelogsOf({ '20060': fixtureHistories('71001', '71002', '71003'), '20099': [...histories] }) }),
+          inputFor([...TD, 'DEMO-60', approvedAgain(status)], { changelogs: changelogsOf({ '20060': fixtureHistories('71001', '71002', '71003'), '20059': [...histories] }) }),
         );
         const review = out.rows.pdlcReview.filter((r) => r.runId === 'jira-20003' && r.stageId === 'design-specifications' && r.roleId === 'tech-lead');
         expect(review, 'one review for the stage and role').toHaveLength(1);

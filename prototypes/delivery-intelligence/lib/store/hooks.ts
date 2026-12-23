@@ -32,6 +32,10 @@ import type {
   StatusDraft,
   TechDeliverable,
 } from '@/lib/types';
+import type { SectionId } from '@/lib/config/sections';
+import { useSectionScope, useSectionsConfig } from '@/lib/sections/context';
+import type { SectionView } from '@/lib/sections/evaluate';
+import { bookIdsFor, deliverableIdsFor, evaluateInScope, leftOutNames, scopeFacts, viewKey } from '@/lib/sections/scope';
 import type { DemoActions } from './actions';
 import { indexPortfolio, type PortfolioIndex } from './indexes';
 import { useStoreContext } from './provider';
@@ -100,46 +104,113 @@ export interface ScopeView {
   /** Names from the top of the organisation down, e.g. ["Markets Technology", "Risk and Capital Technology"]. */
   path: string[];
   tree: ScopeEntry[];
+  /** The deliverables the scope covers, narrowed to what the section includes when one applies. */
   deliverableIds: ReadonlySet<string>;
+  /** What the section allows in this scope, or null when no section applies (then nothing is narrowed). */
+  section: SectionView | null;
+  /** Names of what the section leaves out of this scope: portfolios, then "deliverables in no portfolio". */
+  leftOut: string[];
 }
 
 const scopeCache = new WeakMap<PortfolioData, Map<string, ScopeView>>();
-function scopeViewOf(data: PortfolioData, id: string): ScopeView {
+function baseScopeView(data: PortfolioData, id: string): ScopeView {
   let byId = scopeCache.get(data);
   if (!byId) scopeCache.set(data, (byId = new Map()));
   let v = byId.get(id);
   if (!v) {
     const tree = buildScopeTree(data.portfolios);
     const entry = tree.find((e) => e.id === id) ?? (tree[0] as ScopeEntry);
-    v = { id, entry, path: scopePath(tree, entry), tree, deliverableIds: deliverablesInScope(data, id) };
+    v = { id, entry, path: scopePath(tree, entry), tree, deliverableIds: deliverablesInScope(data, id), section: null, leftOut: [] };
     byId.set(id, v);
   }
   return v;
 }
 
-/** The current scope: its tree entry, path and the deliverables it covers. */
-export function useScope(): ScopeView {
+const narrowedCache = new WeakMap<ScopeView, Map<string, ScopeView>>();
+function narrowedScopeView(data: PortfolioData, base: ScopeView, view: SectionView): ScopeView {
+  let byKey = narrowedCache.get(base);
+  if (!byKey) narrowedCache.set(base, (byKey = new Map()));
+  const key = viewKey(view);
+  let v = byKey.get(key);
+  if (!v) {
+    v = { ...base, deliverableIds: deliverableIdsFor(data, base.id, view), section: view, leftOut: leftOutNames(data, view, scopeFacts(data, base.id).hasUnassigned) };
+    byKey.set(key, v);
+  }
+  return v;
+}
+
+/** The section a hook narrows to: the one named, else the nearest screen or part the component sits in (`SectionGate` and `SectionPart` set it), else none. */
+function useNarrowingSection(sectionId: SectionId | null | undefined): SectionId | undefined {
+  const nearest = useSectionScope();
+  return sectionId === null ? undefined : (sectionId ?? nearest?.id);
+}
+
+/**
+ * The current scope: its tree entry, path and the deliverables it covers. With a section (named, or the one
+ * the component sits in), the deliverables are narrowed to the portfolios that section includes.
+ */
+export function useScope(sectionId?: SectionId | null): ScopeView {
   const data = usePortfolioData();
   const id = useScopeId();
-  return scopeViewOf(data, id);
+  const config = useSectionsConfig();
+  const target = useNarrowingSection(sectionId);
+  const base = baseScopeView(data, id);
+  if (!target) return base;
+  return narrowedScopeView(data, base, evaluateInScope(target, config, data, id));
 }
 
 const snapshotCache = new WeakMap<EngineResult, Map<string, ScopedSnapshot>>();
 
-/** Data and results narrowed to the current scope, totals recomputed from the records in it. */
-export function useScopedSnapshot(): ScopedSnapshot {
+/**
+ * Data and results narrowed to the current scope, totals recomputed from the records in it. The cache key is the
+ * scope id, the sorted included portfolios and the unassigned flag, so two sections never share a result.
+ */
+export function useScopedSnapshot(sectionId?: SectionId | null): ScopedSnapshot {
   const data = usePortfolioData();
   const results = useEngineResult();
   const clock = useClock();
-  const scope = useScope();
+  const scope = useScope(sectionId);
   let byId = snapshotCache.get(results);
   if (!byId) snapshotCache.set(results, (byId = new Map()));
-  let snap = byId.get(scope.id);
+  const key = `${scope.id}|${viewKey(scope.section)}`;
+  let snap = byId.get(key);
   if (!snap) {
     snap = scopeSnapshot(data, results, scope.deliverableIds, clock);
-    byId.set(scope.id, snap);
+    byId.set(key, snap);
   }
   return snap;
+}
+
+/**
+ * For lists and totals that read the whole loaded book (the Agent centre, the plan index, the hierarchy explorer):
+ * the book with what the section leaves out removed. With nothing left out it is the book itself, unchanged.
+ */
+export function useBookSnapshot(sectionId?: SectionId): ScopedSnapshot {
+  const target = useNarrowingSection(sectionId);
+  return useBookOf()(target ? [target] : []);
+}
+
+/** The same for what several entries all include: the console of one agent reads what the console and that agent allow. */
+export function useBookOf(): (ids: readonly SectionId[]) => ScopedSnapshot {
+  const data = usePortfolioData();
+  const results = useEngineResult();
+  const clock = useClock();
+  const config = useSectionsConfig();
+  return useCallback(
+    (ids) => {
+      const included = bookIdsFor(data, config, ids);
+      let byId = snapshotCache.get(results);
+      if (!byId) snapshotCache.set(results, (byId = new Map()));
+      const key = `book|${[...included].join(',')}`;
+      let snap = byId.get(key);
+      if (!snap) {
+        snap = included.size === data.deliverables.length ? { data, results, deliverableIds: included } : scopeSnapshot(data, results, included, clock);
+        byId.set(key, snap);
+      }
+      return snap;
+    },
+    [data, results, clock, config],
+  );
 }
 
 // --- By id ----------------------------------------------------------------------

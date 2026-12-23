@@ -2,6 +2,8 @@
 
 import { usePathname } from 'next/navigation';
 import { NAV_GROUP_LABELS, routeForPath } from '@/lib/config/routes';
+import { PreviewBadge } from '@/components/sections/PreviewBadge';
+import { useScreenViews } from '@/lib/sections/hooks';
 import { useScope } from '@/lib/store';
 import { BasketControl } from '@/components/slides/BasketControl';
 import { DemoControlSlot } from './DemoSlot';
@@ -18,7 +20,8 @@ export function TopBar() {
   const meta = useCurrentPageMeta();
   const title = meta.title ?? route?.title ?? '';
   const provenance = meta.provenance ?? route?.provenance ?? [];
-  const scope = useScope();
+  const scope = useScope(null);
+  const views = useScreenViews();
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--di-topbar-height)] shrink-0 items-center gap-6 border-b border-topbar-line bg-topbar px-[var(--di-gutter)] backdrop-blur-md backdrop-saturate-150">
@@ -36,9 +39,12 @@ export function TopBar() {
             </>
           )}
         </div>
-        <h1 data-testid="page-title" className="truncate font-display text-[21px] leading-tight font-semibold text-title max-[1535px]:text-[19px]">
-          {title}
-        </h1>
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 data-testid="page-title" className="truncate font-display text-[21px] leading-tight font-semibold text-title max-[1535px]:text-[19px]">
+            {title}
+          </h1>
+          {route && views[route.id].preview ? <PreviewBadge /> : null}
+        </div>
       </div>
 
       <span className="hidden shrink-0 min-[1536px]:block">

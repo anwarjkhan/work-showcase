@@ -1,89 +1,135 @@
 {
-  "counts": {
-    "skipped.deliverable": 3,
-    "skipped.evidence": 1,
-    "skipped.dependency": 1,
-    "person": 2,
-    "sprint": 2,
-    "pmNode": 2,
-    "deliverable": 3,
-    "deliverableEpic": 3,
-    "deliverableHub": 3,
-    "deliverableCoreSeat": 12,
-    "outcome": 3,
-    "acceptanceCriterion": 6,
-    "workItem": 40,
-    "evidence": 3,
-    "raidItem": 3,
-    "dependency": 1,
-    "milestone": 2,
-    "milestoneOutcome": 1,
-    "milestoneWorkItem": 2,
-    "pdlcRun": 3,
-    "pdlcStageState": 15,
-    "pdlcWorkProduct": 42,
-    "pdlcStageEvidence": 3,
-    "pdlcReview": 36,
-    "pdlcReviewDecision": 6,
-    "pdlcMove": 14
+  "offline": {
+    "counts": {
+      "skipped.deliverable": 3,
+      "skipped.evidence": 1,
+      "skipped.dependency": 1,
+      "person": 2,
+      "sprint": 2,
+      "pmNode": 2,
+      "deliverable": 3,
+      "deliverableEpic": 3,
+      "deliverableHub": 2,
+      "deliverableCoreSeat": 12,
+      "outcome": 3,
+      "acceptanceCriterion": 6,
+      "workItem": 40,
+      "evidence": 3,
+      "raidItem": 3,
+      "dependency": 1,
+      "milestone": 2,
+      "milestoneOutcome": 1,
+      "milestoneWorkItem": 2,
+      "pdlcRun": 3,
+      "pdlcStageState": 15,
+      "pdlcWorkProduct": 42,
+      "pdlcStageEvidence": 3,
+      "pdlcReview": 36,
+      "pdlcReviewDecision": 6,
+      "pdlcMove": 14
+    },
+    "errors": {
+      "missing-required": 6,
+      "duplicate-ref": 1,
+      "invalid-pattern": 2,
+      "out-of-range": 1,
+      "invalid-date": 1,
+      "unknown-pod": 1,
+      "unknown-option": 1,
+      "assignee-type-conflict": 1,
+      "unknown-agent": 1,
+      "agent-cannot-accept": 1,
+      "unresolved-deliverable": 1,
+      "missing-link": 1
+    },
+    "findings": {
+      "DQ1": 1,
+      "DQ2": 1,
+      "DQ3": 1,
+      "DQ4": 1,
+      "DQ5": 1,
+      "DQ6": 1,
+      "DQ7": 1
+    }
   },
-  "errors": {
-    "missing-required": 6,
-    "duplicate-ref": 1,
-    "invalid-pattern": 2,
-    "out-of-range": 1,
-    "invalid-date": 1,
-    "unknown-pod": 1,
-    "unknown-option": 1,
-    "assignee-type-conflict": 1,
-    "unknown-agent": 1,
-    "agent-cannot-accept": 1,
-    "unresolved-deliverable": 1,
-    "missing-link": 1
+  "live": {
+    "counts": {
+      "skipped.deliverable": 3,
+      "skipped.evidence": 1,
+      "skipped.dependency": 1,
+      "person": 3,
+      "sprint": 0,
+      "pmNode": 2,
+      "deliverable": 3,
+      "deliverableEpic": 3,
+      "deliverableHub": 2,
+      "deliverableCoreSeat": 12,
+      "outcome": 3,
+      "acceptanceCriterion": 6,
+      "workItem": 40,
+      "evidence": 3,
+      "raidItem": 3,
+      "dependency": 1,
+      "milestone": 2,
+      "milestoneOutcome": 1,
+      "milestoneWorkItem": 2,
+      "pdlcRun": 3,
+      "pdlcStageState": 15,
+      "pdlcWorkProduct": 42,
+      "pdlcStageEvidence": 3,
+      "pdlcReview": 36,
+      "pdlcReviewDecision": 5,
+      "pdlcMove": 15
+    },
+    "errors": {
+      "missing-required": 4,
+      "duplicate-ref": 1,
+      "invalid-pattern": 2,
+      "out-of-range": 1,
+      "unknown-pod": 1,
+      "unknown-option": 1,
+      "unknown-agent": 1,
+      "unresolved-deliverable": 1,
+      "missing-link": 1
+    },
+    "findings": {
+      "DQ1": 1,
+      "DQ5": 4,
+      "DQ6": 1,
+      "DQ7": 1
+    }
   },
-  "findings": {
-    "DQ1": 1,
-    "DQ2": 1,
-    "DQ3": 1,
-    "DQ4": 1,
-    "DQ5": 1,
-    "DQ6": 1,
-    "DQ7": 1
-  },
-  "manualCases": [
-    "N02",
-    "N03",
-    "N04",
-    "N06",
-    "N08",
-    "N09",
-    "N10"
-  ],
   "manualEffects": {
     "N02": [
-      "skipped.deliverable",
-      "deliverable",
-      "invalid-pattern"
+      "counts.deliverable",
+      "counts.pdlcReview",
+      "counts.pdlcRun",
+      "counts.pdlcStageState",
+      "counts.pdlcWorkProduct",
+      "counts.skipped.deliverable",
+      "errors.invalid-pattern"
     ],
     "N03": [
-      "skipped.deliverable",
-      "deliverable",
-      "missing-required"
+      "counts.deliverable",
+      "counts.pdlcReview",
+      "counts.pdlcRun",
+      "counts.pdlcStageState",
+      "counts.pdlcWorkProduct",
+      "counts.skipped.deliverable",
+      "errors.missing-required"
     ],
     "N04": [
-      "unknown-option"
+      "errors.unknown-option"
     ],
     "N06": [
-      "unknown-pod"
+      "errors.unknown-pod"
     ],
     "N08": [
-      "out-of-range"
+      "errors.out-of-range"
     ],
     "N09": [
-      "invalid-pattern"
+      "errors.invalid-pattern"
     ],
-    "N10": [
-      "invalid-date"
-    ]
+    "N10": []
   }
 }

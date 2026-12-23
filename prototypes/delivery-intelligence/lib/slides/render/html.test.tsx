@@ -8,6 +8,8 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FIXTURE_DECK } from './fixtures';
 import { DeckPreviewGrid, SlidePreview } from './html';
+import { pt } from './html-blocks';
+import { subtitleFit, TYPE } from './theme';
 
 afterEach(cleanup);
 
@@ -48,5 +50,21 @@ describe('SlidePreview', () => {
     rerender(<SlidePreview spec={FIXTURE_DECK.slides[0]!} footer={FIXTURE_DECK.footer} scale={0.5} />);
     expect(outer.style.width).toBe('480px');
     expect(outer.style.maxWidth).toBe('100%');
+  });
+});
+
+describe('the preview subtitle', () => {
+  it('steps down as the PowerPoint subtitle does, for a long one', () => {
+    const slide = FIXTURE_DECK.slides[4]!;
+    const subtitle = 'IR-2027-003 › Group finance simplification › Finance Ledger Consolidation › General ledger migration · leaving out Market Risk & Capital, Risk Data Platforms';
+    const sizeOf = (text: string) => {
+      render(<SlidePreview spec={{ ...slide, subtitle: text }} footer={FIXTURE_DECK.footer} number={1} />);
+      const size = parseFloat((screen.getByText(text) as HTMLElement).style.fontSize);
+      cleanup();
+      return size;
+    };
+    expect(sizeOf(slide.subtitle!)).toBeCloseTo(parseFloat(pt(TYPE.subtitle)), 3);
+    expect(sizeOf(subtitle)).toBeCloseTo(parseFloat(pt(subtitleFit(subtitle).fontSize)), 3);
+    expect(subtitleFit(subtitle).fontSize).toBeLessThan(TYPE.subtitle);
   });
 });

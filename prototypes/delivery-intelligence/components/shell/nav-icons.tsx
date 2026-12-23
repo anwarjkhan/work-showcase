@@ -1,6 +1,7 @@
 import {
   Bot,
   ChartGantt,
+  ClipboardCheck,
   Earth,
   FileSearch,
   FlaskConical,
@@ -26,6 +27,7 @@ export const NAV_ICONS: Record<RouteIcon, LucideIcon> = {
   workflow: Route,
   roles: UsersRound,
   agents: Bot,
+  approvals: ClipboardCheck,
   blueprint: LayoutTemplate,
   evidence: FlaskConical,
   slides: Presentation,

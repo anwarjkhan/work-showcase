@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { computeAll } from '@/lib/engine';
-import { baseline, change, CLOCK, raid } from '@/lib/engine/test-fixtures';
+import { baseline, change, CLOCK, evidence, milestone, raid } from '@/lib/engine/test-fixtures';
+import { emptyValuesBook } from '@/lib/engine/sparse-fixture';
+import { checkEvidenceBeforeReview } from './governance';
+import { describeWorkflow } from './workflow';
+import { buildHistory } from '@/components/workflow/model';
 import type { AgentId, AgentRunOutput, PortfolioData } from '@/lib/types';
 import { stageDefinition } from '@/lib/config/pdlc';
 import { WORKFLOW_DELIVERABLE_ID as TD } from '@/lib/config/story';
@@ -162,5 +166,71 @@ describe('RAID items with no severity', () => {
     expect(merge('low', null)).toBe('low');
     expect(merge('low', 'high')).toBe('high');
     expect(merge(null, null)).toBeNull();
+  });
+});
+
+describe('values the Jira sync left empty', () => {
+  const book = emptyValuesBook;
+
+  it('puts a missed milestone with no date first in a status report, in words', () => {
+    const text = sentences(run('status-reporting', td1, book()));
+    const milestones = text.filter((t) => t.startsWith('“Milestone ms-'));
+    expect(milestones[0]).toMatch(/^“Milestone ms-miss” \(regulatory\) was missed, date not recorded;/);
+    expect(milestones.at(-1)).toMatch(/^“Milestone ms-plan” \(regulatory\) is planned, date not recorded;/);
+    expect(text.join('\n')).toContain('hub not recorded');
+    expect(text.join('\n')).toContain('1 outcome has no weight');
+  });
+
+  it('never counts evidence with no date as new this week, and says how much there is', () => {
+    const text = sentences(run('executive-briefing', { kind: 'portfolio' }, book())).join('\n');
+    expect(text).toContain('6 evidence records have no date (1 failing), so it is not known whether they are new.');
+    expect(text).not.toMatch(/new evidence record/);
+  });
+
+  it('reports evidence with no date as an exception in the checklist and the control check', () => {
+    expect(sentences(run('release-readiness', td1, book())).join('\n')).toContain('has no date, so it cannot be called current');
+    expect(sentences(run('control-evidence-check', td1, book())).join('\n')).toContain('with no date');
+  });
+
+  it('counts undated evidence as an exception for one deliverable and for a portfolio', () => {
+    const one = change(baseline(), (d) => void (d.evidence.find((e) => e.id === 'ev-rel')!.observedAt = null));
+    expect(run('release-readiness', td1, one).summary).toContain('with 1 exception.');
+    const two = change(one, (d) => void d.deliverables.push({ ...structuredClone(d.deliverables[0]!), id: 'td-9', ref: 'TD-9', riskTier: null, epicKeys: [] }));
+    const before = change(two, (d) => void (d.evidence.find((e) => e.id === 'ev-rel')!.observedAt = CLOCK.now));
+    const total = (d: PortfolioData) => Number(/with (\d+) exception/.exec(sentences(run('release-readiness', { kind: 'portfolio' }, d)).join('\n'))![1]);
+    expect(total(two)).toBe(total(before) + 1);
+    expect(sentences(run('control-evidence-check', { kind: 'portfolio' }, two)).join('\n')).toContain('stale or undated control evidence');
+    expect(sentences(run('control-evidence-check', { kind: 'portfolio' }, before)).join('\n')).toContain('missing, failing or stale control evidence');
+  });
+
+  it('never names a milestone with no date as the next one', () => {
+    const data = change(baseline(), (d) => void (d.milestones = [milestone('ms-met', 'td-1', { date: null, status: 'met' })]));
+    expect(sentences(run('status-reporting', td1, data))).toContain(`No upcoming milestones are recorded for ${data.deliverables[0]!.ref}.`);
+  });
+
+  it('leaves no empty value in any agent output', () => {
+    for (const id of ['status-reporting', 'executive-briefing', 'release-readiness', 'control-evidence-check', 'raid-quality', 'dependency-discovery'] as const)
+      expect(JSON.stringify([sentences(run(id, { kind: 'portfolio' }, book())), run(id, { kind: 'portfolio' }, book()).steps]), id).not.toMatch(/\bnull\b|undefined|NaN|Invalid Date|1970/);
+  });
+
+  it('does not let a pass with no date open the first gate', () => {
+    const data = change(baseline(), (d) => void d.evidence.push(evidence('ev-rv', 'td-1', 'requirements-validation', { observedAt: null })));
+    const check = () => checkEvidenceBeforeReview(data, 'td-1', 'ideation-requirements', 'product-manager');
+    expect(check()).toMatchObject({ ok: false, code: 'evidence-required' });
+    expect(JSON.stringify(check())).toContain('has no date recorded, so it cannot be called current');
+    data.evidence.at(-1)!.observedAt = CLOCK.now;
+    expect(check()).toEqual({ ok: true });
+  });
+
+  it('shows undated evidence as undated in the workflow, and last in the history', () => {
+    const data = book();
+    const view = describeWorkflow(data, computeAll(data, CLOCK), 'td-1')!;
+    const results = view.stages.flatMap((s) => s.evidence).filter((e) => e.latest);
+    expect(results.find((e) => e.kind === 'test-result')!.result).toBe('fail');
+    expect(results.find((e) => e.kind === 'release-checklist')!.result).toBe('undated');
+    data.evidence.push(evidence('ev-new', 'td-1', 'design-review'));
+    const history = buildHistory({ data, deliverableId: 'td-1', run: undefined, audit: [], proposals: [] }).filter((h) => h.kind === 'evidence');
+    expect(history[0]!.id).toBe('ev-new');
+    expect(history.slice(1).every((h) => h.at === null && h.tone !== 'green')).toBe(true);
   });
 });

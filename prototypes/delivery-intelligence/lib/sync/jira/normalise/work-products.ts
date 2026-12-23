@@ -1,6 +1,7 @@
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { documentUrl } from '@/lib/work-product';
 import { idOf, type Context } from './context';
+import type { JiraIssue } from '../types';
 import type { CoreRows } from './types';
 
 type Product = CoreRows['pdlcWorkProduct'][number];
@@ -20,34 +21,34 @@ export function workProducts(c: Context) {
     }
   }
 
-  const claims = new Map<Product, (typeof c.issues)[number][]>();
-  for (const issue of c.issues) {
-    if (c.type(issue) !== 'work-product') continue;
+  const claims = new Map<Product, JiraIssue[]>();
+  function claim(issue: JiraIssue) {
     const parent = c.parent(issue);
     if (!parent || c.type(parent) !== 'tech-deliverable' || !runs.has(idOf(parent))) {
       c.unresolved(issue, 'pdlcWorkProduct');
-      continue;
+      return;
     }
     const label = c.get(issue, 'workProductType');
     const row = slots.get(idOf(parent) + '/' + label);
     if (!row) {
       c.error(issue, label ? 'unknown-option' : 'missing-required', 'workProductType');
       c.skip('pdlcWorkProduct');
-      continue;
+      return;
     }
     const matches = claims.get(row) ?? [];
     matches.push(issue);
     claims.set(row, matches);
   }
+  for (const issue of c.issues) if (c.type(issue) === 'work-product') c.attempt(issue, () => claim(issue));
 
-  for (const [row, matches] of claims) {
+  function complete(row: Product, matches: JiraIssue[]) {
     // Conflicting issues must not turn an ambiguous product into a completed one.
     if (matches.length > 1) {
       for (const issue of matches) {
         c.error(issue, 'duplicate-ref', 'workProductType');
         c.skip('pdlcWorkProduct');
       }
-      continue;
+      return;
     }
     const issue = matches[0]!;
     const state = c.status(issue, 'work-product');
@@ -59,9 +60,11 @@ export function workProducts(c: Context) {
       if (!ownerId) c.error(issue, 'missing-required', 'assignee', null);
       if (!rawLink) c.error(issue, 'missing-required', 'documentLink');
     }
+    c.used.add(issue.id);
     row.issueKey = issue.key;
     row.ownerId = ownerId;
     row.documentLink = documentLink;
     if (state === 'drafted' || (state === 'complete' && ownerId && documentLink)) row.state = state;
   }
+  for (const [row, matches] of claims) c.attempt(matches[0]!, () => complete(row, matches));
 }

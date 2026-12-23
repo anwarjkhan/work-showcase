@@ -145,15 +145,27 @@ describe('F. Reviews, criteria, evidence, RAID, dependencies and milestones', ()
       expect(findingPairs(out)).toEqual([]);
     });
 
+    it('N70 the hubs are the lead hubs, also when a deliverable has Epics in two hubs', () => {
+      const needer = edit(fixtureIssue('DEMO-4'), { status: 'Design & Specifications', fields: { resolutiondate: null } });
+      // TD-1001: DEMO-10 (Alpha, London) leads, DEMO-14 (Beta, Pune) follows.
+      const second = edit(fixtureIssue('DEMO-12'), { key: 'DEMO-14', id: '20014', fields: { deliverableId: 'TD-1001' } });
+      const out = normaliseJira(inputFor([...TD, needer, 'DEMO-10', 'DEMO-12', second, 'DEMO-100']));
+      expect(out.rows.deliverableHub.filter((h) => h.deliverableId === 'jira-20003').map((h) => h.hubId)).toEqual(['hub-london', 'hub-pune']);
+      expectRow(rowWhere(out.rows.dependency, 'id', 'jira-20100', 'dependency'), { fromHubId: 'hub-london', toHubId: 'hub-pune' }, 'dependency DEMO-100');
+    });
+
     it.each([
+      ['on the Need By day itself it is not late yet', {}, '2026-12-01T23:59:00.000Z', 'at-risk'],
+      ['Committed on the Need By day is on-track', { fields: { committed: '2026-12-01' } }, RUN_AT, 'on-track'],
       ['Blocked is blocked', { status: 'Blocked' }, RUN_AT, 'blocked'],
       ['Delivered is delivered', { status: 'Delivered' }, RUN_AT, 'delivered'],
+      ['Delivered stays delivered after Need By', { status: 'Delivered' }, '2026-12-05T09:00:00.000Z', 'delivered'],
       ['the run date past Need By is late', {}, '2026-12-05T09:00:00.000Z', 'late'],
       ['the run date past Need By is late even when Committed is on time', { fields: { committed: '2026-11-28' } }, '2026-12-05T09:00:00.000Z', 'late'],
       ['Committed on or before Need By, before the run date passes it, is on-track', { fields: { committed: '2026-11-30' } }, RUN_AT, 'on-track'],
     ] as const)('N70 status from the workflow and the dates: %s', (_name, patch, runAt, expected) => {
       const out = run(patch, runAt);
-      expectRow(rowWhere(out.rows.dependency, 'id', 'jira-20100', 'dependency'), { status: expected }, 'dependency DEMO-100');
+      expectRow(rowWhere(out.rows.dependency, 'id', 'jira-20100', 'dependency'), { status: expected, deliveredOn: null }, 'dependency DEMO-100');
       expect(errorTriples(out)).toEqual([]);
     });
   });
@@ -185,11 +197,11 @@ describe('F. Reviews, criteria, evidence, RAID, dependencies and milestones', ()
     expect(findingPairs(out)).toEqual([]);
   });
 
-  it('N73 an Outcome with no Weight: weight 0 and error missing-required', () => {
+  it('N73 an Outcome with no Weight: weight null (never 0) and error missing-required', () => {
     const out = normaliseJira(inputFor([...TD, 'DEMO-42']));
     expectRow(
       rowWhere(out.rows.outcome, 'id', 'jira-20042', 'outcome'),
-      { ref: 'DEMO-42', deliverableId: 'jira-20003', title: 'Export cost within budget', weight: 0, reportedStatus: 'on-track', acceptanceOwnerId: 'person-ada', jiraId: 20042 },
+      { ref: 'DEMO-42', deliverableId: 'jira-20003', title: 'Export cost within budget', weight: null, reportedStatus: 'on-track', acceptanceOwnerId: 'person-ada', jiraId: 20042 },
       'outcome DEMO-42',
     );
     expect(errorTriples(out)).toEqual(['missing-required|DEMO-42|weight']);

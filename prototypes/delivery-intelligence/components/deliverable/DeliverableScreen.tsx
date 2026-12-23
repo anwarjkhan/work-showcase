@@ -15,6 +15,8 @@
 import { CalendarDays, FileCheck2, Network, SquareKanban, Target, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageMeta } from '@/components/shell';
+import { SectionGate } from '@/components/sections/SectionGate';
+import { useSectionFor } from '@/lib/sections/hooks';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import { EmptyState, SectionHeading, TabPanel, Tabs } from '@/components/ui';
 import { terms } from '@/lib/config/terminology';
@@ -38,11 +40,32 @@ const TAB_IDS = ['outcomes', 'work', 'evidence', 'raid', 'milestones', 'pod'] as
 type TabId = (typeof TAB_IDS)[number];
 
 export function DeliverableScreen({ id }: { id: string }) {
+  const exists = usePortfolioData().deliverables.some((x) => x.id === id);
+  // A deliverable that is not loaded keeps today's message; a loaded one is judged by its own portfolio.
+  if (!exists) return <DeliverableBody id={id} />;
+  return (
+    <SectionGate id="deliverable" deliverableId={id}>
+      <DeliverableBody id={id} />
+    </SectionGate>
+  );
+}
+
+function DeliverableBody({ id }: { id: string }) {
   const data = usePortfolioData();
+  const shown: Record<TabId | 'why' | 'status', boolean> = {
+    outcomes: useSectionFor('deliverable.outcomes', id).visible,
+    work: useSectionFor('deliverable.work', id).visible,
+    evidence: useSectionFor('deliverable.evidence', id).visible,
+    raid: useSectionFor('deliverable.raid', id).visible,
+    milestones: useSectionFor('deliverable.milestones', id).visible,
+    pod: useSectionFor('deliverable.pod', id).visible,
+    why: useSectionFor('deliverable.why', id).visible,
+    status: useSectionFor('deliverable.status-report', id).visible,
+  };
   const result = useEngineResult();
   const clock = useClock();
   const model = useMemo(() => buildDeliverableModel(data, result, clock, id), [data, result, clock, id]);
-  const [tab, setTab] = useState<TabId>('outcomes');
+  const [wanted, setTab] = useState<TabId>('outcomes');
   const present = model !== null;
 
   const applyHash = useCallback(() => {
@@ -63,7 +86,7 @@ export function DeliverableScreen({ id }: { id: string }) {
         el?.focus({ preventScroll: true });
       });
     }
-  }, []);
+  }, [setTab]);
 
   useEffect(() => {
     if (!present) return;
@@ -80,7 +103,7 @@ export function DeliverableScreen({ id }: { id: string }) {
     return <UnloadedDeliverable id={id} fallback={<EmptyState title="Deliverable not found" description={`No deliverable has the id ${id} in the current data.`} />} />;
   }
 
-  const tabs = [
+  const allTabs = [
     { id: 'outcomes', label: terms.hierarchy.outcome + 's', count: model.outcomes.length, icon: <Target /> },
     { id: 'work', label: 'Work', count: model.work.length, icon: <SquareKanban /> },
     { id: 'evidence', label: 'Evidence register', count: model.evidence.length, icon: <FileCheck2 /> },
@@ -88,6 +111,9 @@ export function DeliverableScreen({ id }: { id: string }) {
     { id: 'milestones', label: 'Milestones', count: model.milestones.length, icon: <CalendarDays /> },
     { id: 'pod', label: 'Pod', count: model.members.length + model.agents.length, icon: <Users /> },
   ];
+  const tabs = allTabs.filter((t) => shown[t.id as TabId]);
+  // A tab that is hidden (also one asked for in the address) falls back to the first tab that is shown.
+  const tab: TabId | null = tabs.some((t) => t.id === wanted) ? wanted : ((tabs[0]?.id as TabId | undefined) ?? null);
 
   return (
     <RecordsProvider deliverableId={id}>
@@ -96,37 +122,41 @@ export function DeliverableScreen({ id }: { id: string }) {
         <h2 className="sr-only">Verdict for {d.ref}</h2>
         <DeliverableSwitcher model={model} />
         <VerdictHeader model={model} />
-        <div id="why-evidence-wrap" data-testid="why-evidence-block" tabIndex={-1} className="scroll-mt-20 outline-none">
-          <WhyEvidence model={model} />
-        </div>
+        {shown.why && (
+          <div id="why-evidence-wrap" data-testid="why-evidence-block" tabIndex={-1} className="scroll-mt-20 outline-none">
+            <WhyEvidence model={model} />
+          </div>
+        )}
 
+        {tab !== null && (
         <section data-testid="deliverable-records" id="detail" aria-labelledby="detail-heading" className="flex min-w-0 scroll-mt-20 flex-col gap-4">
           <SectionHeading id="detail-heading" title="The records behind the verdict" description="Outcomes, work, evidence, risks, dependencies, milestones and the pod. Click any row for the full record."
             actions={tab in TAB_SLIDE_KIND ? <AddToSlides kind={TAB_SLIDE_KIND[tab as keyof typeof TAB_SLIDE_KIND]} scope={{ kind: 'deliverable', deliverableId: id }} label={`the ${tabs.find((t) => t.id === tab)?.label ?? ''} tab`} /> : undefined}
           />
           <Tabs ariaLabel="Deliverable sections" items={tabs} value={tab} onChange={(v) => setTab(v as TabId)}>
-            <TabPanel id="outcomes" data-testid="deliverable-outcomes">
+            {shown.outcomes && <TabPanel id="outcomes" data-testid="deliverable-outcomes">
               <OutcomesTab model={model} />
-            </TabPanel>
-            <TabPanel id="work" data-testid="deliverable-work">
+            </TabPanel>}
+            {shown.work && <TabPanel id="work" data-testid="deliverable-work">
               <WorkTab model={model} />
-            </TabPanel>
-            <TabPanel id="evidence" data-testid="deliverable-evidence">
+            </TabPanel>}
+            {shown.evidence && <TabPanel id="evidence" data-testid="deliverable-evidence">
               <EvidenceTab model={model} />
-            </TabPanel>
-            <TabPanel id="raid" data-testid="deliverable-raid">
+            </TabPanel>}
+            {shown.raid && <TabPanel id="raid" data-testid="deliverable-raid">
               <RaidTab model={model} />
-            </TabPanel>
-            <TabPanel id="milestones" data-testid="deliverable-milestones">
+            </TabPanel>}
+            {shown.milestones && <TabPanel id="milestones" data-testid="deliverable-milestones">
               <MilestonesTab model={model} />
-            </TabPanel>
-            <TabPanel id="pod" data-testid="deliverable-pod">
+            </TabPanel>}
+            {shown.pod && <TabPanel id="pod" data-testid="deliverable-pod">
               <PodTab model={model} />
-            </TabPanel>
+            </TabPanel>}
           </Tabs>
         </section>
+        )}
 
-        <StatusReport deliverableId={id} />
+        {shown.status && <StatusReport deliverableId={id} />}
       </div>
     </RecordsProvider>
   );

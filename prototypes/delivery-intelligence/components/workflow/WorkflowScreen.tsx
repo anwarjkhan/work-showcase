@@ -20,6 +20,11 @@ import {
 import type { ActionResult } from '@/lib/types';
 import { subscribeHash } from '@/lib/nav/hash';
 import { UnloadedDeliverable } from '@/components/shell/UnloadedDeliverable';
+import { SectionScopeProvider } from '@/lib/sections/context';
+import { NotAvailable } from '@/components/sections/NotAvailable';
+import { SectionPart, useView } from '@/components/sections/SectionGate';
+import { useAgentAllowed } from '@/lib/sections/hooks';
+import { decisionViewOpen } from '@/lib/sections/decisions';
 import { WorkflowContext, type Notice, type WorkflowContextValue } from './context';
 import { HistorySection } from './HistorySection';
 import { buildHistory, deriveNextStep } from './model';
@@ -82,10 +87,15 @@ function WorkflowBody({ id }: { id: string }) {
   const allProposals = useProposals();
   const audit = useAuditTrail();
   const reducedMotion = Boolean(useReducedMotion());
+  const screenShown = useView('workflow', id).visible;
+  const agentsPartShown = useView('workflow.agents', id).visible;
+  const agentAllowed = useAgentAllowed(id);
 
   const deliverable = idx.deliverables.get(id);
   const view = useMemo(() => describeWorkflow(data, results, id, actingAs), [data, results, id, actingAs]);
   const measures = results.deliverables[id];
+  const stageAgent = view?.stages.find((s) => s.current)?.agentId ?? null;
+  const agentPanel = agentsPartShown && (stageAgent === null || agentAllowed(stageAgent));
   const proposals = useMemo(() => allProposals.filter((p) => p.deliverableId === id), [allProposals, id]);
   const outcomes = useMemo(() => idx.outcomesByDeliverable.get(id) ?? [], [idx, id]);
   const evidence = useMemo(() => idx.evidenceByDeliverable.get(id) ?? [], [idx, id]);
@@ -119,9 +129,10 @@ function WorkflowBody({ id }: { id: string }) {
             personName: (p) => personName(p),
             walkthrough,
             playing: playing !== null,
+            agentPanel,
           })
         : null,
-    [view, measures, proposals, outcomes, idx, evidence, actingAs, personName, walkthrough, playing],
+    [view, measures, proposals, outcomes, idx, evidence, actingAs, personName, walkthrough, playing, agentPanel],
   );
 
   const actorFor = useCallback(
@@ -166,6 +177,7 @@ function WorkflowBody({ id }: { id: string }) {
             person,
             personName,
             next,
+            agentPanel,
             actions,
             actorFor,
             act,
@@ -177,7 +189,7 @@ function WorkflowBody({ id }: { id: string }) {
             reducedMotion,
           }
         : null,
-    [deliverable, view, measures, id, outcomes, evidence, actingAs, person, personName, next, actions, actorFor, act, notice, playing, reducedMotion],
+    [deliverable, view, measures, id, outcomes, evidence, actingAs, person, personName, next, agentPanel, actions, actorFor, act, notice, playing, reducedMotion],
   );
 
   if (!deliverable || !ctx) {
@@ -191,8 +203,25 @@ function WorkflowBody({ id }: { id: string }) {
     return deliverable ? missing : <UnloadedDeliverable id={id} fallback={missing} />;
   }
 
+  if (!screenShown) {
+    // The screen is hidden for this portfolio, but a decision that waits can still be taken here: the review
+    // and the evidence it needs, and the move. Nothing else of the screen.
+    if (!decisionViewOpen(view)) return <NotAvailable what="The workflow" />;
+    return (
+      <WorkflowContext.Provider value={ctx}>
+        <div className="flex flex-col gap-8" data-testid="workflow-decision-view" data-deliverable={id} data-stage={view?.run.currentStage}>
+          <div className="flex flex-col gap-3">
+            <WorkflowHeader celebrate={celebrate} complete={complete} />
+            <StageWorkspace />
+          </div>
+        </div>
+      </WorkflowContext.Provider>
+    );
+  }
+
   return (
     <WorkflowContext.Provider value={ctx}>
+      <SectionScopeProvider scope={{ id: 'workflow', deliverableId: id }}>
       <div className="flex flex-col gap-8" data-testid="workflow-screen" data-deliverable={id} data-stage={view?.run.currentStage}>
         <div className="flex flex-col gap-3" data-testid="workflow-stage-board">
           <WorkflowHeader celebrate={celebrate} complete={complete} />
@@ -200,8 +229,11 @@ function WorkflowBody({ id }: { id: string }) {
           {walkthrough || next ? <NextStepStrip celebrate={celebrate} /> : null}
           <StageWorkspace />
         </div>
-        <HistorySection items={history} />
+        <SectionPart id="workflow.history" deliverableId={id}>
+          <HistorySection items={history} runAgent={agentPanel && stageAgent !== null} />
+        </SectionPart>
       </div>
+      </SectionScopeProvider>
     </WorkflowContext.Provider>
   );
 }

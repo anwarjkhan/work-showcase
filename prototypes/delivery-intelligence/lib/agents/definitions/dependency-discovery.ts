@@ -12,7 +12,7 @@
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { terms } from '@/lib/config/terminology';
 import { isClosed } from '@/lib/engine';
-import type { AgentRunOutput, Dependency, EntityRef, RaidItem, TechDeliverable, WorkItem } from '@/lib/types';
+import type { AgentRunOutput, Dependency, EntityRef, Milestone, RaidItem, TechDeliverable, WorkItem } from '@/lib/types';
 import { AgentKit, compareKeys, date, listPhrases, plural, quote, ref, tokens } from '../kit';
 import type { ScriptedAgent, ScriptedAgentInput } from '../types';
 
@@ -132,7 +132,7 @@ export const dependencyDiscoveryAgent: ScriptedAgent = {
     for (const c of list) {
       const first = c.items[0];
       const r = c.raid[0];
-      const nextMs = (kit.ctx.milestonesByDeliverable.get(c.receiver.id) ?? []).filter((m) => m.status === 'planned' && m.date >= kit.today).sort((a, b) => a.date.localeCompare(b.date))[0];
+      const nextMs = (kit.ctx.milestonesByDeliverable.get(c.receiver.id) ?? []).filter((m): m is Milestone & { date: string } => m.status === 'planned' && m.date !== null && m.date >= kit.today).sort((a, b) => a.date.localeCompare(b.date))[0];
       const needBy = first?.due ?? r?.mitigationDue ?? nextMs?.date ?? c.receiver.plannedEnd;
       const riskTier = first?.riskTier ?? c.receiver.riskTier;
       if (!needBy || !riskTier) {
@@ -147,8 +147,8 @@ export const dependencyDiscoveryAgent: ScriptedAgent = {
         title: first?.summary ?? r?.title ?? `${c.provider.ref} to ${c.receiver.ref}`,
         fromDeliverableId: c.provider.id,
         toDeliverableId: c.receiver.id,
-        fromHubId: c.provider.hubIds[0] ?? '',
-        toHubId: first?.hubId ?? c.receiver.hubIds[0] ?? '',
+        fromHubId: c.provider.hubIds[0] ?? null,
+        toHubId: first?.hubId ?? c.receiver.hubIds[0] ?? null,
         needBy,
         committed: null,
         deliveredOn: null,

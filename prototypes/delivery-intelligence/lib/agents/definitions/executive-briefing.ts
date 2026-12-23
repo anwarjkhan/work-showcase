@@ -49,7 +49,8 @@ export const executiveBriefingAgent: ScriptedAgent = {
     // --- What changed in the last seven days
     const closed = stories.filter((w) => isClosed(w) && w.resolved && w.resolved.slice(0, 10) > since);
     const closedPoints = closed.reduce((n, w) => n + (w.points ?? 0), 0);
-    const newEvidence = evidence.filter((e) => e.observedAt.slice(0, 10) > since);
+    const newEvidence = evidence.filter((e) => e.observedAt !== null && e.observedAt.slice(0, 10) > since);
+    const undated = evidence.filter((e) => e.observedAt === null);
     const newFails = newEvidence.filter((e) => e.result === 'fail');
     const newPasses = newEvidence.filter((e) => e.result === 'pass');
     const newRaid = raid.filter((r) => r.created.slice(0, 10) > since);
@@ -57,7 +58,7 @@ export const executiveBriefingAgent: ScriptedAgent = {
     kit.step(
       'compute',
       `Compared the last ${WINDOW_DAYS} days with the week before`,
-      `${plural(closed.length, 'item')} closed (${closedPoints} points), ${plural(newEvidence.length, 'evidence record')} arrived (${newFails.length} failing), ${plural(newRaid.length, 'RAID item')} raised.`,
+      `${plural(closed.length, 'item')} closed (${closedPoints} points), ${plural(newEvidence.length, 'evidence record')} arrived (${newFails.length} failing), ${plural(newRaid.length, 'RAID item')} raised.${undated.length > 0 ? ` ${plural(undated.length, 'evidence record')} with no date could not be placed.` : ''}`,
       [...newFails.map((e) => ref.evidence(e.id)), ...newRaid.map((r) => ref.raid(r.id))],
     );
 
@@ -67,6 +68,15 @@ export const executiveBriefingAgent: ScriptedAgent = {
         ? kit.sentence(`${plural(closed.length, 'work item')} closed in the last ${WINDOW_DAYS} days, ${closedPoints} points in total.`, closed.map((w) => ref.item(w.key)))
         : kit.sentence(`No work items closed in the last ${WINDOW_DAYS} days.`, [anchor]),
     );
+    if (undated.length > 0) {
+      const failing = undated.filter((e) => e.result === 'fail').length;
+      changed.push(
+        kit.sentence(
+          `${plural(undated.length, 'evidence record')} ${undated.length === 1 ? 'has' : 'have'} no date (${failing} failing), so it is not known whether ${undated.length === 1 ? 'it is' : 'they are'} new.`,
+          undated.map((e) => ref.evidence(e.id)),
+        ),
+      );
+    }
     if (newFails.length > 0) {
       changed.push(
         kit.sentence(

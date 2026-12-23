@@ -8,7 +8,7 @@ it('maps the three site statuses by type and parent, outside delivery work and e
     productIssue('Test results'),
     productIssue('Validation report', 'Drafted', 'DEMO-503'),
   ];
-  const { rows, errors } = normaliseJira(inputFor(['DEMO-3', ...issues]));
+  const { rows, errors } = normaliseJira(inputFor(['DEMO-1', 'DEMO-2', 'DEMO-3', ...issues]));
   expect(errors).toEqual([]);
   expect(rows.pdlcWorkProduct).toHaveLength(14);
   expect(rows.pdlcWorkProduct.filter((p) => p.issueKey).map((p) => [p.id, p.state])).toEqual([
@@ -37,7 +37,7 @@ it('withholds completion on ambiguous products, invalid links, unrecognised type
     edit(productIssue('Control mapping', 'Complete', 'DEMO-506'), { fields: { workProductType: option('Unknown') } }),
     productIssue('Test approach', 'Parked', 'DEMO-507'),
   ];
-  const out = normaliseJira(inputFor(['DEMO-3', ...products]));
+  const out = normaliseJira(inputFor(['DEMO-1', 'DEMO-2', 'DEMO-3', ...products]));
   expect(out.rows.pdlcWorkProduct.every((p) => p.state === 'missing')).toBe(true);
   expect(out.errors.map((e) => e.code)).toEqual([
     'duplicate-ref',
@@ -49,5 +49,5 @@ it('withholds completion on ambiguous products, invalid links, unrecognised type
   ]);
   expect(out.findings.some((f) => f.code === 'DQ3')).toBe(true);
   expect(JSON.stringify(out)).not.toContain('javascript:');
-  expect(normaliseJira(inputFor(['DEMO-3', ...products.reverse()]))).toEqual(out);
+  expect(normaliseJira(inputFor(['DEMO-1', 'DEMO-2', 'DEMO-3', ...products.reverse()]))).toEqual(out);
 });

@@ -111,7 +111,7 @@ describe('referential integrity', () => {
       for (const a of p.agentIdentityIds) expect(agents.has(a)).toBe(true);
     }
     for (const person of data.people) {
-      expect(hubs.has(person.hubId)).toBe(true);
+      expect(hubs.has(person.hubId!)).toBe(true);
       if (person.podId) expect(pods.has(person.podId)).toBe(true);
     }
     for (const a of data.agentIdentities) {
@@ -158,7 +158,7 @@ describe('referential integrity', () => {
     }
     for (const d of data.dependencies) {
       expect(deliverables.has(d.fromDeliverableId) && deliverables.has(d.toDeliverableId)).toBe(true);
-      expect(hubs.has(d.fromHubId) && hubs.has(d.toHubId)).toBe(true);
+      expect(hubs.has(d.fromHubId!) && hubs.has(d.toHubId!)).toBe(true);
       if (d.raidKey) expect(raidKeys.has(d.raidKey)).toBe(true);
       if (d.workItemKey) expect(keys.has(d.workItemKey)).toBe(true);
     }
@@ -252,7 +252,7 @@ describe('the pinned story records', () => {
     expect(data.evidence.some((e) => e.deliverableId === hero.id && e.kind === 'control-assessment')).toBe(false);
     const dep = data.dependencies.find((d) => d.toDeliverableId === hero.id && d.status === 'late')!;
     const hubOf = (id: string) => data.hubs.find((h) => h.id === id)!;
-    expect(hubOf(dep.fromHubId).continent).not.toBe(hubOf(dep.toHubId).continent);
+    expect(hubOf(dep.fromHubId!).continent).not.toBe(hubOf(dep.toHubId!).continent);
     expect((Date.parse(dep.committed!) - Date.parse(dep.needBy!)) / 86_400_000).toBe(9);
     const risk = data.raid.find((r) => r.deliverableId === hero.id && r.kind === 'risk')!;
     expect(Math.round((Date.parse(DEMO_CLOCK.today) - Date.parse(risk.updated.slice(0, 10))) / 86_400_000)).toBe(23);

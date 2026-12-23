@@ -1,17 +1,19 @@
 'use client';
 
 import { ShieldAlert, X } from 'lucide-react';
-import { IconButton } from '@/components/ui';
+import { cx, IconButton } from '@/components/ui';
 import { AgentPanel } from './AgentPanel';
 import { useWorkflow } from './context';
 import { EvidencePanel } from './EvidencePanel';
 import { MoveBar } from './MoveBar';
+import { SectionPart } from '@/components/sections/SectionGate';
 import { ReviewPanel } from './ReviewPanel';
 import { WorkProductChip } from './bits';
 
 /** The current stage: agent assists, the Core Four review, evidence recorded, then move. */
 export function StageWorkspace() {
-  const { view, notice, clearNotice } = useWorkflow();
+  // In the decision view the workflow screen is hidden, and the agent panel, being part of it, with it.
+  const { view, notice, clearNotice, id, agentPanel: agentsShown } = useWorkflow();
   const cur = view.stages.find((s) => s.current)!;
   const def = cur.definition;
 
@@ -42,8 +44,12 @@ export function StageWorkspace() {
         </div>
       ) : null}
 
-      <div className="grid min-h-0 grid-cols-1 divide-y divide-line lg:h-[max(430px,calc(100dvh-532px))] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.95fr)_minmax(0,1.15fr)] lg:divide-x lg:divide-y-0">
-        <AgentPanel />
+      <div className={cx('grid min-h-0 grid-cols-1 divide-y divide-line lg:h-[max(430px,calc(100dvh-532px))] lg:divide-x lg:divide-y-0', agentsShown ? 'lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.95fr)_minmax(0,1.15fr)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')}>
+        {agentsShown && (
+          <SectionPart id="workflow.agents" deliverableId={id}>
+            <AgentPanel />
+          </SectionPart>
+        )}
         <ReviewPanel />
         <EvidencePanel />
       </div>

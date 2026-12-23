@@ -12,7 +12,7 @@ import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
 import type { PmNodeLevel, PortfolioData } from '@/lib/types';
 import { catalogueEntry, kindsForScopeKind, PACKS, packAcceptsScope, packForNodeLevel, PACK_IDS } from '../catalogue';
-import { assertScope, scopeName, scopeRef, slideEnv, type SlideContext, type SlideEnv } from '../extract';
+import { assertScope, scopeKey, scopeName, scopeRef, slideEnv, withDraftLeftOut, type SlideContext, type SlideEnv } from '../extract';
 import type { DeckSpec, PackId, PackOptions, SlideKind, SlideScope, SlideSpec } from '../types';
 import type { BuildInput } from './kit';
 import { capTables, paginate } from './paginate';
@@ -68,14 +68,27 @@ function sectionsOf(planned: PlannedSlide[]): string[] {
   return out;
 }
 
-function build(env: SlideEnv, planned: PlannedSlide[], options: PackOptions, pack: { id: PackId | null; title: string }): SlideSpec[] {
+function build(ctx: SlideContext, planned: PlannedSlide[], options: PackOptions, pack: { id: PackId | null; title: string }): SlideSpec[] {
+  const env = slideEnv(ctx);
+  // A slide reads the book narrowed to what its own section includes (the same book when nothing is left out).
+  const envs = new Map<string, SlideEnv>();
+  const envFor = (p: PlannedSlide): SlideEnv => withDraftLeftOut(entryEnv(p), p.kind, p.scope);
+  const entryEnv = (p: PlannedSlide): SlideEnv => {
+    const narrowed = ctx.gate ? ctx.gate.contextFor(p.kind, p.scope, ctx) : ctx;
+    if (narrowed === ctx) return env;
+    const key = `${scopeKey(p.scope)}|${narrowed.data.deliverables.map((d) => d.id).join(',')}`;
+    let hit = envs.get(key);
+    if (!hit) envs.set(key, (hit = slideEnv(narrowed)));
+    return hit;
+  };
   for (const p of planned) {
     assertScope(env, p.scope);
     if (!catalogueEntry(p.kind).scopes.includes(p.scope.kind)) throw new Error(`The “${catalogueEntry(p.kind).title}” slide does not accept this scope.`);
   }
   const sections = sectionsOf(planned);
+  const leftOut = [...new Set(planned.flatMap((p) => (p.kind === 'record-index' ? [] : envFor(p).leftOut)))];
   const built: (SlideSpec[] | null)[] = planned.map(() => null);
-  const input = (p: PlannedSlide, slides: readonly SlideSpec[]): BuildInput => ({ env, scope: p.scope, options, pack: { ...pack, sections, slides } });
+  const input = (p: PlannedSlide, slides: readonly SlideSpec[]): BuildInput => ({ env: p.kind === 'record-index' ? env : envFor(p), scope: p.scope, options, pack: { ...pack, sections, slides, leftOut } });
   const finish = (specs: SlideSpec[]) => specs.flatMap((s) => paginate(capTables(s, options.topN)));
 
   planned.forEach((p, i) => {
@@ -91,12 +104,34 @@ function build(env: SlideEnv, planned: PlannedSlide[], options: PackOptions, pac
 
 /** Builds the given kinds for one scope, in the order given. Throws when a kind does not accept the scope. */
 export function buildSlides(scope: SlideScope, kinds: readonly SlideKind[], ctx: SlideContext, options: PackOptions = {}): SlideSpec[] {
-  const env = slideEnv(ctx);
-  return build(env, kinds.map((kind) => ({ kind, scope })), options, { id: null, title: terms.app.name });
+  return build(ctx, allowedOnly(ctx, kinds.map((kind) => ({ kind, scope }))), options, { id: null, title: terms.app.name });
 }
 
-/** The ordered slides of a pack after its options are applied. */
+/** Slides of this list that the section switches leave out. */
+export function slidesLeftOut(scope: SlideScope, kinds: readonly SlideKind[], ctx: SlideContext): number {
+  return kinds.length - allowedOnly(ctx, kinds.map((kind) => ({ kind, scope }))).length;
+}
+
+function allowedOnly(ctx: SlideContext, planned: PlannedSlide[]): PlannedSlide[] {
+  const gate = ctx.gate;
+  return gate ? planned.filter((p) => gate.allowed(p.kind, p.scope, ctx)) : planned;
+}
+
+/** The slides that only frame a pack: with nothing else left there is no pack to make. */
+const FRAME: readonly SlideKind[] = ['cover', 'contents', 'how-to-read', 'record-index'];
+
+/** The ordered slides of a pack after its options and the section switches are applied; none when only its frame would be left. */
 export function planPack(packId: PackId, scope: SlideScope, options: PackOptions, ctx: SlideContext): PlannedSlide[] {
+  const planned = allowedOnly(ctx, planPackAll(packId, scope, options, ctx));
+  return planned.every((p) => FRAME.includes(p.kind)) ? [] : planned;
+}
+
+/** How many slides of a pack the section switches leave out (the pack says so). */
+export function packLeftOut(packId: PackId, scope: SlideScope, options: PackOptions, ctx: SlideContext): number {
+  return planPackAll(packId, scope, options, ctx).length - planPack(packId, scope, options, ctx).length;
+}
+
+function planPackAll(packId: PackId, scope: SlideScope, options: PackOptions, ctx: SlideContext): PlannedSlide[] {
   const env = slideEnv(ctx);
   assertScope(env, scope);
   if (!packAcceptsScope(packId, scope, nodeLevel(ctx.data, scope))) throw new Error(`The ${PACKS[packId].title.toLowerCase()} does not accept this scope.`);
@@ -122,7 +157,7 @@ export function planPack(packId: PackId, scope: SlideScope, options: PackOptions
 /** Builds a pack for a scope. Throws when the pack does not accept the scope (e.g. a programme node with the project pack). */
 export function buildPack(packId: PackId, scope: SlideScope, options: PackOptions, ctx: SlideContext): SlideSpec[] {
   const planned = planPack(packId, scope, options, ctx);
-  return build(slideEnv(ctx), planned, options, { id: packId, title: PACKS[packId].title });
+  return build(ctx, planned, options, { id: packId, title: PACKS[packId].title });
 }
 
 /** Footer text from data meta: the prototype marker for synthetic data, otherwise the source systems and extraction date. */

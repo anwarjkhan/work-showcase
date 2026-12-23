@@ -2,7 +2,7 @@
  * The contract of the Jira normaliser: what it is given, and what it returns.
  * It is a pure function, so everything it needs is on the input: no clock, no
  * database, no Jira. The cases it must satisfy (N01 to N82) and the conventions
- * (C1 to C22) are in /delivery/phase-2/normaliser-cases.md.
+ * (C1 to C32) are in /delivery/phase-2/normaliser-cases.md.
  *
  * Rows are Drizzle insert types, so the output can only hold what the schema allows.
  */
@@ -13,9 +13,7 @@ import type { JiraChangelogHistory, JiraIssue, JiraSprint, JiraUser } from '../t
 
 /** App records the normaliser matches Jira values to. The run builds it from the database and the config. */
 export interface NormaliserDirectory {
-  /** Hub for a person the directory does not know, and for a deliverable with no pod (C4). */
-  defaultHubId: string;
-  people: ReadonlyArray<{ id: string; name: string; accountId: string | null; hubId: string; podId: string | null }>;
+  people: ReadonlyArray<{ id: string; name: string; accountId: string | null; hubId: string | null; podId: string | null }>;
   /** `jiraOption` is the value of the Pod select option. */
   pods: ReadonlyArray<{ jiraOption: string; podId: string; hubId: string }>;
   /** The Agent ID field holds the `handle`. `agentId` names the catalogue agent it runs. */
@@ -111,21 +109,34 @@ export type SyncErrorCode =
   | 'assignee-type-conflict'
   | 'agent-cannot-accept'
   | 'unresolved-deliverable'
-  | 'missing-link';
+  | 'missing-link'
+  /** The issue, or part of it, could not be read (C23). */
+  | 'unreadable'
+  /** A value that contradicts the rest of the record, such as a resolution date on work that is not delivered. */
+  | 'unexpected-value'
+  | 'unexpected-parent'
+  /** A parent or a link outside the projects the sync reads. */
+  | 'out-of-scope'
+  | 'unresolved-reference'
+  | 'conflicting-link'
+  | 'unused-link'
+  | 'self-dependency'
+  /** An app or agent account in a field that must hold a person. */
+  | 'not-a-person';
 
 /** One bad value. It never stops the run. Goes to `sync_run.errors`. */
 export interface SyncError {
   code: SyncErrorCode;
   issueKey: string;
-  /** The logical field key (`riskTier`), or the link type name for `missing-link` (`Needs`). */
+  /** The logical field key (`riskTier`), the link type name for a link (`Needs`), or `issue` for the whole issue. */
   field: string;
-  /** As Jira sent it, cut to 200 characters. Null when nothing was sent. */
+  /** As Jira sent it, cut to 200 whole characters. A person is an account id, never a name or email. Null when nothing was sent. */
   value: string | null;
   /** A full sentence that names the issue key. */
   message: string;
 }
 
-export type DataQualityCode = 'DQ1' | 'DQ2' | 'DQ3' | 'DQ4' | 'DQ5' | 'DQ6' | 'DQ7';
+export type DataQualityCode = 'DQ1' | 'DQ2' | 'DQ3' | 'DQ4' | 'DQ5' | 'DQ6' | 'DQ7' | 'DQ8' | 'DQ9' | 'DQ10' | 'DQ11';
 
 /** One data-quality finding. Goes to `sync_run.findings`. */
 export interface DataQualityFinding {
@@ -144,12 +155,14 @@ export interface KeyChange {
 
 export interface NormaliserOutput {
   rows: CoreRows;
-  /** Sorted by code, then issue keys, then message. */
+  /** Sorted by code number, then issue keys, then message. */
   findings: DataQualityFinding[];
   /** Sorted by issue key, then field, then code. */
   errors: SyncError[];
-  /** Rows per table under the `CoreRows` names, and `skipped.<name>` for rows left out. */
+  /** Rows per table under the `CoreRows` names, and `skipped.<name>` for rows left out (also `unreadable` and `unknownType`, in issues). */
   counts: Record<string, number>;
+  /** Jira issues that gave at least one record. What the app shows as "records". */
+  recordCount: number;
   /** Sorted by Jira id. */
   keyChanges: KeyChange[];
   /** Present only for a reconcile run (N41). */

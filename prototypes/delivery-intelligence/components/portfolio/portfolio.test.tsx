@@ -6,11 +6,25 @@ import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
 import { createSyntheticPortfolio } from '@/lib/data/synthetic';
 import { computeAll } from '@/lib/engine';
 import { buildPortfolioView } from './model';
-import { PortfolioView } from './PortfolioView';
+import { PortfolioView as Body } from './PortfolioView';
+import { DemoStoreProvider } from '@/lib/store/provider';
+import { createDemoActions } from '@/lib/store/actions';
+import { createDemoStore } from '@/lib/store/store';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
 afterEach(cleanup);
+
+// The parts are judged by the store's scope (everything on here), so the view sits in a store on the whole book.
+function PortfolioView({ view }: { view: Parameters<typeof Body>[0]['view'] }) {
+  const store = createDemoStore();
+  createDemoActions(store).setScope('all');
+  return (
+    <DemoStoreProvider store={store}>
+      <Body view={view} />
+    </DemoStoreProvider>
+  );
+}
 
 const data = createSyntheticPortfolio();
 const result = computeAll(data, DEMO_CLOCK);

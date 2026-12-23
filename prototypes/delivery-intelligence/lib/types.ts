@@ -147,7 +147,8 @@ export interface Person {
   /** Job title as free text, e.g. "Delivery lead". */
   title: string;
   roles: PersonRole[];
-  hubId: string;
+  /** Null when not recorded: the person is never counted under a hub. */
+  hubId: string | null;
   podId: string | null;
   /** Two-letter initials for avatars. */
   initials: string;
@@ -336,10 +337,11 @@ export interface Outcome {
   deliverableId: string;
   title: string;
   description: string;
-  /** Relative weight for the accepted-outcomes measure. May be 0 (then "not computable" if all are 0). */
-  weight: number;
+  /** Relative weight for the accepted-outcomes measure. May be 0 (then "not computable" if all are 0). Null when not recorded: the weighted measure is then not computable. */
+  weight: number | null;
   dueDate: IsoDate | null;
-  reportedStatus: 'on-track' | 'at-risk' | 'off-track' | 'complete';
+  /** Null when not recorded. Such an outcome is never accepted. */
+  reportedStatus: 'on-track' | 'at-risk' | 'off-track' | 'complete' | null;
   acceptanceOwnerId: string | null;
 }
 
@@ -458,7 +460,8 @@ export interface Evidence {
   source: SourceSystemId;
   /** Identifier in the source system, e.g. a test run id. */
   sourceRef: string;
-  observedAt: IsoDateTime;
+  /** Null when not recorded. Such a record is never current or passing; a failing one still fails. */
+  observedAt: IsoDateTime | null;
   /** Named human who recorded it; null for system-fed evidence. */
   recordedById: string | null;
   provenance: Provenance;
@@ -495,8 +498,9 @@ export interface Dependency {
   title: string;
   fromDeliverableId: string;
   toDeliverableId: string;
-  fromHubId: string;
-  toHubId: string;
+  /** Null when the deliverable has no known hub. */
+  fromHubId: string | null;
+  toHubId: string | null;
   /** Date the receiver needs it. */
   needBy: IsoDate | null;
   /** Date the provider has committed to; null when uncommitted. */
@@ -514,7 +518,8 @@ export interface Milestone {
   id: string;
   deliverableId: string;
   title: string;
-  date: IsoDate;
+  /** Null when not recorded. */
+  date: IsoDate | null;
   regulatory: boolean;
   status: 'planned' | 'met' | 'missed';
   /** Work that counts towards the milestone (rule R1). Empty means "all work of the deliverable". */
@@ -653,10 +658,10 @@ export interface PortfolioData {
 // Engine results (computed by lib/engine, read by screens)
 // ---------------------------------------------------------------------------
 
-export type NotComputableReason = 'no-linked-work' | 'zero-weight' | 'no-outcomes' | 'no-points' | 'insufficient-data';
+export type NotComputableReason = 'no-linked-work' | 'zero-weight' | 'no-outcomes' | 'no-points' | 'missing-weight' | 'insufficient-data';
 
 /** A measure that may be "not computable" rather than zero (design section 5). */
-export type Computable<T> = { computable: true; value: T } | { computable: false; reason: NotComputableReason; detail: string };
+export type Computable<T> = { computable: true; value: T } | { computable: false; reason: NotComputableReason; detail: string; /** For `missing-weight`: how many outcomes have no weight. */ missing?: number };
 
 /** Closed points / total points. */
 export interface WorkCompletion {
@@ -698,7 +703,8 @@ export interface AcceptedOutcomes {
 
 export type ReadinessState = 'ready' | 'not-ready' | 'unknown';
 
-export type EvidenceHeldState = 'passing' | 'failing' | 'pending' | 'stale' | 'missing';
+/** `undated`: held, with no date, so it cannot be called current. */
+export type EvidenceHeldState = 'passing' | 'failing' | 'pending' | 'stale' | 'undated' | 'missing';
 
 export interface HeldEvidence {
   kind: EvidenceKind;
@@ -1141,6 +1147,11 @@ export interface StatusDraft {
   generatedAt: IsoDateTime;
   sections: DraftSection[];
   provenance: 'scripted-agent';
+  /**
+   * What the run that wrote the draft left out (portfolio names, "deliverables in no portfolio"), when the section
+   * switches narrowed what it read. Absent when it read the whole book. A slide built from the draft says so.
+   */
+  leftOut?: string[];
 }
 
 // --- Model provider (interface ready for an approved model; only the scripted provider exists) ---

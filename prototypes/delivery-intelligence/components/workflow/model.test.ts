@@ -16,7 +16,9 @@ import { createDemoActions } from '@/lib/store/actions';
 import { indexPortfolio } from '@/lib/store/indexes';
 import { createDemoStore } from '@/lib/store/store';
 import type { DemoState, EvidenceKind } from '@/lib/types';
-import { buildHistory, deriveNextStep, type NextStep } from './model';
+import { computeAll } from '@/lib/engine';
+import { CLOCK, evidence } from '@/lib/engine/test-fixtures';
+import { buildHistory, deriveNextStep, failureReworked, type NextStep } from './model';
 
 function nextFor(s: DemoState, id: string, walkthrough: boolean): NextStep | null {
   const idx = indexPortfolio(s.data);
@@ -149,5 +151,31 @@ describe('guided next step', () => {
     expect(step?.target).toBe('core-four-gap');
     expect(step?.tone).toBe('warn');
     expect(step?.detail).toBeTruthy();
+  });
+});
+
+describe('evidence with no date', () => {
+  it('does not satisfy the first gate: the next step asks for the record again', () => {
+    const store = createDemoStore();
+    const data = structuredClone(store.getState().data);
+    const run = data.pdlcRuns.find((x) => x.deliverableId === TD)!;
+    const stage = run.stages['ideation-requirements'];
+    stage.agentRunIds = ['run-1'];
+    for (const r of stage.reviews) if (r.roleId !== 'product-manager') r.state = 'approved';
+    const held = evidence('ev-rv', TD, 'requirements-validation', { observedAt: null });
+    data.evidence.push(held);
+    const next = () => nextFor({ ...store.getState(), data, results: computeAll(data, CLOCK) }, TD, false)!;
+    expect(next().target).toBe('record:requirements-validation');
+    expect(next().detail).toContain('date not recorded');
+    held.observedAt = CLOCK.now;
+    expect(next().target).toBe('approve-review:product-manager');
+  });
+
+  it('is not known to have been reworked by an earlier move back', () => {
+    const run = structuredClone(createDemoStore().getState().data.pdlcRuns.find((r) => r.moves.some((m) => m.direction === 'back'))!);
+    const back = run.moves.find((m) => m.direction === 'back')!;
+    const failing = evidence('ev-x', run.deliverableId, 'test-result', { result: 'fail', observedAt: back.at });
+    expect(failureReworked(run, failing)).toBe(true);
+    expect(failureReworked(run, { ...failing, observedAt: null })).toBe(false);
   });
 });

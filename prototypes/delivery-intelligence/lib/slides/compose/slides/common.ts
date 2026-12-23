@@ -52,7 +52,8 @@ export const cover: SlideBuilder = (input) => {
     makeSlide(input, {
       kind: 'cover',
       title,
-      subtitle: input.pack?.title ?? terms.app.name,
+      // The cover covers the whole scope; when some slides of the pack leave a part out, it says so.
+      subtitle: coverSubtitle(input.pack?.title ?? terms.app.name, input.pack?.leftOut ?? []),
       layout: 'cover',
       blocks,
       say: `This deck covers ${scopeName(env, scope)} as at ${asOf}. Every figure is computed from the same records the application shows.`,
@@ -76,6 +77,8 @@ export const contents: SlideBuilder = (input) => {
     sections.length <= 16
       ? [at('left', bullets(sections.slice(0, half), { start: 1 })), at('right', bullets(sections.slice(half), { start: half + 1 }))]
       : [at('left', bullets(sections, { start: 1 }))];
+  const leftOut = input.pack?.leftOut ?? [];
+  if (leftOut.length > 0) blocks.push(at('left', text(`Leaves out: ${leftOut.join(', ')}. The slides that leave something out say so.`, 'caption')));
   return [
     makeSlide(input, {
       kind: 'contents',
@@ -235,3 +238,7 @@ export const recordIndex: SlideBuilder = (input) => {
     }),
   ];
 };
+
+function coverSubtitle(subtitle: string, leftOut: readonly string[]): string {
+  return leftOut.length > 0 ? `${subtitle} · some slides leave out ${leftOut.join(', ')}` : subtitle;
+}

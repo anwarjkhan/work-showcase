@@ -55,6 +55,7 @@ export function MeasureTriple({ workCompletion, acceptedOutcomes, readiness, pla
     { key: 'failing', label: terms.evidenceResults.fail, n: readiness.failing.length, tone: 'red' },
     { key: 'missing', label: terms.evidenceHeld.missing, n: readiness.missing.length, tone: 'unknown' },
     { key: 'stale', label: terms.evidenceHeld.stale, n: readiness.stale.length, tone: 'amber' },
+    { key: 'undated', label: terms.evidenceHeld.undated, n: readiness.held.filter((h) => h.state === 'undated').length, tone: 'unknown' },
   ];
   const held = readiness.held.filter((h) => h.state === 'passing').length;
 

@@ -1,9 +1,12 @@
 import { Avatar, Badge, Card } from '@/components/ui';
 import { crossCuttingAgents } from '@/lib/agents/catalogue';
+import { useShownAgents } from '@/lib/sections/hooks';
 import { terms } from '@/lib/config/terminology';
 
 export function CrossCuttingBand() {
-  const agents = crossCuttingAgents();
+  const shown = useShownAgents('scope');
+  const agents = crossCuttingAgents().filter((a) => shown.includes(a.id));
+  if (agents.length === 0) return null;
   return (
     <Card data-testid="cross-cutting-band"
       level={3}

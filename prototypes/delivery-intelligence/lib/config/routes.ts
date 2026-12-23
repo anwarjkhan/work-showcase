@@ -10,6 +10,7 @@ export type RouteId =
   | 'workflow'
   | 'roles'
   | 'agents'
+  | 'approvals'
   | 'deliverable'
   | 'blueprint'
   | 'evidence'
@@ -28,6 +29,7 @@ export type RouteIcon =
   | 'workflow'
   | 'roles'
   | 'agents'
+  | 'approvals'
   | 'deliverable'
   | 'blueprint'
   | 'evidence'
@@ -170,6 +172,18 @@ export const ROUTES: readonly RouteDefinition[] = [
     builtBy: 'D12',
   },
   {
+    id: 'approvals',
+    pattern: '/approvals',
+    navHref: '/approvals',
+    title: 'Approvals and audit',
+    navLabel: 'Approvals',
+    description: 'Decisions waiting for a named person, the audit trail and the run history.',
+    group: 'delivery',
+    icon: 'approvals',
+    provenance: ['computed', 'scripted-agent'],
+    builtBy: '32.3',
+  },
+  {
     id: 'slides',
     pattern: '/slides',
     navHref: '/slides',
@@ -237,6 +251,8 @@ export function routeForPath(pathname: string): RouteDefinition | null {
 
 /** Link builders for dynamic routes. Use these rather than string concatenation. */
 export const hrefs = {
+  /** A screen that has one address (every screen but the two about a deliverable), with an optional hash. */
+  screen: (id: Exclude<RouteId, 'deliverable' | 'workflow'>, hash?: string) => `${routeById(id).navHref === '/' ? '' : routeById(id).navHref}/${hash ? `#${hash}` : ''}`,
   deliverable: (id: string) => `/deliverables/${encodeURIComponent(id)}/`,
   workflow: (id: string) => `/lifecycle/${encodeURIComponent(id)}/`,
 };

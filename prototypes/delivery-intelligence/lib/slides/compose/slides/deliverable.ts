@@ -5,7 +5,7 @@
 import { addDays, daysBetween } from '@/lib/config/clock';
 import { workCompletionOf } from '@/lib/engine';
 import { terms } from '@/lib/config/terminology';
-import { recordedLabel } from '@/lib/recorded';
+import { NOT_RECORDED, recordedLabel } from '@/lib/recorded';
 import type { EntityRef, EvidenceHeldState } from '@/lib/types';
 import {
   date,
@@ -15,6 +15,7 @@ import {
   outcomeStatusWord,
   plural,
   reportedOnTrack,
+  undatedMilestoneNotes,
   type DeliverableFacts,
 } from '../../extract';
 import type { Block, Cell, TimelineRow, Tone } from '../../types';
@@ -57,7 +58,7 @@ export const tdVerdict: SlideBuilder = (input) => {
   ];
 };
 
-const HELD_TONE: Record<EvidenceHeldState, Tone> = { passing: 'green', failing: 'red', missing: 'red', stale: 'amber', pending: 'unknown' };
+const HELD_TONE: Record<EvidenceHeldState, Tone> = { passing: 'green', failing: 'red', missing: 'red', stale: 'amber', undated: 'unknown', pending: 'unknown' };
 
 export const tdReadiness: SlideBuilder = (input) => {
   const f = factsOf(input);
@@ -65,7 +66,7 @@ export const tdReadiness: SlideBuilder = (input) => {
   const r = f.measures.readiness;
   const count = (s: EvidenceHeldState) => r.held.filter((h) => h.state === s).length;
   const ref = f.deliverable.ref;
-  const problems = [count('failing') && `${count('failing')} failing`, count('missing') && `${count('missing')} missing`, count('stale') && `${count('stale')} stale`].filter(Boolean) as string[];
+  const problems = [count('failing') && `${count('failing')} failing`, count('missing') && `${count('missing')} missing`, count('stale') && `${count('stale')} stale`, count('undated') && `${count('undated')} with no date`].filter(Boolean) as string[];
   const title = !r.riskTier && r.state === 'unknown' ? `${ref} readiness unknown · risk tier not recorded` :
     r.state === 'ready'
       ? `${ref} is ready: all ${r.requiredEvidence.length} required evidence kinds pass`
@@ -79,7 +80,7 @@ export const tdReadiness: SlideBuilder = (input) => {
       terms.evidenceKinds[h.kind],
       toned(terms.evidenceHeld[h.state], HELD_TONE[h.state]),
       e ? e.sourceRef || e.title : '—',
-      h.observedAt ? date(h.observedAt) : '—',
+      h.observedAt || e ? date(h.observedAt) : '—',
       e ? terms.systems[e.source] : '—',
       h.state === 'stale' && h.workChangedAt ? `Work changed ${date(h.workChangedAt)}` : e ? e.title : '',
     ];
@@ -105,6 +106,7 @@ export const tdReadiness: SlideBuilder = (input) => {
             { label: terms.evidenceHeld.failing, value: String(count('failing')), tone: count('failing') > 0 ? 'red' : 'neutral' },
             { label: terms.evidenceHeld.missing, value: String(count('missing')), tone: count('missing') > 0 ? 'red' : 'neutral' },
             { label: terms.evidenceHeld.stale, value: String(count('stale')), tone: count('stale') > 0 ? 'amber' : 'neutral' },
+            ...(count('undated') > 0 ? [{ label: terms.evidenceHeld.undated, value: String(count('undated')), tone: 'unknown' as const }] : []),
             ] as const : [{ label: 'Required evidence', value: 'Unknown', caption: 'Risk tier not recorded' }]),
           ],
         }),
@@ -131,7 +133,7 @@ export const tdOutcomes: SlideBuilder = (input) => {
   const rows: Cell[][] = f.outcomes.map((o) => [
     o.outcome.ref,
     o.outcome.title,
-    String(o.outcome.weight),
+    o.outcome.weight === null ? NOT_RECORDED : String(o.outcome.weight),
     date(o.outcome.dueDate),
     toned(outcomeStatusWord(o.outcome.reportedStatus), outcomeStatusTone(o.outcome.reportedStatus)),
     toned(o.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, o.accepted ? 'green' : 'red'),
@@ -215,7 +217,7 @@ export const tdPlan: SlideBuilder = (input) => {
   const knockEnd = worstKnock && worstKnock.receiverEndWithDelay > d.plannedEnd ? worstKnock.receiverEndWithDelay : null;
   const forecastEnd = fc?.forecastEnd ?? d.plannedEnd;
   const projected = [forecastEnd, knockEnd].filter((x): x is string => !!x).reduce((a, b) => (b > a ? b : a), d.plannedEnd);
-  const provider = worstKnock ? env.idx.deliverables.get(worstKnock.providerId)?.ref ?? 'a provider' : '';
+  const provider = worstKnock ? env.refOf(worstKnock.providerId) ?? 'a provider' : '';
 
   let title: string;
   if (fc?.method === 'complete') title = `${d.ref} work is complete; last item closed ${date(fc.forecastEnd)}`;
@@ -226,7 +228,9 @@ export const tdPlan: SlideBuilder = (input) => {
 
   const pushed = new Map<string, string>();
   for (const k of f.knockOnInto) for (const m of k.affectedMilestones) pushed.set(m.milestoneId, m.shiftedTo);
-  const milestones = f.milestones.map((m) => {
+  // A milestone with no date has no place on the timeline; the notes name it.
+  const milestones = f.milestones.flatMap((m) => {
+    if (!m.date) return [];
     const late = m.status === 'missed' || (m.status === 'planned' && m.date < env.asOf);
     return { date: m.date, label: m.title, regulatory: m.regulatory, tone: (late ? 'red' : pushed.has(m.id) ? 'amber' : m.status === 'met' ? 'green' : 'neutral') as Tone };
   });
@@ -283,7 +287,7 @@ export const tdPlan: SlideBuilder = (input) => {
       say: `${title}. ${fc ? fc.explanation : ''}`.trim(),
       refs: [dRef(f), ...f.milestones.map((m) => ({ kind: 'milestone' as const, id: m.id })), ...f.knockOnInto.map((k) => ({ kind: 'dependency' as const, id: k.dependencyId })), ...epicSpans.map((s) => s.entity)],
       provenance: ['computed', 'reported'],
-      extraNotes: [...fitted.notes, ...(f.knockOnInto.length > 0 ? [`Knock-on:\n${f.knockOnInto.map((k) => `- ${k.explanation}`).join('\n')}`] : [])],
+      extraNotes: [...fitted.notes, ...undatedMilestoneNotes(env, f.milestones), ...(f.knockOnInto.length > 0 ? [`Knock-on:\n${f.knockOnInto.map((k) => `- ${k.explanation}`).join('\n')}`] : [])],
     }),
   ];
 };

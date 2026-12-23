@@ -11,6 +11,7 @@ import type { Continent, Dependency, EvidenceRagStatus, Finding, Milestone, PmNo
 import type { MeasureView, ReadinessView } from '../types';
 import type { SlideEnv } from './common';
 import { deliverableLine, type NodeDeliverableLine } from './node';
+import { byDate } from '@/lib/recorded';
 import { acceptedView, readinessRollupView, workView } from './format';
 
 export interface ProgrammeLine {
@@ -42,6 +43,8 @@ export interface QuarterFacts {
   slipping: NodeDeliverableLine[];
   /** Regulatory milestones in the quarter that are missed, past date, pushed by knock-on or on a Red deliverable. */
   regulatoryAtRisk: { milestone: Milestone; deliverable: TechDeliverable | undefined; why: string }[];
+  /** Regulatory milestones, planned, with no date: not known to be in the quarter or on time. */
+  regulatoryUndated: Milestone[];
 }
 
 export interface RegionLine {
@@ -65,6 +68,8 @@ export interface PortfolioFacts {
   quarter: QuarterFacts;
   regions: RegionLine[];
   lateCrossHub: { dependency: Dependency; lateDays: number }[];
+  /** Late or blocked dependencies with a hub missing. */
+  lateNoHub: Dependency[];
 }
 
 /** Region words for the continents the estate uses (geography, not system terminology). */
@@ -146,28 +151,31 @@ export function portfolioFacts(env: SlideEnv): PortfolioFacts {
     .filter((l) => l.forecast !== undefined && (l.forecast.slipDays > 0 || l.forecast.atRisk) && l.forecast.method !== 'complete');
   const pushed = new Map<string, string>();
   for (const k of env.knockOn) {
-    const provider = idx.deliverables.get(k.providerId)?.ref ?? 'a provider';
+    const provider = env.refOf(k.providerId) ?? 'a provider';
     for (const m of k.affectedMilestones) if (!pushed.has(m.milestoneId)) pushed.set(m.milestoneId, `Knock-on of ${k.lateDays} days from ${provider}`);
   }
   const regulatoryAtRisk = data.milestones
-    .filter((m) => m.regulatory && m.date >= q.start && m.date <= q.end && m.status !== 'met')
+    .filter((m) => m.regulatory && m.status !== 'met' && (m.date ? m.date >= q.start && m.date <= q.end : m.status === 'missed'))
     .map((m) => {
       const why =
         m.status === 'missed'
           ? 'Missed'
-          : m.date < extras.clock.today
+          : m.date && m.date < extras.clock.today
             ? 'Date passed, not met'
             : (pushed.get(m.id) ?? (result.deliverableRag[m.deliverableId]?.evidence === 'red' ? 'Deliverable is Red on evidence' : null));
       return why ? { milestone: m, deliverable: idx.deliverables.get(m.deliverableId), why } : null;
     })
     .filter((x): x is QuarterFacts['regulatoryAtRisk'][number] => x !== null)
-    .sort((a, b) => a.milestone.date.localeCompare(b.milestone.date) || a.milestone.id.localeCompare(b.milestone.id));
+    .sort((a, b) => byDate(a.milestone.date, b.milestone.date) || a.milestone.id.localeCompare(b.milestone.id));
+  const regulatoryUndated = data.milestones.filter((m) => m.regulatory && !m.date && m.status === 'planned');
 
   // Regions (continents of hubs).
   const continentOfHub = (hubId: string | null) => (hubId ? idx.hubs.get(hubId)?.continent : undefined);
   const lateCrossHub = data.dependencies
-    .filter((dep) => dep.fromHubId !== dep.toHubId && isDependencyTroubled(dep, extras.clock))
+    .filter((dep) => dep.fromHubId && dep.toHubId && dep.fromHubId !== dep.toHubId && isDependencyTroubled(dep, extras.clock))
     .map((dep) => ({ dependency: dep, lateDays: dependencyLateDays(dep, extras.clock) }));
+  // With a hub missing, whether the dependency crosses hubs is not known. It is named, not counted.
+  const lateNoHub = data.dependencies.filter((dep) => (!dep.fromHubId || !dep.toHubId) && isDependencyTroubled(dep, extras.clock));
   const regions: RegionLine[] = CONTINENTS.map((c) => {
     const items = data.workItems.filter((w) => continentOfHub(w.hubId) === c);
     const rag = zeroRag();
@@ -197,8 +205,9 @@ export function portfolioFacts(env: SlideEnv): PortfolioFacts {
     disagreeing: summary.disagreementDeliverableIds.map(lineById).filter(isLine),
     programmes,
     rules,
-    quarter: { ...q, due, slipping, regulatoryAtRisk },
+    quarter: { ...q, due, slipping, regulatoryAtRisk, regulatoryUndated },
     regions,
     lateCrossHub,
+    lateNoHub,
   };
 }

@@ -7,7 +7,7 @@ import { addDays, daysBetween } from '@/lib/config/clock';
 import { hasDatedDeliverable } from '@/lib/recorded';
 import { terms } from '@/lib/config/terminology';
 import type { EntityRef, Severity, WeightedRag } from '@/lib/types';
-import { date, nodeFacts, plural, ragMix, verdictSentence, type NodeDeliverableLine, type NodeFacts } from '../../extract';
+import { date, nodeFacts, plural, ragMix, undatedMilestoneNotes, verdictSentence, type NodeDeliverableLine, type NodeFacts } from '../../extract';
 import type { Cell, TimelineRow, Tone } from '../../types';
 import { at, callout, col, makeSlide, table, toned, type BuildInput, type SlideBuilder, TIMELINE_ROWS_PER_SLIDE } from '../kit';
 import { fitTimelineRows, measures, ragCell, ragPairOf, readinessCell, severityCell } from './shared';
@@ -132,7 +132,7 @@ export const nodePlan: SlideBuilder = (input) => {
       const ends = [l.forecast?.forecastEnd ?? d.plannedEnd, k && k.lateDays > 0 ? k.receiverEndWithDelay : d.plannedEnd];
       const projected = ends.reduce((a, b) => (b > a ? b : a), d.plannedEnd);
       const work = l.measures?.workCompletion;
-      const provider = k ? env.idx.deliverables.get(k.providerId)?.ref ?? 'a provider' : '';
+      const provider = k ? env.refOf(k.providerId) ?? 'a provider' : '';
       return {
         label: d.ref,
         plannedStart: d.plannedStart,
@@ -142,7 +142,8 @@ export const nodePlan: SlideBuilder = (input) => {
         tone: l.rag?.evidence ?? 'unknown',
         milestones: f.milestones
           .filter((m) => m.deliverableId === d.id)
-          .map((m) => {
+          .flatMap((m) => {
+            if (!m.date) return [];
             const late = m.status === 'missed' || (m.status === 'planned' && m.date < env.asOf);
             return { date: m.date, label: m.title, regulatory: m.regulatory, tone: (late ? 'red' : pushed.has(m.id) ? 'amber' : m.status === 'met' ? 'green' : 'neutral') as Tone };
           }),
@@ -159,7 +160,8 @@ export const nodePlan: SlideBuilder = (input) => {
   const end = addDays(dates.reduce((a, b) => (b > a ? b : a), f.node.plannedEnd ?? dates[0] ?? env.asOf), 14);
   const fitted = fitTimelineRows(rows, { start, end });
   const regulatory = f.milestones.filter((m) => m.regulatory && m.status !== 'met');
-  const atRisk = regulatory.filter((m) => m.status === 'missed' || m.date < env.asOf || pushed.has(m.id));
+  const atRisk = regulatory.filter((m) => m.status === 'missed' || (m.date !== null && m.date < env.asOf) || pushed.has(m.id));
+  const undatedRegulatory = regulatory.filter((m) => !m.date && m.status === 'planned').length;
   const slipping = f.deliverables.filter((l) => l.forecast && (l.forecast.slipDays > 0 || l.forecast.atRisk) && l.forecast.method !== 'complete');
   const title =
     atRisk.length > 0
@@ -176,7 +178,7 @@ export const nodePlan: SlideBuilder = (input) => {
           items: [
             { label: 'Milestones', value: String(f.milestones.length) },
             { label: 'Regulatory open', value: String(regulatory.length) },
-            { label: 'Regulatory at risk', value: String(atRisk.length), tone: atRisk.length > 0 ? 'red' : 'green' },
+            { label: 'Regulatory at risk', value: String(atRisk.length), tone: atRisk.length > 0 ? 'red' : undatedRegulatory > 0 ? 'unknown' : 'green', ...(undatedRegulatory > 0 ? { caption: `${undatedRegulatory} with no date` } : {}) },
             { label: 'Forecast to slip', value: String(slipping.length), tone: slipping.length > 0 ? 'amber' : 'green' },
             { label: 'Late inputs', value: String(lateInputs), tone: lateInputs > 0 ? 'red' : 'green' },
           ],
@@ -186,7 +188,7 @@ export const nodePlan: SlideBuilder = (input) => {
       say: `Planned bars for dated deliverables under ${f.node.ref}, with forecast or knock-on ends where they differ and milestones marked; regulatory milestones are flagged.${rows.length > TIMELINE_ROWS_PER_SLIDE ? ' The timeline continues on the next slide.' : ''}`,
       refs: [nRef(f), ...dRefs(f.deliverables), ...f.milestones.map((m) => ({ kind: 'milestone' as const, id: m.id })), ...f.knockOn.map((k) => ({ kind: 'dependency' as const, id: k.dependencyId }))],
       provenance: ['computed', 'reported'],
-      extraNotes: [...fitted.notes, ...unplottedNote, ...(f.knockOn.length > 0 ? [`Knock-on:\n${f.knockOn.map((k) => `- ${k.explanation}`).join('\n')}`] : [])],
+      extraNotes: [...fitted.notes, ...unplottedNote, ...undatedMilestoneNotes(env, f.milestones), ...(f.knockOn.length > 0 ? [`Knock-on:\n${f.knockOn.map((k) => `- ${k.explanation}`).join('\n')}`] : [])],
     }),
   ];
 };

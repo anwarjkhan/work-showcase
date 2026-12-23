@@ -53,7 +53,7 @@ export function closedShare(items: WorkItem[]): { ratio: number; closed: number;
 export const ruleR1: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const m of ctx.data.milestones) {
-    if (m.status !== 'planned') continue;
+    if (m.status !== 'planned' || !m.date) continue;
     const dueIn = dayDiff(ctx.clock.today, m.date);
     if (dueIn < 0 || dueIn > RULE_THRESHOLDS.milestoneWindowDays) continue;
     const items = milestoneLinkedWork(ctx, m);
@@ -103,7 +103,7 @@ export const ruleR5: Rule = ({ ctx }) => {
     for (const dep of ctx.dependenciesInto.get(d.id) ?? []) {
       if (!dep.critical || !isDependencyTroubled(dep, ctx.clock)) continue;
       const provider = ctx.idx.deliverables.get(dep.fromDeliverableId);
-      const hub = ctx.idx.hubs.get(dep.fromHubId);
+      const hub = dep.fromHubId ? ctx.idx.hubs.get(dep.fromHubId) : undefined;
       const late = dependencyLateDays(dep, ctx.clock);
       const state = dep.status === 'blocked' ? lowerFirst(terms.dependencyStatus.blocked) : !dep.needBy ? 'late' : `${days(late)} late`;
       out.push(

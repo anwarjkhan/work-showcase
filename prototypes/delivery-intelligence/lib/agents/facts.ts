@@ -6,14 +6,15 @@
  */
 import { stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
-import { recordedLabel } from '@/lib/recorded';
+import { byDate, NO_DATE, recordedLabel } from '@/lib/recorded';
 import { dependencyLateDays, dependencyStatusLabel, dependencyTiming, isClosed, isDependencyOpen, isDependencyTroubled, outstandingReviews } from '@/lib/engine';
 import type { Dependency, EntityRef, Milestone, RaidItem, TechDeliverable, WorkItem } from '@/lib/types';
 import { bySeverity, compareKeys, date, days, type AgentKit, listPhrases, lowerFirst, plural, quote, ref } from './kit';
 
 export interface MilestoneFact {
   milestone: Milestone;
-  daysAway: number;
+  /** Null when the milestone has no date. */
+  daysAway: number | null;
   linked: WorkItem[];
   closed: number;
 }
@@ -33,15 +34,30 @@ export function milestoneFacts(kit: AgentKit, d: TechDeliverable): MilestoneFact
       if (m.workItemKeys.length > 0) linked = m.workItemKeys.map((k) => kit.ctx.idx.workItems.get(k)).filter((w): w is WorkItem => !!w);
       else if (m.outcomeIds.length > 0) linked = stories.filter((s) => s.outcomeId !== null && m.outcomeIds.includes(kit.ctx.resolveOutcome(s.outcomeId)?.id ?? ''));
       else linked = stories;
-      return { milestone: m, daysAway: kit.daysFromToday(m.date), linked, closed: linked.filter(isClosed).length };
+      return { milestone: m, daysAway: m.date ? kit.daysFromToday(m.date) : null, linked, closed: linked.filter(isClosed).length };
     })
-    .sort((a, b) => a.milestone.date.localeCompare(b.milestone.date));
+    .sort(compareMilestoneFacts);
+}
+
+/** By date. A missed milestone with no date comes first, so a short list never hides it; any other with no date comes last. */
+export function compareMilestoneFacts(a: MilestoneFact, b: MilestoneFact): number {
+  const missed = (f: MilestoneFact) => (f.milestone.status === 'missed' && !f.milestone.date ? 0 : 1);
+  return missed(a) - missed(b) || byDate(a.milestone.date, b.milestone.date);
+}
+
+/** Not met, and due within `within` days or with no date recorded. */
+export function needsAttention(f: MilestoneFact, within: number): boolean {
+  return f.milestone.status !== 'met' && (f.daysAway === null || f.daysAway <= within);
 }
 
 export function milestoneSentence(kit: AgentKit, f: MilestoneFact, withRef = false): string {
   const m = f.milestone;
   const reg = m.regulatory ? ' (regulatory)' : '';
   const prefix = withRef ? `${kit.deliverable(m.deliverableId)?.ref ?? ''} ` : '';
+  if (!m.date || f.daysAway === null) {
+    const state = m.status === 'met' ? 'was met' : m.status === 'missed' ? 'was missed' : 'is planned';
+    return `${prefix}${quote(m.title)}${reg} ${state}, ${NO_DATE}; ${f.closed} of ${plural(f.linked.length, 'linked item')} ${f.closed === 1 ? 'is' : 'are'} closed.`;
+  }
   if (m.status === 'met') return `${prefix}${quote(m.title)}${reg} was met on ${date(m.date)}.`;
   if (m.status === 'missed' || f.daysAway < 0) {
     return `${prefix}${quote(m.title)}${reg} was due ${date(m.date)} and is missed; ${f.closed} of ${f.linked.length} linked items are closed.`;
@@ -107,7 +123,7 @@ export function decisionsFor(kit: AgentKit, d: TechDeliverable): Decision[] {
   const out: Decision[] = [];
   const rag = kit.results.deliverableRag[d.id];
   const readiness = kit.results.deliverables[d.id]?.readiness;
-  const ms = milestoneFacts(kit, d).filter((f) => f.milestone.status === 'planned' && f.daysAway >= 0);
+  const ms = milestoneFacts(kit, d).filter((f) => f.milestone.status === 'planned' && f.daysAway !== null && f.daysAway >= 0);
   const nextMs = ms[0];
 
   for (const dep of dependenciesInto(kit, d)) {

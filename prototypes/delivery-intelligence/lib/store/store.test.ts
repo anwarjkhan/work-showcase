@@ -44,8 +44,8 @@ describe('demo store', () => {
 });
 
 describe('routes', () => {
-  it('lists the thirteen routes (the eleven of the design plus the slide builder and the role view) and matches paths with or without a trailing slash', () => {
-    expect(ROUTES).toHaveLength(13);
+  it('lists the fourteen routes (the eleven of the design plus the slide builder, the role view and the approvals screen) and matches paths with or without a trailing slash', () => {
+    expect(ROUTES).toHaveLength(14);
     expect(routeForPath('/')?.id).toBe('portfolio');
     expect(routeForPath('/plan/')?.id).toBe('plan');
     expect(routeForPath('/lifecycle')?.id).toBe('lifecycle');

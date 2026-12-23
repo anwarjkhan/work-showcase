@@ -103,8 +103,8 @@ export const person = coreSchema.table(
     name: text('name').notNull(),
     title: text('title').notNull(),
     roles: personRole('roles').array().notNull(),
+    // Null when no source says where the person sits.
     hubId: text('hub_id')
-      .notNull()
       .references(() => hub.id),
     // No FK: person and pod would depend on each other. Membership is in pod_member.
     podId: text('pod_id'),
@@ -410,9 +410,10 @@ export const outcome = coreSchema.table(
       .references(() => deliverable.id),
     title: text('title').notNull(),
     description: text('description').notNull(),
-    weight: doublePrecision('weight').notNull(),
+    // Null when not recorded: the weighted measure is then not computable. A typed 0 is 0.
+    weight: doublePrecision('weight'),
     dueDate: isoDate('due_date'),
-    reportedStatus: outcomeReportedStatus('reported_status').notNull(),
+    reportedStatus: outcomeReportedStatus('reported_status'),
     acceptanceOwnerId: text('acceptance_owner_id')
       .references(() => person.id),
     jiraId: jiraId(),
@@ -506,7 +507,7 @@ export const evidence = coreSchema.table(
     // Named source_system, not source: `source` is the row-provenance column (5.4).
     sourceSystem: sourceSystemId('source_system').notNull(),
     sourceRef: text('source_ref').notNull(),
-    observedAt: timestamptz('observed_at').notNull(),
+    observedAt: timestamptz('observed_at'),
     recordedById: text('recorded_by_id').references(() => person.id),
     provenance: provenance('provenance').notNull(),
     conditions: text('conditions'),
@@ -554,11 +555,10 @@ export const dependency = coreSchema.table(
     toDeliverableId: text('to_deliverable_id')
       .notNull()
       .references(() => deliverable.id),
+    // Null when the deliverable has no known hub.
     fromHubId: text('from_hub_id')
-      .notNull()
       .references(() => hub.id),
     toHubId: text('to_hub_id')
-      .notNull()
       .references(() => hub.id),
     needBy: isoDate('need_by'),
     committed: isoDate('committed'),
@@ -585,7 +585,7 @@ export const milestone = coreSchema.table(
       .notNull()
       .references(() => deliverable.id),
     title: text('title').notNull(),
-    date: isoDate('date').notNull(),
+    date: isoDate('date'),
     regulatory: boolean('regulatory').notNull(),
     status: milestoneStatus('status').notNull(),
     jiraId: jiraId(),

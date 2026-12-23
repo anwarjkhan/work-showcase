@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "e2e": "playwright test --trace off",
+    "e2e:sections": "playwright test --trace off -c playwright.sections.config.ts",
     "e2e:db": "node scripts/e2e-db.mjs",
     "snapshot": "node scripts/snapshot.mjs",
     "slides": "node scripts/slides.mjs",
