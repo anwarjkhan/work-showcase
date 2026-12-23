@@ -1375,6 +1375,8 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       expect(rest).toEqual([]);
       expect(finding).toMatchObject({ table: 'deliverable', issueKeys: ['DEMO-3'], message: expect.stringContaining('With it go 27 records') });
       expect(under(finding, 'DEMO-3')).toEqual(withDemo3);
+      // Named once: a deliverable that leaves is not also an issue deleted before this run.
+      expect(result.findings.filter((f) => f.code === 'records-orphaned')).toEqual([]);
       // The next run has nothing to say, and does not pause.
       state.issues = [];
       const next = await run(client, 'incremental');
@@ -1481,6 +1483,26 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const replaced = result.findings.find((f) => f.code === 'key-reused');
       expect(replaced).toMatchObject({ issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go') });
       expect(under(replaced, 'DEMO-3')).toEqual(withDemo3);
+    });
+    it('lists the records of a replaced key in a pause, and a confirmation accepts exactly them', async () => {
+      const { client, state } = fake();
+      const all = stories(20);
+      state.issues = [...book, ...all];
+      await run(client);
+      state.issues = [edit(fixtureIssue('DEMO-3'), { id: '70003', fields: { updated: atEnd } }), ...all.slice(0, 7).map((i) => retype(i, 'User Story'))];
+      const paused = await run(client, 'incremental');
+      expect(paused.status).toBe('paused');
+      expect(under(paused.findings.find((f) => f.code === 'key-reused'), 'DEMO-3')).toEqual(withDemo3);
+      const found = paused.findings;
+      await setFindings(
+        paused.runId,
+        found.map((f) => (f.code === 'key-reused' ? { ...f, dependents: f.dependents!.slice(1) } : f)),
+      );
+      expect((await run(client, 'incremental', paused.runId)).status).toBe('paused');
+      await setFindings(paused.runId, found);
+      const confirmed = await run(client, 'incremental', paused.runId);
+      expect(confirmed.status).toBe('succeeded');
+      expect(under(confirmed.findings.find((f) => f.code === 'key-reused'), 'DEMO-3')).toEqual(withDemo3);
     });
 
     it('names the records that leave with an issue deleted before this run, also in a pause, and confirms them exactly', async () => {

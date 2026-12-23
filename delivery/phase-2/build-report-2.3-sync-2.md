@@ -154,7 +154,7 @@ New tests that failed on the code before the fixes: both new-field-id tests, one
 
 ### Breaks
 
-83 one-line breaks in the lines changed and in the lines the review listed, each alone, the file put back after each (script outside the repository). 75 ran: **66 caught, 9 missed.** The 9:
+83 one-line breaks in the lines changed and in the lines the review listed, each alone, the file put back after each (script outside the repository). All 83 ran: **74 caught, 9 missed.** The 9:
 
 - `sync.field_map` read without the site filter: a database with another site is refused at the start of every run, so only one site's map exists.
 - Stored-review state filter, deleted review candidates, deleted work-product candidates, synthetic runs in the stored work products: as above.
@@ -165,7 +165,10 @@ New tests that failed on the code before the fixes: both new-field-id tests, one
 
 Two more misses were fixed on the way: a dependents sort (unit test added), and the nearest-row message, whose test never put a child before its parent (reordered). Two redundant conditions in `validate.ts` were removed rather than tested: a ref is only looked up when it has no good row, so all its rows failed.
 
-**Not run: 8 breaks.** Docker Desktop stopped during the series, and with it the test database. These need it: `imp-none-count` (no row counted bad), `r2-skipped-superseded`, `r2-move-csv-children-only`, `r2-move-to-deleted-jira-node` (their tests were checked against the code, not under the break), and the four on the newest lines in `run.ts` (`records-orphaned` not pushed, not compared, `key-reused` not compared, retired roots taken as orphaned).
+**The last 8 breaks** ran once the database was back (the coordinator ran them): 6 caught, 2 missed. Both got a test and are now caught:
+
+- `key-reused` left out of the compared list: "lists the records of a replaced key in a pause, and a confirmation accepts exactly them". With the break, no confirmation that holds a replaced key could ever succeed.
+- Retired roots not taken out of the orphans: "lets one deliverable that loses its Deliverable ID through" now checks that there is no `records-orphaned` finding. With the break, a retired deliverable's records were named twice.
 
 ### Checks
 
@@ -177,7 +180,7 @@ Local Postgres 16 until it stopped, Node 26, Jira faked.
 
 ### Not checked
 
-- **The whole suite with the database** on the final code, and the 8 breaks above: the database was not running at the end. Run `DATABASE_URL=... npx vitest run --maxWorkers=4` once it is up.
+- The whole suite with the database on `3e4cab6` passed (coordinator's run). One file had 3 failures under load and passed 103 of 103 alone. After the two tests above, `run.test.ts` and `retirements.test.ts` pass 121 of 121 with the database.
 - A real Jira site. The lines `sync:jira` prints, now with the dependents, have no test.
 - Large books: `classify` looks up dependents with a linear search for each record and root.
 - The overlap with `fix/normaliser`, as before.
