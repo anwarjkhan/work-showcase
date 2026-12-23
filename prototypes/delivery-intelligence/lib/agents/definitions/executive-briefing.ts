@@ -7,11 +7,20 @@
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { terms } from '@/lib/config/terminology';
 import { dependencyKnockOn, isClosed, isDependencyTroubled, rollupMeasures } from '@/lib/engine';
-import type { AgentRunOutput, DraftSentence, EntityRef } from '@/lib/types';
+import { portfolioOfDeliverable } from '@/lib/sections/scope';
+import type { AgentRunOutput, DraftSentence, EntityRef, PortfolioData } from '@/lib/types';
 import { decisionsFor } from '../facts';
 import { AgentKit, softLower, date, listPhrases, lowerFirst, plural, quote, ref } from '../kit';
 import type { ScriptedAgent, ScriptedAgentInput } from '../types';
 import { comparisonCount, noDisagreementText, ragPair } from './status-reporting';
+
+/** Names of the portfolios the deliverables belong to (and "deliverables in no portfolio"), as `leftOut` names them. */
+function coveredPortfolios(data: PortfolioData, deliverableIds: readonly string[]): string[] {
+  const owners = new Set(deliverableIds.map((id) => portfolioOfDeliverable(data, id)));
+  const names = data.portfolios.filter((p) => owners.has(p.id)).map((p) => p.name);
+  if (owners.has(null)) names.push('deliverables in no portfolio');
+  return names;
+}
 
 const meta = AGENT_CATALOGUE['executive-briefing'];
 const WINDOW_DAYS = 7;
@@ -180,7 +189,8 @@ export const executiveBriefingAgent: ScriptedAgent = {
     return kit.output(`Executive brief for ${label}: ${plural(decisionSentences.length, 'decision')}, ${plural(order.length, 'status disagreement')}.`, {
       kind: 'executive-brief',
       deliverableId: null,
-      ...(node ? { programmeId: node.id } : {}),
+      ...(node ? { subject: { id: node.id, label, level: node.level } } : {}),
+      covers: coveredPortfolios(kit.data, ds.map((d) => d.id)),
       title: `Executive brief: ${label}, ${date(kit.today)}`,
       agentId: 'executive-briefing',
       sections: kit.sections,

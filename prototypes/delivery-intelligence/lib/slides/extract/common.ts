@@ -55,19 +55,25 @@ export interface ExtractExtras {
   statusDrafts: ReadonlyMap<string, StatusDraft>;
   /** Latest portfolio executive brief, if one was generated. */
   executiveBrief: StatusDraft | null;
+  /** Every executive brief generated, oldest first (a slide shows the latest one in its view). */
+  executiveBriefs: readonly StatusDraft[];
 }
 
 export function extrasFrom(ctx: SlideContext): ExtractExtras {
   const statusDrafts = new Map<string, StatusDraft>();
   let executiveBrief: StatusDraft | null = null;
+  const executiveBriefs: StatusDraft[] = [];
   // Later drafts replace earlier ones: the store appends, so the last wins (as useLatestDraft does).
   for (const d of ctx.drafts ?? []) {
     if (d.kind === 'weekly-status' && d.deliverableId) statusDrafts.set(d.deliverableId, d);
-    if (d.kind === 'executive-brief' && d.deliverableId === null) executiveBrief = d;
+    if (d.kind === 'executive-brief' && d.deliverableId === null) {
+      executiveBrief = d;
+      executiveBriefs.push(d);
+    }
   }
   const today = ctx.result.computedFor;
   const clock = ctx.clock ?? { today, now: `${today}T00:00:00.000Z`, timeZone: 'UTC' };
-  return { clock, meta: ctx.data.meta, statusDrafts, executiveBrief };
+  return { clock, meta: ctx.data.meta, statusDrafts, executiveBrief, executiveBriefs };
 }
 
 /** Lookups shared by every extractor for one snapshot. */
@@ -89,7 +95,9 @@ export interface SlideEnv {
   /** What this slide leaves out (portfolio names, "deliverables in no portfolio"); empty when nothing is. */
   leftOut: readonly string[];
   /** Set on the portfolio-brief slide when its brief is a programme brief: the programme's ref and title. */
-  briefProgramme?: string;
+  briefOf?: { kind: string; label: string };
+  /** The portfolio-brief slide: executive briefs exist, but every one draws on a portfolio this slide leaves out. */
+  briefOutOfView?: boolean;
   /** The ref of any deliverable of the whole book (a knock-on may come from a portfolio the slide leaves out). */
   refOf: (deliverableId: string) => string | undefined;
 }
@@ -140,13 +148,20 @@ function refsOf(data: PortfolioData): (id: string) => string | undefined {
  * narrowed by the section switches). Such a slide leaves out what its draft left out, as well as what its own
  * entry leaves out.
  */
-export function withDraftLeftOut(env: SlideEnv, kind: SlideKind, scope: SlideScope): SlideEnv {
+export function withDraftLeftOut(inEnv: SlideEnv, kind: SlideKind, scope: SlideScope): SlideEnv {
+  let env = inEnv;
+  if (kind === 'portfolio-brief') {
+    // Hidden means hidden: the slide shows the latest brief that draws on nothing its own switches leave out.
+    const seen = env.extras.executiveBriefs.filter((b) => !(b.covers ?? []).some((name) => env.leftOut.includes(name)));
+    const brief = seen.at(-1) ?? null;
+    if (brief !== env.extras.executiveBrief) env = { ...env, extras: { ...env.extras, executiveBrief: brief }, ...(brief === null ? { briefOutOfView: true } : {}) };
+  }
   const draft =
     kind === 'portfolio-brief' ? env.extras.executiveBrief : kind === 'td-status' && scope.kind === 'deliverable' ? env.extras.statusDrafts.get(scope.deliverableId) : undefined;
   const extra = (draft?.leftOut ?? []).filter((name) => !env.leftOut.includes(name));
-  const node = kind === 'portfolio-brief' && env.extras.executiveBrief?.programmeId ? env.idx.pmNodes.get(env.extras.executiveBrief.programmeId) : undefined;
+  const subject = kind === 'portfolio-brief' ? env.extras.executiveBrief?.subject : undefined;
   const out = extra.length > 0 ? { ...env, leftOut: [...env.leftOut, ...extra] } : env;
-  return node ? { ...out, briefProgramme: `${node.ref} ${node.title}` } : out;
+  return subject ? { ...out, briefOf: { kind: `${subject.level} brief`, label: subject.label } } : out;
 }
 
 export function slideEnv(ctx: SlideContext): SlideEnv {

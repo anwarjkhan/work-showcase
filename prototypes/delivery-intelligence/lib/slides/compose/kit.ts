@@ -61,7 +61,7 @@ export interface BuildInput {
     /** What the slides of the pack leave out, for the contents slide (empty when nothing is). */
     leftOut?: readonly string[];
     /** The programme a programme brief on the deck is about (ref and title); absent when the brief is portfolio-wide or there is none. */
-    briefProgramme?: string;
+    briefOf?: { kind: string; label: string };
     /** Slides already built (for record-index). */
     slides: readonly SlideSpec[];
   };

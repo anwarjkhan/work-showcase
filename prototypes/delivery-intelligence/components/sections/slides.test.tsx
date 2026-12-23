@@ -376,3 +376,67 @@ describe('a programme brief on the portfolio-brief slide is labelled as one (dec
     expect(container.textContent).not.toContain('The whole portfolio');
   });
 });
+
+describe('decision 19 after review: the label travels with the draft, and a brief out of view is not shown', () => {
+  const portfolio: SlideScope = { kind: 'portfolio' };
+  const brief = (m: Mounted, pmNodeId?: string) => expect(m.actions.startAgentRun('executive-briefing', pmNodeId ? { kind: 'programme', pmNodeId } : { kind: 'portfolio' }).ok).toBe(true);
+  const slideOf = (m: Mounted) => buildSlides(portfolio, ['portfolio-brief'], ctxOf(m, 'all'))[0]!;
+  const MRC = 'Market Risk & Capital';
+  const hideMrc = exceptPortfolios('slide.portfolio-brief', ['pf-mrc']);
+
+  it('the draft stores the programme, its label and level, and the portfolios it draws on', () => {
+    const m = mountStore(ALL_ON);
+    brief(m, 'pm-frtb');
+    const d = m.store.getState().drafts.at(-1)!;
+    expect(d.subject).toEqual({ id: 'pm-frtb', label: 'PG-FRTB FRTB Capital Delivery', level: 'programme' });
+    expect(d.covers).toEqual([MRC]);
+  });
+  it('the reviewer\'s case: the slide leaves out the programme\'s portfolio, so no brief is in view', () => {
+    const m = mountStore(hideMrc);
+    brief(m, 'pm-frtb');
+    const slide = slideOf(m);
+    expect(slide.title).toBe('Executive brief: none in view');
+    expect(slide.subtitle).toBe(`The portfolios in view, leaving out ${MRC}`);
+    expect(JSON.stringify(slide)).toContain(MRC);
+    expect(JSON.stringify(slide)).not.toContain('PG-FRTB');
+    const cover = buildPack('portfolio', portfolio, {}, ctxOf(m, 'all')).find((x) => x.kind === 'cover')!;
+    expect(cover.subtitle).not.toContain('programme brief');
+  });
+  it('an older brief that is in view is used instead of a newer one that is not', () => {
+    const m = mountStore(hideMrc);
+    brief(m, 'pm-ccr');
+    brief(m, 'pm-frtb');
+    const slide = slideOf(m);
+    expect(slide.subtitle).toMatch(/^Programme brief: PG-CCR Counterparty Credit Risk Modernisation, leaving out Market Risk & Capital$/);
+    const slides = buildPack('portfolio', portfolio, {}, ctxOf(m, 'all'));
+    expect(slides.find((x) => x.kind === 'cover')!.subtitle).toContain('programme brief, PG-CCR');
+    expect(JSON.stringify(slides.find((x) => x.kind === 'contents'))).toContain('PG-CCR');
+  });
+  it('a portfolio brief that draws on a portfolio the slide leaves out is not shown either', () => {
+    const m = mountStore(hideMrc);
+    brief(m);
+    expect(slideOf(m).title).toBe('Executive brief: none in view');
+  });
+  it('the latest brief wins, whichever kind it is', () => {
+    const m = mountStore(ALL_ON);
+    brief(m, 'pm-frtb');
+    brief(m);
+    expect(slideOf(m).subtitle).toBe('The whole portfolio');
+    brief(m, 'pm-frtb');
+    expect(slideOf(m).subtitle).toBe('Programme brief: PG-FRTB FRTB Capital Delivery');
+  });
+  it('a programme nested under an initiative is named by its own ref and title', () => {
+    const m = mountStore(ALL_ON);
+    brief(m, 'pm-ledger');
+    expect(m.store.getState().drafts.at(-1)!.subject!.id).toBe('pm-ledger');
+    expect(slideOf(m).subtitle).toBe('Programme brief: PG-LEDGER Finance Ledger Consolidation');
+  });
+  it('the speaker notes and the cover body say it is a programme brief', () => {
+    const m = mountStore(ALL_ON);
+    brief(m, 'pm-frtb');
+    expect(slideOf(m).notes ?? JSON.stringify(slideOf(m))).toContain('a programme brief for PG-FRTB FRTB Capital Delivery, not the whole portfolio');
+    const cover = buildPack('portfolio', portfolio, {}, ctxOf(m, 'all')).find((x) => x.kind === 'cover')!;
+    expect(JSON.stringify(cover)).not.toContain('The whole portfolio');
+    expect(JSON.stringify(cover)).toContain('executive brief for PG-FRTB FRTB Capital Delivery only');
+  });
+});
