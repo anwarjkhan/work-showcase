@@ -28,7 +28,7 @@ export interface TableLoss {
   live: number;
   /** The records that leave on their own. Only these count towards the limit. */
   retired: Item[];
-  /** The records of the table before the run, not counting those whose issue was already deleted in raw. */
+  /** The records of the table before the run: those whose issue this run deleted count, those deleted by an earlier run do not. */
   before: number;
 }
 /** The part of a finding that a person confirms. */
@@ -49,10 +49,16 @@ const parentTables = new Set(['deliverable', 'outcome']);
  * deleted in Jira, is a dependent: it is named under the highest such record and does not count, on either side
  * of the limit. Every other record that leaves counts for its own table.
  *
- * `gone` holds the issues deleted in Jira, by record id. Without `isKept` (before anything is normalised), every
+ * `deletedNow` names the issues that this run marked deleted (a reconcile does so before classifying): they were live
+ * before the run, so they count in `before`. `gone` holds the issues deleted in Jira, by record id. Without `isKept` (before anything is normalised), every
  * live record is taken to stay unless a record it needs is gone.
  */
-export function classify(records: readonly StoredRecord[], gone: ReadonlyMap<string, Item>, isKept?: (record: StoredRecord) => boolean) {
+export function classify(
+  records: readonly StoredRecord[],
+  gone: ReadonlyMap<string, Item>,
+  isKept?: (record: StoredRecord) => boolean,
+  deletedNow: ReadonlySet<number> = new Set(),
+) {
   const recordId = (r: StoredRecord) => 'jira-' + r.id;
   const parents = new Map(records.filter((r) => parentTables.has(r.table)).map((r) => [recordId(r), r]));
   const deleted = (r: StoredRecord) => !!r.deletedAt || gone.has(recordId(r));
@@ -95,7 +101,7 @@ export function classify(records: readonly StoredRecord[], gone: ReadonlyMap<str
         entry.issueKeys.push(r.key);
       }
     }
-    tables.push({ table, live, retired, before: records.filter((r) => r.table === table && !r.deletedAt).length });
+    tables.push({ table, live, retired, before: records.filter((r) => r.table === table && (!r.deletedAt || deletedNow.has(r.id))).length });
   }
   // Grouped by the record they go with, in table order within each.
   const order = [...new Set(records.map((r) => r.table))];

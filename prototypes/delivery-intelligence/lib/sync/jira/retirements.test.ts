@@ -29,6 +29,17 @@ describe('emptied', () => {
   });
 });
 
+describe('before', () => {
+  it('counts the records whose issue this run deleted, and not those that an earlier run deleted', () => {
+    const records = [record('raidItem', 1, [], 'deleted'), record('raidItem', 2, [], 'deleted'), record('milestone', 3)];
+    const gone = new Map([['jira-1', { id: 1, key: 'K-1' }], ['jira-2', { id: 2, key: 'K-2' }]]);
+    const result = classify(records, gone, () => true, new Set([1]));
+    expect(result.tables.find((t) => t.table === 'raidItem')).toMatchObject({ live: 0, before: 1 });
+    expect(result.tables.filter(emptied).map((t) => t.table)).toEqual(['raidItem']);
+    expect(classify(records, gone, () => true).tables.filter(emptied)).toEqual([]);
+  });
+});
+
 describe('classify', () => {
   it('counts the deliverable, not the records that leave with it, and names them under it', () => {
     const records = [

@@ -123,10 +123,15 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     mode: 'backfill' | 'incremental' | 'reconcile' = 'backfill',
     confirmDeletions?: string,
   ) => runJiraSync({ ...options, pool: handle.pool, client, mode, confirmDeletions });
-  /** A run that pauses because a table would be left with no live records, confirmed with exactly its own list. */
+  /**
+   * A run that must pause, because a table would be left with no live records, confirmed with exactly its own list.
+   * It fails when the first run does not pause or lists nothing; the paused run is returned as `paused`.
+   */
   const through = async (client: ReturnType<typeof fake>['client'], mode: 'backfill' | 'incremental' | 'reconcile') => {
     const first = await run(client, mode);
-    return first.status === 'paused' ? run(client, mode, first.runId) : first;
+    expect(first.status).toBe('paused');
+    expect(first.findings.some((f) => ['retirements', 'deletions', 'key-reused'].includes(f.code))).toBe(true);
+    return Object.assign(await run(client, mode, first.runId), { paused: first });
   };
   const live = () => db.select().from(t.workItem).where(isNull(t.workItem.deletedAt));
   const active = () => db.select().from(t.deliverable).where(isNull(t.deliverable.deletedAt));
@@ -1069,7 +1074,8 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const result = await through(client, 'reconcile');
       expect(result.status).toBe('succeeded');
       expect(await documents()).toEqual([]);
-      expect(listed(result)).toEqual([]);
+      // What goes with the deleted deliverable is not a retirement of its own, in the pause that was confirmed.
+      expect(listed(result.paused, 'retirements')).toEqual([]);
     });
     it('reports every small loss, so that a table cannot empty in silence', async () => {
       const { client, state } = fake();
@@ -1468,8 +1474,8 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = [edit(fixtureIssue('DEMO-3'), { fields: { deliverableId: null, updated: atEnd } })];
       const result = await through(client, 'incremental');
       expect(result.status).toBe('succeeded');
-      // The deliverable has its own finding, so no table repeats it or its records.
-      expect(listed(result)).toEqual([]);
+      // The deliverable has its own finding, so no table repeats it or its records, in the pause that was confirmed.
+      expect(listed(result.paused, 'retirements')).toEqual([['deliverable', ['DEMO-3']]]);
       const [finding, ...rest] = result.findings.filter((f) => f.code === 'deliverable-retired');
       expect(rest).toEqual([]);
       expect(finding).toMatchObject({ table: 'deliverable', issueKeys: ['DEMO-3'], message: expect.stringContaining('With it go 30 records') });
@@ -1530,7 +1536,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const deletion = result.findings.find((f) => f.code === 'deletions');
       expect(deletion).toMatchObject({ project: 'DEMO', issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go 30 records') });
       expect(under(deletion, 'DEMO-3')).toEqual(withDemo3);
-      expect(listed(result)).toEqual([]);
+      expect(listed(result.paused, 'retirements')).toEqual([]);
     });
     it('names them in a paused deletion, and a confirmation accepts exactly the list', async () => {
       const { client, state } = fake();
@@ -1755,6 +1761,52 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       expect(found[0]!.dependents!.map((d) => d.table)).toContain('outcome');
       expect(await emptyTables()).toEqual([]);
       expect(await active()).toHaveLength(3);
+    });
+    it('lets a retired deliverable through without a confirmation when every affected table keeps a live record', async () => {
+      const { client, state } = fake();
+      const extra = deliverableIssue(50001, 'DEMO-701', 'TD-7001');
+      state.issues = [...book, extra];
+      await run(client);
+      expect(await active()).toHaveLength(4);
+      state.issues = [edit(extra, { fields: { deliverableId: null, updated: atEnd } })];
+      const result = await run(client, 'incremental');
+      expect(result.status).toBe('succeeded');
+      expect(result.findings.filter((f) => f.code === 'records-retired' || f.code === 'retirements')).toEqual([]);
+      expect(result.findings.filter((f) => f.code === 'deliverable-retired').map((f) => f.issueKeys)).toEqual([['DEMO-701']]);
+      expect((await active()).map((d) => d.ref)).not.toContain('TD-7001');
+    });
+    it.each([
+      ['RAID items', ['DEMO-90', 'DEMO-91', 'DEMO-92'], t.raidItem],
+      ['milestones', ['DEMO-110', 'DEMO-111'], t.milestone],
+    ])('pauses a reconcile that deletes every one of the %s in Jira, and a confirmation of exactly that list lets it through', async (_name, keys, table) => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      const left = () => db.select().from(table).where(isNull(table.deletedAt));
+      const before = (await left()).length;
+      expect(before).toBe(keys.length);
+      state.issues = book.filter((i) => !keys.includes(i.key));
+      const paused = await run(client, 'reconcile');
+      expect(paused.status).toBe('paused');
+      expect(paused.findings.find((f) => f.code === 'deletions')?.issueKeys).toEqual(keys);
+      expect(await left()).toHaveLength(before);
+      // Fewer deletions than listed is not the list a person saw.
+      state.issues = book.filter((i) => !keys.slice(1).includes(i.key));
+      expect((await run(client, 'reconcile', paused.runId)).status).toBe('paused');
+      state.issues = book.filter((i) => !keys.includes(i.key));
+      expect((await run(client, 'reconcile', paused.runId)).status).toBe('succeeded');
+      expect(await left()).toHaveLength(0);
+    });
+    it('does not count records that an earlier run deleted as records the table had', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      state.issues = book.filter((i) => !['DEMO-90', 'DEMO-91', 'DEMO-92'].includes(i.key));
+      const first = await run(client, 'reconcile');
+      await run(client, 'reconcile', first.runId);
+      // The RAID items are gone and stay gone: a later reconcile that deletes something else is not paused for them.
+      state.issues = book.filter((i) => !['DEMO-90', 'DEMO-91', 'DEMO-92', 'DEMO-110'].includes(i.key));
+      expect((await run(client, 'reconcile')).status).toBe('succeeded');
     });
     it('lets exactly that list through, and pauses again when the confirmation differs', async () => {
       const { client, state } = fake();
