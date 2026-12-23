@@ -15,7 +15,7 @@ import { normaliseJira } from './normalise';
 import { clean } from './normalise/clean';
 import { issueTypeIds } from './normalise/issue-types';
 import { storedPdlcIssues, type PdlcIssues } from './pdlc-issues';
-import { countOf, dependentsOf, sameListing, type Dependent, type Item } from './retirements';
+import { countOf, dependentsOf, emptied, sameListing, type Dependent, type Item } from './retirements';
 import { buildStatusMap, missingStatuses } from './normalise/status-map';
 import type { NormaliserInput, NormaliserOutput } from './normalise/types';
 import {
@@ -257,7 +257,7 @@ async function checkRetirements(
       approved.filter((n) => compared.has(n.code)),
       [...deletions.notices, ...listings, ...replaced, ...orphaned],
     );
-  const pause = approved ? !confirmed : deletions.large || lost.some(({ live, retired }) => isLarge(retired.length, live, config.maxDeletionShare));
+  const pause = approved ? !confirmed : deletions.large || lost.some(({ live, retired }) => isLarge(retired.length, live, config.maxDeletionShare)) || tables.some(emptied);
   if (pause || approved) result.findings.push(...listings);
   if (pause) {
     if (approved) result.findings.push(differs());

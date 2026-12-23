@@ -28,6 +28,8 @@ A finding carries them in `dependents`: one entry for each record and table, wit
 
 **The limit.** Per table: more than five records that leave on their own, and more than `maxDeletionShare` (10%) of the live records that are left after the deletions and the dependents. One table over the limit pauses the run. One deliverable that loses its Deliverable ID therefore does not pause a small book because of its reviews and work products.
 
+**The empty-table rule (decision 20, 23 December 2026).** The limit is not the only reason to pause. If a core table had live records before the run and would have none after it, the run pauses, however few records that is. Records that go only because their deliverable goes count, since the table still ends empty: retyping every deliverable of a small pilot pauses, although no table passes the limit. A table that was already empty is no reason. The pause lists everything, as for the limit, and `--confirm-deletions <run id>` with exactly that list lets the run through. Code: `emptied` in `lib/sync/jira/retirements.ts`, used where `checkRetirements` decides to pause.
+
 **When the run decides.** After normalising, also for deletions: only then is it known which records go with a deleted issue (another issue can take over its Deliverable ID and keep them). A reconcile marks the deletions, reads the added issues and normalises; the savepoint rolls everything back when it pauses. So a paused reconcile makes the requests of a full run.
 
 **What is reported.**

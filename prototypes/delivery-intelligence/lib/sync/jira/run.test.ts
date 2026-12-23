@@ -123,6 +123,11 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     mode: 'backfill' | 'incremental' | 'reconcile' = 'backfill',
     confirmDeletions?: string,
   ) => runJiraSync({ ...options, pool: handle.pool, client, mode, confirmDeletions });
+  /** A run that pauses because a table would be left with no live records, confirmed with exactly its own list. */
+  const through = async (client: ReturnType<typeof fake>['client'], mode: 'backfill' | 'incremental' | 'reconcile') => {
+    const first = await run(client, mode);
+    return first.status === 'paused' ? run(client, mode, first.runId) : first;
+  };
   const live = () => db.select().from(t.workItem).where(isNull(t.workItem.deletedAt));
   const active = () => db.select().from(t.deliverable).where(isNull(t.deliverable.deletedAt));
   const raw = () => db.select().from(t.jiraIssue).where(isNull(t.jiraIssue.deletedAt));
@@ -267,7 +272,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       .values({ id: 'synthetic', source: 'synthetic', ref: 'TD-9090', title: 'Keep', pdlcStage: 'delivery-launch', position: 0 });
     await run(client);
     state.issues = sandboxIssues.filter((i) => i.key !== 'DEMO-3');
-    await run(client, 'reconcile');
+    await through(client, 'reconcile');
     expect((await active()).find((d) => d.ref === 'TD-1001')?.jiraId).toBe(20005);
     expect((await db.select().from(t.pdlcStageState)).some((s) => s.runId === 'jira-20003')).toBe(false);
     expect(await db.select().from(t.outcome).where(isNull(t.outcome.deletedAt))).toHaveLength(0);
@@ -587,7 +592,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const { client, state } = fake();
       await run(client);
       state.issues = [edit(fixtureIssue('DEMO-4'), { fields: { deliverableId: null, updated: later } })];
-      const result = await run(client, 'incremental');
+      const result = await through(client, 'incremental');
       expect(result.status).toBe('succeeded');
       expect(result.findings.filter((f) => f.code === 'deliverable-retired')).toEqual([
         expect.objectContaining({ issueKeys: ['DEMO-4'], issueIds: [20004], message: expect.stringContaining('TD-1002') }),
@@ -598,7 +603,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const { client, state } = fake();
       await run(client);
       state.issues = sandboxIssues.filter((i) => i.key !== 'DEMO-3');
-      const result = await run(client, 'reconcile');
+      const result = await through(client, 'reconcile');
       expect(result.status).toBe('succeeded');
       expect(await db.select().from(t.acceptanceCriterion).where(isNull(t.acceptanceCriterion.deletedAt))).toEqual([]);
       expect(result.findings.filter((f) => f.code === 'retirements' || f.code === 'deliverable-retired')).toEqual([]);
@@ -1035,7 +1040,10 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       await hide(reviews);
       state.issues = [];
       // The other three are pending, and then nothing in the database ties the review to its issue.
-      expect(listed(await run(client, 'incremental'))).toEqual([['pdlcReview', ['DEMO-60', 'DEMO-61', 'DEMO-62', 'DEMO-63', 'DEMO-64']]]);
+      // They were all the reviews there were, so a person looks first (decision 20).
+      const paused = await run(client, 'incremental');
+      expect(paused.status).toBe('paused');
+      expect(listed(paused, 'retirements')).toEqual([['pdlcReview', ['DEMO-60', 'DEMO-61', 'DEMO-62', 'DEMO-63', 'DEMO-64']]]);
     });
     it('follows a work product whose key changed, also under a deliverable outside the refresh', async () => {
       const { client, state } = fake();
@@ -1048,14 +1056,17 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       expect(await documents()).toEqual(['XYZ-2']);
       // A refresh of the deliverable's project alone does not read the document, so it does lose it.
       state.issues = [];
-      expect(listed(await run(client, 'incremental'))).toEqual([['pdlcWorkProduct', ['XYZ-2']]]);
+      // It was the only work product, so the run pauses and lists it (decision 20).
+      const paused = await run(client, 'incremental');
+      expect(paused.status).toBe('paused');
+      expect(listed(paused, 'retirements')).toEqual([['pdlcWorkProduct', ['XYZ-2']]]);
     });
     it('does not report reviews and work products that went because their deliverable was deleted in Jira', async () => {
       const { client, state } = fake();
       state.issues = book;
       await run(client);
       state.issues = [...sandboxIssues, ...products].filter((i) => i.key !== 'DEMO-3');
-      const result = await run(client, 'reconcile');
+      const result = await through(client, 'reconcile');
       expect(result.status).toBe('succeeded');
       expect(await documents()).toEqual([]);
       expect(listed(result)).toEqual([]);
@@ -1068,7 +1079,15 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       for (let n = 0; n < 20; n += 5) {
         const batch = all.slice(n, n + 5);
         state.issues = batch.map((i) => retype(i, 'User Story'));
-        const result = await run(client, 'incremental');
+        let result = await run(client, 'incremental');
+        // The last five leave the table empty: that pauses, and the exact list lets it through (decision 20).
+        if (n === 15) {
+          expect(result.status).toBe('paused');
+          expect(listed(result, 'retirements')).toEqual([['workItem', batch.map((i) => i.key)]]);
+          result = await run(client, 'incremental', result.runId);
+          expect(result.status).toBe('succeeded');
+          break;
+        }
         expect(result.status).toBe('succeeded');
         expect(listed(result)).toEqual([['workItem', batch.map((i) => i.key)]]);
         const [record] = await db.select().from(t.syncRun).where(eq(t.syncRun.id, result.runId));
@@ -1447,7 +1466,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = book;
       await run(client);
       state.issues = [edit(fixtureIssue('DEMO-3'), { fields: { deliverableId: null, updated: atEnd } })];
-      const result = await run(client, 'incremental');
+      const result = await through(client, 'incremental');
       expect(result.status).toBe('succeeded');
       // The deliverable has its own finding, so no table repeats it or its records.
       expect(listed(result)).toEqual([]);
@@ -1506,7 +1525,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = book;
       await run(client);
       state.issues = book.filter((i) => i.key !== 'DEMO-3');
-      const result = await run(client, 'reconcile');
+      const result = await through(client, 'reconcile');
       expect(result.status).toBe('succeeded');
       const deletion = result.findings.find((f) => f.code === 'deletions');
       expect(deletion).toMatchObject({ project: 'DEMO', issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go 30 records') });
@@ -1558,7 +1577,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = book;
       await run(client);
       state.issues = [edit(fixtureIssue('DEMO-3'), { id: '70003', fields: { updated: atEnd } })];
-      const result = await run(client, 'incremental');
+      const result = await through(client, 'incremental');
       expect(result.status).toBe('succeeded');
       const replaced = result.findings.find((f) => f.code === 'key-reused');
       expect(replaced).toMatchObject({ issueKeys: ['DEMO-3'], message: expect.stringContaining('With them go') });
@@ -1642,7 +1661,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = book;
       await run(client);
       state.issues = [edit(fixtureIssue('DEMO-3'), { fields: { deliverableId: null, updated: atEnd } })];
-      await run(client, 'incremental');
+      await through(client, 'incremental');
       const [deleted] = await db.select().from(t.pdlcRun).where(eq(t.pdlcRun.id, 'jira-20003'));
       expect(deleted?.deletedAt).toBeTruthy();
       for (const table of [t.pdlcReview, t.pdlcReviewDecision, t.pdlcWorkProduct])
@@ -1708,6 +1727,62 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       state.issues = [];
       await runWith(client, { directory: undefined, mode: 'incremental' });
       expect(await read()).toEqual(before);
+    });
+  });
+  describe('Decision 20: a run that would leave a table with no live records pauses', () => {
+    const atEnd = '2026-12-30T08:00:00.000Z';
+    const labels = ['Built increment', 'Test results', 'Validation report', 'Release checklist'];
+    const book = [...fx.searchPage1.issues, ...fx.searchPage2.issues, ...labels.map((label, i) => productIssue(label, 'Complete', 'DEMO-' + (501 + i)))];
+    const losing = (...keys: string[]) => keys.map((k) => edit(fixtureIssue(k), { fields: { deliverableId: null, updated: atEnd } }));
+    const emptyTables = async () => {
+      const out: string[] = [];
+      for (const [name, table] of Object.entries({ outcome: t.outcome, raidItem: t.raidItem, milestone: t.milestone }))
+        if (!(await db.select().from(table).where(isNull(table.deletedAt))).length) out.push(name);
+      return out;
+    };
+    it('pauses when three valid deliverables are retyped, lists everything, and writes nothing', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      const before = await emptyTables();
+      expect(before).toEqual([]);
+      state.issues = losing('DEMO-3', 'DEMO-4', 'DEMO-8');
+      const paused = await run(client, 'incremental');
+      expect(paused.status).toBe('paused');
+      const found = paused.findings.filter((f) => f.code === 'retirements');
+      expect(found.map((f) => f.table)).toEqual(['deliverable']);
+      expect(found[0]!.issueKeys).toEqual(['DEMO-3', 'DEMO-4', 'DEMO-8']);
+      expect(found[0]!.dependents!.map((d) => d.table)).toContain('outcome');
+      expect(await emptyTables()).toEqual([]);
+      expect(await active()).toHaveLength(3);
+    });
+    it('lets exactly that list through, and pauses again when the confirmation differs', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      state.issues = losing('DEMO-3', 'DEMO-4', 'DEMO-8');
+      const paused = await run(client, 'incremental');
+      state.issues = losing('DEMO-3', 'DEMO-4');
+      const other = await run(client, 'incremental', paused.runId);
+      expect(other.status).toBe('paused');
+      expect(other.findings.some((f) => f.code === 'confirmation-differs')).toBe(true);
+      expect(await emptyTables()).toEqual([]);
+      state.issues = losing('DEMO-3', 'DEMO-4', 'DEMO-8');
+      const confirmed = await run(client, 'incremental', paused.runId);
+      expect(confirmed.status).toBe('succeeded');
+      expect(await emptyTables()).toEqual(['outcome', 'raidItem', 'milestone']);
+    });
+    it('does not pause for a table that was already empty', async () => {
+      const { client, state } = fake();
+      state.issues = book;
+      await run(client);
+      state.issues = losing('DEMO-3', 'DEMO-4', 'DEMO-8');
+      const paused = await run(client, 'incremental');
+      await run(client, 'incremental', paused.runId);
+      // Outcomes, RAID items and milestones are empty now. A run that leaves them so is no reason to pause.
+      state.issues = [];
+      const quiet = await run(client, 'incremental');
+      expect(quiet.status).toBe('succeeded');
     });
   });
 });

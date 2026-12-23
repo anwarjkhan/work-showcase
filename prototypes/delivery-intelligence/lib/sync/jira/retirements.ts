@@ -28,6 +28,8 @@ export interface TableLoss {
   live: number;
   /** The records that leave on their own. Only these count towards the limit. */
   retired: Item[];
+  /** The records of the table before the run, not counting those whose issue was already deleted in raw. */
+  before: number;
 }
 /** The part of a finding that a person confirms. */
 export interface Listing {
@@ -93,13 +95,16 @@ export function classify(records: readonly StoredRecord[], gone: ReadonlyMap<str
         entry.issueKeys.push(r.key);
       }
     }
-    tables.push({ table, live, retired });
+    tables.push({ table, live, retired, before: records.filter((r) => r.table === table && !r.deletedAt).length });
   }
   // Grouped by the record they go with, in table order within each.
   const order = [...new Set(records.map((r) => r.table))];
   dependents.sort((a, b) => a.ofId - b.ofId || order.indexOf(a.table) - order.indexOf(b.table));
   return { tables, dependents };
 }
+
+/** Whether the run leaves this table with no live records although it had some: a person looks, whatever the limit says. */
+export const emptied = ({ live, retired, before }: TableLoss) => before > 0 && live - retired.length === 0;
 
 /** The dependents named under these issues. */
 export const dependentsOf = (dependents: readonly Dependent[], ids: readonly number[]) => dependents.filter((d) => ids.includes(d.ofId));
