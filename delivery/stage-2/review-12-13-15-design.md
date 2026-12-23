@@ -1,0 +1,151 @@
+# Review of the designs for 12.1 to 12.3, 13.1, 15.1 and 15.2, and the threat model
+
+Reviewed on `codex/stage-1-and-wp11` at `f8c7e7a` by an Opus agent that wrote none of the three documents. The code was read as it will be when the fixes not yet merged land: `fix/sync-2` at `3e4cab6` and `fix/normaliser` at `b497e34`. `fix/normaliser` carries `fix/sync-2` only up to `a570a14`, so the third round of the sync fixes (`retirements.ts`, `dependents` in the findings) has to be merged into it as well. No database was started and no external service was called.
+
+**None of the three documents covers writing to Jira.** Write-back is WP25, release 3. These designs only read from Jira and write to our own database. The review therefore checks that they add no Jira write path, and judges the purge in 13.1, our only destructive write, with the same care. `JIRA_ALLOWED_REQUESTS` stays read-only in all of them. The threat model already says it must be revised before write-back (section 8).
+
+## Verdicts
+
+| Document | Verdict |
+|---|---|
+| `packet-12-13-live-sync.md` | **Not ready to build.** 12.3 is close. 12.1, 12.2 and 13.1 contradict each other on how connections and locks work, leave the budget arithmetic undefined, and in 13.1 miss several places where a restricted issue's key, title or decision survives |
+| `packet-15-acceptance.md` | **Not ready to build.** The rules are sound, but a builder would have to guess how issue types map to tables, where the deliverable owner comes from, and how to filter restricted issues without importing the banned code. Its stated dependencies are incomplete |
+| `threat-model.md` | **Ready for InfoSec once the should-fix items are in.** It is honest about what is built, designed and left to the firm. It does not yet cover the acceptance files, the scheduler, or injection, and its controls are not tied to tests |
+
+## Must fix
+
+### Packet 12 and 13
+
+**M1. Section 2, items 4 and 5, against section 3 (backfill) and section 5 item 4 (purge). Transaction-scoped locks cannot survive the commits the design asks for.**
+Item 4 says the locks are advisory locks held by the run's transaction. A transaction-scoped lock is released at commit. Yet a backfill "fetches raw pages in committed steps" (B12), and the purge "commits on its own before the rest of the run" (R05). Either commit releases the project locks in the middle of the run. The record is also written "on a separate connection" (item 5), and the design does not say which connection writes what.
+*Why it matters:* two runs for one project could overlap between steps, which is the failure 12.1 exists to stop. If both connections touch the same `sync_run` row, the process can block on itself. Postgres sees one session waiting on another that is idle in a transaction, which is not a deadlock it detects, so the run hangs for ever.
+*Fix:* name two connections. The **lock connection** takes session-level `pg_try_advisory_lock` locks, holds them for the whole run (all backfill steps included), and releases them with `pg_advisory_unlock_all` in `finally`. The **data connection** runs each step's transaction. Every write to the `sync_run` row (insert, point updates, final status) goes over the lock connection, outside the data transaction, and the data transaction never touches that row. If success must commit atomically with the data, as item 6 wants, then the data transaction alone writes the final status, and the design must say that nothing else updates the row after the first request. Add a test where the purge and a backfill step both commit while a second run for the same project tries and fails to start.
+
+**M2. Section 2, item 4. The keepalive settings are on the wrong side of the connection.**
+The lock lives in the Postgres server, so the server has to notice that the client has gone. Node's `socket.setKeepAlive`, and so `pg`'s `keepAlive` and `keepAliveInitialDelayMillis`, only lets the client notice a dead server. Node cannot set the probe interval or count at all. While the run waits on Jira, its data transaction is also `idle in transaction`, and many managed databases end such sessions after a few minutes (`idle_in_transaction_session_timeout`).
+*Why it matters:* as written, a lost machine still holds the locks for the server's operating-system default (two hours on Linux). Alternatively the firm's database cuts the run in the middle of a 429 wait.
+*Fix:* on each run connection, run `SET tcp_keepalives_idle = 30; SET tcp_keepalives_interval = 10; SET tcp_keepalives_count = 3`. These are server-side settings that any user may set. Also set `idle_in_transaction_session_timeout` above the longest wait the client allows (`maxRetryAfterMs` is 5 minutes). Record a seam for the firm: behind a pooler or proxy the server sees the pooler's connection, so these settings do nothing and session advisory locks need session pooling. Test it by reading `SHOW tcp_keepalives_idle` and the timeout on the run's connections.
+
+**M3. Section 2, item 3. Tables shared between projects are written today before the writer lock is taken, and some without `ON CONFLICT`.**
+`execute()` deletes and re-inserts `sync.field_map` and `sync.status_map` for the whole site before it fetches anything. `writeLinks` deletes every link that touches the run's projects and then inserts with a plain `insert`. `saveAccounts` upserts users and sprints. All of this happens before `pg_advisory_xact_lock(727202)`. Reconcile marks issues deleted by id with no project filter (`run.ts`, `reconcile`).
+*Why it matters:* run A holds the field-map rows until it commits. Run B for project B waits on them, then fails on the primary key once A commits. A link between A and B fails the same way. L02 will fail, or the builder will move code about without guidance. An issue moved from A to B during concurrent runs can be marked deleted by A's reconcile after B has written it live.
+*Fix:* list the shared tables (`field_map`, `status_map`, `jira_issue_link`, `jira_user`, `jira_sprint`, and every `core` table) and say that they are written only under 727202, after fetching, with their values computed in memory first. Scope the reconcile `update` to the run's projects (`project_key in (...)`). L02 should use a fixture with a cross-project link, a shared person, a sprint on two boards and an issue moved from A to B.
+
+**M4. Section 3, Budget. The budget arithmetic is not defined.**
+The design does not say how much a run reserves ("its allowance"), or which time places a run's points in the "rolling hour" (start, finish or reservation). It does not say how a multi-hour backfill with "three allowances" is recorded in one run row, or what "released" means in B09. It does not say whether the 70% cap for backfill and reconcile covers their own total or everything used, or what a manual `sync:jira` does when `JIRA_POINTS_PER_HOUR` is unset ("counted too", but only `sync:watch` and `sync:due` refuse). The points table has no starting values. The client has no hook to check before each request, retries included, so the builder would invent one.
+*Why it matters:* this is where a builder will guess, and B07 to B12 cannot be written without these answers. If the first run reserves the whole remaining hour, a run for another project starves.
+*Fix:* replace the two columns with a ledger, `sync.budget_use (run_id, reserved_at, points_reserved, points_used, released_at)`, with one row for each reservation (each backfill step reserves again). Points in the window are `sum(coalesce(points_used, points_reserved))` over rows with `reserved_at > now - 1 hour`. A run reserves `min(remaining, cap for its mode)`, under `pg_advisory_xact_lock` on a budget key, in its own short transaction. Backfill and reconcile together may hold at most 70% of the hour. Every command that calls Jira, manual runs and `accept:check` included, refuses without `JIRA_POINTS_PER_HOUR`. Add a `beforeRequest(label, attempt)` option to `createJiraClient` that throws `JiraBudgetError`. Give the starting points table as placeholders marked "estimate", and name the rate-limit headers to read. The builder confirms the header names against Atlassian's documentation and records the page, as 13.1 item 1 does. Say what a `budget` stop means to `dueRuns`: wait for the window to free up, not the 1, 2, 4 and 8 minute retries.
+
+**M5. Section 5, item 1. Adding `AND level is EMPTY` naively filters only the last project.**
+The incremental search is `(project = "A" AND updated >= …) OR (project = "B" …) ORDER BY updated ASC`. In JQL, AND binds tighter than OR, so appending the clause filters only B.
+*Why it matters:* restricted issues in every other project are fetched. The check on arrival (item 2) would catch them, but the first line of defence is silently gone, and it is the line that keeps the issues off the wire.
+*Fix:* build every query as `(<scope>) AND level is EMPTY ORDER BY …` in one function. `searchQuery`, reconcile's `id in (…)` batches, `idsInScope` and 15.1's fetches all go through it. Unit-test the exact JQL for one, two and three projects. Also request `security` in the reconcile id search, and drop ids that carry one, so that a Jira that ignores the filter cannot make reconcile fail every night with "Scope changed during reconcile".
+
+**M6. Section 5, items 6 and 7, and R09. The design contradicts the schema and the normaliser.**
+- `core.outcome`, `evidence`, `raid_item` and `milestone` have `deliverable_id NOT NULL` with a foreign key. "An open outcome under a restricted deliverable, shown without a parent" (R09) cannot be stored. The purge cannot delete the deliverable row without first dealing with them.
+- `normalise/work.ts` line 111 reads `ref.fields.issuetype.name` from a `parent` outside the run to find the Epic. Reducing every parent to id and key changes `epicKey`, and with it DQ5, for out-of-scope parents.
+- `normalise/work.ts` line 317 writes the parent's key into an `out-of-scope` error. A restricted parent that is dropped there is still named.
+
+*Why it matters:* the builder must either change the schema, change normaliser cases, or break R09, and each choice changes what the screens show.
+*Fix:* decide and write it down. Suggested: children that need a parent (outcome, evidence, RAID, milestone) are left out with an error that names only the child and says "its deliverable cannot be shown". Work items, which have no foreign key, lose `deliverable_id`, `parent_key` and `epic_key`. Keep `fields.issuetype` on a reduced parent and link, and drop `summary`, `status` and `priority`. Add the matching normaliser cases to `normaliser-cases.md` first. Decide whether "n records could not be read" in 12.3 counts these children, since a jump in the count hints that a restricted deliverable exists.
+
+**M7. Section 5, item 4. The purge misses copies of the key and title held by other issues.**
+Item 6 cleans what is stored from now on. It does not reach what was stored before the level was added. Before then, other issues' raw payloads held the issue's key, title and status (`parent`, `issuelinks`), and their changelogs held Link, Parent and Epic Link items. Core columns hold the key on other rows: `work_item.parent_key`, `epic_key` and `outcome_id`, `evidence.work_item_key`, `dependency.work_item_key`, `deliverable_epic.epic_key`, `milestone_work_item.work_item_key` and `pdlc_work_product.issue_key`. Findings hold it in nested `dependents[].ofKey` and in `message` text, and the paused runs that `--confirm-deletions` compares against hold it too. Payloads already stored when 13.1 ships still hold linked issues' titles.
+*Why it matters:* R04 checks "purged everywhere" without the marker search that R01 uses, so all of these could survive and the tests would still pass.
+*Fix:* list every table and column the purge rewrites, including other issues' payloads and changelogs, and the nested parts of findings. Rewrite a finding's `message` from its codes rather than editing the text. Run R01's search of every column of every table in R04, R05, R06, R11 and R15. Add a one-off scrub, as a migration or a command, for payloads stored before 13.1. Add a case: a stored link and a stored child, and then the target gains a level.
+
+**M8. Section 5, items 1 to 3. Restricted ids are known only for the run's own projects.**
+Once runs are per project (12.1), a run for A asks only about A's issues with a level. A link or parent from A to a restricted issue in B, another synced project, is kept with its key, because A cannot tell that it is restricted.
+*Fix:* the query for ids with a level covers every configured project (`env.projectKeys`), whatever the run's scope. Add an R case for a link between two projects synced in separate runs.
+
+**M9. Section 5, item 4, and the gate rules. A purge can turn a refused review into a passed one.**
+A Core Four review is an issue. When the issue that carries a refusal gains a level, the purge deletes it. The slot then falls back to "pending" or, through DQ11 (`normalise/pdlc.ts` line 208), to another review of the same stage and role, which may be approved. The product owner's rule is that a refusal stands until a person changes it, and that automation never decides a gate.
+*Fix:* a purged review or work-product issue must never make a stage or gate look better. Its slot shows "withheld", which counts as neither approved nor complete and names no issue. Alternatively the run pauses for a person. Either way, write the rule in 13.1 and add a test: a refused review, then that review restricted, and the stage must not pass.
+
+**M10. Section 4. 12.3 does not name the code it changes, and that code works differently.**
+Freshness exists today as `SourceFreshness { system, lastSyncedAt, recordCount }`. `DbSource` fills it with the **finish** time of the newest succeeded run of each **source** (`selectDistinctOn(source)`), and it is shown in `PortfolioView`'s footer. Item 1 wants the start, per project. Items 7 and 8 need failed runs and errors, which `DbSource` does not read. The static build fixes the data at build time.
+*Fix:* name the change: `SourceFreshness` gains `asOf`, per-project entries, `lastFailedAt` and `unreadable: { key, reason }[]`. `DbSource` reads them through `project_keys` (12.1). The label computes age in the browser from the built `asOf`. The label is an always-on part in the packet 32 section list, so that no switch can hide it. Change `pollMinutes: 15` in `lib/config/jira.ts` to the new 10.
+
+### Packet 15
+
+**M11. Rules 2 and 6. Restricted issues must be filtered without importing the banned code.**
+The filter and the check on arrival will live wherever 13.1 puts them, probably `run.ts` or `raw.ts`. Rule 2 forbids importing those, A21 enforces the ban, and A19 still requires the filter.
+*Fix:* 13.1 puts the JQL builder (M5) and the drop on arrival (`security` has a value) in a small module, for example `lib/sync/jira/restricted.ts`, which imports nothing from the normaliser, the run or the writer. Packet 15 adds it to the list in rule 2. Name `fields.ts` (`resolveFieldMap`) in that list too, or say it must not be used.
+
+**M12. Section 3, Counts. The type-to-table mapping is not given, and two tables are slots, not issues.**
+"Live core rows of the matching table" fails for Work Products and PDLC reviews. `pdlc_work_product` and `pdlc_review` hold one row for every slot, filled or not, and have no `jira_id`. An Initiative is written to both `pm_node` and `work_item`, and a Theme to `pm_node`.
+*Why it matters:* the baseline cannot reach `pass with exceptions`, and the builder will adjust the rules until it does, which section 5 forbids.
+*Fix:* add the table, issue type id to core table to how it is counted. Example rows: Work Product goes to `pdlc_work_product` rows with `issue_key` set, and a review goes to `pdlc_review` rows backed by an issue. Work Products have their own issue type, so they get their own count row.
+
+**M13. Section 3, Fields, Deliverable owner. The source is not said, and the product owner's rule says PTS.**
+Today the owner is the Jira assignee, as a stand-in (convention C3, decision 18). The product owner has said the deliverable owner will come from PTS data.
+*Fix:* the rules table names the source of each field. For the deliverable owner it is the PTS once the extract carries it. Until then it is `not checked`, with the reason "owner moves to the PTS (decision 18)". It is never compared with the assignee as if that were the answer. The same goes for the PTS-owned columns that `applyPortfolioAssignments` sets (`reported_*`). Their rules come from packet 2.4 and `upsert.ts`'s precedence, not from `normaliser-cases.md`.
+
+**M14. Starts after. The dependencies are incomplete.**
+Rule 5 and `syncRunIds` need the latest successful run **per project**, which needs `project_keys` (12.1). Every Jira request must go through the budget (12.2, M4). The restricted filter needs M11.
+*Fix:* starts after 12.1, 12.2 (budget) and 13.1, and the merges of `fix/sync-2` and `fix/normaliser`.
+
+## Should fix
+
+### Packet 12 and 13
+
+| # | Section | What is missing or wrong | Suggested fix |
+|---|---|---|---|
+| S1 | 2, item 1 and 2 | How a project key or feed name becomes an advisory lock key. A single-integer hash can collide with 727201 or 727202 | Use the two-integer form: `pg_try_advisory_lock(727203, hashtext('jira:' \|\| key))`, and a separate class for feeds. The order is project locks, then feed lock, then budget key (held briefly), then 727202 |
+| S2 | 2, item 7 | "Same projects" is not defined. What the interrupted record gets for `points_used`, and on which connection it is marked, are not said | Overlap (`project_keys && $1`) is safe, because the run holds every lock it overlaps. Leave `points_used` null so the reservation counts (B09). Write it on the lock connection |
+| S3 | 2, item 1 | A refused run writes no record, and `dueRuns` must not treat it as a failure for backoff | Say that a refusal is "not run": no record, no backoff, try at the next tick |
+| S4 | 3, Backfill | The saved position's table and shape are not given. A Jira page token cannot outlive an hour. Nothing stops a reconcile or incremental run, manual ones included, from writing core over a half-loaded project | Position as (`updated`, id) in a named table. Any other mode refuses a project with an unfinished backfill. Say whether a resumed backfill reuses its run record or opens a new one |
+| S5 | 3, Schedule | Not said: whether `dueRuns` plans one run for each project or one for all, how projects run inside `sync:watch` (one after another?), the name and format of the time zone setting, and whether retries count from the failure or from the start | One run per project, one after another. `SYNC_TIME_ZONE` takes an IANA name and has no default (a firm seam). The night key is the local date. Retries count from the failure's finish |
+| S6 | 3, Schedule | Not said that automation never confirms a pause | State it: `dueRuns` and `sync:watch` never pass `--confirm-deletions`. Test it |
+| S7 | 3, Schedule | "A refused sign-in" has no definition. `JiraAuthError` covers 401, 403 and a sign-in failure, and a 403 can be a permissions problem | The hour's wait applies to `errors[0].code === 'JiraAuthError'`. Say that a 403 waits the hour too, or split the error class |
+| S8 | 3, Deletions, B14 | Jira Cloud cannot restore a deleted issue. A "restore" is an unarchive, a move back into scope, or a level removed, and none of these may change `updated`, so incremental will not see it | Say that a restored issue comes back at reconcile (through `added`), and write B14 as a reconcile test |
+| S9 | 5, item 2 | Only search results are checked. The id-only queries (reconcile and the level query) are not | Covered by M5. Also check that `security` appears in `fields.json` and `fields-site-b.json` |
+| S10 | 5, Limits; threat model 6 | The threat model offers "extend the purge to every deleted issue" for an account that cannot see restricted issues. Packet 13 does not design it, and InfoSec's choice has no switch | Add a config switch, `purgeDeleted`, off by default, that turns a reconcile deletion into a purge. InfoSec's answer sets it |
+| S11 | 5, item 6 | "The changelog items the normaliser reads" is left for the builder to find | List them: `status`, `Key`, and the field-map fields read through `c.change`. Consider `fieldIds` on `changelog/bulkfetch` so that the other items never arrive |
+| S12 | 6 | Migration number. `fix/normaliser` takes `0003_jira_missing_values`, and the estate scanner also uses `0003_estate_discovery` | Take the next free number at build time, after the merges. Regenerate, and check the journal |
+| S13 | Whole packet | No statement that the Jira allow-list is unchanged | State it, and add a test that `JIRA_ALLOWED_REQUESTS` holds exactly the six read requests |
+| S14 | Starts after | `fix/normaliser` has only the second round of `fix/sync-2`. The third round changes `checkRetirements` and the shape of findings, which M7 must scrub | Merge `fix/sync-2` at `3e4cab6` and then `fix/normaliser`, and recheck this design against the merged `run.ts` before 12.1 starts |
+
+### Packet 15
+
+| # | Section | What is missing or wrong | Suggested fix |
+|---|---|---|---|
+| S15 | 2, rule 5 | "Changed since the sync" looks only at the issue's own `updated`. A work item's deliverable comes from its Epic and parent chain, and an evidence item's from its links. A change to the parent leaves the child's `updated` alone, so the check reports a false difference | Count a record as changed since the sync when any issue its expected value is derived from changed. Report an issue deleted in Jira since the run as `changed since the sync` when its raw `fetched_at` is the run's, and otherwise as a difference |
+| S16 | 2, rule 4 | "The latest run" is ambiguous once runs are per project | The latest successful run that covered the issue's project |
+| S17 | 3, rule 3 and A15 | A field a site leaves out by design (`field-absent` for built-in fields) makes `pass` impossible for ever | Allow `not applicable` for fields the config marks optional, listed on the sheet. Anything else stays `not checked` |
+| S18 | 6 | There is no spreadsheet library (only `pptxgenjs`), so the sheet will be HTML. HTML cannot hold the pilot user's "Matches?", "Comment" and "Agreed action" entries. Excel opens HTML tables and evaluates cells that start with `=` | Say it is HTML, printed and signed on paper, or decide on a format the user can fill in. Keep H04: give text cells `mso-number-format:"\@"` or a leading apostrophe. Escape all text (H06) and add a restrictive CSP `meta` |
+| S19 | 6, item 5 | "Where to look in Jira" needs the site's browse URL. The client knows only the cloud id | Add a seam, `JIRA_SITE_URL` (https, validated). Build links only from keys that match the key pattern |
+| S20 | 4 | "Inside the repository" is not defined. Mode 600 does nothing on Windows | Compare real paths, ignoring case on Windows, against the git root, or the app folder when there is none. Say that permissions on Windows are the firm's job |
+| S21 | 3, Sample | The seed's default and the hash's input encoding are not given | Default to a random 16-byte hex seed that is printed. Hash UTF-8 `seed + ':' + id` and sort on the hex digest |
+
+### Threat model
+
+| # | Section | What is missing or wrong | Suggested fix |
+|---|---|---|---|
+| S22 | 2, 3 | The acceptance JSON and the sheet hold real data, owners' names included, on a person's computer. The scheduler (`sync:due`, `sync:watch`) and its logs are not in the flows | Add both to the flows and to "What is stored", with retention, and link them to T14 |
+| S23 | 5 | No row covers injection into JQL (keys and ids), CSV cells, the sheet's HTML and formulas, or link URLs | Add a row with the controls: the key pattern, numeric ids, one JQL builder (M5), escaping, and text cells (H04, H06) |
+| S24 | 5 | No control names its test, so InfoSec cannot see what proves it | Add a "Tested by" column, for example T2 the allow-list test, T4 R01 to R15, T7 F01 to F10 and A01 to A22, T12 B07 to B11 |
+| S25 | 5, T4 | It says "purged when a level is added" as if complete. The gaps in M7 to M9, and the case of a restricted deliverable's PTS rows (its ref in `investment_request_link` and `reported_status`), are not mentioned | List them as remaining gaps until 13.1 is fixed. Decide whether PTS rows that name a restricted deliverable are kept, since they are PTS data, and say so |
+| S26 | 7 | Retention of 30 days is proposed, but no task builds the deletion, and "deletion is tested" has no owner | Name the task, or mark it as firm |
+
+## Minor
+
+1. Packet 12 and 13, section 4: F10 comes before F09. Renumber them.
+2. Section 4, item 7: no wording is given for a paused run or a `budget` stop. Suggested: "Jira, waiting for a person" and "Jira, over the hourly limit".
+3. Section 4, item 8: show only each unreadable record's key and error code. Normaliser messages can carry field values.
+4. Section 5, item 1: "open issues" reads as a status. Say "issues with no security level".
+5. Section 5, item 1: a Sonnet or Opus builder may have no web access. Let the orchestrator check the JQL page if the builder cannot.
+6. Section 2, L05: also assert that the killed run's record ends `failed` with `interrupted` after the next run, and that its reservation still counts.
+7. Section 3, Schedule: say whether an interrupt rolls the run back or lets it finish. Pick rollback, which is the same as a crash, and test it.
+8. Packet 15, section 4: say what happens when the `--json` file already exists (refuse, as H07 does).
+9. Packet 15, A22: also assert that no `sync_run` row is written.
+10. Threat model, section 7: add "the acceptance check has been run and signed by a person (15.2)" as a precondition. No script can sign it.
+
+## Order and dependencies
+
+The order 12.1, 13.1, 12.2, 12.3 is right, because all four change `run.ts`. Two adjustments:
+
+- Before 12.1: merge `fix/sync-2` at `3e4cab6`, then `fix/normaliser` (S14).
+- 13.1 needs M1 (two connections) from 12.1 for its separate purge commit, and M8 needs the configured project list rather than the run's. Its restricted module (M11) comes before 15.1.
+- 12.2 needs M1 for committed backfill steps. 12.3 needs `project_keys` from 12.1 and the `budget` and paused states from 12.2.
+- 15.1 goes after 12.1, 12.2 and 13.1 (M14). 15.2 goes after 15.1 and after the format decision (S18).
