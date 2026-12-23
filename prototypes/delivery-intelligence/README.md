@@ -184,7 +184,7 @@ The incremental search reads each project back to its own cursor, plus five minu
 
 ### Estate scan
 
-The scan reads how every Jira project is set up, to see how far each is from the template. It only reads: the code can send the requests `--dry-run` lists and no others. The comparison with the template is not built yet, so for now a scan reads everything and stops as `partial`.
+The scan reads how every Jira project is set up, to see how far each is from the template. It only reads: the code can send the requests `--dry-run` lists and no others. When everything is read, the scan compares each project with template 0.3.0 (scores in seven dimensions, gaps, suggested maps, site warnings, and a class for every configuration and project) and ends `complete`. A scan that stops part-way stays `partial`, and the last complete one stays in view. A suggested map never applies itself: a person approves it, and the classes are then worked out again from the stored rows with `reassess` in `lib/estate/assess.ts`, with no new scan. The approval screen is a later task.
 
 ```bash
 npm run estate:scan -- --full --dry-run       # checks the settings; no Jira, no database

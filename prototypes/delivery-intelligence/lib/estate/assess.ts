@@ -1,8 +1,212 @@
-/** Turns what a scan read into configurations, scores and classes. Tasks 08.5 and 08.6 build this. */
-import { JiraError } from '@/lib/sync/jira/errors';
-import type { Assess } from './scan';
+/**
+ * Compares what a scan read with template 0.3.0 and writes the result (work packet 08, sections 4 to 7): scores,
+ * gaps, suggested maps, classes and site warnings. It is built on `score.ts`, `gaps.ts`, `classify.ts`, `usage.ts`
+ * and `warnings.ts`, which are pure; this file only reads and writes rows.
+ *
+ * `assess` runs when a scan has read everything but usage, and its `write` runs in the transaction that completes the
+ * scan. `reassess` works the same out again from the stored rows alone, after a person approves a map: no new scan.
+ */
+import { and, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import type { Database } from '@/lib/db/client';
+import * as t from '@/lib/db/schema';
+import { TEMPLATE_VERSION } from '@/lib/jira/template';
+import { classifyConfiguration, classifyProject, reasonRows, type Classed, type ConfigClassName } from './classify';
+import { gapsOf, gapTargets, type Gap } from './gaps';
+import { loadConfigurations, type LoadedConfiguration, type LoadedEstate } from './load';
+import type { RawSite } from './raw';
+import { scoreConfiguration, type ApprovedChoice, type Scored } from './score';
+import { COUNT_MISMATCH, type Assess, type ScanRun, type Tx } from './scan';
+import { CONFIG_DIMENSIONS, type ClassReason, type ConfigDimension, type EstateClass, type EstateReason } from './types';
+import { isLowUsage, usagePlans, type UsagePlan } from './usage';
+import { siteWarnings } from './warnings';
 
-/** Until then a scan stops here as partial, so one without classes is never the current view, and a later run can carry on. */
-export const assess: Assess = async () => {
-  throw new JiraError('Everything was read. Comparing it with the template is not built yet, so the scan is not complete.');
+type Reader = Parameters<typeof loadConfigurations>[0];
+
+interface ConfigPlan {
+  loaded: LoadedConfiguration;
+  scored: Scored;
+  class: Classed<ConfigClassName>;
+  gaps: Gap[];
+}
+interface Plan {
+  loaded: LoadedEstate;
+  configs: ConfigPlan[];
+  /** What to count for each project that is in a configuration, by project id. */
+  usage: Map<string, UsagePlan[]>;
+  warnings: EstateReason[];
+}
+
+const batches = <T>(rows: readonly T[], size: number) => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size));
+
+/** Reads the stored rows of one run and works out everything that can be known before the counts are in. */
+async function planOf(db: Reader, run: ScanRun): Promise<Plan> {
+  if (run.templateVersion !== TEMPLATE_VERSION) throw new Error(`Scan ${run.id} was made against template ${run.templateVersion}, and the scoring is for ${TEMPLATE_VERSION}. Scan again.`);
+  const loaded = await loadConfigurations(db, run.id);
+  const live = await db
+    .select()
+    .from(t.estateApprovedMap)
+    .where(and(eq(t.estateApprovedMap.site, run.site), isNull(t.estateApprovedMap.lapsedAt)));
+  const approvedOf = (fingerprint: string): ApprovedChoice[] => live.filter((a) => a.fingerprint === fingerprint);
+  const [siteFields] = await db
+    .select()
+    .from(t.estateScheme)
+    .where(and(eq(t.estateScheme.runId, run.id), eq(t.estateScheme.kind, 'site'), eq(t.estateScheme.externalId, 'fields')));
+  const fields = (siteFields?.raw ?? null) as RawSite['fields'] | null;
+  const customIds = new Map((fields ?? []).map((f) => [f.id, f.customId]));
+
+  const configs: ConfigPlan[] = [];
+  const usage = new Map<string, UsagePlan[]>();
+  for (const loadedConfig of loaded.configurations) {
+    const scored = scoreConfiguration(loadedConfig.resolved, approvedOf(loadedConfig.fingerprint));
+    configs.push({ loaded: loadedConfig, scored, class: classifyConfiguration(scored), gaps: gapsOf(scored.findings) });
+    for (const p of loadedConfig.projects) usage.set(p.projectId, usagePlans(scored, loadedConfig.resolved, p.sources, (id) => customIds.get(id)));
+  }
+  return { loaded, configs, usage, warnings: siteWarnings(fields) };
+}
+
+export const assess: Assess = async (db, run) => {
+  const plan = await planOf(db, run);
+  return {
+    usageOf: (projectId) => (plan.usage.get(projectId) ?? []).map(({ field, customId, issueTypeIds }) => ({ field, customId, issueTypeIds })),
+    // Read again inside the transaction: the project list can have changed at the end of a full scan.
+    write: async (tx) => {
+      await persist(tx, run, { warnings: true, lapse: run.kind !== 'project' });
+    },
+  };
 };
+
+/**
+ * Works the classes out again from the stored rows, after a map was approved or lapsed. Nothing is read from Jira and
+ * no scan is started. Returns the number of projects of each class.
+ */
+export async function reassess(db: Pick<Database, 'transaction'>, runId: string): Promise<Record<EstateClass, number>> {
+  return db.transaction(async (tx) => {
+    const [run] = await tx.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, runId));
+    if (!run) throw new Error(`There is no scan ${runId}.`);
+    if (run.status !== 'complete') throw new Error(`Scan ${runId} is ${run.status}. Only a complete scan has classes to work out again.`);
+    return persist(tx, run, { warnings: false, lapse: false });
+  });
+}
+
+/** Writes configurations, scores, gaps, maps and classes of a run, replacing what an earlier call wrote. */
+async function persist(tx: Tx, run: ScanRun, options: { warnings: boolean; lapse: boolean }): Promise<Record<EstateClass, number>> {
+  const plan = await planOf(tx, run);
+  const projects = await tx
+    .select()
+    .from(t.estateProject)
+    .where(and(eq(t.estateProject.runId, run.id), isNull(t.estateProject.goneAt)));
+  const units = await tx
+    .select()
+    .from(t.estateScanUnit)
+    .where(and(eq(t.estateScanUnit.runId, run.id), eq(t.estateScanUnit.kind, 'counts'), eq(t.estateScanUnit.state, 'not-read')));
+  const countReason = new Map(units.map((u) => [u.externalId, u.reason ?? '']));
+  const counts = await tx.select().from(t.estateUsageCount).where(eq(t.estateUsageCount.runId, run.id));
+
+  const configOf = new Map<string, ConfigPlan>();
+  for (const c of plan.configs) for (const p of c.loaded.projects) configOf.set(p.projectId, c);
+  const notRead = new Map(plan.loaded.notRead.map((n) => [n.projectId, n.parts]));
+
+  // ---- classes of the projects
+  const classes: Record<EstateClass, number> = { incompatible: 0, 'not-assessed': 0, remediable: 0, mappable: 0, conformant: 0 };
+  const classOf = new Map<string, Classed>();
+  const reasonsOf = new Map<string, EstateReason[]>();
+  for (const p of projects) {
+    const parts = notRead.get(p.projectId) ?? [];
+    const dimensions = [...new Set(parts.flatMap((x) => x.dimensions))] as ConfigDimension[];
+    const why = new Map<string, string>();
+    for (const d of dimensions) why.set(`not-read:${d}`, parts.filter((x) => x.dimensions.includes(d)).map((x) => x.reason).join(' '));
+    const reason = countReason.get(p.projectId);
+    const classed = classifyProject({
+      facts: p,
+      scanAt: run.startedAt,
+      config: configOf.get(p.projectId)?.class ?? null,
+      notRead: dimensions,
+      count: reason === undefined ? 'ok' : reason.startsWith(COUNT_MISMATCH) ? 'mismatch' : 'not-read',
+    });
+    if (reason !== undefined) {
+      const code: ClassReason = classed.reasons.includes('count-mismatch') ? 'count-mismatch' : 'epic-count-not-read';
+      if (classed.reasons.includes(code)) why.set(code, reason.replace(new RegExp(`^${COUNT_MISMATCH}: `), ''));
+    }
+    classOf.set(p.projectId, classed);
+    reasonsOf.set(p.projectId, reasonRows(classed, why));
+    classes[classed.class] += 1;
+  }
+
+  // ---- replace what an earlier call wrote
+  await tx.delete(t.estateGap).where(eq(t.estateGap.runId, run.id));
+  await tx.delete(t.estateConfiguration).where(eq(t.estateConfiguration.runId, run.id));
+
+  const configRows = plan.configs.map((c) => ({ runId: run.id, fingerprint: c.loaded.fingerprint, shortId: c.loaded.shortId, resolved: c.loaded.resolved, class: c.class.class, reasons: reasonRows(c.class) }));
+  for (const part of batches(configRows, 200)) await tx.insert(t.estateConfiguration).values(part);
+  const links = plan.configs.flatMap((c) => c.loaded.projects.map((p) => ({ runId: run.id, projectId: p.projectId, fingerprint: c.loaded.fingerprint })));
+  for (const part of batches(links, 2000)) await tx.insert(t.estateProjectConfiguration).values(part);
+
+  const scores = plan.configs.flatMap((c) => CONFIG_DIMENSIONS.map((dimension) => ({ runId: run.id, fingerprint: c.loaded.fingerprint, dimension, total: c.scored.dimensions[dimension].total, items: c.scored.dimensions[dimension].items })));
+  for (const part of batches(scores, 2000)) await tx.insert(t.estateDimensionScore).values(part);
+
+  const maps = new Map<string, typeof t.estateSuggestedMap.$inferInsert>();
+  for (const c of plan.configs)
+    for (const s of c.scored.suggestions) {
+      const row = { runId: run.id, fingerprint: c.loaded.fingerprint, itemKind: s.itemKind, issueType: s.issueType, templateItem: s.templateItem, candidate: s.candidate, match: s.match };
+      maps.set(JSON.stringify([row.fingerprint, row.itemKind, row.issueType, row.templateItem, row.candidate]), row);
+    }
+  for (const part of batches([...maps.values()], 1000)) await tx.insert(t.estateSuggestedMap).values(part);
+
+  // ---- gaps: configurations in the order of their fingerprints, then usage by project, so exports do not move about
+  const gapRows: Array<typeof t.estateGap.$inferInsert> = [];
+  const targetRows: Array<typeof t.estateGapTarget.$inferInsert> = [];
+  for (const c of plan.configs)
+    for (const g of c.gaps) {
+      const position = gapRows.length;
+      gapRows.push({ runId: run.id, position, fingerprint: c.loaded.fingerprint, projectId: null, dimension: g.dimension, kind: g.kind, item: g.item, issueTypes: g.issueTypes, found: g.found, action: g.action });
+      for (const target of gapTargets(g.fix, c.loaded.projects)) targetRows.push({ runId: run.id, position, kind: target.kind, externalId: target.externalId, projectId: target.projectId });
+    }
+  for (const p of [...projects].sort((a, b) => (a.projectId < b.projectId ? -1 : a.projectId > b.projectId ? 1 : 0))) {
+    const cls = classOf.get(p.projectId)!.class;
+    // Usage is read only for a project that is neither set aside nor not assessed.
+    if (cls === 'incompatible' || cls === 'not-assessed') continue;
+    for (const u of plan.usage.get(p.projectId) ?? []) {
+      const row = counts.find((x) => x.projectId === p.projectId && x.field === u.field);
+      if (!row || !isLowUsage(row.filled, row.total)) continue;
+      gapRows.push({
+        runId: run.id,
+        position: gapRows.length,
+        fingerprint: null,
+        projectId: p.projectId,
+        dimension: 'usage',
+        kind: 'low-usage',
+        item: u.field,
+        issueTypes: u.types,
+        found: [`${row.filled} of ${row.total}`],
+        action: `${u.field} is filled on ${row.filled} of ${row.total} issues it applies to, fewer than half. Ask the teams to use it, or check it is the field they mean.`,
+      });
+    }
+  }
+  for (const part of batches(gapRows, 1000)) await tx.insert(t.estateGap).values(part);
+  for (const part of batches(targetRows, 2000)) await tx.insert(t.estateGapTarget).values(part);
+
+  // ---- the projects
+  const groups = new Map<string, { cls: EstateClass; reasons: EstateReason[]; ids: string[] }>();
+  for (const p of projects) {
+    const cls = classOf.get(p.projectId)!.class;
+    const reasons = reasonsOf.get(p.projectId)!;
+    const key = JSON.stringify([cls, reasons]);
+    const group = groups.get(key) ?? { cls, reasons, ids: [] };
+    group.ids.push(p.projectId);
+    groups.set(key, group);
+  }
+  for (const g of groups.values())
+    for (const ids of batches(g.ids, 2000)) await tx.update(t.estateProject).set({ class: g.cls, reasons: g.reasons }).where(and(eq(t.estateProject.runId, run.id), inArray(t.estateProject.projectId, ids)));
+
+  if (options.warnings) await tx.update(t.estateScanRun).set({ warnings: plan.warnings }).where(eq(t.estateScanRun.id, run.id));
+  // A map is tied to the configuration it was approved for. Where that fingerprint is no longer in the scan, it has changed.
+  if (options.lapse) {
+    const live = plan.configs.map((c) => c.loaded.fingerprint);
+    const a = t.estateApprovedMap;
+    await tx
+      .update(a)
+      .set({ lapsedAt: sql`now()` })
+      .where(and(eq(a.site, run.site), isNull(a.lapsedAt), live.length > 0 ? notInArray(a.fingerprint, live) : undefined));
+  }
+  return classes;
+}
