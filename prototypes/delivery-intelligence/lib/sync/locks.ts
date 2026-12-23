@@ -122,6 +122,16 @@ export async function takeEstateGateShared(db: Runner): Promise<void> {
   await db.execute(sql`select pg_advisory_xact_lock_shared(${ESTATE_WRITE_GATE})`);
 }
 
+/** Transaction level, exclusive: waits for every write of the scan in flight, and holds off the next one, until commit. Approvals take it. */
+export async function takeEstateGateExclusive(db: Runner): Promise<void> {
+  await db.execute(sql`select pg_advisory_xact_lock(${ESTATE_WRITE_GATE})`);
+}
+
+/** The same, exclusively, on a connection already in a transaction. For tests that play an approval. */
+export async function takeEstateGateExclusiveOn(connection: Connection): Promise<void> {
+  await connection.query('select pg_advisory_xact_lock($1)', [ESTATE_WRITE_GATE]);
+}
+
 /** The same on a connection already in a transaction. For tests that play a write. */
 export async function takeEstateGateSharedOn(connection: Connection): Promise<void> {
   await connection.query('select pg_advisory_xact_lock_shared($1)', [ESTATE_WRITE_GATE]);
