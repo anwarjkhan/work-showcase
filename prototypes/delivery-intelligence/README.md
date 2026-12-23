@@ -195,7 +195,10 @@ npm run estate:scan -- --full --dry-run       # checks the settings; no Jira, no
 npm run estate:scan -- --full                 # every project
 npm run estate:scan -- --delta                # projects, and schemes not seen before
 npm run estate:scan -- --project DEMO --json scan.json
+npm run estate:scan -- --help                 # every option, the settings and the exit codes
 ```
+
+The command takes only these options. Credentials come from the environment: any other argument, a token included, is refused and never printed. `--dry-run` calls neither Jira nor the database, and exits 0 only when the settings can be used. Any run that is not `complete` exits 1.
 
 **Only the product owner runs it against Jira.** It has its own settings, `JIRA_DISCOVERY_*` in `.env.example`, and never uses the sync's. The account must see every project and its settings. A project hidden from it looks empty, so the scan leaves it as not assessed when its counts disagree.
 

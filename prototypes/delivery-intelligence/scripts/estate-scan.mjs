@@ -4,6 +4,30 @@ import { parseArgs } from 'node:util';
 import { registerTsLoader } from './ts-loader.mjs';
 
 const usage = 'npm run estate:scan -- --full | --delta | --project KEY [--dry-run] [--json <file>]';
+const help = `${usage}
+
+Reads how the Jira projects are set up and compares each with the template. It only reads.
+
+  --full           Every project and every scheme. Run one every week.
+  --delta          The project list and scheme assignments, and only the schemes not seen before.
+                   It cannot notice an edit inside a scheme it already knows.
+  --project KEY    One project (a key in capitals). The result never becomes the current view.
+  --dry-run        Checks the settings and lists the requests that may be sent. Calls neither Jira
+                   nor the database, and saves nothing.
+  --json <file>    Saves the scan result as JSON (not with --dry-run). Keep it private.
+  --help           Shows this text.
+
+Give exactly one of --full, --delta and --project.
+
+Settings come from the environment or from .env, never from the command line:
+  JIRA_DISCOVERY_CLOUD_ID, JIRA_DISCOVERY_SCOPES (read: scopes only), and either
+  JIRA_DISCOVERY_EMAIL with JIRA_DISCOVERY_API_TOKEN, or JIRA_DISCOVERY_CLIENT_ID with
+  JIRA_DISCOVERY_CLIENT_SECRET. A scan also needs DATABASE_URL. An argument that is not listed above,
+  including a token, is refused, and its value is never printed.
+
+A run sends at most the number of requests set in lib/config/estate-scan.ts. If it stops part-way it
+is partial: run the same command within 7 days to carry on.
+Exit codes: 0 when the scan is complete (or the dry run passes), 1 otherwise.`;
 function fail(message) {
   console.error(message);
   process.exit(1);
@@ -17,7 +41,7 @@ try {
       project: { type: 'string' },
       'dry-run': { type: 'boolean' },
       json: { type: 'string' },
-      help: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
     },
   }));
 } catch {
@@ -25,12 +49,14 @@ try {
   fail('Invalid argument. Jira credentials must come from the environment.\n' + usage);
 }
 if (values.help) {
-  console.log(usage);
+  console.log(help);
   process.exit(0);
 }
 const kinds = ['full', 'delta', 'project'].filter((name) => values[name] !== undefined);
 if (kinds.length !== 1 || values.json === '') fail(usage);
 if (values['dry-run'] && values.json !== undefined) fail('--json is not used with --dry-run: a dry run saves nothing.\n' + usage);
+// A file name that is really a token or a key is refused, and not printed.
+if (values.json !== undefined && /^(ATATT|ATCTT|eyJ)|^[A-Za-z0-9+/=_-]{32,}$/.test(values.json)) fail('--json takes a file name. Jira credentials must come from the environment.\n' + usage);
 const [kind] = kinds;
 
 if (existsSync('.env')) process.loadEnvFile('.env');
