@@ -8,6 +8,7 @@ import type { PortfolioData } from '@/lib/types';
 import { createDb, type DbHandle } from './client';
 import { DbSource } from './source';
 import { writePortfolio } from './write';
+import { takeTestSuiteLock } from '@/lib/sync/locks';
 
 const url = process.env.DATABASE_URL;
 
@@ -39,7 +40,7 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
     // Test files share one database: take a session lock so they run one at a time.
     lock = new pg.Client({ connectionString: url });
     await lock.connect();
-    await lock.query('select pg_advisory_lock(727201)');
+    await takeTestSuiteLock(lock);
     handle = createDb(url);
     await migrate(handle.db, { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });
     source = createSyntheticPortfolio(DEFAULT_SEED);

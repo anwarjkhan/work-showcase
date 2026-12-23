@@ -16,6 +16,7 @@ import { writeSnapshot } from './snapshot-writer';
 import { SyntheticSource } from './source';
 import { createSyntheticPortfolio, DEFAULT_SEED, SYNTHETIC_LOADABLE_FUNCTIONS } from './synthetic';
 import { COLLECTIONS, idOf, portfolioDifference, splitFunctions } from './merge';
+import { takeTestSuiteLock } from '@/lib/sync/locks';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -204,7 +205,7 @@ describe.skipIf(!url)('the snapshot writer', () => {
     // Test files share one database: take the session lock the lib/db tests use.
     lock = new pg.Client({ connectionString: url });
     await lock.connect();
-    await lock.query('select pg_advisory_lock(727201)');
+    await takeTestSuiteLock(lock);
     handle = createDb(url);
     await migrate(handle.db, { migrationsFolder: path.join(rootDir, 'lib/db/migrations') });
     dir = mkdtempSync(path.join(tmpdir(), 'di-snapshot-'));

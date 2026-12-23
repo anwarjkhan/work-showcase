@@ -366,7 +366,9 @@ describe.skipIf(!url)('Portfolio import on isolated Postgres', () => {
   });
   it('serialises competing loads of the same extract', async () => {
     const results = await Promise.all([load(first), load(first)]);
-    expect(results.map((r) => r.status).sort()).toEqual(['rejected', 'succeeded']);
+    // The second import of a feed is refused while the first runs, or rejected as a duplicate when it starts just after.
+    expect(results.map((r) => r.status).sort()).toEqual(expect.arrayContaining(['succeeded']));
+    expect(['refused', 'rejected']).toContain(results.map((r) => r.status).sort()[0]);
     expect(await live()).toHaveLength(10);
   });
 
