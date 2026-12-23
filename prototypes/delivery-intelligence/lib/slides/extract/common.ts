@@ -133,6 +133,18 @@ function refsOf(data: PortfolioData): (id: string) => string | undefined {
   return hit;
 }
 
+/**
+ * The draft a narrative slide is built from may have been written from less than the book (the run console
+ * narrowed by the section switches). Such a slide leaves out what its draft left out, as well as what its own
+ * entry leaves out.
+ */
+export function withDraftLeftOut(env: SlideEnv, kind: SlideKind, scope: SlideScope): SlideEnv {
+  const draft =
+    kind === 'portfolio-brief' ? env.extras.executiveBrief : kind === 'td-status' && scope.kind === 'deliverable' ? env.extras.statusDrafts.get(scope.deliverableId) : undefined;
+  const extra = (draft?.leftOut ?? []).filter((name) => !env.leftOut.includes(name));
+  return extra.length > 0 ? { ...env, leftOut: [...env.leftOut, ...extra] } : env;
+}
+
 export function slideEnv(ctx: SlideContext): SlideEnv {
   const extras = extrasFrom(ctx);
   const heavy = heavyFor(ctx.data, ctx.result, extras.clock);

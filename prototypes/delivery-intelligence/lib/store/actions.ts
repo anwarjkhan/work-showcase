@@ -254,7 +254,10 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       }
       return { ...spec, id: `${runId}-p${i + 1}`, runId, status, createdAt: completedAt, decision: null };
     });
-    const draft: StatusDraft | null = out.draft ? { ...out.draft, id: `${runId}-draft`, runId, generatedAt: completedAt } : null;
+    // A draft written from less than the book carries what it leaves out, in its title and for the slides built from it.
+    const draft: StatusDraft | null = out.draft
+      ? { ...out.draft, id: `${runId}-draft`, runId, generatedAt: completedAt, ...(leftOut.length > 0 ? { title: narrowedTitle(out.draft.title, leftOut), leftOut } : {}) }
+      : null;
     const run: ScriptedAgentRun = {
       ...base,
       status: 'completed',
@@ -730,6 +733,12 @@ function leftOutOf(data: PortfolioData, readable: ReadonlySet<string>): string[]
   const names = data.portfolios.filter((p) => out.has(p.id)).map((p) => p.name);
   if (out.has(null)) names.push('deliverables in no portfolio');
   return names;
+}
+
+/** "Executive brief: the portfolio, 8 Mar 2027" becomes "Executive brief: the portfolios in view, leaving out …, 8 Mar 2027". */
+function narrowedTitle(title: string, leftOut: readonly string[]): string {
+  const names = leftOut.join(', ');
+  return title.includes(': the portfolio, ') ? title.replace(': the portfolio, ', `: the portfolios in view, leaving out ${names}, `) : `${title} (leaving out ${names})`;
 }
 
 const withLeftOut = (summary: string, leftOut: readonly string[]): string => (leftOut.length > 0 ? `${summary} Leaves out: ${leftOut.join(', ')}.` : summary);

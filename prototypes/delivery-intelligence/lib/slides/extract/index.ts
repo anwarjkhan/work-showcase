@@ -2,7 +2,7 @@
  * Extract layer: pure functions from (data, engine result, store extras) to
  * facts for the four scope kinds. See docs/SLIDES_PLAN.md section 3.
  */
-export { extrasFrom, slideEnv, type ExtractExtras, type SlideContext, type SlideEnv, type SlideGate } from './common';
+export { extrasFrom, slideEnv, withDraftLeftOut, type ExtractExtras, type SlideContext, type SlideEnv, type SlideGate } from './common';
 export * from './format';
 export * from './scope';
 export { deliverableFacts, verdictSentence, type CoreSeatLine, type DeliverableFacts, type DependencyLine, type OutcomeLine } from './deliverable';

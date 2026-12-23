@@ -12,7 +12,7 @@ import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
 import type { PmNodeLevel, PortfolioData } from '@/lib/types';
 import { catalogueEntry, kindsForScopeKind, PACKS, packAcceptsScope, packForNodeLevel, PACK_IDS } from '../catalogue';
-import { assertScope, scopeKey, scopeName, scopeRef, slideEnv, type SlideContext, type SlideEnv } from '../extract';
+import { assertScope, scopeKey, scopeName, scopeRef, slideEnv, withDraftLeftOut, type SlideContext, type SlideEnv } from '../extract';
 import type { DeckSpec, PackId, PackOptions, SlideKind, SlideScope, SlideSpec } from '../types';
 import type { BuildInput } from './kit';
 import { capTables, paginate } from './paginate';
@@ -72,7 +72,8 @@ function build(ctx: SlideContext, planned: PlannedSlide[], options: PackOptions,
   const env = slideEnv(ctx);
   // A slide reads the book narrowed to what its own section includes (the same book when nothing is left out).
   const envs = new Map<string, SlideEnv>();
-  const envFor = (p: PlannedSlide): SlideEnv => {
+  const envFor = (p: PlannedSlide): SlideEnv => withDraftLeftOut(entryEnv(p), p.kind, p.scope);
+  const entryEnv = (p: PlannedSlide): SlideEnv => {
     const narrowed = ctx.gate ? ctx.gate.contextFor(p.kind, p.scope, ctx) : ctx;
     if (narrowed === ctx) return env;
     const key = `${scopeKey(p.scope)}|${narrowed.data.deliverables.map((d) => d.id).join(',')}`;

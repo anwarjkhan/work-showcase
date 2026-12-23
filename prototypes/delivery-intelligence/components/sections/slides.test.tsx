@@ -12,7 +12,9 @@ import type { SwitchTable } from '@/lib/config/section-switches';
 import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
 import { makeSlideGate } from '@/lib/sections/slides';
 import { portfolioOfDeliverable } from '@/lib/sections/scope';
+import { computePlanExtras } from '@/lib/engine';
 import { buildPack, buildSlides, planPack, type SlideScope } from '@/lib/slides';
+import { slideEnv } from '@/lib/slides/extract';
 import { ALL_ON, exceptPortfolios, hasId, mountStore, renderPage, without, type Mounted } from './harness';
 import { live } from './live';
 
@@ -222,5 +224,83 @@ describe('a narrowed slide', () => {
     const cover = (s: SwitchTable) => buildPack('portfolio', portfolio, {}, ctxOf(mountStore(s), 'all')).find((x) => x.kind === 'cover')!;
     expect(cover(exceptPortfolios('slide.portfolio-headline', ['pf-ccr'])).subtitle).toContain('some slides leave out Counterparty');
     expect(cover(ALL_ON).subtitle).toBe('Portfolio pack');
+  });
+});
+
+describe('a slide built from a draft that a narrowed run wrote', () => {
+  // Review 32.3, round three, MF-A: agents.run on except pf-ccr, everything else on, scope All.
+  const switches = exceptPortfolios('agents.run', ['pf-ccr']);
+  const portfolio: SlideScope = { kind: 'portfolio' };
+  const briefed = (s: SwitchTable) => {
+    const m = mountStore(s);
+    expect(m.actions.startAgentRun('executive-briefing', { kind: 'portfolio' }).ok).toBe(true);
+    return m;
+  };
+  it('the executive brief carries what the run left out, and its title says so', () => {
+    const brief = briefed(switches).store.getState().drafts.at(-1)!;
+    expect(brief.leftOut).toEqual(['Counterparty & Credit Risk']);
+    expect(brief.title).toMatch(/^Executive brief: the portfolios in view, leaving out Counterparty & Credit Risk, /);
+    const whole = briefed(ALL_ON).store.getState().drafts.at(-1)!;
+    expect(whole.leftOut).toBeUndefined();
+    expect(whole.title).toMatch(/^Executive brief: the portfolio, /);
+  });
+  it('a programme brief from the narrowed console says so in its title too', () => {
+    const m = mountStore(switches);
+    const pm = programmeOf(m, 'pf-mrc');
+    expect(m.actions.startAgentRun('executive-briefing', { kind: 'programme', pmNodeId: pm }).ok).toBe(true);
+    const brief = m.store.getState().drafts.at(-1)!;
+    expect(brief.leftOut).toEqual(['Counterparty & Credit Risk']);
+    expect(brief.title).toMatch(/ \(leaving out Counterparty & Credit Risk\)$/);
+  });
+  it('the portfolio-brief slide built from it is not called the whole portfolio', () => {
+    const slide = buildSlides(portfolio, ['portfolio-brief'], ctxOf(briefed(switches), 'all'))[0]!;
+    expect(slide.title).toBe('Executive brief (scripted agent draft)');
+    expect(slide.subtitle).toBe('The portfolios in view, leaving out Counterparty & Credit Risk');
+    const whole = buildSlides(portfolio, ['portfolio-brief'], ctxOf(briefed(ALL_ON), 'all'))[0]!;
+    expect(whole.subtitle).toBe('The whole portfolio');
+  });
+  it('names it once when the slide\'s own entry leaves out the same portfolio', () => {
+    const both = exceptPortfolios('slide.portfolio-brief', ['pf-ccr'], switches);
+    const slide = buildSlides(portfolio, ['portfolio-brief'], ctxOf(briefed(both), 'all'))[0]!;
+    expect(slide.subtitle).toBe('The portfolios in view, leaving out Counterparty & Credit Risk');
+  });
+  it('the cover and contents of the portfolio pack say so', () => {
+    const slides = buildPack('portfolio', portfolio, {}, ctxOf(briefed(switches), 'all'));
+    expect(slides.find((x) => x.kind === 'cover')!.subtitle).toContain('some slides leave out Counterparty & Credit Risk');
+    expect(JSON.stringify(slides.find((x) => x.kind === 'contents'))).toContain('Leaves out: Counterparty & Credit Risk');
+    const whole = buildPack('portfolio', portfolio, {}, ctxOf(briefed(ALL_ON), 'all'));
+    expect(whole.find((x) => x.kind === 'cover')!.subtitle).toBe('Portfolio pack');
+  });
+  it('a weekly status slide says what its draft left out (a deliverable run reads the whole book, so it leaves out nothing)', () => {
+    const scope: SlideScope = { kind: 'deliverable', deliverableId: HERO_DELIVERABLE_ID };
+    const m = mountStore(switches);
+    expect(m.actions.startAgentRun('status-reporting', scope).ok).toBe(true);
+    const ctx = ctxOf(m, 'all');
+    expect(ctx.drafts.at(-1)!.leftOut).toBeUndefined();
+    expect(buildSlides(scope, ['td-status'], ctx)[0]!.subtitle).not.toContain('leaving out');
+    // A status draft that does leave something out (a stored one, or a future route) is named on its slide.
+    const narrowed = { ...ctx, drafts: ctx.drafts.map((d) => (d.kind === 'weekly-status' ? { ...d, leftOut: ['Risk Data Platforms'] } : d)) };
+    expect(buildSlides(scope, ['td-status'], narrowed)[0]!.subtitle).toMatch(/ · leaving out Risk Data Platforms$/);
+  });
+});
+
+describe('the plan a narrowed slide reads', () => {
+  // Review 32.3, round three, m-C: forecasts and knock-on come from the whole book, rows from the narrowed one.
+  it('has the forecasts of the whole book, and knock-on rows only for the deliverables it shows', () => {
+    const portfolio: SlideScope = { kind: 'portfolio' };
+    const ctx = ctxOf(mountStore(exceptPortfolios('plan.dependencies', ['pf-rdp'])), 'all');
+    const narrowed = ctx.gate.contextFor('portfolio-quarter', portfolio, ctx);
+    expect(narrowed).not.toBe(ctx);
+    expect(narrowed.data.deliverables.some((d) => d.id === 'td-1016')).toBe(false);
+    const env = slideEnv(narrowed);
+    const whole = computePlanExtras(ctx.data, ctx.clock);
+    // TD-1016 is in pf-rdp: only the whole book forecasts it.
+    expect(computePlanExtras(narrowed.data, ctx.clock).forecasts.has('td-1016')).toBe(false);
+    expect(env.forecasts.get('td-1016')).toEqual(whole.forecasts.get('td-1016'));
+    expect(env.forecasts.size).toBe(whole.forecasts.size);
+    const shown = new Set(narrowed.data.deliverables.map((d) => d.id));
+    expect(env.knockOn.length).toBeGreaterThan(0);
+    expect(env.knockOn.every((k) => shown.has(k.receiverId))).toBe(true);
+    expect(env.knockOn).toEqual(whole.knockOn.filter((k) => shown.has(k.receiverId)));
   });
 });
