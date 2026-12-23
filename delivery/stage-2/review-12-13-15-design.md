@@ -250,3 +250,61 @@ Rule 3 allows `pass` or `pass with exceptions` only when nothing is `not checked
 4. 12, 4.1: a reconcile that fails for a lasting reason is retried every 10 minutes all day. Cap reconcile retries at the 1, 2, 4 and 8 minute steps, then wait for the next night.
 5. 12, 3: the migration that marks old `running` rows interrupted will also mark a run that is live during the deploy. Say that the sync is stopped before migrating.
 6. 12, 4.3: `--mode backfill` on a loaded project freezes its other modes until it ends. Print that warning and ask for `--yes`.
+
+---
+
+# Third review: the revision at `53bd37d`
+
+The same reviewer checked N1 to N14 and the six minor items against the revised documents. The revision's additions were read with the question: could a Sonnet builder build this task without guessing? Those additions are `held_release`, `withheld_ref`, the new `backfill_position`, the catch-up pass and its cursor rule, the stepped catch-up after budget stops, `deferred`, and the hash of restricted refs. Names the revision relies on were checked in the code: `GATE_ROLE` (`'product-manager'` in `lib/config/pdlc.ts`), the `DECISION` reason and `NOT_SWITCHABLE` in `lib/config/sections.ts`, `TopBar`, and `pollMinutes`. All exist. No database was started and no external service was called.
+
+## Verdicts
+
+| Document or task | Verdict |
+|---|---|
+| **12.1** run lock and connections | **Ready to build** |
+| **13.1** restricted issues | **Ready to build.** Fold in should-fix P3 and P4 at the start: each is a few lines of the design |
+| **12.2** schedule, budget and backfill | **Not ready until P1 is fixed.** That is one paragraph and one test. Fix P2 and P5 at the same time |
+| **12.3** freshness labels | **Ready to build** |
+| `packet-15-acceptance.md` (15.1 and 15.2) | **Ready to build**, with should-fix P6 added to 15.1 |
+| `threat-model.md` | **Ready for InfoSec.** Add one line for P4 |
+
+## N1 to N14, checked again
+
+| Finding | Status |
+|---|---|
+| N1 idle timeout | Fixed: 0 on the data connection, 1 minute on the lock connection, L11 and L17. The lock connection is in a transaction only while it reserves, so 1 minute is safe |
+| N2 backfill position | Fixed: an id-ordered pass, then a catch-up by `updated` from the backfill's start, with the cursor at the start of the run in which the catch-up began (B26). That cursor rule is correct: anything edited after an id was passed is read again by the next incremental. See P2 for what `ORDER BY id` means in JQL |
+| N3 lowered slot names no one | Fixed (6.4, N83 to N87, R17, R23, R25) |
+| N4 budget stops | Fixed: reserve again each time (B28), stepped catch-up after two stops (B27). See P5 |
+| N5 deferred | Fixed. A closed list of reasons (`DEFERRED_REASONS`, A29), `pass with exceptions` at most, and A28 for the exit codes. The baseline can now be met. Note only: say how the script knows that "the PTS extract carries the deliverable owner": the column name, or a flag in `portfolio-feed.ts` |
+| N6 releasing a hold | Fixed: `--by` with the right, a reason, append-only `held_release`, an on-screen mark, and who is typing as a stated seam. Note for the owner: the right goes to the **gate-role** holder (`product-manager`) or `SYNC_PRODUCT_OWNER`, not to the holder of the role that refused. So a product manager can release a hold on another role's refusal. That is the owner's call, but it should be confirmed as intended |
+| N7 stable key | Fixed (R32) |
+| N8 boards and repeated requests | Fixed: the board map as a seam, a tick cache, and fixed requests costed (B32, B33) |
+| N9 budget details | Fixed (B29 to B31) |
+| N10 cost of `purgeDeleted` | Fixed and stated in both documents (R31) |
+| N11 PTS rows and rule R8 | Fixed for Deliverable IDs (`withheld_ref`, R28). See P3, P4 and P6 |
+| N12 purge scan | Fixed (R29) |
+| N13 printed footer | Fixed: a repeated `tfoot`, numbered rows, no page count (H10) |
+| N14 T9 | Fixed |
+| Minors 1 to 6 | Fixed |
+
+## Must fix
+
+**P1. Packet 12, 4.3 step 4, and 4.1. A backfill or catch-up whose core step pauses has no defined path.**
+`execute()` runs `checkRetirements` in every mode, not only in reconcile. So the core step of a catch-up (N4), or of a re-backfill of a loaded project, pauses when it would retire many records. The design does not say what happens then. The position stays at phase `core` with `completed_at` null, so every other mode is refused for that project. `dueRuns` sees `backfill: 'unfinished'` and plans the backfill again at **every tick**, one minute later. That rebuilds the whole project and writes a new paused record each time. Nothing says how a person confirms. A builder will guess, and the likely guess loops.
+*Fix:* add `ProjectState.backfillPausedRunId` (the newest paused backfill run, when the position is at phase `core`). While it is set, `dueRuns` plans nothing for the project. A person confirms with `npm run sync:jira -- --mode backfill --confirm-deletions <run id>`, which resumes at phase `core`. `readApproval` already accepts a paused run of the same mode. The label shows "waiting for a person" (12.3). Add a B case: a catch-up whose core step would retire 20% of a table pauses once, is not replanned, and finishes after the confirmation.
+
+## Should fix
+
+| # | Where | What is wrong or missing | Suggested fix |
+|---|---|---|---|
+| P2 | 12, 4.3 steps 1 and 2 | In JQL, `id` is an alias of the issue key field. So `ORDER BY id` may sort by **key**, while `id > N` compares the numeric id. A moved-in issue has a low id and a high key. If a step stops before it, the next step's `id > max id written` skips it until the first reconcile. "The builder confirms that Jira accepts `ORDER BY id`" does not ask what it sorts by | Ask the builder to confirm both what `ORDER BY id` sorts by and how `id > N` compares, and record the page. If it sorts by key, keep the position as the key number (`key > "A-123" ORDER BY key ASC`), so that the order and the position use one field. Add to B26 an issue moved into the project with a low id and a high key |
+| P3 | 13, 6.3 step 8 | `withheld_ref` and the `DbSource` filter cover only `target_type = 'deliverable'`. PTS rows also target Initiatives by their **Jira key** (`target_type = 'initiative'` in `applyPortfolioAssignments`). A restricted Initiative's key in a PTS link is kept and shown, and can reach rule R8 | Hash restricted Initiative keys as well (`'key:' \|\| key`), and filter `target_type in ('deliverable','initiative')`. Extend R28 to an Initiative |
+| P4 | 13, 6.3 step 8 and 6.6; threat model T4 and section 6 | `withheld_ref` is filled from the restricted query. With the account the threat model **recommends** (one that cannot see restricted issues), that query always returns nothing. The table stays empty, and PTS rows that name a deliverable that has become invisible are shown, with R8 saying it "does not exist" | Say so in 6.6 and in T4: in the recommended set-up the PTS rows are not withheld, and InfoSec's answer to question 6 must allow for that. Optionally, with `purgeDeleted` on, add the Deliverable ID of each issue purged as deleted to `withheld_ref` |
+| P5 | 12, 4.1 | `budgetStopsInARow` counts "since its newest success", meaning an incremental success. A completed catch-up is a backfill, so the counter stays at 2, and the next tick plans another catch-up instead of the ordinary incremental that B27 expects | State that a completed backfill or catch-up resets `budgetStopsInARow` to 0. Also state that a catch-up on a project whose `backfill_position` row is already complete **resets** that row (upsert), setting `first_run_id`, `started_at` and `phase = 'catch-up'` |
+| P6 | 15, rules 2 and 6 | 15.1 reads the PTS extract and the three PTS tables. A PTS row naming a restricted Deliverable ID, or a restricted Initiative key (P3), would appear in the acceptance JSON and on the sheet, in counts, differences or `forReview`. A19 checks only the Jira marker | 15.1 reads `sync.withheld_ref` and drops matching rows from **both** sides before comparing, without counting them, as `DbSource` does. Allow it in rule 2 (it is in `lib/db/schema`). Extend A19 with a PTS row naming the restricted ref |
+
+## Minor
+
+1. 13, 6.4: `sync.held_release` is described as "never updated or deleted", but nothing enforces it. Add a trigger that raises on `update` and `delete`, or say that the firm's database permissions enforce it (T8).
+2. 15, 3.2: state whether a lowered work product slot is deferred under `held-slot` as a whole. Its `issue_key` is still shown while the owner and link are null, so it is not plain from the rule.
