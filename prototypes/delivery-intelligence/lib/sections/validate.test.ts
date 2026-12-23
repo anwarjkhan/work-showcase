@@ -47,8 +47,13 @@ describe('the real profiles', () => {
     expect(missing).toEqual([]);
   });
 
-  it('sample turns everything on, as the app is today', () => {
-    expect(SWITCHABLE_IDS.filter((id) => SECTION_SWITCHES.sample[id]?.state !== 'on')).toEqual([]);
+  it('sample turns everything on, as the app is today, except the screens that are still previews', () => {
+    expect(SWITCHABLE_IDS.filter((id) => SECTION_SWITCHES.sample[id]?.state !== 'on')).toEqual(['estate']);
+    expect(SECTION_SWITCHES.sample.estate).toEqual({ state: 'preview' });
+  });
+
+  it('08.8: the estate screen has no entry in production, which means off', () => {
+    expect('estate' in SECTION_SWITCHES.production).toBe(false);
   });
 
   it('production leaves an entry out as off, so a new section starts hidden', () => {
