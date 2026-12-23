@@ -43,14 +43,15 @@ export async function openRunConnections(pool: Pool, runId: string): Promise<Run
 | **lock** | Takes and holds the session-level project locks for the whole run, backfill steps included. Writes the `sync_run` row: the insert, the marking of interrupted runs, and the final status of a failed run. Writes `sync.budget_use` reservations, each in its own short transaction. Every statement is its own transaction except the reservation | Never touches the run's `sync_run` row between the first Jira request and the moment the data transaction has committed or rolled back. Never writes a data table |
 | **data** | Runs the purge transaction (13.1), each backfill step's transaction (12.2) and the main data transaction. The main data transaction's **last** statement, before `COMMIT`, writes the run's final status, `succeeded` or `paused`, with its counts, errors and findings. So data and status commit together | Never touches `sync.budget_use`. Never touches any `sync_run` row other than its own, except the purge, which rewrites rows whose status is not `running` |
 
-Because the data transaction writes the run's row only as its last statement, and the lock connection keeps off that row until the commit returns, the process can never wait on itself. If `COMMIT` fails with the connection lost, the lock connection writes `failed` with `where id = $runId and status = 'running'`, so a commit that did land is not overwritten.
+Because the data transaction writes the run's row only as its last statement, and the lock connection keeps off that row until the commit returns, the process can never wait on itself. If `COMMIT` fails with the connection lost, the lock connection writes `failed` with `where id = $runId and status = 'running'`, so a commit that did land is not overwritten. The data connection checks before each commit that the lock connection still holds every project lock; `idle_session_timeout` is set to 0 on both connections. The check is `assertProjectLocks(db, lockPid, keys)` in `lib/sync/locks.ts`, which reads `pg_locks` for the lock connection's backend and throws when any project lock is missing, so the transaction rolls back and the run ends `failed`; 13.1's purge and 12.2's steps call it before their own commits.
 
 **Session settings.** `openRunConnections` runs these on both connections before anything else:
 
 ```sql
 -- both connections
 SET tcp_keepalives_idle = 30; SET tcp_keepalives_interval = 10; SET tcp_keepalives_count = 3;
-SET application_name = 'di-sync';
+SET application_name = 'di-sync:' || $runId;
+SET idle_session_timeout = 0;
 -- data connection only
 SET idle_in_transaction_session_timeout = 0;
 -- lock connection only
@@ -70,11 +71,13 @@ All in `lib/sync/locks.ts`, the only place a lock key is written.
 | Lock | Call | Taken on | Held |
 |---|---|---|---|
 | Project | `pg_try_advisory_lock(727203, hashtext('jira:' \|\| $key))` | lock connection | The whole run |
-| Feed | `pg_try_advisory_xact_lock(727204, hashtext('feed:' \|\| $feedName))` | the importer's transaction | The import |
+| Feed | `pg_try_advisory_xact_lock(727204, hashtext('feed:' \|\| $feedKey))` | the importer's transaction | The import |
 | Budget | `pg_advisory_xact_lock(727205, 0)` | lock connection, in the reservation's own transaction | Milliseconds |
 | Writer | `pg_advisory_xact_lock(727202)` (unchanged) | data connection | From the start of the write phase to commit |
+| Estate scan | `pg_try_advisory_lock(727206)` (single key; belongs to the estate scan, packet 08) | the scan's own connection | The whole scan |
+| Estate write gate | `pg_advisory_lock(727207)` then unlock, by a new scan; `pg_advisory_xact_lock_shared(727207)` by each write of the scan and of approvals | the scan's connection, and each write's transaction | A write's transaction |
 
-The two-integer form has its own key space in Postgres, so it can never collide with 727202. Two project keys whose `hashtext` collides make the second run refuse, which is safe. The old 727201 is retired: nothing takes it, and test L16 checks that the string appears nowhere in `lib` or `scripts`.
+The two-integer form has its own key space in Postgres, so it can never collide with 727202. The estate scan's two locks use the single-key form with numbers of their own (727206, 727207), so they are never one of the classes above; `lib/estate/scan.ts` calls the helpers in `locks.ts` and keeps `WRITE_GATE` as a re-export. The scan's "still held" check also tests `objsubid = 1`, so a two-key lock with the same number does not count. Two project keys whose `hashtext` collides make the second run refuse, which is safe. The old 727201 is retired: nothing takes it, and test L16 checks that the string appears nowhere in `lib` or `scripts`.
 
 **Order, always:** project locks in sorted key order, then (importer only) the feed lock, then the budget lock (released at once), then the writer lock. Only the budget and writer locks wait. The budget lock is never taken while the writer lock is held, because no request to Jira is made in the write phase. So no two runs can deadlock on these locks.
 
@@ -108,7 +111,7 @@ Three writes also change shape:
 
 `JiraResult.status` gains `'refused'`, which is returned but never stored.
 
-The portfolio importer (`lib/sync/portfolio/import.ts`) takes the feed lock with `pg_try_advisory_xact_lock(727204, hashtext('feed:' || feed.name))` as the first statement of its transaction, before 727202. Refused, it returns `status: 'refused'` and writes no record.
+The portfolio importer (`lib/sync/portfolio/import.ts`) takes the feed lock with `pg_try_advisory_xact_lock(727204, hashtext('feed:' || feed.kind))` as the first statement of its transaction, before 727202. Refused, it returns `status: 'refused'` and writes no record.
 
 ## 3. Run lock (12.1)
 
@@ -127,6 +130,7 @@ The portfolio importer (`lib/sync/portfolio/import.ts`) takes the feed lock with
 | L09 | Another connection reads while a run is going | It sees the `running` record and the old data |
 | L10 | A run for A whose purge commits and whose first backfill step commits, while a second run for A starts between each commit | The second run is refused every time, because the session lock outlives the commits |
 | L11 | Inside a run | `SHOW tcp_keepalives_idle` is `30`, `tcp_keepalives_interval` `10` and `tcp_keepalives_count` `3` on both connections; `SHOW idle_in_transaction_session_timeout` is `0` on the data connection and `1min` on the lock connection, also when the database's own default is `5min` |
+| L18 | The lock connection's backend is terminated while the run is fetching, and a second run for the same project then starts | The second run is refused or succeeds. The first run does not commit, does not write `succeeded` over the `interrupted` record, and ends `failed` with the lost-lock message. A variant sets the database's `idle_session_timeout` to `2s` with a longer fetch: `SHOW idle_session_timeout` is `0` on both connections and the run succeeds with its lock held |
 | L17 | A fake Jira that keeps one `changelogs` call going for longer than 10 minutes of real time (a slow fake, in the database suite) | The run succeeds; the data session is not ended |
 | L12 | `SYNC_DB_CONNECTION=transaction-pooler`, and `=foo` | Refuses to start, naming the variable; no request |
 | L13 | An issue moved from A to B while a reconcile of A and an incremental of B run | B's live row stays live: A's reconcile does not mark it deleted |

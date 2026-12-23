@@ -2,9 +2,10 @@
 import { eq, isNotNull, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import * as t from '@/lib/db/schema';
+import { estateGateHeldShared, estateScanHolders, takeEstateGateSharedOn } from '@/lib/sync/locks';
 import { currentScan } from './current';
 import { contextsFor, type RawScheme } from './raw';
-import { COUNT_MISMATCH, WRITE_GATE } from './scan';
+import { COUNT_MISMATCH } from './scan';
 import { e27UnrelatedField, e29FiftyOnOneScheme, e31ProjectGone, e32EmptyProjectList } from './sample/cases';
 import { buildEstate } from './sample/estate';
 import { SAMPLE_CLOUD_ID } from './sample/model';
@@ -294,7 +295,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
     // The old scan's write: it took the gate, found the lock held, and has not committed yet.
     const writer = await h.connect();
     await writer.query('begin');
-    await writer.query('select pg_advisory_xact_lock_shared($1)', [WRITE_GATE]);
+    await takeEstateGateSharedOn(writer);
     let started = false;
     const next = scan(world(), { requestBudget: 20 }).then((r) => {
       started = true;
@@ -315,8 +316,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
         return {
           ...inner,
           write: async (w) => {
-            const { rows } = await w.execute(sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and objid = ${WRITE_GATE} and mode = 'ShareLock' and granted and pid = pg_backend_pid()`);
-            held = rows[0];
+            held = { n: await estateGateHeldShared(w) };
             await inner.write(w);
           },
         };
@@ -331,8 +331,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan', () => {
     await expect(scan(world(), { kind: 'project' })).rejects.toThrow('project key');
     await expect(scan(world(), { requestBudget: 0 })).rejects.toThrow('budget');
     expect((await scan(world(), { requestBudget: 20 })).status).toBe('partial');
-    const { rows } = await db().execute(sql`select 1 from pg_locks where locktype = 'advisory' and objid = 727203 and database = (select oid from pg_database where datname = current_database())`);
-    expect(rows).toEqual([]);
+    expect(await estateScanHolders(db())).toEqual([]);
   });
 
   it('reads one project without becoming the current view (E44)', async () => {

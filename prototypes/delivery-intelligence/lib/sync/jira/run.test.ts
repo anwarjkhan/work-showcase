@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { eq, isNull, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 import { beforeAll, beforeEach, afterAll, it, describe, expect } from 'vitest';
@@ -19,6 +20,7 @@ import { JiraError } from './errors';
 import { ACCT, allFixtureIssues, edit, fixtureIssue, option, productIssue, RUN_AT } from './normalise/test-input';
 import { sandboxDirectory, sandboxIssues, expectedBook, byCode } from './sandbox-book';
 import type { JiraChangelogHistory, JiraIssue, JiraSprint } from './types';
+import { takeWriterLock, tryProjectLock, writerLockWaiters } from '../locks';
 import { dryRunJira, runJiraSync } from './run';
 
 const cloudId = '00000000-0000-0000-0000-000000000001';
@@ -120,7 +122,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     client: ReturnType<typeof fake>['client'],
     mode: 'backfill' | 'incremental' | 'reconcile' = 'backfill',
     confirmDeletions?: string,
-  ) => runJiraSync({ ...options, db, client, mode, confirmDeletions });
+  ) => runJiraSync({ ...options, pool: handle.pool, client, mode, confirmDeletions });
   const live = () => db.select().from(t.workItem).where(isNull(t.workItem.deletedAt));
   const active = () => db.select().from(t.deliverable).where(isNull(t.deliverable.deletedAt));
   const raw = () => db.select().from(t.jiraIssue).where(isNull(t.jiraIssue.deletedAt));
@@ -145,7 +147,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     expect(await db.select().from(t.statusMap)).not.toHaveLength(0);
     expect(await db.select().from(t.pod)).toHaveLength(2);
     expect(await db.select().from(t.portfolio)).not.toHaveLength(0);
-    const second = await runJiraSync({ ...options, db, client, mode: 'backfill', now: '2026-11-21T00:00:00Z' });
+    const second = await runJiraSync({ ...options, pool: handle.pool, client, mode: 'backfill', now: '2026-11-21T00:00:00Z' });
     expect(second.counts['raw.changed']).toBe(0);
     expect(await live()).toHaveLength(40);
     expect(await db.select().from(t.pdlcMove)).toHaveLength(14);
@@ -202,7 +204,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     await run(client);
     const [before] = await db.select().from(t.syncCursor);
     state.issues = [edit(fixtureIssue('DEMO-20'), { key: 'XYZ-3', fields: { updated: '2026-12-30T15:00:00.000Z' } })];
-    const result = await runJiraSync({ ...options, projectKeys: ['DEMO', 'XYZ'], db, client, mode: 'incremental' });
+    const result = await runJiraSync({ ...options, projectKeys: ['DEMO', 'XYZ'], pool: handle.pool, client, mode: 'incremental' });
     expect(result.counts['raw.changed']).toBe(1);
     expect(await live()).toHaveLength(40);
     expect((await live()).find((v) => v.jiraId === 20020)?.key).toBe('XYZ-3');
@@ -299,7 +301,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       },
     ];
     for (const now of ['2026-12-30T16:00:00.000Z', '2026-12-30T17:00:00.000Z', '2026-12-30T18:00:00.000Z']) {
-      const result = await runJiraSync({ ...options, projectKeys: ['DEMO', 'XYZ'], db, client, mode: 'incremental', now });
+      const result = await runJiraSync({ ...options, projectKeys: ['DEMO', 'XYZ'], pool: handle.pool, client, mode: 'incremental', now });
       expect(result.errors.filter((e) => e.code === 'unresolved-reference')).toEqual([]);
       expect((await live()).filter((v) => v.outcomeId).map((v) => v.outcomeId)).toEqual(['XYZ-5', 'XYZ-5']);
       state.issues = [];
@@ -376,7 +378,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     const { client } = fake();
     const completed = await run(client);
     expect(completed.counts['jira.requests']).toBe(client.requestCount);
-    const other = await runJiraSync({ ...options, db, client, mode: 'backfill', cloudId: '00000000-0000-0000-0000-000000000002' });
+    const other = await runJiraSync({ ...options, pool: handle.pool, client, mode: 'backfill', cloudId: '00000000-0000-0000-0000-000000000002' });
     expect(other.status).toBe('failed');
     expect(other.counts['jira.requests']).toBe(0);
     client.changelogs = async () => new Map();
@@ -387,7 +389,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     const { client, state } = fake();
     const records = [fixtureIssue('DEMO-20'), fixtureIssue('DEMO-22')];
     state.issues = records;
-    const scoped = (mode: 'reconcile' | 'backfill') => runJiraSync({ ...options, db, client, mode, directory: undefined });
+    const scoped = (mode: 'reconcile' | 'backfill') => runJiraSync({ ...options, pool: handle.pool, client, mode, directory: undefined });
     expect((await scoped('backfill')).status).toBe('succeeded');
     expect((await db.select().from(t.hub)).map((h) => h.id)).toEqual(['hub-ldn']);
     state.issues = records.slice(1);
@@ -413,12 +415,15 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
   });
   it('excludes overlap, recovers interrupted runs and sanitises unexpected errors before rethrowing', async () => {
     const { client } = fake();
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(727201)`);
-      await expect(run(client)).rejects.toThrow('Another Jira sync');
+    const holder = await handle.pool.connect();
+    try {
+      expect(await tryProjectLock(drizzle(holder), 'DEMO')).toBe(true);
+      expect(await run(client)).toMatchObject({ status: 'refused', reason: 'locked', project: 'DEMO' });
       expect(await db.select().from(t.syncRun)).toHaveLength(0);
-    });
-    await db.insert(t.syncRun).values({ status: 'running', system: 'work-tracker', mode: 'backfill', source: 'jira' });
+    } finally {
+      holder.release(true);
+    }
+    await db.insert(t.syncRun).values({ status: 'running', system: 'work-tracker', mode: 'backfill', source: 'jira', projectKeys: ['DEMO'] });
     client.users = async () => {
       throw new TypeError('private payload');
     };
@@ -448,7 +453,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     return out;
   }
   const runWith = (client: ReturnType<typeof fake>['client'], over: Partial<Parameters<typeof runJiraSync>[0]>) =>
-    runJiraSync({ ...options, db, client, mode: 'backfill', ...over });
+    runJiraSync({ ...options, pool: handle.pool, client, mode: 'backfill', ...over });
   const later = '2026-11-19T08:00:00.000Z';
   const latest = '2026-11-19T09:00:00.000Z';
   const story = (n: number, project = 'DEMO') =>
@@ -1327,13 +1332,9 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const { client } = fake();
       let pending: ReturnType<typeof run> | undefined;
       let settled = false;
-      const waiting = async () => {
-        const found = await db.execute(sql`select 1 from pg_locks where locktype='advisory' and objid=727202 and not granted
-          and database=(select oid from pg_database where datname=current_database())`);
-        return found.rows.length;
-      };
+      const waiting = () => writerLockWaiters(db);
       await db.transaction(async (tx) => {
-        await tx.execute(sql`select pg_advisory_xact_lock(727202)`);
+        await takeWriterLock(tx);
         pending = run(client).finally(() => (settled = true));
         await expect.poll(async () => settled || (await waiting()), { timeout: 10000 }).toBe(1);
         expect(settled).toBe(false);

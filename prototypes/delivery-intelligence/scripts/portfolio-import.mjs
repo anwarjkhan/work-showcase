@@ -29,8 +29,10 @@ registerTsLoader(root, fail);
 const { createDb } = await import('@/lib/db/client');
 const { CsvFolderFeed } = await import('@/lib/sync/portfolio/csv-folder-feed');
 const { importExtract } = await import('@/lib/sync/portfolio/import');
+const { readDbConnection } = await import('@/lib/sync/connections');
 let handle;
 try {
+  readDbConnection();
   handle = createDb();
   const { db } = handle;
   const result = await importExtract(db, new CsvFolderFeed(positionals[0]), {
@@ -40,6 +42,7 @@ try {
   const byCode = (items) =>
     Object.fromEntries(Object.entries(Object.groupBy(items, (item) => item.code)).map(([key, group]) => [key, group.length]));
   console.log('Run', result.runId, result.status);
+  if (result.status === 'refused') console.error('Another import of this feed is running. Nothing was run.');
   console.log('Counts', result.counts);
   console.log('Errors', byCode(result.errors));
   console.log('Findings', byCode(result.findings));
@@ -57,9 +60,13 @@ try {
       process.exitCode = 1;
     }
   }
-} catch {
+} catch (e) {
   // A database error carries the SQL and the row, with people's emails in it.
-  console.error('Portfolio import failed unexpectedly. Check database connectivity and the sync run log.');
+  console.error(
+    e instanceof Error && e.message.startsWith('SYNC_DB_CONNECTION')
+      ? e.message
+      : 'Portfolio import failed unexpectedly. Check database connectivity and the sync run log.',
+  );
   process.exitCode = 1;
 } finally {
   await handle?.close();

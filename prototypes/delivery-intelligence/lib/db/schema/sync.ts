@@ -47,6 +47,11 @@ export const syncRun = syncSchema.table(
     /** The extract's `as_of` for CSV runs, the run start for Jira runs. */
     asOf: timestamptz('as_of'),
     extractId: text('extract_id'),
+    /** The Jira projects a run covers. Empty for the portfolio import. */
+    projectKeys: text('project_keys')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
   },
   (t) => [
     check('sync_run_finished_ck', sql`${t.finishedAt} IS NOT NULL OR ${t.status} = 'running'`),
@@ -54,6 +59,8 @@ export const syncRun = syncSchema.table(
     index('sync_run_system_finished_idx')
       .on(t.system, t.finishedAt.desc())
       .where(sql`status = 'succeeded'`),
+    // Which interrupted runs a new run may mark: those that share a project.
+    index('sync_run_project_keys_idx').using('gin', t.projectKeys),
     // The newest succeeded run of each source (the no-snapshot read in DbSource).
     index('sync_run_source_finished_idx')
       .on(t.source, t.finishedAt.desc())

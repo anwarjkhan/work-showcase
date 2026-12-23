@@ -5,6 +5,7 @@
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import * as t from '@/lib/db/schema';
+import { takeEstateScanLockOn, unlockAllOn } from '@/lib/sync/locks';
 import { currentScan } from './current';
 import { loadConfigurations } from './load';
 import type { RawScheme } from './raw';
@@ -354,12 +355,12 @@ describe.skipIf(!process.env.DATABASE_URL)('the estate scan, when it loses its l
   it('finds a lost lock without the connection saying so, while another holds it (M3)', async () => {
     const other = await h.connect();
     try {
-      const first = await cutOff(async () => expect((await other.query('select pg_try_advisory_lock(727203) as ok')).rows).toEqual([{ ok: true }]), { quiet: true });
+      const first = await cutOff(async () => expect(await takeEstateScanLockOn(other)).toBe(true), { quiet: true });
       expect(first).toMatchObject({ status: 'partial', errors: [{ code: 'lock-lost' }] });
       expect(await run(first.runId)).toMatchObject({ status: 'running' });
       expect((await h.db.select().from(t.estateScheme).where(eq(t.estateScheme.runId, first.runId))).map((s) => s.externalId)).toEqual(['issue-types']);
     } finally {
-      await other.query('select pg_advisory_unlock_all()');
+      await unlockAllOn(other);
       other.release();
     }
   }, 60_000);
