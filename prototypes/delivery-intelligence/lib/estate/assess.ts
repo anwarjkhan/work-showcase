@@ -33,8 +33,13 @@ interface Plan {
   configs: ConfigPlan[];
   /** What to count for each project that is in a configuration, by project id. */
   usage: Map<string, UsagePlan[]>;
+  /** For each project, the usage fields that are present only because a person approved a map. */
+  viaApproval: Map<string, Set<string>>;
   warnings: EstateReason[];
 }
+
+/** A usage field made present by an approved map has not been counted: the counts come from a scan (review of 08.6, b5). */
+export const USAGE_NOT_MEASURED = 'usage-not-measured';
 
 /** An approval whose candidate was never suggested for its item applies to nothing. It is said so, and the scan goes on. */
 export const APPROVAL_NOT_APPLIED = 'approval-not-applied';
@@ -63,12 +68,17 @@ async function planOf(db: Reader, run: ScanRun): Promise<Plan> {
 
   const configs: ConfigPlan[] = [];
   const usage = new Map<string, UsagePlan[]>();
+  const viaApproval = new Map<string, Set<string>>();
   for (const loadedConfig of loaded.configurations) {
     const scored = scoreConfiguration(loadedConfig.resolved, approvedOf(loadedConfig.fingerprint));
     configs.push({ loaded: loadedConfig, scored, class: classifyConfiguration(scored), gaps: gapsOf(scored.findings) });
-    for (const p of loadedConfig.projects) usage.set(p.projectId, usagePlans(scored, loadedConfig.resolved, p.sources, (id) => customIds.get(id)));
+    const approvedFields = new Set(scored.suggestions.filter((s) => s.approved && s.itemKind === 'field').map((s) => s.templateItem));
+    for (const p of loadedConfig.projects) {
+      usage.set(p.projectId, usagePlans(scored, loadedConfig.resolved, p.sources, (id) => customIds.get(id)));
+      viaApproval.set(p.projectId, approvedFields);
+    }
   }
-  return { loaded, configs, usage, warnings: [...siteWarnings(fields), ...configs.flatMap((c) => c.scored.ignoredApprovals.map((a) => ignoredWarning(c.loaded.shortId, a)))] };
+  return { loaded, configs, usage, viaApproval, warnings: [...siteWarnings(fields), ...configs.flatMap((c) => c.scored.ignoredApprovals.map((a) => ignoredWarning(c.loaded.shortId, a)))] };
 }
 
 export const assess: Assess = async (db, run) => {
@@ -206,7 +216,19 @@ async function persist(tx: Tx, run: ScanRun, options: { warnings: boolean; lapse
   for (const g of groups.values())
     for (const ids of batches(g.ids, 2000)) await tx.update(t.estateProject).set({ class: g.cls, reasons: g.reasons }).where(and(eq(t.estateProject.runId, run.id), inArray(t.estateProject.projectId, ids)));
 
-  if (options.warnings) await tx.update(t.estateScanRun).set({ warnings: plan.warnings }).where(eq(t.estateScanRun.id, run.id));
+  // A field an approval made present has no count until the next scan. Say so, by field, with the projects it touches.
+  const unmeasured = new Map<string, number>();
+  for (const p of projects) {
+    const cls = classOf.get(p.projectId)!.class;
+    if (cls === 'incompatible' || cls === 'not-assessed') continue;
+    for (const u of plan.usage.get(p.projectId) ?? [])
+      if (plan.viaApproval.get(p.projectId)?.has(u.field) && !counts.some((x) => x.projectId === p.projectId && x.field === u.field)) unmeasured.set(u.field, (unmeasured.get(u.field) ?? 0) + 1);
+  }
+  const unmeasuredWarnings: EstateReason[] = [...unmeasured].map(([field, n]) => ({
+    code: USAGE_NOT_MEASURED,
+    text: `The usage of "${field}" has not been counted in ${n} project${n === 1 ? '' : 's'}: it is present only because a person approved a map, and counts come from a scan. Scan again to measure it.`,
+  }));
+  if (options.warnings) await tx.update(t.estateScanRun).set({ warnings: [...plan.warnings, ...unmeasuredWarnings] }).where(eq(t.estateScanRun.id, run.id));
   // A map is tied to the configuration it was approved for. Where that fingerprint is no longer in the scan, it has changed.
   if (options.lapse) {
     const live = plan.configs.map((c) => c.loaded.fingerprint);
