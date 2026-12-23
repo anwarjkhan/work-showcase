@@ -1,0 +1,2 @@
+ALTER TABLE "estate"."approved_map" ADD COLUMN "withdrawn_by" text;--> statement-breakpoint
+ALTER TABLE "estate"."approved_map" ADD CONSTRAINT "approved_map_withdrawn_ck" CHECK ("estate"."approved_map"."withdrawn_by" IS NULL OR (btrim("estate"."approved_map"."withdrawn_by") <> '' AND "estate"."approved_map"."lapsed_at" IS NOT NULL));
