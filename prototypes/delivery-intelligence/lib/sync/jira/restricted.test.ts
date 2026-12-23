@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { JIRA_CONFIG } from '@/lib/config/jira';
 import { CUSTOM_FIELDS, type FieldDefinition } from '@/lib/jira/template';
-import { JiraError } from './errors';
+import { bodyNamesLevel, JiraError } from './errors';
 import * as fx from './fixtures';
 import { ACCT, edit, fixtureIssue, FIELD_MAP_A, inwardLink, move, outwardLink, RUN_AT } from './normalise/test-input';
 import {
@@ -23,7 +23,7 @@ import {
   scrubNotices,
   type Tokens,
 } from './restricted';
-import { dryRunJira, LEVEL_REFUSED } from './run';
+import { dryRunJira, LEVEL_REFUSED, SEARCH_REFUSED } from './run';
 import { sandboxDirectory } from './sandbox-book';
 import { fakeJira } from './test-fake';
 import type { JiraIssue } from './types';
@@ -176,6 +176,10 @@ describe('scrubNotices', () => {
     expect(JSON.stringify(out)).not.toMatch(/DEMO-9001|90001|TD-987654321/);
     expect(messageFor({ code: 'x', table: 'y', issueKeys: [] })).toBe('(x, y).');
   });
+  it('rebuilds a message that names a restricted key though its issue keys do not', () => {
+    const out = scrubNotices([{ code: 'DQ5', issueKeys: ['DEMO-20'], message: 'DEMO-20 is under DEMO-9001, which has no Epic.' }], t);
+    expect(out).toEqual([{ code: 'DQ5', issueKeys: ['DEMO-20'], message: 'DEMO-20 (DQ5).' }]);
+  });
   it('does not take a longer key for a restricted one', () => {
     const out = scrubNotices([{ code: 'DQ5', issueKeys: ['DEMO-90011'], message: 'DEMO-90011 has no Epic.' }], tokens([], ['DEMO-9001']));
     expect(out).toEqual([{ code: 'DQ5', issueKeys: ['DEMO-90011'], message: 'DEMO-90011 has no Epic.' }]);
@@ -261,6 +265,22 @@ describe('the dry run', () => {
     expect(result.errors).toEqual([{ code: 'JiraError', message: LEVEL_REFUSED }]);
     expect(state.requests.length).toBeGreaterThan(0);
     expect(state.requests.every((r) => /\blevel is (not )?EMPTY\b/.test(r.jql))).toBe(true);
+  });
+  it('R12 a 400 that is not about level (an unknown project, say) fails the run with a plain search error, and still never drops the filter', async () => {
+    const { client, state } = fakeJira();
+    state.rejectProject = true;
+    const result = await dryRunJira({ ...options, client });
+    expect(result.status).toBe('failed');
+    expect(result.errors).toEqual([{ code: 'JiraError', message: SEARCH_REFUSED }]);
+    expect(result.errors[0]!.message).not.toContain('issue security');
+    expect(state.requests.every((r) => /\blevel is (not )?EMPTY\b/.test(r.jql))).toBe(true);
+  });
+  it('R12 a 400 names level only when its errorMessages or errors keys do', () => {
+    expect(bodyNamesLevel(JSON.stringify({ errorMessages: ["Field 'level' does not exist or you do not have permission to view it."] }))).toBe(true);
+    expect(bodyNamesLevel(JSON.stringify({ errors: { level: 'unknown' } }))).toBe(true);
+    expect(bodyNamesLevel(JSON.stringify({ errorMessages: ["The value 'NOPE' does not exist for the field 'project'."] }))).toBe(false);
+    expect(bodyNamesLevel(JSON.stringify({ errorMessages: ['Service level agreement field sla_levels is wrong'] }))).toBe(false);
+    expect(bodyNamesLevel('not json')).toBe(false);
   });
   it('open question: a site with no issue security refuses `level`; the message says so plainly and the run reads nothing', async () => {
     const { client, state } = fakeJira();

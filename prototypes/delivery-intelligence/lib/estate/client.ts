@@ -289,6 +289,8 @@ export function createEstateClient(options: JiraTransportOptions): EstateClient 
         `project = ${projectId}`,
         ...(issueTypeIds ? [`issuetype in (${issueTypeIds.join(', ')})`] : []),
         ...(filledFieldId === undefined ? [] : [`cf[${filledFieldId}] is not EMPTY`]),
+        // Issues with a security level are not counted either (packet 13, 6.2; review 13.1, S7).
+        'level is EMPTY',
       ].join(' AND ');
       const body = await transport.request<unknown>({ method: 'POST', path, body: { jql } });
       if (!isRow(body) || typeof body.count !== 'number' || !Number.isSafeInteger(body.count) || body.count < 0)

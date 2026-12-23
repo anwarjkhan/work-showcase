@@ -107,3 +107,93 @@ Run one at a time, from the capital-drive path, on database `rev_131` (each data
 - `npm run build` (alone): compiled, 74 of 74 static pages.
 - `npx vitest run --maxWorkers=3` with `DATABASE_URL`: 132 files passed, 2738 tests passed, 1 skipped (the 11-minute L17, `DI_LONG_TESTS`).
 - `npm run db:generate` a second time: "No schema changes, nothing to migrate".
+
+## After the review (review-13.1.md)
+
+Fixed on `build/13.1`. Tests now run on a fresh database, `rev_131b`: `rev_131` holds the first form of migration 0006, which was regenerated (see S6).
+
+### Must fix
+
+- **M1.** `purgeRestricted` lowers core itself, in the purge transaction, for every slot `holdSlots` holds. This is step 4b, `lowerHeld` in `purge.ts`: the rule of `normalise/held.ts` in SQL.
+  - A held review gets no `reviewer_id`, and its decision rows that rank above the ceiling are deleted.
+  - A held work product gets no `owner_id` and no `document_link`.
+  - Either one's state is brought down to the ceiling if it is above it.
+  - A main run that then fails or pauses leaves nothing on screen that names a person. The test is `M1 R17 with the restricting run failing after the purge`. It checks the core rows, and renders the workflow screen to check for no "Approved by X", no "Returned by X" and no "Returned by Fay", with the held mark shown.
+
+### Should fix
+
+- **S1.** The fake Jira now returns only the fields a search asks for (`id` and `key` always). It still ignores the `updated` cursor, so instead the guards that a refetch hid each have a test whose main run fails after the purge:
+  - `R04 R20 with the main run failing after the purge` covers step 4 (a single drafted work-product claim), step 5 (a child's `parent` and a link in another payload) and the `deliverable_epic` Epic-key delete.
+  - R01 asserts the restricted query's fields (`id`, `key`, `security`, the Deliverable ID field).
+  - R15 adds a past finding that names only the old key.
+- **S2.** New test `R03b`: a level added after the restricted query, for the main search and for the reconcile id list. Removing `!isRestricted(i)` from `open()` fails it, and so does removing `!v.restricted` from the reconcile list: the run fails with "Scope changed".
+- **S3.**
+  - A statement trigger `held_release_no_truncate BEFORE TRUNCATE` uses the same function.
+  - R33 also checks that `TRUNCATE` is refused.
+  - The suite empties the table with `alter table … disable trigger user`, then `truncate`, then `enable trigger user`, in the test only. No other append-only table exists to copy from.
+  - Minor item taken: `held_slot_delete_guard`. A hold row can only be deleted when a matching `held_release` row exists, or when its deliverable's PDLC run is gone (the purge of the deliverable itself).
+  - The threat model (T9) says that the table owner can still drop these triggers.
+  - **Hand-written lines in `0006_restricted_issues.sql`:** from the `--> statement-breakpoint` before `-- Every release of a hold stays as written` to the end of the file. That is two functions and three triggers. Keep them when renumbering to 0007.
+- **S4.**
+  - `JiraBadRequestError` now has `namesLevel`. The transport reads a 400 body only to set it (from `errorMessages`, or the keys of `errors`, naming `level` quoted or as "field level"), and never keeps the body.
+  - When `namesLevel` is set the run says `LEVEL_REFUSED`; any other 400 gets `SEARCH_REFUSED` ("Jira refused a search (400). A configured project may not exist or may not be visible to the sync account…").
+  - Both fail closed, and nothing ever searches without the filter. There are tests for both messages and for `bodyNamesLevel`.
+- **S5.**
+  - When `purgeDeleted` is off (the default), a reconcile now holds the slots of the issues it marks deleted (`holdSlots`, under the writer lock, before the held slots are read). So a refused review that the account can no longer see keeps its gate. A real deletion is held too, and a person releases it with `sync:held`. This changes behaviour: say if a real deletion should not hold.
+  - The `purgeDeleted` path's lowering now has a test as well.
+  - Test: `S5 a refused review gone at reconcile holds its slot`, run with the setting on and with it off.
+- **S6.**
+  - `sync.held_release.basis` records `gate-seat` or `product-owner`, with a check constraint. `releaseHold` returns the basis, and `sync:held` prints it. Who released was already in `released_by`.
+  - The README and T9 now say plainly that until stage 3 sign-in, `--by` is taken on trust and the product owner is whoever `SYNC_PRODUCT_OWNER` names for that one command.
+  - Migration 0006 was regenerated for the column (snapshot and journal too) and the hand-written lines put back. A second `db:generate` says no changes.
+- **S7.** The estate client's approximate-count JQL ends with `AND level is EMPTY`, with a test. The sample site's JQL parser accepts the clause. Nothing else in the estate path was changed.
+
+### Minor items
+
+Taken:
+- The failure path scrubs the run's own last error too.
+- The purge transaction's first statement is its writer lock: the stored-id select moved into `purgeRestricted`, after the lock. The 12.1 writer-lock test asserts this.
+- The hold lookup takes an optional `slotKind` and refuses an ambiguous name.
+- The `held_slot` delete guard (above).
+- Tests for the `mentions(message)` net of `scrubNotices` and for the live-person check of `releaseHold` (a seat holder who has left is refused).
+- R28 made to bite: a new test calls `applyPortfolioAssignments` with an open Jira deliverable given the restricted ref, and checks that no PTS row is applied.
+  - `withheld()` is defensive today. From Jira, `reduceIssue` clears the ref on any open issue, so only a row changed in core can carry it. Its real consumer is packet 15 (P6).
+
+Left:
+- The possible deadlock between a purge and another project's fetch phase. One run fails and nothing leaks; there is no cheap fix inside 13.1.
+- A reason of ten spaces and one letter still passes. It meets the packet's rule, as T9 admits.
+- The slot-kind change has no test, because no role id equals a work product id today.
+- The side channels (run duration, `held_slot.held_at`, page counts with a Jira that ignores the filter) are written into T4 and listed here. Packet 6.6 itself was not edited.
+
+### Break table after the review
+
+Each break is one line, run against the named tests, then restored. `D` is `restricted.db.test.tsx`.
+
+| # | Break | Tests | Result |
+|---|---|---|---|
+| M1 | `lowerHeld` call removed from the purge | D | M1 failed |
+| b07 | step 4 `pdlc_work_product` update removed | D | R04 R20 (failing main run) failed |
+| b08 | `or epic_key in K` dropped from the `deliverable_epic` delete | D | R04 R20 (failing main run) failed |
+| b09 | older keys not added to `Tokens` in `prepare` | D | R15 failed |
+| b11 | step 5 loop never entered | D | R04 R20 (failing main run) failed |
+| b25 | restricted query without the Deliverable ID field | D | R01, R28 (both tests) failed |
+| b19 | `!isRestricted(i)` removed from `open()` | D | R03b failed |
+| b03 | `!v.restricted` removed from the reconcile list | D | R03b failed |
+| b18 | `lowerHeldReviews` removed on the `purgeDeleted` path | D | S5 failed |
+| S5 | `holdSlots` for deleted ids removed (default path) | D | S5 failed |
+| S3 | `held_release_no_truncate` trigger commented out | D | R33 failed (truncate resolved) |
+| guard | `held_slot_delete_guard` trigger commented out | D | R33 failed |
+| S6 | the product-owner right recorded as `gate-seat` | D | R24 (product owner) failed |
+| b04 | the live-person check removed | D | R24 (product owner) failed |
+| b05 | `withheld()` removed from the deliverable targets | D | R28 (assignments) failed |
+| S4 | every 400 reported as `LEVEL_REFUSED` | restricted.test | R12 (not about level) failed |
+| S7 | `level is EMPTY` removed from the estate count | estate client.test | both count tests failed |
+| b01 | `mentions(t, n.message)` net removed | restricted.test | "rebuilds a message that names a restricted key" failed |
+
+### Checks after the review
+
+On `rev_131b`, from the capital-drive path:
+- `npx tsc --noEmit`: clean.
+- `npx eslint .`: clean.
+- Full `npx vitest run --maxWorkers=3` with `DATABASE_URL`: 132 files passed; 2747 tests passed, 1 skipped (the 11-minute L17).
+- A second `npm run db:generate`: "No schema changes, nothing to migrate".

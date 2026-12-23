@@ -5,7 +5,7 @@
  *
  * It reports nothing: no count, finding or message says that a restricted issue existed.
  */
-import { eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { takeWriterLock } from '../locks';
@@ -81,8 +81,11 @@ async function reduceRows(db: Database, tokens: Tokens, fieldIds: Readonly<Recor
   }
 }
 
-/** Step 1: a slot of an open deliverable whose issue goes keeps the state it had, as its ceiling. */
-async function holdSlots(db: Database, ids: number[], names: PurgeNames, at: string) {
+/**
+ * Step 1: a slot of an open deliverable whose issue goes keeps the state it had, as its ceiling. Also called, outside
+ * a purge, for the issues a reconcile marks deleted (review 13.1, S5). Call under the writer lock.
+ */
+export async function holdSlots(db: Database, ids: number[], names: PurgeNames, at: string): Promise<Held[]> {
   const runs = new Set(ids.map((id) => 'jira-' + id));
   const made = await storedFieldMap(db, names);
   const slots = new Map<string, { pdlcRunId: string; stageId: string; slotKind: 'review' | 'work-product'; slot: string }>();
@@ -103,6 +106,7 @@ async function holdSlots(db: Database, ids: number[], names: PurgeNames, at: str
  from core.pdlc_work_product p join raw.jira_issue i on i.key = p.issue_key where i.jira_id in ${bigints(ids)}`);
   for (const p of claimed.rows) add({ pdlcRunId: p.runId, stageId: p.stageId, slotKind: 'work-product', slot: p.id });
 
+  const held: Held[] = [];
   for (const s of slots.values()) {
     const state =
       s.slotKind === 'review'
@@ -114,6 +118,37 @@ async function holdSlots(db: Database, ids: number[], names: PurgeNames, at: str
       .insert(t.heldSlot)
       .values({ ...s, ceiling, heldAt: at })
       .onConflictDoNothing();
+    // An earlier hold on the slot keeps its own ceiling.
+    const [kept] = await db
+      .select({ ceiling: t.heldSlot.ceiling })
+      .from(t.heldSlot)
+      .where(and(eq(t.heldSlot.pdlcRunId, s.pdlcRunId), eq(t.heldSlot.stageId, s.stageId), eq(t.heldSlot.slotKind, s.slotKind), eq(t.heldSlot.slot, s.slot)));
+    if (kept) held.push({ ...s, ceiling: kept.ceiling });
+  }
+  return held;
+}
+
+type Held = { pdlcRunId: string; stageId: string; slotKind: 'review' | 'work-product'; slot: string; ceiling: string };
+const REVIEW_RANK = sql`case decision when 'approved' then 2 when 'returned' then 0 else 1 end`;
+const rank = (state: string) => ({ returned: 0, 'not-requested': 1, pending: 1, approved: 2, missing: 0, drafted: 1, complete: 2 })[state] ?? 0;
+
+/**
+ * Step 4b: the slots just held, lowered in core now, by the rule `normalise/held.ts` applies at the next run: no
+ * reviewer and no decision row above the ceiling for a review, no owner and no link for a work product. A main run
+ * that then fails or pauses leaves nothing on screen that names a person under a refusal (review 13.1, M1).
+ */
+async function lowerHeld(db: Database, held: Held[]) {
+  for (const h of held) {
+    if (h.slotKind === 'review') {
+      const slot = sql`run_id = ${h.pdlcRunId} and stage_id = ${h.stageId} and role_id = ${h.slot}`;
+      await db.execute(sql`delete from core.pdlc_review_decision where ${slot} and ${REVIEW_RANK} > ${rank(h.ceiling)}`);
+      await db.execute(sql`update core.pdlc_review set reviewer_id = null,
+ state = case when (case state when 'approved' then 2 when 'returned' then 0 else 1 end) > ${rank(h.ceiling)} then ${h.ceiling}::${sql.raw('core.review_state')} else state end where ${slot}`);
+    } else {
+      await db.execute(sql`update core.pdlc_work_product set owner_id = null, document_link = null,
+ state = case when (case state when 'complete' then 2 when 'drafted' then 1 else 0 end) > ${rank(h.ceiling)} then ${h.ceiling}::${sql.raw('core.work_product_state')} else state end
+ where run_id = ${h.pdlcRunId} and stage_id = ${h.stageId} and id = ${h.slot}`);
+    }
   }
 }
 
@@ -207,10 +242,13 @@ export async function purgeRestricted(db: Database, ids: number[], tokens: Token
     await reduceRows(db, tokens, fieldIds, sql`true`, sql`true`);
     await db.insert(t.scrubMarker).values({ name: 'reduce-v1', appliedAt: at });
   }
-  const purged = [...new Set(ids)].sort((a, b) => a - b);
+  // Only what is stored is purged, read after the writer lock.
+  const stored = ids.length ? await db.execute<{ id: string }>(sql`select jira_id id from raw.jira_issue where jira_id in ${bigints([...new Set(ids)])}`) : { rows: [] as { id: string }[] };
+  const purged = stored.rows.map((r) => Number(r.id)).sort((a, b) => a - b);
   if (purged.length) {
-    await holdSlots(db, purged, names, at);
+    const held = await holdSlots(db, purged, names, at);
     const keys = await deleteRows(db, purged, tokens);
+    await lowerHeld(db, held);
     // Step 5: other issues' payloads and history that mention an issue purged in this run, found by its id or key.
     const words = [...purged.map((id) => `%"${id}"%`), ...keys.map((k) => `%${k.replace(/[\\%_]/g, (c) => '\\' + c)}%`)];
     for (let i = 0; i < words.length; i += BATCH) {

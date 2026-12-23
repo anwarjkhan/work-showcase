@@ -1,5 +1,5 @@
 {
-  "id": "ca14b976-2a78-4dca-a2d4-03b20a66fd82",
+  "id": "c97f94c4-2b6a-4568-bb1a-57192fa51254",
   "prevId": "c754f288-edb5-4015-999b-9ae324b69d7f",
   "version": "7",
   "dialect": "postgresql",
@@ -4672,6 +4672,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "basis": {
+          "name": "basis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "reason": {
           "name": "reason",
           "type": "text",
@@ -4694,6 +4700,10 @@
         "held_release_reason_ck": {
           "name": "held_release_reason_ck",
           "value": "length(btrim(\"sync\".\"held_release\".\"reason\")) >= 10"
+        },
+        "held_release_basis_ck": {
+          "name": "held_release_basis_ck",
+          "value": "\"sync\".\"held_release\".\"basis\" in ('gate-seat', 'product-owner')"
         }
       },
       "isRLSEnabled": false

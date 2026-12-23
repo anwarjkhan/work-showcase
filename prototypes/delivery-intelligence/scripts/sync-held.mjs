@@ -40,7 +40,7 @@ try {
     if (!holds.length) console.log('No slot is held.');
     for (const h of holds) console.log([h.deliverableRef ?? '(deliverable not loaded)', h.stageId, h.slot, h.ceiling, 'since ' + h.since].join('  '));
   } else {
-    await releaseHold(handle.db, {
+    const basis = await releaseHold(handle.db, {
       deliverableRef: values.release,
       stageId: positionals[0],
       slot: positionals[1],
@@ -49,7 +49,7 @@ try {
       at: new Date().toISOString(),
       productOwner: process.env.SYNC_PRODUCT_OWNER || undefined,
     });
-    console.log(RELEASED);
+    console.log(RELEASED, basis === 'product-owner' ? '(as the product owner that SYNC_PRODUCT_OWNER names for this command)' : "(as the deliverable's product manager)");
   }
 } catch (e) {
   console.error(e instanceof HoldRefused ? 'Refused. ' + e.message : 'sync:held failed unexpectedly. Check database connectivity.');

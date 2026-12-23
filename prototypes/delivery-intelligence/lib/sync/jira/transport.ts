@@ -7,7 +7,7 @@
  * puts it in that one header. Nothing here logs, stores or throws that value, and nothing an auth
  * object throws reaches the caller.
  */
-import { JiraAuthError, JiraBadRequestError, JiraError, JiraNotFoundError, JiraRateLimitError, JiraUnavailableError } from './errors';
+import { bodyNamesLevel, JiraAuthError, JiraBadRequestError, JiraError, JiraNotFoundError, JiraRateLimitError, JiraUnavailableError } from './errors';
 
 export interface JiraAuth {
   readonly kind: 'api-token' | 'client-credentials';
@@ -182,7 +182,8 @@ export function createJiraTransport(options: JiraTransportOptions, allowed: read
             signal: timeoutSignal(timeoutMs),
           });
           // The body is read here, inside the same guard, so a connection cut part-way through is a network error.
-          if (res.ok) text = await res.text();
+          // A 400 body is read only to see whether it names the field level (packet 13, 6.2 item 1); it is never kept.
+          if (res.ok || res.status === 400) text = await res.text();
           else void res.body?.cancel().catch(() => undefined);
         } catch {
           // The cause is dropped on purpose: it could echo the request.
@@ -217,7 +218,7 @@ export function createJiraTransport(options: JiraTransportOptions, allowed: read
           if (status === 403) {
             throw new JiraAuthError(`${label}: Jira refused access (403). Check the credentials, the scopes given to them, and the account's project permissions.`, 403);
           }
-          if (status === 400) throw new JiraBadRequestError(`${label}: unexpected status 400`);
+          if (status === 400) throw new JiraBadRequestError(`${label}: unexpected status 400`, bodyNamesLevel(text));
           if (status === 404) {
             if (spec.boardId !== undefined) {
               throw new JiraNotFoundError(`${label}: board ${spec.boardId} was not found (404)`, { boardId: spec.boardId });

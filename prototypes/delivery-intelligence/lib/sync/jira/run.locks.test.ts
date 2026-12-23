@@ -660,6 +660,9 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
       expect(end).toBeGreaterThan(at);
       expect(marks.slice(at, end).filter((l) => l.startsWith('jira: '))).toEqual([]);
     }
+    // The purge transaction's first statement is its writer lock (6.3): it reads nothing before it.
+    const purgeBegin = marks.indexOf('data: begin');
+    expect(marks.slice(purgeBegin + 1).find((l) => l.startsWith('data: '))).toMatch(new RegExp('^data: select pg_' + 'advisory_xact_lock\\('));
     const lockAt = locks.at(-1)!;
     expect(marks.slice(lockAt).filter((l) => l.startsWith('jira: '))).toEqual([]);
     const shared = ['"raw"."jira_user"', '"raw"."jira_sprint"', '"sync"."field_map"', '"sync"."status_map"', '"raw"."jira_issue_link"', '"core"."person"'];

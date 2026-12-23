@@ -16,6 +16,7 @@ import { GATE_ROLE, PDLC_STAGES } from '@/lib/config/pdlc';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { DbSource } from '@/lib/db/source';
+import { applyPortfolioAssignments } from '@/lib/db/upsert';
 import { computeAll } from '@/lib/engine';
 import { describeWorkflow } from '@/lib/agents/workflow';
 import { PageMetaProvider } from '@/components/shell/page-meta';
@@ -27,7 +28,7 @@ import { openScratch, emptySyncTables, type Scratch } from '../test-db';
 import { CsvFolderFeed } from '../portfolio/csv-folder-feed';
 import { importExtract } from '../portfolio/import';
 import { HoldRefused, releaseHold } from './held';
-import { ACCT, edit, fixtureIssue, move, outwardLink, inwardLink, productIssue, RUN_AT } from './normalise/test-input';
+import { ACCT, FIELD_MAP_A, edit, fixtureIssue, move, outwardLink, inwardLink, productIssue, RUN_AT } from './normalise/test-input';
 import { coreTablesWithJiraId, PURGED_BY_JIRA_ID } from './purge';
 import { byCode, sandboxDirectory, sandboxIssues } from './sandbox-book';
 import { LEVEL_REFUSED, runJiraSync, type JiraResult } from './run';
@@ -99,8 +100,10 @@ describe.skipIf(!url)('restricted issues on isolated Postgres', () => {
   beforeEach(async () => {
     await emptySyncTables(scratch.handle);
     await db.execute(sql`truncate sync.held_slot, sync.withheld_ref, sync.scrub_marker, core.investment_request_link, core.investment_request cascade`);
-    // held_release refuses delete (R33); a truncate is not a delete, and only a test empties it.
+    // held_release refuses update, delete and truncate (R33). Only a test empties it, with its truncate trigger off.
+    await db.execute(sql`alter table sync.held_release disable trigger user`);
     await db.execute(sql`truncate sync.held_release`);
+    await db.execute(sql`alter table sync.held_release enable trigger user`);
   });
 
   type Fake = ReturnType<typeof fakeJira>;
@@ -148,6 +151,7 @@ describe.skipIf(!url)('restricted issues on isolated Postgres', () => {
     expect(result.status).toBe('succeeded');
     // The restricted query found them all.
     expect(fake.state.requests[0]!.jql).toBe('project in ("DEMO") AND level is not EMPTY');
+    expect(fake.state.requests[0]!.fields).toEqual(['id', 'key', 'security', FIELD_MAP_A.deliverableId]);
     expect(await traces()).toEqual({});
     expect({ counts: result.counts, errors: byCode(result.errors), findings: byCode(result.findings) }).toEqual(plain);
     const book = computeAll(await new DbSource(db).load(), DEMO_CLOCK);
@@ -330,6 +334,9 @@ describe.skipIf(!url)('restricted issues on isolated Postgres', () => {
     expect((await run(withIssues([...base(), open(before)]))).status).toBe('succeeded');
     expect((await run(withIssues([...base(), renamed], histories), 'incremental')).status).toBe('succeeded');
     expect(Object.keys(await traces(['DEMO-9899']))).not.toEqual([]);
+    // A past finding that names only the old key: only the older keys `prepare` reads from history cover it.
+    const old = { code: 'DQ5', issueKeys: ['DEMO-9899'], message: 'DEMO-9899 (DQ5).' };
+    await db.execute(sql`update sync.sync_run set findings = findings || ${JSON.stringify([old])}::jsonb`);
     // Now restricted, with the new key only: the old key goes too.
     expect((await run(withIssues([...base(), outcome]), 'incremental')).status).toBe('succeeded');
     expect(await traces(['DEMO-9899', outcome.key, outcome.id, MARK])).toEqual({});
@@ -545,7 +552,7 @@ describe.skipIf(!url)('restricted issues on isolated Postgres', () => {
       const done = cli('--release', 'TD-1001', BTV, 'tech-lead', '--by', gate, '--reason', 'Checked with InfoSec today');
       expect(done.stderr).toBe('');
       expect(done.status).toBe(0);
-      expect(await db.select().from(t.heldRelease)).toMatchObject([{ releasedBy: gate, reason: 'Checked with InfoSec today', ceiling: 'returned' }]);
+      expect(await db.select().from(t.heldRelease)).toMatchObject([{ releasedBy: gate, basis: 'gate-seat', reason: 'Checked with InfoSec today', ceiling: 'returned' }]);
       expect(await holds()).toEqual([]);
       // The next run shows what Jira shows: the visible round, approved by its reviewer.
       expect((await run(withIssues(restricted, histories), 'incremental')).status).toBe('succeeded');
@@ -558,9 +565,116 @@ describe.skipIf(!url)('restricted issues on isolated Postgres', () => {
       expect((await run(withIssues([...issues, older, restrict(newest)], histories), 'incremental')).status).toBe('succeeded');
       const release = { deliverableRef: 'TD-1001', stageId: BTV, slot: 'tech-lead', at: RUN_AT, reason: 'Agreed with the owner' };
       await expect(releaseHold(db, { ...release, by: 'person-cleo', productOwner: 'person-dev' })).rejects.toBeInstanceOf(HoldRefused);
-      await releaseHold(db, { ...release, by: 'person-dev', productOwner: 'person-dev' });
-      expect(await db.select().from(t.heldRelease)).toHaveLength(1);
+      // The seat holder must be a live person: one who has left is refused.
+      const gate = await gateHolder();
+      await db.execute(sql`update core.person set deleted_at = now() where id = ${gate}`);
+      await expect(releaseHold(db, { ...release, by: gate })).rejects.toBeInstanceOf(HoldRefused);
+      await db.execute(sql`update core.person set deleted_at = null where id = ${gate}`);
+      expect(await releaseHold(db, { ...release, by: 'person-dev', productOwner: 'person-dev' })).toBe('product-owner');
+      expect(await db.select().from(t.heldRelease)).toMatchObject([{ releasedBy: 'person-dev', basis: 'product-owner' }]);
     });
+
+    it('M1 R17 with the restricting run failing after the purge: core and the panel name no one above the ceiling', async () => {
+      const x = ACCT.eli;
+      const { older, newest, histories, issues } = rounds(x, 'Returned');
+      expect((await run(withIssues([...issues, older, newest], histories))).status).toBe('succeeded');
+      const failing = withIssues([...issues, older, restrict(newest)], histories);
+      failing.state.hooks.before = (kind) => {
+        if (kind === 'changelog') throw new Error('network gone');
+      };
+      expect((await run(failing, 'incremental')).status).toBe('failed');
+      expect(await holds()).toMatchObject([{ slot: 'tech-lead', ceiling: 'returned' }]);
+      expect(await review()).toEqual({ state: 'returned', reviewer_id: null });
+      const xId = (await db.execute<{ id: string; name: string }>(sql`select id, name from core.person where account_id = ${x}`)).rows[0]!;
+      expect((await decisions()).filter((d) => d.decision === 'approved' || d.reviewer_id === xId.id)).toEqual([]);
+      const data = await new DbSource(db).load();
+      const store = createDemoStore({ sourceId: 'db', label: 'Jira', data, loadable: [] });
+      const html = renderToStaticMarkup(
+        <DemoStoreProvider store={store}>
+          <PageMetaProvider>
+            <WorkflowScreen id="jira-20003" />
+          </PageMetaProvider>
+        </DemoStoreProvider>,
+      );
+      expect(html).toContain(HELD_WORDS);
+      for (const words of ['Approved by ' + xId.name, 'Returned by ' + xId.name, 'Returned by Fay']) expect(html).not.toContain(words);
+      const panel = html.slice(html.indexOf('data-testid="review-tech-lead"'));
+      expect(panel.slice(0, panel.indexOf('data-testid="review-', 30))).not.toContain(xId.name);
+    });
+
+    it('S5 a refused review gone at reconcile holds its slot: with purgeDeleted on, and with it off (where it is marked deleted)', async () => {
+      for (const purgeDeleted of [true, false]) {
+        await emptySyncTables(scratch.handle);
+        await db.execute(sql`truncate sync.held_slot`);
+        const config = { ...JIRA_CONFIG, purgeDeleted };
+        const { older, newest, histories, issues } = rounds(ACCT.eli, 'Returned');
+        expect((await run(withIssues([...issues, older, newest], histories), 'backfill', { config })).status).toBe('succeeded');
+        // The sync account no longer sees the refusal: to Jira's answer it is gone.
+        const gone = await run(withIssues([...issues, older], histories), 'reconcile', { config });
+        expect(gone.status, String(purgeDeleted)).toBe('succeeded');
+        expect(await holds(), String(purgeDeleted)).toMatchObject([{ slot: 'tech-lead', ceiling: 'returned' }]);
+        expect(await review(), String(purgeDeleted)).toEqual({ state: 'returned', reviewer_id: null });
+        expect((await decisions()).filter((d) => d.decision === 'approved'), String(purgeDeleted)).toEqual([]);
+      }
+    });
+  });
+
+  it('R03b a level added after the restricted query: the arrival check alone drops it, from the search and from the reconcile id list', async () => {
+    const late = edit(open(STORY!), { parent: fixtureIssue('DEMO-10') });
+    const lateHook = (fake: Fake, issue: JiraIssue) => (kind: string) => {
+      // After the restricted query and before the next search (the main one, or the reconcile's id list).
+      if (kind === 'search' && fake.state.requests.length === 1) (issue.fields as { security?: unknown }).security = LEVEL;
+    };
+    const search = withIssues([...base(), late]);
+    search.state.ignoreLevel = true;
+    search.state.hooks.before = lateHook(search, late);
+    expect((await run(search)).status).toBe('succeeded');
+    expect(await traces([late.key, late.id, MARK])).toEqual({});
+    const late2 = edit(open(SUBTASK!), { parent: fixtureIssue('DEMO-20') });
+    const ids = withIssues([...base(), late2]);
+    ids.state.ignoreLevel = true;
+    ids.state.hooks.before = lateHook(ids, late2);
+    const reconcile = await run(ids, 'reconcile');
+    // A restricted id kept in the list would be fetched, dropped on arrival and fail the run with "Scope changed".
+    expect(reconcile.status).toBe('succeeded');
+    expect(await traces([late2.key, late2.id, MARK])).toEqual({});
+  });
+
+  it('R04 R20 with the main run failing after the purge: steps 4 and 5 and the Epic key clean what was stored', async () => {
+    const a = fixtureIssue('DEMO-22');
+    a.fields.issuelinks = [outwardLink('Delivers', '59931', { id: STORY!.id, key: STORY!.key })];
+    const child = edit(fixtureIssue('DEMO-21'), { id: '98820', key: 'DEMO-9820', parent: STORY });
+    const epic = edit(fixtureIssue('DEMO-11'), { id: '98830', key: 'DEMO-9830', noLinks: true, fields: { summary: MARK + ' epic of TD-1001' } });
+    const product = edit(productIssue('Test results', 'Drafted', 'DEMO-9840'), { fields: { summary: MARK + ' product' } });
+    const issues = [...base().map((i) => (i.id === a.id ? a : i)), child];
+    const opened = [open(THEME!), open(INITIATIVE!), open(DELIVERABLE!), open(EPIC!), open(STORY!), epic, product];
+    expect((await run(withIssues([...issues, ...opened]))).status).toBe('succeeded');
+    const gone = [STORY!.key, STORY!.id, epic.key, epic.id, product.key, product.id];
+    // Each was stored somewhere: the link, the child's parent, deliverable_epic, the work product's issue_key.
+    expect(Object.keys(await traces(gone))).toEqual(expect.arrayContaining(['core.deliverable_epic', 'core.pdlc_work_product', 'raw.jira_issue', 'raw.jira_issue_link']));
+    const failing = withIssues([...issues, ...opened.map((i) => ([STORY!.id, epic.id, product.id].includes(i.id) ? restrict(i) : i))]);
+    failing.state.hooks.before = (kind) => {
+      if (kind === 'changelog') throw new Error('network gone');
+    };
+    expect((await run(failing, 'incremental')).status).toBe('failed');
+    expect(await traces([...gone, epic.fields.summary as string, product.fields.summary as string])).toEqual({});
+    expect((await rawIssue(child.id))!.fields.parent).toBeUndefined();
+  });
+
+  it('R28 the portfolio assignments apply no PTS row whose target is withheld, even to an open deliverable with that ref', async () => {
+    const feed = new CsvFolderFeed(fileURLToPath(new URL('../portfolio/fixtures/pts-20261126-1730', import.meta.url)));
+    expect((await importExtract(db, feed, { now: '2026-12-01T00:00:00Z' })).status).toBe('succeeded');
+    const [ir] = (await db.execute<{ id: string; extract_id: string }>(sql`select ir.id, s.extract_id from core.investment_request ir, core.reported_status s limit 1`)).rows;
+    await db.execute(sql`insert into core.investment_request_link (ir_id, target_type, target_ref, source) values (${ir!.id}, 'deliverable', ${REF}, 'portfolio-csv')`);
+    await db.execute(sql`insert into core.reported_status (target_type, target_ref, period_end, rag, commentary, reported_by_email, reported_at, extract_id) values
+      ('deliverable', ${REF}, '2026-11-30', 'red', 'Hidden commentary', 'pm@example.com', '2026-11-25T10:00:00Z', ${ir!.extract_id})`);
+    expect((await run(withIssues([...base(), ...FAMILY]))).status).toBe('succeeded');
+    // From Jira no open deliverable can carry the ref: reduceIssue clears it (6.2 item 4). So the guard is tested at
+    // applyPortfolioAssignments itself, with an open deliverable given the ref in core.
+    await db.execute(sql`update core.deliverable set ref = ${REF}, investment_request_id = null, reported_rag = null where id = 'jira-20008'`);
+    await applyPortfolioAssignments(db);
+    const rows = (await db.execute<{ investment_request_id: string | null; reported_rag: string | null }>(sql`select investment_request_id, reported_rag from core.deliverable where ref = ${REF} and deleted_at is null`)).rows;
+    expect(rows).toEqual([{ investment_request_id: null, reported_rag: null }]);
   });
 
   it('R27 every core table with a jira_id column is in the purge list', async () => {
@@ -598,7 +712,7 @@ describe.skipIf(!url)('restricted issues on isolated Postgres', () => {
     expect(node).toEqual([{ investment_request_id: ir!.id }]);
   });
 
-  it('R33 held_release refuses an update and a delete', async () => {
+  it('R33 held_release refuses an update, a delete and a truncate; a hold is not deleted without a release', async () => {
     await db.insert(t.heldRelease).values({
       pdlcRunId: 'jira-20003',
       stageId: BTV,
@@ -607,11 +721,19 @@ describe.skipIf(!url)('restricted issues on isolated Postgres', () => {
       ceiling: 'returned',
       heldAt: RUN_AT,
       releasedBy: 'person-ada',
+      basis: 'gate-seat',
       reason: 'A reason of some length',
       releasedAt: RUN_AT,
     });
-    await expect(db.execute(sql`update sync.held_release set reason = 'Another reason here'`)).rejects.toMatchObject({ cause: { code: '42501', message: expect.stringContaining('append-only') } });
-    await expect(db.execute(sql`delete from sync.held_release`)).rejects.toMatchObject({ cause: { code: '42501', message: expect.stringContaining('append-only') } });
+    const refused = { cause: { code: '42501', message: expect.stringContaining('append-only') } };
+    await expect(db.execute(sql`update sync.held_release set reason = 'Another reason here'`)).rejects.toMatchObject(refused);
+    await expect(db.execute(sql`delete from sync.held_release`)).rejects.toMatchObject(refused);
+    await expect(db.execute(sql`truncate sync.held_release`)).rejects.toMatchObject(refused);
     expect(await db.select().from(t.heldRelease)).toHaveLength(1);
+    // A hold of a deliverable whose PDLC run is there goes only with a matching release.
+    expect((await run(withIssues(base()))).status).toBe('succeeded');
+    await db.insert(t.heldSlot).values({ pdlcRunId: 'jira-20003', stageId: BTV, slotKind: 'review', slot: 'ux-lead', ceiling: 'pending', heldAt: RUN_AT });
+    await expect(db.execute(sql`delete from sync.held_slot where slot = 'ux-lead'`)).rejects.toMatchObject({ cause: { code: '42501' } });
+    expect(await db.select().from(t.heldSlot)).toHaveLength(1);
   });
 });

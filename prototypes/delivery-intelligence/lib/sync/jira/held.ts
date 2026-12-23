@@ -43,15 +43,20 @@ export interface Release {
   at: string;
   /** `SYNC_PRODUCT_OWNER`: a core.person id. Unset, only the gate-role seat holder may be named. */
   productOwner?: string;
+  /** `review` or `work-product`, when a role id and a work product id could be the same. */
+  slotKind?: 'review' | 'work-product';
 }
+
+/** Which right a release used (decision 21), as `sync.held_release.basis` records it. */
+export type ReleaseBasis = 'gate-seat' | 'product-owner';
 
 export const RELEASED = 'Released. The next sync shows this slot as Jira shows it.';
 
 /** Releases one hold in one transaction, or throws `HoldRefused` and changes nothing. */
-export async function releaseHold(db: Database, r: Release): Promise<void> {
+export async function releaseHold(db: Database, r: Release): Promise<ReleaseBasis> {
   const reason = typeof r.reason === 'string' ? r.reason.trim() : '';
   if (reason.length < 10) throw new HoldRefused('Give a reason of at least 10 characters with --reason.');
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // The purge writes holds under the writer lock, so a release waits for it.
     await takeWriterLock(tx);
     const [deliverable] = await tx
@@ -59,10 +64,19 @@ export async function releaseHold(db: Database, r: Release): Promise<void> {
       .from(t.deliverable)
       .where(and(eq(t.deliverable.ref, r.deliverableRef), isNull(t.deliverable.deletedAt), eq(t.deliverable.source, 'jira')));
     if (!deliverable) throw new HoldRefused(`No live Jira deliverable has the Deliverable ID ${r.deliverableRef}.`);
-    const [hold] = await tx
+    const holds = await tx
       .select()
       .from(t.heldSlot)
-      .where(and(eq(t.heldSlot.pdlcRunId, deliverable.id), eq(t.heldSlot.stageId, r.stageId), eq(t.heldSlot.slot, r.slot)));
+      .where(
+        and(
+          eq(t.heldSlot.pdlcRunId, deliverable.id),
+          eq(t.heldSlot.stageId, r.stageId),
+          eq(t.heldSlot.slot, r.slot),
+          ...(r.slotKind ? [eq(t.heldSlot.slotKind, r.slotKind)] : []),
+        ),
+      );
+    if (holds.length > 1) throw new HoldRefused(`${r.deliverableRef} has a review and a work product hold named ${r.slot} on ${r.stageId}: name the kind.`);
+    const [hold] = holds;
     if (!hold) throw new HoldRefused(`${r.deliverableRef} has no hold on ${r.stageId} ${r.slot}. Run npm run sync:held to list the holds.`);
     const [person] = await tx
       .select({ id: t.person.id })
@@ -73,7 +87,9 @@ export async function releaseHold(db: Database, r: Release): Promise<void> {
       .from(t.deliverableCoreSeat)
       .where(and(eq(t.deliverableCoreSeat.deliverableId, deliverable.id), eq(t.deliverableCoreSeat.roleId, GATE_ROLE)));
     const owner = r.productOwner?.trim();
-    if (!person || (seat?.personId !== r.by && !(owner && owner === r.by)))
+    // The seat holder's own right is named first when the same person has both.
+    const basis: ReleaseBasis | undefined = !person ? undefined : seat?.personId === r.by ? 'gate-seat' : owner && owner === r.by ? 'product-owner' : undefined;
+    if (!basis)
       throw new HoldRefused(`${r.by} may not release this hold: name the deliverable's ${GATE_ROLE} or the product owner (SYNC_PRODUCT_OWNER).`);
     await tx.insert(t.heldRelease).values({
       pdlcRunId: hold.pdlcRunId,
@@ -83,11 +99,13 @@ export async function releaseHold(db: Database, r: Release): Promise<void> {
       ceiling: hold.ceiling,
       heldAt: hold.heldAt,
       releasedBy: r.by,
+      basis,
       reason,
       releasedAt: r.at,
     });
     await tx
       .delete(t.heldSlot)
       .where(and(eq(t.heldSlot.pdlcRunId, hold.pdlcRunId), eq(t.heldSlot.stageId, hold.stageId), eq(t.heldSlot.slotKind, hold.slotKind), eq(t.heldSlot.slot, hold.slot)));
+    return basis;
   });
 }

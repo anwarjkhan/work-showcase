@@ -7,9 +7,11 @@ CREATE TABLE "sync"."held_release" (
 	"ceiling" text NOT NULL,
 	"held_at" timestamp with time zone NOT NULL,
 	"released_by" text NOT NULL,
+	"basis" text NOT NULL,
 	"reason" text NOT NULL,
 	"released_at" timestamp with time zone NOT NULL,
-	CONSTRAINT "held_release_reason_ck" CHECK (length(btrim("sync"."held_release"."reason")) >= 10)
+	CONSTRAINT "held_release_reason_ck" CHECK (length(btrim("sync"."held_release"."reason")) >= 10),
+	CONSTRAINT "held_release_basis_ck" CHECK ("sync"."held_release"."basis" in ('gate-seat', 'product-owner'))
 );
 --> statement-breakpoint
 CREATE TABLE "sync"."held_slot" (
@@ -41,3 +43,19 @@ END;
 $$;
 --> statement-breakpoint
 CREATE TRIGGER "held_release_append_only" BEFORE UPDATE OR DELETE ON "sync"."held_release" FOR EACH ROW EXECUTE FUNCTION "sync"."held_release_append_only"();
+--> statement-breakpoint
+-- A row trigger does not fire on TRUNCATE, so a statement trigger refuses that too (review 13.1, S3). The table's owner can still drop either trigger; only the firm's database permissions close that.
+CREATE TRIGGER "held_release_no_truncate" BEFORE TRUNCATE ON "sync"."held_release" FOR EACH STATEMENT EXECUTE FUNCTION "sync"."held_release_append_only"();
+--> statement-breakpoint
+-- A hold goes only with a release recorded in held_release, or with its deliverable's PDLC run (a purge of the deliverable itself). Review 13.1, minor.
+CREATE FUNCTION "sync"."held_slot_delete_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM "sync"."held_release" r WHERE r.pdlc_run_id = OLD.pdlc_run_id AND r.stage_id = OLD.stage_id AND r.slot_kind = OLD.slot_kind AND r.slot = OLD.slot AND r.held_at = OLD.held_at)
+		OR NOT EXISTS (SELECT 1 FROM "core"."pdlc_run" p WHERE p.id = OLD.pdlc_run_id) THEN
+		RETURN OLD;
+	END IF;
+	RAISE EXCEPTION 'sync.held_slot: a hold goes only with a release that npm run sync:held records.' USING ERRCODE = 'insufficient_privilege';
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "held_slot_delete_guard" BEFORE DELETE ON "sync"."held_slot" FOR EACH ROW EXECUTE FUNCTION "sync"."held_slot_delete_guard"();

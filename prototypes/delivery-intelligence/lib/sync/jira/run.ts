@@ -17,7 +17,7 @@ import { issueTypeIds } from './normalise/issue-types';
 import { lowerHeldProducts, lowerHeldReviews } from './normalise/held';
 import { text } from './normalise/text';
 import { storedPdlcIssues, type PdlcIssues } from './pdlc-issues';
-import { purgeRestricted } from './purge';
+import { holdSlots, purgeRestricted } from './purge';
 import {
   idScope,
   isRestricted,
@@ -124,11 +124,15 @@ class Paused extends Error {}
  */
 export const LEVEL_REFUSED =
   'Jira refused a search that names the field level (400). This Jira site may have no issue security, and Jira then refuses level in a query. The sync only asks for issues with no security level and never searches without that filter, so the run stopped. Ask the Jira administrator whether issue security is enabled.';
+/** Any other 400 from a search: a project key that does not exist or is not visible, say. The run fails the same way. */
+export const SEARCH_REFUSED =
+  'Jira refused a search (400). A configured project may not exist or may not be visible to the sync account. The run stopped; it never searches without the security filter.';
 async function refusedLevel<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (e) {
-    if (e instanceof JiraBadRequestError) throw new JiraError(LEVEL_REFUSED);
+    // Fail closed either way; only the diagnosis differs.
+    if (e instanceof JiraBadRequestError) throw new JiraError(e.namesLevel ? LEVEL_REFUSED : SEARCH_REFUSED);
     throw e;
   }
 }
@@ -608,6 +612,11 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     await ensureDirectory(db, reference, startedAt);
   }
   const directory = db ? await readDirectory(db) : reference;
+  if (db && removedIds.length && !config.purgeDeleted)
+    // A review or work product issue that reconcile marks deleted holds its slot, as a purge does (review 13.1, S5). With
+    // a sync account that cannot see restricted issues, a refusal that became restricted looks deleted, and the gate
+    // must not look better for it. A real deletion is held too: a person releases it with sync:held.
+    await holdSlots(db, removedIds, { fieldMap: map, issueTypes: config.issueTypes, site: cloudId }, startedAt);
   const heldSlots = db ? await readHeldSlots(db) : [];
   const output = normaliseJira({
     mode,
@@ -727,12 +736,10 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
       if (!prepared) throw new Stopped();
       tokens = prepared.tokens;
       await dataDb.transaction(async (tx) => {
-        const stored = tokens!.ids.size
-          ? await tx.select({ id: t.jiraIssue.jiraId }).from(t.jiraIssue).where(inArray(t.jiraIssue.jiraId, [...tokens!.ids]))
-          : [];
+        // The purge takes the writer lock first, then keeps only the ids raw stores (6.3).
         await purgeRestricted(
           tx,
-          stored.map((r) => r.id),
+          [...tokens!.ids],
           tokens!,
           { fieldMap: prepared.map, issueTypes: options.config.issueTypes, site: options.cloudId },
           startedAt,
@@ -767,7 +774,8 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
     } catch (e) {
       const stopped = e instanceof Stopped;
       scrubResult(result, tokens);
-      const errors = stopped ? result.errors : [...result.errors, failure(e)];
+      // The run's own failure passes the last net too (it is added after the scrub above).
+      const errors = stopped ? result.errors : tokens ? scrubNotices([...result.errors, failure(e)], tokens) : [...result.errors, failure(e)];
       const findings = stopped ? result.findings : [];
       const counts = { 'jira.requests': options.client.requestCount - initialRequests };
       // Only a run still marked running: a commit that landed before the connection was lost is not overwritten.

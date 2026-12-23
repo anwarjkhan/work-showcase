@@ -140,10 +140,18 @@ export const heldRelease = syncSchema.table(
     heldAt: timestamptz('held_at').notNull(),
     /** A core.person id. */
     releasedBy: text('released_by').notNull(),
+    /**
+     * The right the release used (decision 21): `gate-seat`, the deliverable's product manager, or `product-owner`,
+     * the person `SYNC_PRODUCT_OWNER` named for that command. Until sign-in exists (stage 3) both are taken on trust.
+     */
+    basis: text('basis').notNull(),
     reason: text('reason').notNull(),
     releasedAt: timestamptz('released_at').notNull(),
   },
-  (t) => [check('held_release_reason_ck', sql`length(btrim(${t.reason})) >= 10`)],
+  (t) => [
+    check('held_release_reason_ck', sql`length(btrim(${t.reason})) >= 10`),
+    check('held_release_basis_ck', sql`${t.basis} in ('gate-seat', 'product-owner')`),
+  ],
 );
 
 /**
