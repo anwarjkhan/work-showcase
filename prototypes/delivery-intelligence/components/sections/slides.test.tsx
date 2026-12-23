@@ -180,3 +180,47 @@ describe('npm run slides', () => {
     expect(r.text).toContain('every slide with content in the pack "deliverable" is left out of this build, so nothing was written.');
   });
 });
+
+describe('a narrowed slide', () => {
+  const portfolio: SlideScope = { kind: 'portfolio' };
+  const one = (switches: SwitchTable, kind: Parameters<typeof buildSlides>[1][number]) => {
+    const slides = buildSlides(portfolio, [kind], ctxOf(mountStore(switches), 'all'));
+    expect(slides.length).toBeGreaterThan(0);
+    return JSON.stringify(slides);
+  };
+  const slipped = (json: string) => /(\d+) forecast to slip/.exec(json)?.[1];
+  it('names what it leaves out, and never calls itself the whole portfolio', () => {
+    const json = one(exceptPortfolios('slide.portfolio-headline', ['pf-ccr']), 'portfolio-headline');
+    expect(json).toContain('leaving out Counterparty');
+    expect(json).not.toContain('The whole portfolio');
+    // With everything on it is as before.
+    expect(one(ALL_ON, 'portfolio-headline')).toContain('The whole portfolio');
+    expect(one(ALL_ON, 'portfolio-headline')).not.toContain('leaving out');
+  });
+  it('keeps the forecasts of the whole book: knock-on from a left-out portfolio still shows', () => {
+    const risks = (json: string) => /(\d+) regulatory risks?/.exec(json)?.[1];
+    const on = one(ALL_ON, 'portfolio-quarter');
+    expect(slipped(on)).toBe('1'); // TD-1016, in pf-rdp
+    expect(risks(on)).toBe('1'); // TD-1001's milestone, pushed by dep-01 from TD-1016
+    const json = one(exceptPortfolios('plan.dependencies', ['pf-rdp']), 'portfolio-quarter');
+    expect(json).toContain('leaving out Risk Data Platforms');
+    expect(slipped(json)).toBe('0'); // TD-1016 is left out, and said to be
+    expect(risks(json)).toBe('1');
+    expect(json).toContain('knock-on from TD-1016');
+  });
+  it('leaves out the rows of the portfolio, and says so', () => {
+    const json = one(exceptPortfolios('plan.dependencies', ['pf-ccr']), 'portfolio-quarter');
+    expect(json).toContain('leaving out Counterparty');
+    expect(json).not.toContain('TD-1001');
+  });
+  it('the contents slide of a pack says what its slides leave out', () => {
+    const pack = (s: SwitchTable) => JSON.stringify(buildPack('portfolio', portfolio, {}, ctxOf(mountStore(s), 'all')).find((x) => x.kind === 'contents'));
+    expect(pack(exceptPortfolios('slide.portfolio-headline', ['pf-ccr']))).toContain('Leaves out: Counterparty');
+    expect(pack(ALL_ON)).not.toContain('Leaves out');
+  });
+  it('the cover of a pack says when some of its slides leave a part out', () => {
+    const cover = (s: SwitchTable) => buildPack('portfolio', portfolio, {}, ctxOf(mountStore(s), 'all')).find((x) => x.kind === 'cover')!;
+    expect(cover(exceptPortfolios('slide.portfolio-headline', ['pf-ccr'])).subtitle).toContain('some slides leave out Counterparty');
+    expect(cover(ALL_ON).subtitle).toBe('Portfolio pack');
+  });
+});

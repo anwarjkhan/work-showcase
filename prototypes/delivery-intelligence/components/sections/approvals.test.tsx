@@ -39,9 +39,13 @@ function pressBulk(m: Mounted) {
   const before = statuses(m);
   const button = screen.getByTestId('bulk-approve');
   const promised = Number(/\((\d+) of \d+\)/.exec(button.textContent ?? '')![1]);
+  // The pending proposals the button's group lists: the only ones it may try.
+  const group = button.closest('[data-testid="queue-group"]')!;
+  const listed = [...group.querySelectorAll('[data-testid="proposal-card"][data-status="pending"]')].map((c) => c.getAttribute('data-proposal-id')!);
   fireEvent.click(button);
   const after = statuses(m);
-  return { promised, changed: [...after].filter(([id, s]) => before.get(id) !== s).map(([id]) => id), after };
+  const refused = m.store.getState().audit.filter((e) => e.action === 'governance.blocked').map((e) => e.subject.id);
+  return { promised, listed, refused, changed: [...after].filter(([id, s]) => before.get(id) !== s).map(([id]) => id), after };
 }
 
 describe('"Approve all eligible" approves what the queue lists, and nothing else', () => {
@@ -50,7 +54,8 @@ describe('"Approve all eligible" approves what the queue lists, and nothing else
     const s = m.store.getState();
     live(<ApprovalsScreen />, m, without('agents'));
     if (!screen.queryByTestId('bulk-approve')) return expect(screen.queryAllByTestId('proposal-card').length).toBeLessThan(2);
-    const { promised, changed, after } = pressBulk(m);
+    const last = pressBulk(m);
+    const { promised, changed, after } = last;
     expect(promised).toBeGreaterThan(0);
     expect(changed).toHaveLength(promised);
     for (const id of changed) {
@@ -58,22 +63,27 @@ describe('"Approve all eligible" approves what the queue lists, and nothing else
       const p = s.proposals.find((x) => x.id === id)!;
       if (scope.startsWith('pf-')) expect(portfolioOf(m, p.deliverableId)).toBe(scope);
     }
-    // The audit trail holds one approval for each, and no refusal for the rest.
+    // The audit trail holds one approval for each, and a refusal for each listed one that could not be approved (as at the merge base).
     const events = m.store.getState().audit;
     expect(events.filter((e) => e.action === 'proposal.approved')).toHaveLength(promised);
-    expect(events.filter((e) => e.action === 'governance.blocked')).toHaveLength(0);
+    const { listed, refused } = last;
+    expect(refused.every((id) => listed.includes(id))).toBe(true);
+    expect(refused).toHaveLength(listed.length - promised);
   });
-  it('approves none that the person acting may not approve, and asks for no refusal', () => {
+  it('approves none that the person acting may not approve, and records a refusal for each listed one, none for others', () => {
     const m = afterRun(without('agents'));
     const pending = m.store.getState().proposals.filter((p) => p.status === 'pending');
     const assignee = pending.find((p) => p.assigneeId)!.assigneeId!;
     m.actions.setActingAs(assignee);
     live(<ApprovalsScreen />, m, without('agents'));
-    const { promised, changed } = pressBulk(m);
-    expect(promised).toBeLessThan(pending.length);
+    const { promised, changed, listed, refused } = pressBulk(m);
+    expect(promised).toBeLessThan(listed.length);
     expect(changed).toHaveLength(promised);
     expect(m.store.getState().proposals.filter((p) => p.assigneeId === assignee && p.status === 'pending').length).toBe(pending.filter((p) => p.assigneeId === assignee).length);
-    expect(m.store.getState().audit.filter((e) => e.action === 'governance.blocked')).toHaveLength(0);
+    expect(refused.length).toBe(listed.length - promised);
+    expect(refused.every((id) => listed.includes(id))).toBe(true);
+    // The refusal sentence is on each refused card.
+    for (const id of refused) expect(document.querySelector(`[data-proposal-id="${id}"] [data-testid="governance-refusal"]`), id).not.toBeNull();
   });
   it('in pf-mrc that is fewer than the run proposed', () => {
     const m = afterRun(without('agents'), 'pf-mrc');
@@ -89,9 +99,9 @@ describe('"Approve all eligible" approves what the queue lists, and nothing else
     const s = m.store.getState();
     live(<AgentsScreen />, m, switches);
     fireEvent.click(screen.getByTestId('queue-filter-pending'));
-    const { promised, changed } = pressBulk(m);
+    const { promised, changed, refused } = pressBulk(m);
     expect(changed).toHaveLength(promised);
-    for (const id of changed) expect(portfolioOf(m, s.proposals.find((x) => x.id === id)!.deliverableId)).not.toBe('pf-ccr');
+    for (const id of [...changed, ...refused]) expect(portfolioOf(m, s.proposals.find((x) => x.id === id)!.deliverableId)).not.toBe('pf-ccr');
     expect(m.store.getState().proposals.some((p) => p.status === 'pending' && portfolioOf(m, p.deliverableId) === 'pf-ccr')).toBe(true);
   });
   it('the Agent centre lists and counts no proposal of a portfolio it leaves out', () => {

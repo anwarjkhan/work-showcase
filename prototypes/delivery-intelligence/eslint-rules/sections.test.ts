@@ -44,6 +44,12 @@ const REFUSED: [string, string, string][] = [
   ['a plain link to navHref', `const a = <a href={route.navHref}>x</a>;`, 'anchor'],
   ['a plain link to a constant from hrefs', `const to = hrefs.workflow(id); const a = <a href={to}>x</a>;`, 'anchor'],
   ['a plain link to a bare address', `const a = <a href="plan/">x</a>;`, 'anchor'],
+  ['a window opened on hrefs', `window.open(hrefs.plan());`, 'location'],
+  ['a window opened on an address', `window.open('/plan/', '_blank');`, 'literal'],
+  ['history.pushState to hrefs', `history.pushState(null, '', hrefs.plan());`, 'location'],
+  ['window.history.replaceState to hrefs', `window.history.replaceState(null, '', hrefs.deliverable(id));`, 'location'],
+  ['a form sent to hrefs', `const a = <form action={hrefs.plan()}>x</form>;`, 'anchor'],
+  ['an image map area to hrefs', `const a = <map><area href={hrefs.plan()} /></map>;`, 'anchor'],
 ];
 
 const ALLOWED: [string, string][] = [
@@ -56,6 +62,9 @@ const ALLOWED: [string, string][] = [
   ['a module next door', `import { x } from '../plan/layout'; export { y } from './plan'; type T = import('./plan').T;`],
   ['a fraction, a date and a file', 'const a = `${done}/${total}`; const b = `${d}/plans.txt`; const c = "/planning/";'],
   ['an object of its own with a location', `hub.location = x;`],
+  ['the fragment changed in place', 'window.history.replaceState(window.history.state, \'\', `${base}#hero`); history.replaceState(null, \'\', `${window.location.pathname}${hash}`);'],
+  ['a window opened on another site', `window.open(item.url);`],
+  ['a form handled in the page', `const a = <form onSubmit={save}>x</form>;`],
 ];
 
 describe('the lint rule no-raw-navigation', () => {

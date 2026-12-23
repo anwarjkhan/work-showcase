@@ -17,6 +17,7 @@ import { capture, type Capture } from './capture';
 
 vi.setConfig({ testTimeout: 600_000 });
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+Element.prototype.scrollIntoView = () => {};
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => '/',
@@ -53,9 +54,10 @@ if (process.env.RECORD_MERGE_BASE) {
         for (const [id, value] of Object.entries(before.blocks)) if (after.blocks[id] !== value) differences.push(`${page}: ${id} was "${value}", is "${after.blocks[id]}"`);
         if (after.text !== before.text) differences.push(`${page}: the text of the page changed`);
         if (after.links !== before.links) differences.push(`${page}: the links of the page changed`);
+        if (after.controls !== before.controls) differences.push(`${page}: the buttons or their states changed`);
       }
     }
-    expect(Object.keys(recorded[name]!).length).toBeGreaterThan(50);
+    expect(Object.keys(recorded[name]!).length).toBeGreaterThan(name === 'sample' ? 1000 : 300);
     expect(differences).toEqual([]);
   });
 }

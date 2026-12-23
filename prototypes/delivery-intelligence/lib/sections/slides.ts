@@ -12,7 +12,7 @@ import type { SlideGate } from '@/lib/slides/extract/common';
 import { scopeData, scopeSnapshot } from '@/lib/engine/scope';
 import type { DemoClock, PortfolioData } from '@/lib/types';
 import type { SectionView } from './evaluate';
-import { bookIdsFor, deliverableFacts, deliverableIdsFor, deliverablePortfolios, evaluateFacts, scopeFacts, type ScopeFacts, type SectionsConfig } from './scope';
+import { bookIdsFor, deliverableFacts, leftOutNames, deliverableIdsFor, deliverablePortfolios, evaluateFacts, scopeFacts, type ScopeFacts, type SectionsConfig } from './scope';
 
 /** The deliverables beneath a programme or project node (the node itself included in the walk). */
 function deliverablesUnder(data: PortfolioData, nodeId: string): string[] {
@@ -60,7 +60,12 @@ export function makeSlideGate(config: SectionsConfig, scopeId: string, clock: De
       // With nothing left out the context is the caller's own, so everything on gives today's slides.
       if (!view.visible || (view.leftOut.size === 0 && (view.includesUnassigned || !facts.hasUnassigned))) return ctx;
       const ids = deliverableIdsFor(ctx.data, scope.kind === 'portfolio' || scope.kind === 'blueprint' ? scopeId : 'all', view);
-      return { ...ctx, data: scopeData(ctx.data, bookIdsFor(ctx.data, config, [`slide.${kind}`])), result: scopeSnapshot(ctx.data, ctx.result, ids, clock).results };
+      return {
+        ...ctx,
+        data: scopeData(ctx.data, bookIdsFor(ctx.data, config, [`slide.${kind}`])),
+        result: scopeSnapshot(ctx.data, ctx.result, ids, clock).results,
+        narrowed: { planBook: { data: ctx.data, result: ctx.result }, leftOut: leftOutNames(ctx.data, view, facts.hasUnassigned) },
+      };
     },
   };
 }

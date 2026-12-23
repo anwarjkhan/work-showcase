@@ -85,8 +85,9 @@ function build(ctx: SlideContext, planned: PlannedSlide[], options: PackOptions,
     if (!catalogueEntry(p.kind).scopes.includes(p.scope.kind)) throw new Error(`The “${catalogueEntry(p.kind).title}” slide does not accept this scope.`);
   }
   const sections = sectionsOf(planned);
+  const leftOut = [...new Set(planned.flatMap((p) => (p.kind === 'record-index' ? [] : envFor(p).leftOut)))];
   const built: (SlideSpec[] | null)[] = planned.map(() => null);
-  const input = (p: PlannedSlide, slides: readonly SlideSpec[]): BuildInput => ({ env: p.kind === 'record-index' ? env : envFor(p), scope: p.scope, options, pack: { ...pack, sections, slides } });
+  const input = (p: PlannedSlide, slides: readonly SlideSpec[]): BuildInput => ({ env: p.kind === 'record-index' ? env : envFor(p), scope: p.scope, options, pack: { ...pack, sections, slides, leftOut } });
   const finish = (specs: SlideSpec[]) => specs.flatMap((s) => paginate(capTables(s, options.topN)));
 
   planned.forEach((p, i) => {

@@ -16,11 +16,13 @@ import { buildPlanIndex } from './layout';
  * Everything here is computed on the whole book: a late input from another portfolio still counts, and no
  * switch changes a forecast. `dependencyShown` is for display only: the connectors, the late tile, the
  * knock-on block and the dependency rows ask it. A dependency is shown when its receiver's portfolio is
- * included, whatever the scope in the switcher.
+ * included, whatever the scope in the switcher. `planShown` says whether a deliverable's own plan (row, drawer)
+ * may be opened: a drawer never opens the plan of a portfolio that hides it.
  */
 export function usePlanIndex() {
   const data = usePortfolioData();
   const depsView = useBookSection('plan.dependencies');
+  const timelineView = useBookSection('plan.timeline');
   const result = useEngineResult();
   const clock = useClock();
   return useMemo(() => {
@@ -30,8 +32,10 @@ export function usePlanIndex() {
     /** Are the dependencies this deliverable receives shown? */
     const inputsShown = (deliverableId: string) => deliverableIncluded(data, depsView, deliverableId);
     const dependencyShown = (d: Dependency) => inputsShown(d.toDeliverableId);
-    return { data, result, clock, index, rollups, knockOn, inputsShown, dependencyShown };
-  }, [data, result, clock, depsView]);
+    /** May this deliverable's plan (its row and its drawer) be shown? Judged by its own portfolio. */
+    const planShown = (deliverableId: string) => deliverableIncluded(data, timelineView, deliverableId);
+    return { data, result, clock, index, rollups, knockOn, inputsShown, dependencyShown, planShown };
+  }, [data, result, clock, depsView, timelineView]);
 }
 
 export type PlanState = ReturnType<typeof usePlanIndex>;

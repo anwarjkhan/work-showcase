@@ -146,7 +146,7 @@ export function portfolioFacts(env: SlideEnv): PortfolioFacts {
     .filter((l) => l.forecast !== undefined && (l.forecast.slipDays > 0 || l.forecast.atRisk) && l.forecast.method !== 'complete');
   const pushed = new Map<string, string>();
   for (const k of env.knockOn) {
-    const provider = idx.deliverables.get(k.providerId)?.ref ?? 'a provider';
+    const provider = env.refOf(k.providerId) ?? 'a provider';
     for (const m of k.affectedMilestones) if (!pushed.has(m.milestoneId)) pushed.set(m.milestoneId, `Knock-on of ${k.lateDays} days from ${provider}`);
   }
   const regulatoryAtRisk = data.milestones

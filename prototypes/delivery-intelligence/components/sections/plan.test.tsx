@@ -90,6 +90,13 @@ describe('plan.dependencies off for one portfolio', () => {
     expect(text).toMatch(/Outgoing dependencies \(\d\)/);
     expect(text).toMatch(/\d more to portfolios left out of this view/);
   });
+  it('with every outgoing dependency left out, the drawer draws the note and no empty list', () => {
+    // td-1002 (pf-ccr) has one outgoing dependency, to td-1010 in pf-mrc.
+    const drawer = openDrawer(exceptPortfolios('plan.dependencies', ['pf-mrc']), 'td-1002', 'pf-ccr');
+    expect(drawer.textContent).toContain('Outgoing dependencies (0)');
+    expect(drawer.textContent).toContain('1 more to portfolios left out of this view');
+    expect([...drawer.querySelectorAll('ul')].filter((u) => u.children.length === 0)).toHaveLength(0);
+  });
 });
 
 describe('the other parts of the plan', () => {
@@ -111,5 +118,40 @@ describe('the other parts of the plan', () => {
     const ccrOnly = options(plan(exceptPortfolios('plan.timeline', ['pf-mrc', 'pf-rdp', 'pf-ledger'])));
     expect(ccrOnly.length).toBeGreaterThan(0);
     expect(ccrOnly.length).toBeLessThan(programmes.length);
+  });
+});
+
+describe('the drawer of a deliverable whose portfolio hides the plan', () => {
+  for (const id of ['plan', 'plan.timeline'] as const) {
+    it(`is not offered or opened, with ${id} on except pf-rdp`, () => {
+      const switches = exceptPortfolios(id, ['pf-rdp']);
+      const drawer = openDrawer(switches, 'td-1001');
+      const text = drawer.textContent!;
+      // dep-01 comes from TD-1016 (pf-rdp): it is listed, but as text, not as a way into its plan.
+      expect(text).toContain('TD-1016');
+      const buttons = [...drawer.querySelectorAll('button')].map((b) => b.textContent ?? '');
+      expect(buttons.some((b) => b.includes('TD-1016'))).toBe(false);
+      expect(buttons.some((b) => /from TD-\d+/.test(b))).toBe(true);
+      cleanup();
+      // With everything on the button is there, and opens TD-1016's drawer.
+      const on = openDrawer(ALL_ON, 'td-1001');
+      const button = [...on.querySelectorAll('button')].find((b) => b.textContent?.includes('from TD-1016'))!;
+      fireEvent.click(button);
+      expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Stressed market-data extract service');
+    });
+  }
+  it('the drawer itself renders nothing for such a deliverable', async () => {
+    const { PlanDrawer } = await import('@/components/plan/PlanDrawer');
+    const { usePlanIndex } = await import('@/components/plan/usePlanIndex');
+    function Probe({ id }: { id: string }) {
+      const state = usePlanIndex();
+      return <PlanDrawer state={state} deliverableId={id} onClose={() => {}} onSelect={() => {}} />;
+    }
+    const switches = exceptPortfolios('plan.timeline', ['pf-rdp']);
+    live(<Probe id="td-1016" />, mountStore(switches), switches);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    cleanup();
+    live(<Probe id="td-1016" />, mountStore(ALL_ON), ALL_ON);
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Stressed market-data extract service');
   });
 });

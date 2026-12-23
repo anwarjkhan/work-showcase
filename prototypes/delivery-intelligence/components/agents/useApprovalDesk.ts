@@ -35,7 +35,7 @@ export interface ApprovalDesk {
   onActAs: (id: string) => void;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
-  /** Approves the proposals given, which are those the queue lists and this person may approve. Never any other. */
+  /** Tries the pending proposals given, which are those the queue lists: approves what it may and logs a refusal for the rest. Never any other. */
   onBulkApprove: (runId: string, ids: readonly string[]) => void;
   /** Forgets the effect strip (a new run starts). */
   clearEffect: () => void;

@@ -37,7 +37,7 @@ import { buildScopeTree, isSelectable } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
 import { canMoveBack, canMoveForward } from '@/lib/engine';
 import { scopeSnapshot } from '@/lib/engine/scope';
-import { bookIdsFor, evaluateForBook, evaluateForDeliverable } from '@/lib/sections/scope';
+import { bookIdsFor, evaluateForBook, evaluateForDeliverable, portfolioOfDeliverable } from '@/lib/sections/scope';
 import type {
   AcceptanceCriterion,
   ActionResult,
@@ -216,6 +216,11 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     const consoleShown = evaluateForBook('agents.run', store.sections, state.data).visible;
     const readable = bookIdsFor(state.data, store.sections, aboutOne ? [] : consoleShown ? [entry, 'agents.run'] : [entry]);
     const view = readable.size === state.data.deliverables.length ? state : { ...state, ...scopeSnapshot(state.data, state.results, readable, state.clock) };
+    // A run that reads less than the book says what it leaves out, in its summary and in the run history.
+    const leftOut = view === state ? [] : leftOutOf(state.data, readable);
+    if (scope.kind === 'programme' && view !== state && !view.data.pmNodes.some((n) => n.id === scope.pmNodeId) && state.data.pmNodes.some((n) => n.id === scope.pmNodeId)) {
+      return fail('That programme is not available here.');
+    }
     const scopeProblem = checkScope(agent, scope, view.data);
     if (scopeProblem) return fail(scopeProblem);
 
@@ -257,7 +262,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       findingIds: findings.map((f) => f.id),
       proposalIds: proposals.map((p) => p.id),
       draftId: draft?.id ?? null,
-      summary: out.summary,
+      summary: withLeftOut(out.summary, leftOut),
       findings,
     };
     if (alsoChange) nextData = alsoChange(nextData, run, draft);
@@ -285,7 +290,7 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
       const dRef: EntityRef = { kind: 'status-draft', id: draft.id };
       store.appendAudit({ at: completedAt, actor: agentActor, action: 'draft.created', subject: dRef, summary: `${agent.name} drafted ${draft.title}.`, refs: [dRef, runRef], details: { kind: draft.kind } });
     }
-    store.appendAudit({ at: completedAt, actor: agentActor, action: 'agent-run.completed', subject: runRef, summary: out.summary, refs: [runRef], details: { steps: steps.length, proposals: proposals.length, findings: findings.length, draft: draft !== null } });
+    store.appendAudit({ at: completedAt, actor: agentActor, action: 'agent-run.completed', subject: runRef, summary: withLeftOut(out.summary, leftOut), refs: [runRef], details: { steps: steps.length, proposals: proposals.length, findings: findings.length, draft: draft !== null } });
     return ok({ runId });
   }
 
@@ -717,3 +722,14 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     return done;
   }
 }
+
+/** The names of the portfolios (and "deliverables in no portfolio") with a deliverable a run could not read. */
+function leftOutOf(data: PortfolioData, readable: ReadonlySet<string>): string[] {
+  const out = new Set<string | null>();
+  for (const d of data.deliverables) if (!readable.has(d.id)) out.add(portfolioOfDeliverable(data, d.id));
+  const names = data.portfolios.filter((p) => out.has(p.id)).map((p) => p.name);
+  if (out.has(null)) names.push('deliverables in no portfolio');
+  return names;
+}
+
+const withLeftOut = (summary: string, leftOut: readonly string[]): string => (leftOut.length > 0 ? `${summary} Leaves out: ${leftOut.join(', ')}.` : summary);

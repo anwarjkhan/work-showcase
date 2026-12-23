@@ -4,9 +4,10 @@
 // components/sections/ and app/not-found.tsx, and refuses:
 //  - next/link, however it is brought in (import, re-export, import(), require, with or without ".js");
 //  - useRouter, redirect and permanentRedirect from next/navigation, so a router under any name is refused;
-//  - writing to the browser's location (its fragment aside), and location.assign and location.replace;
+//  - writing to the browser's location (its fragment aside), location.assign and location.replace, and window.open,
+//    history.pushState and history.replaceState to an address from `hrefs`;
 //  - an address of a screen written out: whole, relative, in a template or joined from pieces;
-//  - a plain <a> to an address from `hrefs` or `navHref`.
+//  - a plain <a> or <area> to an address from `hrefs` or `navHref`, or a <form> sent to one.
 // It reads one file at a time, so an address handed over in a prop is not followed.
 const SCREENS = ['agents', 'approvals', 'about', 'blueprint', 'deliverables', 'evidence', 'global', 'hierarchy', 'lifecycle', 'plan', 'roles', 'slides'];
 const INTERNAL = new RegExp(`^(\\.{0,2}/)+(${SCREENS.join('|')})(/|#|\\?|$)`);
@@ -33,6 +34,9 @@ function textOf(node) {
   return UNKNOWN;
 }
 
+const GLOBALS = ['window', 'globalThis', 'self'];
+const isGlobal = (n) => n.type === 'Identifier' && GLOBALS.includes(n.name);
+const isHistory = (n) => (n.type === 'Identifier' && n.name === 'history') || (n.type === 'MemberExpression' && isGlobal(n.object) && n.property.name === 'history');
 const isLocation = (n) => (n.type === 'Identifier' && n.name === 'location') || (n.type === 'MemberExpression' && n.object.type === 'Identifier' && ['window', 'document', 'globalThis', 'self'].includes(n.object.name) && n.property.name === 'location');
 
 /** Does the expression read an address from `hrefs` or `navHref`, itself or through a constant of the same file? */
@@ -77,6 +81,12 @@ const rule = {
         const c = node.callee;
         if (c.type === 'Identifier' && c.name === 'require') brought(node, node.arguments[0]?.value, null);
         if (c.type === 'MemberExpression' && isLocation(c.object) && ['assign', 'replace'].includes(nameOf(c.property))) report(node, 'location');
+        // A window opened, or the history moved, to an address from `hrefs` (a fragment changed in place is not).
+        if (c.type === 'MemberExpression') {
+          const what = nameOf(c.property);
+          const url = what === 'open' && isGlobal(c.object) ? node.arguments[0] : ['pushState', 'replaceState'].includes(what) && isHistory(c.object) ? node.arguments[2] : null;
+          if (url && readsHref(url, context.sourceCode.getScope(node))) report(node, 'location');
+        }
       },
       AssignmentExpression(node) {
         const to = node.left;
@@ -86,7 +96,10 @@ const rule = {
       TemplateLiteral: address,
       BinaryExpression: (node) => node.operator === '+' && address(node),
       JSXAttribute(node) {
-        if (node.name.name !== 'href' || node.parent.name.name !== 'a' || !node.value) return;
+        // A plain <a> or image-map <area> to an address, and a <form> sent to one.
+        const element = node.parent.name.name;
+        const target = element === 'form' ? 'action' : element === 'a' || element === 'area' ? 'href' : null;
+        if (node.name.name !== target || !node.value) return;
         if (node.value.type === 'Literal') {
           if (!OUTSIDE.test(node.value.value) && !INTERNAL.test(node.value.value)) report(node, 'anchor');
         } else if (readsHref(node.value.expression, context.sourceCode.getScope(node))) report(node, 'anchor');

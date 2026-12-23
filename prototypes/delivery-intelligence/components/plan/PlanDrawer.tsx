@@ -37,7 +37,7 @@ function Block({ title, children, aside }: { title: string; children: ReactNode;
 }
 
 export function PlanDrawer({ state, deliverableId, onClose, onSelect }: { state: PlanState; deliverableId: string | null; onClose: () => void; onSelect: (id: string) => void }) {
-  const info = deliverableId ? state.index.deliverables.get(deliverableId) : undefined;
+  const info = deliverableId && state.planShown(deliverableId) ? state.index.deliverables.get(deliverableId) : undefined;
   return (
     <Drawer
       open={Boolean(info)}
@@ -131,6 +131,10 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
           {direction === 'in' ? <ArrowDownToLine aria-hidden className="size-3.5" /> : <ArrowUpFromLine aria-hidden className="size-3.5" />}
           {other && !index.deliverables.has(other.id) ? (
             <SectionLink className="text-accent hover:underline" href={hrefs.deliverable(other.id)}>{other.ref} · Schedule incomplete</SectionLink>
+          ) : other && !state.planShown(other.id) ? (
+            <span className="font-mono">
+              {direction === 'in' ? 'from' : 'to'} {other.ref}
+            </span>
           ) : other ? (
             <button type="button" onClick={() => onSelect(other.id)} className={cx('font-mono text-accent hover:underline', FOCUS_RING)}>
               {direction === 'in' ? 'from' : 'to'} {other.ref}
@@ -235,7 +239,7 @@ function DrawerBody({ state, id, onSelect }: { state: PlanState; id: string; onS
       ) : null}
       {inputsShown || outgoing.length > 0 ? (
         <Block title={`Outgoing dependencies (${outgoing.length})`}>
-          {info.outgoing.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : <ul className="flex flex-col gap-2">{outgoing.map((x) => depRow(x, 'out'))}</ul>}
+          {info.outgoing.length === 0 ? <p className="text-sm text-fg-muted">None recorded.</p> : outgoing.length > 0 ? <ul className="flex flex-col gap-2">{outgoing.map((x) => depRow(x, 'out'))}</ul> : null}
           {outgoing.length < info.outgoing.length ? <p className="text-xs text-fg-muted">{info.outgoing.length - outgoing.length} more to portfolios left out of this view.</p> : null}
         </Block>
       ) : null}

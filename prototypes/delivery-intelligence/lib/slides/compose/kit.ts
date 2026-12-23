@@ -58,6 +58,8 @@ export interface BuildInput {
     title: string;
     /** Section titles, in order, for the contents slide. */
     sections: string[];
+    /** What the slides of the pack leave out, for the contents slide (empty when nothing is). */
+    leftOut?: readonly string[];
     /** Slides already built (for record-index). */
     slides: readonly SlideSpec[];
   };
@@ -108,7 +110,8 @@ export function makeSlide(input: BuildInput, parts: SlideParts): SlideSpec {
     kind: parts.kind,
     scope,
     title,
-    subtitle: parts.subtitle ?? scopePath(env, scope),
+    // A slide with a subtitle of its own still says what it leaves out.
+    subtitle: parts.subtitle === undefined ? scopePath(env, scope) : env.leftOut.length > 0 ? `${parts.subtitle} · leaving out ${env.leftOut.join(', ')}` : parts.subtitle,
     layout: parts.layout,
     blocks: parts.blocks,
     notes,

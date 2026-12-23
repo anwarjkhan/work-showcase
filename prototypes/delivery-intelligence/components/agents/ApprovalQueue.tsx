@@ -53,7 +53,7 @@ export interface ApprovalQueueProps {
   onActAs: (id: string) => void;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
-  /** The ids are the proposals listed here that the person acting may approve. */
+  /** The ids are the pending proposals this group lists. Those the person acting may not approve are refused and logged, as before. */
   onBulkApprove: (runId: string, ids: readonly string[]) => void;
   /** Refusal sentences returned by the actions, by proposal id. */
   refusals: Record<string, string>;
@@ -160,7 +160,7 @@ function RunGroup({ run, items, data, actingAs, onBulkApprove, personName, deliv
             size="sm"
             variant="secondary"
             icon={<Check />}
-            onClick={() => onBulkApprove(run.id, eligible.map((p) => p.id))}
+            onClick={() => onBulkApprove(run.id, pending.map((p) => p.id))}
             disabledReason={eligible.length === 0 ? `None of these ${pending.length} can be approved by ${personName(actingAs)}.` : undefined}
             data-testid="bulk-approve"
           >

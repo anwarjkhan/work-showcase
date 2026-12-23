@@ -119,6 +119,8 @@ function PlanBody() {
 
   const reveal = useCallback(
     (id: string) => {
+      // The plan of a portfolio that hides it is never opened.
+      if (!state.planShown(id)) return;
       setExpanded((prev) => new Set([...prev, ...ancestorsOf(index, id)]));
       setSelectedId(id);
       // Scroll the row into view once it has rendered.
@@ -126,7 +128,7 @@ function PlanBody() {
         requestAnimationFrame(() => document.querySelector(`[data-row-key="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })),
       );
     },
-    [index],
+    [index, state],
   );
 
   const unplotted = useMemo(() => {
@@ -216,6 +218,7 @@ function PlanBody() {
                     <button
                       type="button"
                       onClick={() => reveal(k.receiverId)}
+                      disabled={!state.planShown(k.receiverId)}
                       className={cx('grid w-full grid-cols-[auto_1fr_auto] items-center gap-4 px-4 py-2.5 text-left hover:bg-hover', FOCUS_RING)}
                     >
                       <span className="inline-flex h-6 items-center gap-1 rounded-pill border border-status-red-line bg-status-red-soft px-2 text-[11.5px] font-semibold whitespace-nowrap text-status-red-fg">

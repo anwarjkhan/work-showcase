@@ -146,3 +146,40 @@ describe('a run about one deliverable is judged by that deliverable', () => {
     expect(page.body.textContent).not.toContain('can propose them in the workflow');
   });
 });
+
+describe('a run that reads a narrowed book', () => {
+  const summary = (switches: SwitchTable, agent: 'release-readiness' | 'portfolio-reconciliation') => {
+    const m = mountStore(switches);
+    const r = m.actions.startAgentRun(agent, { kind: 'portfolio' });
+    expect(r.ok).toBe(true);
+    return m.store.getState().agentRuns.at(-1)!.summary;
+  };
+  it.each(['release-readiness', 'portfolio-reconciliation'] as const)('%s says what it leaves out, and nothing with everything on', (agent) => {
+    expect(summary(ALL_ON, agent)).not.toContain('Leaves out');
+    expect(summary(exceptPortfolios(`agent.${agent}`, ['pf-rdp']), agent)).toContain('Leaves out: Risk Data Platforms.');
+    expect(summary(exceptPortfolios('agents.run', ['pf-ccr', 'pf-rdp']), agent)).toContain('Leaves out: Counterparty');
+  });
+  it('the run history shows it', () => {
+    const switches = exceptPortfolios('agent.release-readiness', ['pf-rdp']);
+    const m = mountStore(switches);
+    m.actions.startAgentRun('release-readiness', { kind: 'portfolio' });
+    live(<AgentsScreen />, m, switches);
+    fireEvent.click(screen.getByRole('tab', { name: /Run history/ }));
+    expect(screen.getByTestId('run-history').textContent).toContain('Leaves out: Risk Data Platforms');
+  });
+});
+
+describe('a programme left out of a run', () => {
+  it('is refused as not available, not as missing', () => {
+    const m = mountStore(exceptPortfolios('agents.run', ['pf-ccr']));
+    const { data } = m.store.getState();
+    const parent = new Map(data.pmNodes.map((n) => [n.id, n.parentId]));
+    const programme = data.pmNodes.find((n) => n.level === 'programme' && data.deliverables.filter((d) => {
+      for (let at: string | null | undefined = d.pmNodeId; at; at = parent.get(at)) if (at === n.id) return true;
+      return false;
+    }).every((d) => portfolioOfDeliverable(data, d.id) === 'pf-ccr'))!;
+    const r = m.actions.startAgentRun('raid-quality', { kind: 'programme', pmNodeId: programme.id } as never);
+    expect(r.ok === false && r.reason).toBe('That programme is not available here.');
+    expect(mountStore(ALL_ON).actions.startAgentRun('raid-quality', { kind: 'programme', pmNodeId: 'pm-nope' } as never)).toMatchObject({ ok: false, reason: 'That programme does not exist.' });
+  });
+});
