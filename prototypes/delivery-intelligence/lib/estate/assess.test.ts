@@ -1,6 +1,6 @@
 /**
  * `assess` on the sample estate, through a real scan and a real database (packet 08, sections 4 to 7 and 11).
- * `lib/estate/sample/expected.ts` was worked out by hand and is the referee: nothing here is copied from the code's output.
+ * `sample/expected.ts` was worked out by hand and is the referee: nothing here is copied from the code's output.
  */
 import { and, eq, isNull } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
