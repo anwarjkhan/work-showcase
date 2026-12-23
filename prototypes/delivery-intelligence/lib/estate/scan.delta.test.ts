@@ -91,7 +91,9 @@ describe.skipIf(!process.env.DATABASE_URL)('a delta scan of the estate', () => {
     const configOf = async (runId: string) => (await loadConfigurations(db(), runId)).configurations.find((c) => c.projects.some((p) => p.projectId === umbel))?.fingerprint;
     const was = await configOf(full.runId);
     expect(was).toBeDefined();
-    fake.change(removeProject('UMBEL'));
+    // LOVAGE has only the global context of Risk Tier: it is kept on it, and never written into it.
+    expect(contextsFor((await risk(full.runId)).contexts, idOf(fake, 'LOVAGE')).map((c) => c.global)).toEqual([true]);
+    fake.change((e) => removeProject('LOVAGE')(removeProject('UMBEL')(e)));
     const delta = await scan(fake, { kind: 'delta' });
     expect(await configOf(delta.runId)).toBe(was);
     expect(contextsFor((await risk(delta.runId)).contexts, umbel)).toEqual([own]);

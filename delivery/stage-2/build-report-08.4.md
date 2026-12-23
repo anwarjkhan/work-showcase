@@ -92,7 +92,7 @@ These fix the findings of `review-08.4-08.5.md`, Part 2. The code is in `lib/est
 
 ### Breaks
 
-87 deliberate one-line breaks were applied one at a time, each to a line this fix changed, for 08.4 and 08.5 together. Each break was then restored, and `git diff` shows none left. 76 were caught, 7 were missed, and 4 are not settled. The 7 missed:
+87 deliberate one-line breaks were applied one at a time, each to a line this fix changed, for 08.4 and 08.5 together. Each break was then restored, and `git diff` shows none left. 80 were caught and 7 were missed. The 7 missed:
 
 - `statusOf(undefined)` is null anyway, so that break gives an equal program.
 - Checking the pid and checking `backend_start`: each covers the other. Only a reused pid would separate them.
@@ -101,12 +101,12 @@ These fix the findings of `review-08.4-08.5.md`, Part 2. The code is in `lib/est
 - `close` throwing in the CLI: no test.
 - Not raising `FINGERPRINT_VERSION`: no test can see it.
 
-Five breaks that were missed at first now have tests. One of them (C11, a client test) was caught on a re-run. The other four (S21, S46, S50 and S54) are not settled. Their re-runs were made after the test database had stopped, so the failure they reported proves nothing. Their tests were written and passed before the stop. They have not been run against these breaks.
+Five breaks that were missed at first now have tests, and all five are caught on a re-run with the database: C11, S21, S46, S50 and S54. S46 had first been run with a test filter that left out its test. S50 needed a project that has only a global context, so the S3 test now hides LOVAGE as well as UMBEL.
 
 ### Checks
 
 - Typecheck, lint and build pass. `db:generate` finds nothing to change.
-- The whole suite without a database: 1,706 passed and 207 skipped, in 101 files.
+- The whole suite with the database (on 0454721): 1,913 tests in 101 files pass. After the S3 test change, the estate tests and the pool test pass with the database: 266 tests in 10 files.
 - With the database, before it stopped:
   - the estate tests and the pool test: 262 tests in 10 files passed;
   - then, after the last tests were added, `scan.delta`, `scan.odd` and `client`: 69 passed.
@@ -115,5 +115,4 @@ Five breaks that were missed at first now have tests. One of them (C11, a client
 
 ### Not checked
 
-- The whole suite with the database after the last test edits, because the database is down. Run it again before merging.
 - A real Jira site.

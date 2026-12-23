@@ -98,4 +98,4 @@ Breaks: these are counted with 08.4's, 87 in all. The miss on this side is the v
 
 Checks: see the 08.4 report. The new resolver tests failed on the HEAD code (6 failures) and pass now.
 
-Not checked: the same as in 08.4. The whole suite with the database was not run after the last test edits.
+Not checked: a real Jira site, as in 08.4.
