@@ -10,7 +10,7 @@ import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { reassess } from './assess';
 import { currentScan } from './current';
-import { WRITE_GATE } from './scan';
+import { takeEstateGateExclusive } from '@/lib/sync/locks';
 import type { EstateClass, MapItem, MapMatch } from './types';
 
 /** What names a map: the configuration, the kind of item, the issue type (statuses only), the template's name and the candidate. */
@@ -109,7 +109,7 @@ type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
  * turns. An older run, a one-project run or one that is not complete is refused: its classes are not what a person sees.
  */
 async function shownRun(tx: Tx, runId: string, verb: 'approved' | 'withdrawn') {
-  await tx.execute(sql`select pg_advisory_xact_lock(${WRITE_GATE})`);
+  await takeEstateGateExclusive(tx);
   const [run] = await tx.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, runId));
   if (!run) throw new Error(`There is no scan ${runId}.`);
   if (run.status !== 'complete') throw new Error(`Scan ${runId} is ${run.status}. A map can be ${verb} only on a complete scan.`);

@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as t from '@/lib/db/schema';
 import { assess, USAGE_NOT_MEASURED } from './assess';
 import { approveMap, listSuggestions, requirePerson, withdrawMap, type MapChoice } from './maps';
-import { WRITE_GATE } from './scan';
+import { takeEstateGateExclusiveOn, takeEstateGateShared, takeEstateGateSharedOn } from '@/lib/sync/locks';
 import { EXPECTED_CLASS_COUNTS, EXPECTED_MAPS, EXPECTED_PROJECTS } from './sample/expected';
 import { buildEstate } from './sample/estate';
 import { createFakeJira } from './sample/fake-fetch';
@@ -234,7 +234,7 @@ describe.skipIf(!process.env.DATABASE_URL)('suggested maps and their approval', 
       const writer = await h.connect();
       try {
         await writer.query('begin');
-        await writer.query('select pg_advisory_xact_lock_shared($1)', [WRITE_GATE]);
+        await takeEstateGateSharedOn(writer);
         let settled = false;
         const approval = approveMap(h.db, { ...deliverableId('H'), runId: a.runId, approvedBy: 'sample-account-01' }).then(
           () => ((settled = true), null),
@@ -256,11 +256,11 @@ describe.skipIf(!process.env.DATABASE_URL)('suggested maps and their approval', 
       const holder = await h.connect();
       try {
         await holder.query('begin');
-        await holder.query('select pg_advisory_xact_lock($1)', [WRITE_GATE]);
+        await takeEstateGateExclusiveOn(holder);
         let written = false;
         const w = h.db
           .transaction(async (tx) => {
-            await tx.execute(sql`select pg_advisory_xact_lock_shared(${WRITE_GATE})`);
+            await takeEstateGateShared(tx);
             written = true;
           })
           .then(() => undefined);

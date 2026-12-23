@@ -17,6 +17,15 @@ import type { PoolClient } from 'pg';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { CUSTOM_FIELDS, ISSUE_TYPES, LINK_TYPES } from '@/lib/jira/template';
+import {
+  ESTATE_WRITE_GATE,
+  estateScanStillHeld,
+  releaseEstateScanLock,
+  takeEstateGateShared,
+  tryEstateScanLock,
+  waitEstateWriteGate,
+  type EstateHolder,
+} from '@/lib/sync/locks';
 import { JiraAuthError, JiraError, JiraNotFoundError } from '@/lib/sync/jira/errors';
 import { canonicalJson, sha256 } from './canonical';
 import { OddAnswer, oddOf, PROJECT_BATCH, type EstateClient } from './client';
@@ -80,15 +89,13 @@ export interface ScanResult {
   errors: EstateReason[];
 }
 
-/** 727201 and 727202 belong to the sync and the portfolio import. */
-const LOCK = 727203;
 /**
  * Closes the window between a write's check that the lock is still held and its commit. A write holds this shared for
- * its whole transaction, and takes it before it checks. A scan that has just taken `LOCK` takes it exclusively, once,
+ * its whole transaction, and takes it before it checks. A scan that has just taken the scan lock takes it exclusively, once,
  * before it reads or writes anything: it waits for every write of the scan before it that passed its check, so none
  * lands after the new scan has begun. A write that checks after that finds the lock gone and stops.
  */
-export const WRITE_GATE = 727204;
+export const WRITE_GATE = ESTATE_WRITE_GATE;
 /** In the order they are read: an earlier kind can name schemes of a later one. */
 const FETCHED = ['issue-type-scheme', 'workflow-scheme', 'field-scheme', 'issue-type-screen-scheme', 'screen-scheme', 'screen', 'field'] as const;
 const ASSIGNED = ['issue-type-scheme', 'workflow-scheme', 'field-scheme', 'issue-type-screen-scheme'] as const;
@@ -149,21 +156,7 @@ function refusal(kind: string, externalId: string, e: unknown): string | null {
 /** What a unit's fetch gives back: what to write, or why it was not read, with what to write all the same. */
 type Outcome = ((tx: Tx) => Promise<void>) | { notRead: string; write?: (tx: Tx) => Promise<void> };
 /** Who holds the lock: its backend, and when that backend started, because a pid can be used again. */
-interface Holder {
-  pid: number;
-  since: string | null;
-}
-
-async function stillHeld(tx: Tx, holder: Holder): Promise<boolean> {
-  const { rows } = await tx.execute<{ held: boolean }>(sql`
-    select exists (
-      select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid
-      where l.locktype = 'advisory' and l.objid = ${LOCK} and l.granted and l.pid = ${holder.pid}
-        and a.backend_start::text is not distinct from ${holder.since}
-        and l.database = (select oid from pg_database where datname = current_database())
-    ) as held`);
-  return rows[0]?.held === true;
-}
+type Holder = EstateHolder;
 
 /** Runs one scan, or carries on the last unfinished one of its kind. Throws when it could not start, and on a fault that is not Jira's. */
 export async function runScan(options: ScanOptions): Promise<ScanResult> {
@@ -178,22 +171,18 @@ export async function runScan(options: ScanOptions): Promise<ScanResult> {
   // Closing the connection gives the lock back, so it goes back to the pool only once the lock is known to be free.
   let free = false;
   try {
-    const { rows } = await connection.query<{ acquired: boolean; pid: number; since: string | null }>(
-      'select pg_try_advisory_lock($1) as acquired, pg_backend_pid() as pid, (select backend_start::text from pg_stat_activity where pid = pg_backend_pid()) as since',
-      [LOCK],
-    );
-    if (rows[0]?.acquired !== true) {
+    const taken = await tryEstateScanLock(connection);
+    if (!taken.acquired) {
       free = true;
       throw new JiraError('Another estate scan is running.');
     }
-    const holder: Holder = { pid: rows[0].pid, since: rows[0].since };
+    const holder: Holder = { pid: taken.pid, since: taken.since };
     // Wait for the writes of the scan that had the lock before, if one is still committing.
-    await connection.query('select pg_advisory_lock($1)', [WRITE_GATE]);
-    await connection.query('select pg_advisory_unlock($1)', [WRITE_GATE]);
+    await waitEstateWriteGate(connection);
     // The event comes first when it comes. A connection that dies without a word is caught by the query.
-    const result = await new Scan(options, async (tx) => !lost && (await stillHeld(tx, holder))).run();
+    const result = await new Scan(options, async (tx) => !lost && (await estateScanStillHeld(tx, holder))).run();
     // A lost connection has given the lock back already, and must not hide how the scan ended.
-    free = await connection.query('select pg_advisory_unlock($1)', [LOCK]).then(
+    free = await releaseEstateScanLock(connection).then(
       () => true,
       () => false,
     );
@@ -295,7 +284,7 @@ class Scan {
   private write<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     return this.db.transaction(async (tx) => {
       // The gate first, then the check: a scan that took the lock after the check waits here for this commit.
-      await tx.execute(sql`select pg_advisory_xact_lock_shared(${WRITE_GATE})`);
+      await takeEstateGateShared(tx);
       if (!(await this.lockHeld(tx))) throw new LockLost();
       return fn(tx);
     });

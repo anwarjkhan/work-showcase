@@ -1,5 +1,5 @@
 {
-  "id": "092ac163-8138-4043-ae03-70ba07dbd249",
+  "id": "c754f288-edb5-4015-999b-9ae324b69d7f",
   "prevId": "b6ef2c52-2546-4a81-9591-a8a40d386f40",
   "version": "7",
   "dialect": "postgresql",
@@ -4878,6 +4878,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "project_keys": {
+          "name": "project_keys",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
         }
       },
       "indexes": {
@@ -4901,6 +4908,21 @@
           "where": "status = 'succeeded'",
           "concurrently": false,
           "method": "btree",
+          "with": {}
+        },
+        "sync_run_project_keys_idx": {
+          "name": "sync_run_project_keys_idx",
+          "columns": [
+            {
+              "expression": "project_keys",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
           "with": {}
         },
         "sync_run_source_finished_idx": {
@@ -5027,12 +5049,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "withdrawn_by": {
-          "name": "withdrawn_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -5137,10 +5153,6 @@
         "approved_map_person_ck": {
           "name": "approved_map_person_ck",
           "value": "btrim(\"estate\".\"approved_map\".\"approved_by\") <> ''"
-        },
-        "approved_map_withdrawn_ck": {
-          "name": "approved_map_withdrawn_ck",
-          "value": "\"estate\".\"approved_map\".\"withdrawn_by\" IS NULL OR (btrim(\"estate\".\"approved_map\".\"withdrawn_by\") <> '' AND \"estate\".\"approved_map\".\"lapsed_at\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false

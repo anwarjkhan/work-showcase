@@ -5,6 +5,7 @@ import { DELIVERY_PORTFOLIOS } from '@/lib/data/synthetic/catalogue';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { applyPortfolioAssignments } from '@/lib/db/upsert';
+import { takeWriterLock, tryFeedLock } from '../locks';
 import type { PortfolioExtract, PortfolioFeed } from './feed';
 import { DEPENDENT_FAILURES, linkKey, requestId, validate, type Finding, type ImportError } from './validate';
 
@@ -27,7 +28,8 @@ function* batches<T>(values: T[]) {
 interface ImportResult {
   runId: string;
   extractId: string | null;
-  status: 'succeeded' | 'rejected' | 'paused' | 'failed';
+  /** `refused` is returned, never stored: another import of this feed is running, so nothing was read or written. */
+  status: 'succeeded' | 'rejected' | 'paused' | 'failed' | 'refused';
   counts: Record<string, number>;
   errors: ImportError[];
   findings: Finding[];
@@ -49,7 +51,12 @@ export async function importExtract(db: Database, feed: PortfolioFeed, options: 
   };
   let unexpected: { error: unknown } | undefined;
   await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(727202)`);
+    // The first statement: a second import of the same feed does not wait, it is refused.
+    if (!(await tryFeedLock(tx, feed.kind))) {
+      run.status = 'refused';
+      return;
+    }
+    await takeWriterLock(tx);
     // A savepoint keeps the run record even if a write fails, as in the Jira run.
     try {
       await tx.transaction(async (inner) => {
@@ -74,7 +81,7 @@ export async function importExtract(db: Database, feed: PortfolioFeed, options: 
         source,
         mode: 'import',
         system: 'portfolio-system',
-        status,
+        status: status as Exclude<typeof status, 'refused'>,
         extractId,
         asOf: extract?.asOf,
         counts,

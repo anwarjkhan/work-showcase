@@ -6,6 +6,7 @@ import { createSyntheticPortfolio, DEFAULT_SEED } from '@/lib/data/synthetic';
 import { createDb, type Database, type DbHandle } from './client';
 import * as t from './schema';
 import { writePortfolio } from './write';
+import { takeTestSuiteLock } from '@/lib/sync/locks';
 
 const url = process.env.DATABASE_URL;
 
@@ -21,7 +22,7 @@ describe.skipIf(!url)('database checks', () => {
     // Test files share one database: take a session lock so they run one at a time.
     lock = new pg.Client({ connectionString: url });
     await lock.connect();
-    await lock.query('select pg_advisory_lock(727201)');
+    await takeTestSuiteLock(lock);
     handle = createDb(url);
     db = handle.db;
     await migrate(db, { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });

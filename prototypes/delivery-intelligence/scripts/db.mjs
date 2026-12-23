@@ -44,7 +44,7 @@ if (args.help || !mode) {
 
 if (mode === 'test') {
   const vitest = path.join(rootDir, 'node_modules', 'vitest', 'vitest.mjs');
-  const result = spawnSync(process.execPath, [vitest, 'run', 'lib/db', 'lib/sync/jira/run.test.ts', 'lib/sync/portfolio/import.test.ts'], {
+  const result = spawnSync(process.execPath, [vitest, 'run', 'lib/db', 'lib/sync/jira/run.test.ts', 'lib/sync/jira/run.locks.test.ts', 'lib/sync/connections.test.ts', 'lib/sync/estate-locks.test.ts', 'lib/sync/jira/raw.write.test.ts', 'lib/sync/portfolio/import.test.ts'], {
     cwd: rootDir,
     stdio: 'inherit',
     env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL || LOCAL_URL },

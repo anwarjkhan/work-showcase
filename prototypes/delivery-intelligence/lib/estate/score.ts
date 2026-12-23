@@ -293,7 +293,7 @@ export function scoreConfiguration(config: ResolvedConfig, approved: readonly Ap
     const ok = kindOk(def, f);
     if (!ok) {
       score = 0;
-      find({ ...base, kind: 'wrong', problem: 'kind', found: [f.name], action: `Associate a ${FIELD_KIND_LABEL[def.kind].toLowerCase()} field named ${def.name}, in place of ${f.name}, which has another type.`, fix: { change: 'field-scheme' } });
+      find({ ...base, kind: 'wrong', problem: 'kind', found: [f.name], action: f.name === def.name ? `Associate a ${FIELD_KIND_LABEL[def.kind].toLowerCase()} field named ${def.name}. The one the project has under that name is of another type.` : `Associate a ${FIELD_KIND_LABEL[def.kind].toLowerCase()} field named ${def.name}, in place of ${f.name}, which has another type.`, fix: { change: 'field-scheme' } });
     }
     const limited = types.filter((t) => f.schemeTypes !== null && !f.schemeTypes.includes(present.get(t.id)!.name));
     if (limited.length > 0) {
@@ -427,11 +427,11 @@ function scoreWorkflow(
     if (m.state === 'missing') for (const i of m.similar) loose.add(i);
     if (index === null) {
       tally.add(0);
-      if (m.state === 'ambiguous') find({ ...base, kind: 'ambiguous', item: s.name, found: m.items.map((i) => site.statuses[i]!.name), action: `Keep one status for ${s.name}: ${quote(m.items.map((i) => site.statuses[i]!.name))} could each stand for it.` });
-      else if (m.state === 'duplicate') find({ ...base, kind: 'wrong', item: s.name, found: m.items.map((i) => site.statuses[i]!.name), action: `Keep one status named exactly ${s.name} in the workflow.` });
+      if (m.state === 'ambiguous') find({ ...base, kind: 'ambiguous', item: s.name, found: m.items.map((i) => site.statuses[i]!.name), action: `Keep one status for ${s.name} in the ${template.name} workflow: ${quote(m.items.map((i) => site.statuses[i]!.name))} could each stand for it.` });
+      else if (m.state === 'duplicate') find({ ...base, kind: 'wrong', item: s.name, found: m.items.map((i) => site.statuses[i]!.name), action: `Keep one status named exactly ${s.name} in the ${template.name} workflow.` });
       else {
         const similar = m.state === 'missing' ? m.similar.map((i) => site.statuses[i]!.name) : [];
-        find({ ...base, kind: 'missing', item: s.name, found: similar, action: `Add the status ${s.name} to the workflow, with its transitions${similar.length > 0 ? ` (${quote(similar)} may be the same: approve the map)` : ''}.` });
+        find({ ...base, kind: 'missing', item: s.name, found: similar, action: `Add the status ${s.name} to the ${template.name} workflow, with its transitions${similar.length > 0 ? ` (${quote(similar)} may be the same: approve the map)` : ''}.` });
       }
       continue;
     }
@@ -439,7 +439,7 @@ function scoreWorkflow(
     matchedSite.add(index);
     if (site.statuses[index]!.category !== s.category) {
       tally.add(0);
-      find({ ...base, kind: 'wrong', item: s.name, found: [site.statuses[index]!.name], action: `Move the status ${site.statuses[index]!.name} to category ${s.category.replace('-', ' ')}. It is in ${site.statuses[index]!.category.replace('-', ' ')}.` });
+      find({ ...base, kind: 'wrong', item: s.name, found: [site.statuses[index]!.name], action: `Move the status ${site.statuses[index]!.name} to category ${s.category.replace('-', ' ')} in the ${template.name} workflow. It is in ${site.statuses[index]!.category.replace('-', ' ')}.` });
     } else if (m.state === 'exact') tally.add(1);
     else {
       tally.add(0.75);
@@ -458,7 +458,7 @@ function scoreWorkflow(
     if (directed.has(`${from}\u0000${to}`) || (!template.noGlobalTransitions && globalTo.has(to))) tally.add(1);
     else {
       tally.add(0);
-      find({ ...base, kind: 'missing', item: `${t.from} > ${t.to}`, found: [], action: `Add a transition from ${t.from} to ${t.to} to the workflow.` });
+      find({ ...base, kind: 'missing', item: `${t.from} > ${t.to}`, found: [], action: `Add a transition from ${t.from} to ${t.to} to the ${template.name} workflow.` });
     }
   }
 
@@ -482,8 +482,8 @@ function scoreWorkflow(
         item,
         found: [item],
         action: t.global
-          ? `Remove the transition to ${t.to === null ? 'itself' : label(t.to)} that can be made from any status. It gets round a gate.`
-          : `Remove the transition from ${label(t.from)} to ${label(t.to)}. The template has none, and it gets round a gate.`,
+          ? `Remove the transition to ${t.to === null ? 'itself' : label(t.to)} that can be made from any status in the ${template.name} workflow. It gets round a gate.`
+          : `Remove the transition from ${label(t.from)} to ${label(t.to)} in the ${template.name} workflow. The template has none, and it gets round a gate.`,
       });
     }
   } else {

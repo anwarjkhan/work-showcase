@@ -338,7 +338,7 @@ describe('M9 issue types', () => {
       typed(edit(fixtureIssue('DEMO-23'), { key: `${project}-${n}`, id: String(20000 + n), noLinks: true }), name);
     const out = normaliseJira(inputFor([...TOP, odd(202, 'Change Request'), odd(201, 'change request'), odd(203, 'Incident'), odd(204, 'Incident', 'OPS')]));
     expect(values(out.rows.workItem, 'key')).toEqual(['DEMO-1', 'DEMO-2']);
-    expect(findingPairs(out)).toEqual(['DQ8:DEMO-201', 'DQ8:DEMO-203', 'DQ8:OPS-204']);
+    expect(findingPairs(out)).toEqual(['DQ12:DEMO-201', 'DQ12:DEMO-203', 'DQ12:OPS-204']);
     const first = out.findings.find((f) => f.issueKeys[0] === 'DEMO-201')!;
     expectSentence(first.message, 'DEMO-201', '2 issues', 'DEMO');
     expect(first.message.toLowerCase()).toContain('change request');
@@ -352,5 +352,5 @@ it('a run with nothing wrong reports nothing', () => {
   expect(errorTriples(out)).toEqual([]);
   expect(findingPairs(out)).toEqual([]);
   expect(maybeRowWhere(out.rows.deliverable, 'ref', 'TD-1005')).toBeDefined();
-  expect(() => oneFinding(out, 'DQ8')).toThrow();
+  expect(() => oneFinding(out, 'DQ12')).toThrow();
 });
