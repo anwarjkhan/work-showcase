@@ -5,7 +5,7 @@ import { LABELS_OFF_STATE } from './e2e/helpers';
 // on loopback by scripts/serve-static.mjs. `npm run e2e` builds first.
 // A database build is served on its own port, so a leftover server of the other
 // build is never reused by mistake.
-const PORT = process.env.DATA_SOURCE === 'db' ? 4174 : 4173;
+const PORT = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : process.env.DATA_SOURCE === 'db' ? 4174 : 4173;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 // Playwright uses its own pre-installed browser (PLAYWRIGHT_BROWSERS_PATH). If a

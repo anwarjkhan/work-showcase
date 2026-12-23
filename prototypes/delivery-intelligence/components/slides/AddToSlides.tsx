@@ -41,7 +41,14 @@ const noop = () => () => {};
  *
  *   <AddToSlides kind="td-verdict" scope={{ kind: 'deliverable', deliverableId }} />
  */
-export function AddToSlides({ kind, scope, label, size = 'sm', tabIndex }: AddToSlidesProps) {
+export function AddToSlides(props: AddToSlidesProps) {
+  const ctx = useSlideContext();
+  // No button for a slide that is hidden (or when the slides screen is): nothing can add it to the basket.
+  if (ctx.gate && (!ctx.gate.shown(props.scope, ctx) || !ctx.gate.allowed(props.kind, props.scope, ctx))) return null;
+  return <AddButton {...props} />;
+}
+
+function AddButton({ kind, scope, label, size = 'sm', tabIndex }: AddToSlidesProps) {
   const { items } = useBasket();
   const added = items.some((i) => i.id === itemId(kind, scope));
   const name = label ?? `the ${CATALOGUE[kind].title} slide`;

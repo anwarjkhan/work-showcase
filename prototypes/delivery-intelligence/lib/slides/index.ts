@@ -11,7 +11,7 @@
  */
 export type * from './types';
 export { CATALOGUE, CATALOGUE_LIST, PACKS, PACK_IDS, catalogueEntry, kindsForScopeKind, packAcceptsScope, packForNodeLevel } from './catalogue';
-export type { SlideContext, ExtractExtras } from './extract';
+export type { SlideContext, SlideGate, ExtractExtras } from './extract';
 export { scopeKey, parseScopeKey } from './extract';
 export {
   availableKinds,
@@ -22,7 +22,9 @@ export {
   defaultPackFor,
   footerText,
   packsFor,
+  packLeftOut,
   planPack,
+  slidesLeftOut,
   safeFileName,
   scopeLabel,
   type DeckOptions,

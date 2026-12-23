@@ -1,6 +1,9 @@
 'use client';
 import { ArrowDown, ArrowUp, FileDown, LayoutGrid, Presentation, Trash2 } from 'lucide-react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { useSectionNav } from '@/components/sections/SectionLink';
+import { hrefs, routeForPath } from '@/lib/config/routes';
+import { useSection } from '@/lib/sections/hooks';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { DemoNote, Button, Drawer, EmptyState, IconButton } from '@/components/ui';
 import { cx, FOCUS_RING } from '@/components/ui/cx';
@@ -54,6 +57,8 @@ interface Built {
   item: BasketItem;
   specs: SlideSpec[];
   error?: string;
+  /** Hidden since it was saved: kept in the basket, marked, and never built or exported. */
+  hidden?: boolean;
 }
 
 function BasketList({ built }: { built: Built[] }) {
@@ -82,10 +87,11 @@ function BasketList({ built }: { built: Built[] }) {
                 <SlidePreview spec={first} footer={{ text: footer }} number={number} className="overflow-hidden rounded-sm border border-line" />
                 <EnlargeBadge />
               </button>
-            ) : <div className="grid aspect-video place-items-center rounded-sm border border-line text-xs text-fg-muted">No preview</div>}
+            ) : <div className="grid aspect-video place-items-center rounded-sm border border-line text-xs text-fg-muted">{b.hidden ? 'Not available' : 'No preview'}</div>}
             <div className="flex min-w-0 flex-col gap-1">
               <p className="text-[13px] leading-snug font-semibold text-title" data-testid="basket-item-title">{title}</p>
               <p className="truncate text-xs text-fg-muted">{CATALOGUE[b.item.kind].title}</p>
+              {b.hidden ? <p className="text-xs text-fg-muted" data-testid="basket-item-unavailable">Not available for this portfolio. It stays here and is left out of the export.</p> : null}
               {b.error ? <p className="text-xs text-status-red-fg" role="alert">{b.error}</p> : null}
               {b.specs.length > 1 ? <p className="text-xs text-fg-subtle">{`${b.specs.length} slides (long tables continue)`}</p> : null}
               <div className="mt-auto flex items-center gap-1.5 pt-1">
@@ -105,7 +111,7 @@ function BasketList({ built }: { built: Built[] }) {
 function BasketDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ctx = useSlideContext();
   const { items, name } = useBasket();
-  const router = useRouter();
+  const nav = useSectionNav();
   const pathname = usePathname();
   const exp = useExport();
   const nameId = useId();
@@ -115,6 +121,7 @@ function BasketDrawer({ open, onClose }: { open: boolean; onClose: () => void })
     () =>
       open
         ? items.map((item) => {
+            if (ctx.gate && !ctx.gate.allowed(item.kind, item.scope, ctx)) return { item, specs: [], hidden: true };
             try {
               return { item, specs: buildSlides(item.scope, [item.kind], ctx) };
             } catch (e) {
@@ -130,8 +137,8 @@ function BasketDrawer({ open, onClose }: { open: boolean; onClose: () => void })
 
   const openBuilder = () => {
     onClose();
-    if (pathname?.startsWith('/slides')) window.location.hash = 'basket';
-    else router.push('/slides/#basket');
+    if (pathname && routeForPath(pathname)?.id === 'slides') window.location.hash = 'basket';
+    else nav.push(hrefs.screen('slides', 'basket'));
   };
 
   return (
@@ -199,6 +206,12 @@ function BasketDrawer({ open, onClose }: { open: boolean; onClose: () => void })
 
 /** Top-bar control: the basket with a count badge, opening the drawer. Also mounts the announcer. */
 export function BasketControl() {
+  const slidesShown = useSection('slides').visible;
+  if (!slidesShown) return null;
+  return <BasketButton />;
+}
+
+function BasketButton() {
   const { items } = useBasket();
   const [open, setOpen] = useState(false);
   useClearOnReset();

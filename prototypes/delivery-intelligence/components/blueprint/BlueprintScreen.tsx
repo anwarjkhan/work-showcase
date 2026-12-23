@@ -1,10 +1,13 @@
 'use client';
 
-import Link from 'next/link';
+import { BookLeavesOut } from '@/components/sections/LeavesOut';
+import { SectionGate } from '@/components/sections/SectionGate';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { ArrowLeftRight, Bot, Eye, HandHelping, ShieldCheck, Zap, type LucideIcon } from 'lucide-react';
 import { BarChart, Legend, StackedBar, chartColor } from '@/components/charts';
 import { ProvenanceBadge, ProvenanceBadges } from '@/components/shell';
 import { ExportPack } from '@/components/slides/ExportPack';
+import { hrefs } from '@/lib/config/routes';
 import { DemoNote, Badge, Card, DataTable, Section, StatTile, cx, type Column } from '@/components/ui';
 import {
   AUTOMATION_RULES,
@@ -30,10 +33,19 @@ const TEMPLATE_ORDER: TemplateId[] = ['rapid', 'advanced', 'target'];
 const AUTONOMY_ICON: Record<AutonomyCeiling, LucideIcon> = { 'auto-apply': Zap, 'propose-only': HandHelping, 'advisory-only': Eye };
 
 export function BlueprintScreen() {
+  return (
+    <SectionGate id="blueprint">
+      <BlueprintBody />
+    </SectionGate>
+  );
+}
+
+function BlueprintBody() {
   const portfolio = terms.systems['portfolio-system'];
   const tracker = terms.systems['work-tracker'];
   return (
     <div className="flex flex-col gap-8" data-testid="blueprint-screen">
+      <BookLeavesOut />
       <div data-testid="blueprint-intro" className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           We own the {tracker} templates for a large project estate, so we can make the new model real. This is the target template.
@@ -41,9 +53,9 @@ export function BlueprintScreen() {
         <div className="flex flex-wrap items-center gap-3">
           <ProvenanceBadges kinds={['planned', 'sample']} />
           <ExportPack text scope={{ kind: 'blueprint' }} />
-          <Link href="/slides/#scope=blueprint&pack=blueprint" className="text-[13px] font-medium text-accent underline-offset-2 hover:underline" data-testid="blueprint-open-builder">
+          <SectionLink href={hrefs.screen('slides', 'scope=blueprint&pack=blueprint')} plain="hide" className="text-[13px] font-medium text-accent underline-offset-2 hover:underline" data-testid="blueprint-open-builder">
             Open in slide builder
-          </Link>
+          </SectionLink>
         </div>
       </div>
 

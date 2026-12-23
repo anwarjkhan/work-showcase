@@ -111,20 +111,32 @@ for (const name of ['buildDeck', 'buildPackDeck', 'buildSlides', 'defaultPackFor
 }
 
 // The same snapshot the app starts from: seeded data, engine results, drafts and the demo clock.
-const state = createDemoStore().getState();
-const ctx = { data: state.data, result: state.results, drafts: state.drafts, clock: state.clock };
+const store = createDemoStore();
+const state = store.getState();
+// The command reads the whole loaded book, so it asks the section rule about all portfolios at once.
+const { makeSlideGate } = await import('@/lib/sections/slides');
+const gate = makeSlideGate(store.sections, 'all', state.clock);
+const ctx = { data: state.data, result: state.results, drafts: state.drafts, clock: state.clock, gate };
+if (!gate.shown(scope, ctx)) fail('slides are not available for that scope in this build, so nothing was written.');
 const options = { includeAgentNarrative: !args['no-agent-narrative'], includeRoleQueue: args['role-queue'] };
+
+const sayLeftOut = (n) => n > 0 && console.log(`${n} ${n === 1 ? 'slide was' : 'slides were'} left out.`);
 
 let deck;
 try {
   if (kinds) {
     // Single slides: the named kinds, wrapped as a deck.
+    const left = slides.slidesLeftOut(scope, kinds, ctx);
+    if (left === kinds.length) fail(kinds.length === 1 ? `the slide "${kinds[0]}" is not available for that scope in this build, so nothing was written.` : 'none of those slides is available for that scope in this build, so nothing was written.');
     deck = slides.buildDeck(slides.buildSlides(scope, kinds, ctx, options), ctx, { scope });
+    sayLeftOut(left);
   } else {
     const packId = args.pack ?? slides.defaultPackFor(scope, ctx);
     const accepted = slides.packsFor(scope, ctx);
     if (!accepted.includes(packId)) fail(`pack "${packId}" does not accept scope ${args.scope} (accepted: ${accepted.join(', ') || 'none'}).`);
     deck = slides.buildPackDeck(packId, scope, options, ctx);
+    if (deck.slides.length === 0) fail(`every slide with content in the pack "${packId}" is left out of this build, so nothing was written.`);
+    sayLeftOut(slides.packLeftOut(packId, scope, options, ctx));
   }
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));

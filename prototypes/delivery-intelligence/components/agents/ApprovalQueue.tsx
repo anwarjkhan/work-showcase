@@ -6,7 +6,7 @@ import { Avatar, Badge, Button, Chip, EmptyState, cx } from '@/components/ui';
 import { AGENT_CATALOGUE, resolveRef } from '@/lib/agents';
 import { RISK_TIER_POLICIES } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
-import type { AgentRun, PortfolioData, ProposalStatus, ProposedChange, TechDeliverable } from '@/lib/types';
+import type { AgentId, AgentRun, PortfolioData, ProposalStatus, ProposedChange, TechDeliverable } from '@/lib/types';
 import { EffectStrip, type ApprovalEffect } from './EffectStrip';
 import { AgentGlyph } from './icons';
 import {
@@ -53,7 +53,8 @@ export interface ApprovalQueueProps {
   onActAs: (id: string) => void;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
-  onBulkApprove: (runId: string) => void;
+  /** The ids are the pending proposals this group lists. Those the person acting may not approve are refused and logged, as before. */
+  onBulkApprove: (runId: string, ids: readonly string[]) => void;
   /** Refusal sentences returned by the actions, by proposal id. */
   refusals: Record<string, string>;
   effect: ApprovalEffect | null;
@@ -62,10 +63,16 @@ export interface ApprovalQueueProps {
   personName: (id: string) => string;
   /** Proposals of a run still playing are held back until it finishes. */
   heldRunId: string | null;
+  /** The agents that propose changes and can be run from here, by name; the empty queue names them. */
+  proposers: readonly string[];
 }
 
+/** The agents whose runs propose changes, as the empty queue names them. */
+const PROPOSING: AgentId[] = ['raid-quality', 'outcome-mapping', 'dependency-discovery'];
+export const proposersAmong = (agents: readonly AgentId[]): string[] => PROPOSING.filter((id) => agents.includes(id)).map((id) => AGENT_CATALOGUE[id].name);
+
 export function ApprovalQueue(props: ApprovalQueueProps) {
-  const { data, proposals, runs, actingAs, personas, onActAs, filter, onFilter, effect, heldRunId } = props;
+  const { data, proposals, runs, actingAs, personas, onActAs, filter, onFilter, effect, heldRunId, proposers } = props;
   const visible = proposals.filter((p) => p.runId !== heldRunId);
   const counts = Object.fromEntries(FILTERS.map((f) => [f.id, visible.filter((p) => matchesFilter(p, f.id)).length])) as Record<QueueFilter, number>;
   const shown = visible.filter((p) => matchesFilter(p, filter));
@@ -123,7 +130,7 @@ export function ApprovalQueue(props: ApprovalQueueProps) {
             title={visible.length === 0 ? 'No proposed changes yet' : 'Nothing in this filter'}
             description={
               visible.length === 0
-                ? 'Run an agent that proposes changes (RAID quality, Outcome mapping, Dependency discovery). Each change waits here for a named person.'
+                ? `${proposers.length > 0 ? `Run an agent that proposes changes (${proposers.join(', ')}). ` : ''}Each change${proposers.length > 0 ? '' : ' an agent proposes'} waits here for a named person.`
                 : 'Choose another filter to see the rest of the proposals.'
             }
           />
@@ -153,7 +160,7 @@ function RunGroup({ run, items, data, actingAs, onBulkApprove, personName, deliv
             size="sm"
             variant="secondary"
             icon={<Check />}
-            onClick={() => onBulkApprove(run.id)}
+            onClick={() => onBulkApprove(run.id, pending.map((p) => p.id))}
             disabledReason={eligible.length === 0 ? `None of these ${pending.length} can be approved by ${personName(actingAs)}.` : undefined}
             data-testid="bulk-approve"
           >

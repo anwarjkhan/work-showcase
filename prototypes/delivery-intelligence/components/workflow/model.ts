@@ -81,6 +81,8 @@ export interface NextStepInput {
   walkthrough: boolean;
   /** An agent run is playing on screen. */
   playing: boolean;
+  /** False when the stage's agent is not offered here: then no step asks for it, or points at its panel. */
+  agentPanel?: boolean;
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -131,12 +133,13 @@ export function deriveNextStep(input: NextStepInput): NextStep | null {
 
   // 1. The stage's agent assists first.
   const stageDone = cur.reviews.length > 0 && cur.reviews.every((r) => r.state === 'approved');
-  if (cur.agentId && cur.state.agentRunIds.length === 0 && !stageDone) {
+  const agentPanel = input.agentPanel ?? true;
+  if (agentPanel && cur.agentId && cur.state.agentRunIds.length === 0 && !stageDone) {
     return { target: 'run-agent', label: `Run the ${lower(agentName(cur.agentId))} agent`, detail: `${terms.agentModes[AGENT_CATALOGUE[cur.agentId].mode]}: ${lower(AGENT_CATALOGUE[cur.agentId].output)}.`, tone: 'action' };
   }
 
-  // 2. Anything it proposed needs a named person's decision.
-  const pending = input.proposals.find((p) => p.status === 'pending' && cur.state.agentRunIds.includes(p.runId));
+  // 2. Anything it proposed needs a named person's decision (without its panel, in the Agent centre or on Approvals).
+  const pending = agentPanel && input.proposals.find((p) => p.status === 'pending' && cur.state.agentRunIds.includes(p.runId));
   if (pending) {
     const stories = pending.patch.op === 'add-work-items';
     return {

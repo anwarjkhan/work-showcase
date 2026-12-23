@@ -217,7 +217,7 @@ export const tdPlan: SlideBuilder = (input) => {
   const knockEnd = worstKnock && worstKnock.receiverEndWithDelay > d.plannedEnd ? worstKnock.receiverEndWithDelay : null;
   const forecastEnd = fc?.forecastEnd ?? d.plannedEnd;
   const projected = [forecastEnd, knockEnd].filter((x): x is string => !!x).reduce((a, b) => (b > a ? b : a), d.plannedEnd);
-  const provider = worstKnock ? env.idx.deliverables.get(worstKnock.providerId)?.ref ?? 'a provider' : '';
+  const provider = worstKnock ? env.refOf(worstKnock.providerId) ?? 'a provider' : '';
 
   let title: string;
   if (fc?.method === 'complete') title = `${d.ref} work is complete; last item closed ${date(fc.forecastEnd)}`;

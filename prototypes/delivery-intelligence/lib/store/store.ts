@@ -12,6 +12,8 @@ import { DEFAULT_SCOPE_ID } from '@/lib/config/portfolios';
 import { PRESENTER_PERSON_ID } from '@/lib/config/story';
 import { mergePortfolio } from '@/lib/data/merge';
 import { getBundle, type PortfolioBundle } from '@/lib/data/bundle';
+import { buildSectionsConfig } from '@/lib/sections/build';
+import type { SectionsConfig } from '@/lib/sections/scope';
 import { computeAll } from '@/lib/engine';
 import type { AuditEvent, DemoState, IsoDateTime, PortfolioData } from '@/lib/types';
 
@@ -35,6 +37,8 @@ export interface DemoStoreApi {
   now(): IsoDateTime;
   /** Which clock this store started on. */
   readonly clockMode: ClockMode;
+  /** The section switches and viewer this store enforces (an agent that is hidden does not run). Hiding is not access control. */
+  readonly sections: SectionsConfig;
   /**
    * Moves the clock (engine re-runs). Not a user action, so it is not audited.
    * A no-op when `clock.now` is the current one.
@@ -72,7 +76,7 @@ function initialState(seed: PortfolioData, clock: AppClock): DemoState {
  * the bundle's `generatedAt` (the same on the server and in the browser; the
  * provider moves it to the present after mount).
  */
-export function createDemoStore(bundle: PortfolioBundle = getBundle(), clock?: AppClock): DemoStoreApi {
+export function createDemoStore(bundle: PortfolioBundle = getBundle(), clock?: AppClock, sections: SectionsConfig = buildSectionsConfig()): DemoStoreApi {
   const seed = bundle.data;
   clock ??= clockMode() === 'real' ? realClock(new Date(seed.meta.generatedAt)) : DEMO_CLOCK;
   const mode = clock.mode;
@@ -115,6 +119,7 @@ export function createDemoStore(bundle: PortfolioBundle = getBundle(), clock?: A
       return `${prefix}-${idCounter}`;
     },
     clockMode: mode,
+    sections,
     setClock(next) {
       if (next.now === state.clock.now) return;
       api.setState((s) => ({ ...s, clock: next }));

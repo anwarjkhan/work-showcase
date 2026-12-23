@@ -12,7 +12,7 @@
  * Deep link: `#record=CCR-142` (Jira key) or `#record=OC-1001-2` (outcome ref).
  */
 import { ArrowRight, Ban, CircleAlert, Lock, Pencil, Send, ShieldCheck, Undo2 } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { Badge, Button, Drawer, SeverityBadge, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
@@ -191,9 +191,9 @@ function SourceBanner({ r }: { r: ResolvedRecord }) {
               {portfolio.name} ›
             </span>
           ) : null}
-          <Link href={hrefs.deliverable(d.id)} className={cx('rounded-sm font-mono text-accent hover:underline', FOCUS_RING)}>
+          <SectionLink href={hrefs.deliverable(d.id)} className={cx('rounded-sm font-mono text-accent hover:underline', FOCUS_RING)}>
             {d.ref}
-          </Link>
+          </SectionLink>
         </span>
       ) : null}
     </div>

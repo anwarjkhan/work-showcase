@@ -1,12 +1,14 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Radar } from 'lucide-react';
 import { clockMode, formatDate } from '@/lib/config/clock';
+import { SectionLink } from '@/components/sections/SectionLink';
+import { PreviewBadge } from '@/components/sections/PreviewBadge';
 import { hrefs, NAV_GROUP_LABELS, ROUTES, routeForPath, type NavGroup } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
 import { getBundle } from '@/lib/data/bundle';
+import { useNavDeliverable, useScreenViews, useShowApprovals } from '@/lib/sections/hooks';
 import { useClock, useDemoState } from '@/lib/store';
 import { NAV_ICONS } from './nav-icons';
 import { PortfolioSwitcher } from './PortfolioSwitcher';
@@ -22,6 +24,12 @@ export function SideNav() {
   const sourceKind = meta.sourceKind;
   const bundle = getBundle();
   const dataAsOf = useDemoState((s) => s.seed.meta.generatedAt);
+  // Only the screens that are shown for this scope are listed; a group with none has no heading.
+  const views = useScreenViews();
+  const deliverableTarget = useNavDeliverable('deliverable', meta.heroDeliverableId);
+  const workflowTarget = useNavDeliverable('workflow', meta.workflowDeliverableId);
+  const showApprovals = useShowApprovals();
+  const shown = (id: (typeof ROUTES)[number]['id']) => (id === 'approvals' ? showApprovals : id === 'deliverable' ? deliverableTarget !== null : id === 'workflow' ? workflowTarget !== null : views[id].visible);
 
   return (
     <nav
@@ -42,20 +50,20 @@ export function SideNav() {
       <PortfolioSwitcher />
 
       <div className="flex-1 overflow-y-auto px-3 py-4">
-        {GROUP_ORDER.map((group) => (
+        {GROUP_ORDER.filter((group) => ROUTES.some((r) => r.group === group && shown(r.id))).map((group) => (
           <div key={group} className="mb-5 last:mb-0">
             <div className="mb-1.5 px-3 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-nav-muted">{NAV_GROUP_LABELS[group]}</div>
             <ul className="flex flex-col gap-0.5">
-              {ROUTES.filter((r) => r.group === group).map((route) => {
-                if ((route.id === 'deliverable' && !meta.heroDeliverableId) || (route.id === 'workflow' && !meta.workflowDeliverableId)) return null;
-                const href = route.id === 'deliverable' ? hrefs.deliverable(meta.heroDeliverableId)
-                  : route.id === 'workflow' ? hrefs.workflow(meta.workflowDeliverableId) : route.navHref;
+              {ROUTES.filter((r) => r.group === group && shown(r.id)).map((route) => {
+                const href = route.id === 'deliverable' ? hrefs.deliverable(deliverableTarget ?? '')
+                  : route.id === 'workflow' ? hrefs.workflow(workflowTarget ?? '') : route.navHref;
                 const Icon = NAV_ICONS[route.icon];
                 const active = route.id === activeId;
                 return (
                   <li key={route.id}>
-                    <Link
+                    <SectionLink
                       href={href}
+                      plain="hide"
                       aria-current={active ? 'page' : undefined}
                       data-testid={`nav-${route.id}`}
                       className={`group relative flex h-9 items-center gap-3 rounded-md px-3 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-nav-indicator ${
@@ -68,7 +76,8 @@ export function SideNav() {
                       />
                       <Icon aria-hidden className={`size-[17px] shrink-0 ${active ? 'text-nav-indicator' : 'text-nav-muted group-hover:text-nav-fg'}`} strokeWidth={1.9} />
                       <span className="truncate">{route.navLabel}</span>
-                    </Link>
+                      {views[route.id].preview ? <PreviewBadge className="ml-auto" /> : null}
+                    </SectionLink>
                   </li>
                 );
               })}

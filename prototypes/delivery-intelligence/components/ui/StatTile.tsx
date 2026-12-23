@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell/ProvenanceBadge';
 import type { Provenance } from '@/lib/types';
@@ -98,9 +98,9 @@ export function StatTile({ label, value, unit, delta, caption, spark, sparkLabel
 
   if (href) {
     return (
-      <Link href={href} data-testid={testId} className={classes}>
+      <SectionLink href={href} plain="hide" data-testid={testId} className={classes}>
         {content}
-      </Link>
+      </SectionLink>
     );
   }
   if (onClick) {

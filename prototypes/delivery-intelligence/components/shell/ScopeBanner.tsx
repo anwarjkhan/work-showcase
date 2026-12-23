@@ -6,18 +6,23 @@
  * loaded, and a way back to the default scope.
  */
 import { Info, Undo2 } from 'lucide-react';
+import { LeavesOut } from '@/components/sections/LeavesOut';
 import { cx, FOCUS_RING } from '@/components/ui/cx';
 import { DEFAULT_SCOPE_ID } from '@/lib/config/portfolios';
 import { terms } from '@/lib/config/terminology';
+import { useLeftOut } from '@/lib/sections/hooks';
 import { useDemoActions, useScope } from '@/lib/store';
 
 const t = terms.portfolioSwitch;
 
 export function ScopeBanner({ className }: { className?: string }) {
-  const scope = useScope();
+  const scope = useScope(null);
+  // The count is of what this screen shows: deliverables of portfolios it leaves out are not counted.
+  const shown = useScope();
+  const leftOut = useLeftOut();
   const actions = useDemoActions();
   const defaultEntry = scope.tree.find((e) => e.id === DEFAULT_SCOPE_ID);
-  const n = scope.deliverableIds.size;
+  const n = shown.deliverableIds.size;
   const parentPath = scope.path.slice(0, -1);
   return (
     <div data-testid="scope-banner" data-scope={scope.id} className={cx('flex flex-col gap-1.5 rounded-md border border-line bg-surface-2 px-3 py-2 text-[12.5px]', className)}>
@@ -46,6 +51,7 @@ export function ScopeBanner({ className }: { className?: string }) {
           </button>
         ) : null}
       </div>
+      <LeavesOut names={leftOut} />
       {scope.entry.partialNote ? (
         <p className="m-0 flex items-start gap-1.5 text-fg-muted" data-testid="scope-banner-partial">
           <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />

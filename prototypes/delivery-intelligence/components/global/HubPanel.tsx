@@ -1,13 +1,14 @@
 'use client';
 
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Clock, Globe2, MapPin, X } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { AvatarStack, Badge, Button, IconButton, RagPair, RagPill, ReadinessPill } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { useSection } from '@/lib/sections/hooks';
 import { usePortfolioIndex, useEngineResult } from '@/lib/store';
 import { dependencyStatusLabel } from '@/lib/engine';
 import type { Dependency, DependencyStatus } from '@/lib/types';
@@ -61,9 +62,9 @@ function DeliverableLink({ id }: { id: string }) {
   const d = index.deliverables.get(id);
   if (!d) return <span className="font-mono text-xs text-fg-subtle">{id}</span>;
   return (
-    <Link href={hrefs.deliverable(id)} className="rounded-xs text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none">
+    <SectionLink href={hrefs.deliverable(id)} className="rounded-xs text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none">
       <span className="font-mono text-[11px] text-fg-subtle">{d.ref}</span> {d.title}
-    </Link>
+    </SectionLink>
   );
 }
 
@@ -279,6 +280,7 @@ export function HubDetail({ hub, onClose }: { hub: HubView; onClose: () => void 
 
 /** Shown in the panel when no hub is selected: where to look first. */
 export function GlobalOverview({ model, onSelectHub, onShowHero, focusLabel }: { model: GlobalModel; onSelectHub: (id: string) => void; onShowHero: () => void; focusLabel: string }) {
+  const listShown = useSection('global.list').visible;
   const attention = model.hubs.filter((h) => h.attention).sort((a, b) => b.lateDependencyIds.length - a.lateDependencyIds.length || b.disagreementIds.length - a.disagreementIds.length);
   const late = model.dependencies.filter((d) => d.crossHub && (d.tone === 'late' || d.tone === 'at-risk')).sort((a, b) => Number(b.tone === 'late') - Number(a.tone === 'late') || b.lateDays - a.lateDays);
   return (
@@ -290,7 +292,7 @@ export function GlobalOverview({ model, onSelectHub, onShowHero, focusLabel }: {
         <h3 className="font-display text-lg leading-tight font-semibold text-title">
           {model.totals.attentionHubs} of {model.totals.hubs} hubs need attention
         </h3>
-        <p className="mt-1 text-xs text-fg-muted">Select a hub on the map, in this list or in the list view to see its pods, deliverables and dependencies.</p>
+        <p className="mt-1 text-xs text-fg-muted">Select a hub on the map{listShown ? ', in this list or in the list view' : ' or in this list'} to see its pods, deliverables and dependencies.</p>
       </header>
       {model.heroDependency ? (
         <Button variant="secondary" size="sm" onClick={onShowHero} className="self-start">

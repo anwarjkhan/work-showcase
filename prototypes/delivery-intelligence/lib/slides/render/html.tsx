@@ -13,7 +13,7 @@ import type { CSSProperties } from 'react';
 import type { DeckSpec, FooterSpec, SlideSpec } from '@/lib/slides/types';
 import { HtmlBlock, pt } from './html-blocks';
 import { placeBlocks } from './layout';
-import { BANDS, COLOURS, COVER, FONTS, SLIDE_H, SLIDE_W, TYPE, css, titleSize, type Rect } from './theme';
+import { BANDS, COLOURS, COVER, FONTS, SLIDE_H, SLIDE_W, TYPE, css, subtitleFit, titleSize, type Rect } from './theme';
 
 const box = (r: Rect): CSSProperties => ({
   position: 'absolute',
@@ -67,7 +67,7 @@ export function SlidePreview({ spec, footer, number, scale, className }: SlidePr
         ) : (
           <>
             <div style={{ ...box(BANDS.title), margin: 0, display: 'flex', alignItems: 'flex-end', fontFamily: FONTS.heading, fontSize: pt(titleSize(spec.title)), fontWeight: 700, color: css(COLOURS.ink), lineHeight: 1.1, overflow: 'hidden' }}>{spec.title}</div>
-            {spec.subtitle ? <p style={{ ...box(BANDS.subtitle), margin: 0, display: 'flex', alignItems: 'center', fontSize: pt(TYPE.subtitle), color: css(COLOURS.muted) }}>{spec.subtitle}</p> : null}
+            {spec.subtitle ? <p style={{ ...box(BANDS.subtitle), margin: 0, display: 'flex', alignItems: 'center', fontSize: pt(subtitleFit(spec.subtitle).fontSize), lineHeight: subtitleFit(spec.subtitle).lines === 2 ? 1.05 : undefined, color: css(COLOURS.muted), overflow: 'hidden' }}>{spec.subtitle}</p> : null}
             <div aria-hidden style={{ ...box({ ...BANDS.rule, h: 0 }), borderTop: `1px solid ${css(COLOURS.line)}` }} />
             <div aria-hidden style={{ ...box({ x: BANDS.rule.x, y: BANDS.rule.y - 0.025, w: 0.9, h: 0.05 }), background: css(COLOURS.accent) }} />
           </>

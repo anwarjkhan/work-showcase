@@ -7,7 +7,9 @@ import { ProvenanceBadge } from '@/components/shell';
 import { Badge, Card, DataTable, EmptyState, Section, SeverityBadge, StatTile, cx, type Column } from '@/components/ui';
 import { RULE_DESCRIPTIONS, RULE_SEVERITY } from '@/lib/config/thresholds';
 import { terms } from '@/lib/config/terminology';
-import { useEngineResult } from '@/lib/store';
+import { useBookSnapshot } from '@/lib/store';
+import { BookLeavesOut } from '@/components/sections/LeavesOut';
+import { SectionGate } from '@/components/sections/SectionGate';
 import type { RuleId, Severity } from '@/lib/types';
 import { formatDate } from '@/lib/config/clock';
 import {
@@ -90,7 +92,15 @@ function WeeklyChart({ def }: { def: PilotMeasureDefinition & { id: 'exceptions'
 const isWeekly = (d: PilotMeasureDefinition): d is PilotMeasureDefinition & { id: 'exceptions' | 'accepted' | 'users' } => d.id !== 'effort';
 
 export function EvidenceScreen() {
-  const result = useEngineResult();
+  return (
+    <SectionGate id="evidence">
+      <EvidenceBody />
+    </SectionGate>
+  );
+}
+
+function EvidenceBody() {
+  const { results: result } = useBookSnapshot();
   const findings = result.findings;
   const counts = new Map<RuleId, number>();
   for (const f of findings) counts.set(f.ruleId, (counts.get(f.ruleId) ?? 0) + 1);
@@ -121,6 +131,7 @@ export function EvidenceScreen() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="evidence-screen">
+      <BookLeavesOut />
       <div data-testid="evidence-intro" className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           {anythingMeasured()

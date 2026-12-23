@@ -1147,6 +1147,11 @@ export interface StatusDraft {
   generatedAt: IsoDateTime;
   sections: DraftSection[];
   provenance: 'scripted-agent';
+  /**
+   * What the run that wrote the draft left out (portfolio names, "deliverables in no portfolio"), when the section
+   * switches narrowed what it read. Absent when it read the whole book. A slide built from the draft says so.
+   */
+  leftOut?: string[];
 }
 
 // --- Model provider (interface ready for an approved model; only the scripted provider exists) ---

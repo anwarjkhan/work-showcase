@@ -122,9 +122,9 @@ export function AuditTrail({ audit, runs, data }: { audit: AuditEvent[]; runs: A
   );
 }
 
-export function RunHistory({ runs, proposals, data, activeRunId, onReopen, personName }: { runs: AgentRun[]; proposals: ProposedChange[]; data: PortfolioData; activeRunId: string | null; onReopen: (id: string) => void; personName: (id: string) => string }) {
+export function RunHistory({ runs, proposals, data, activeRunId, onReopen, personName }: { runs: AgentRun[]; proposals: ProposedChange[]; data: PortfolioData; activeRunId: string | null; /** Without it there is no Reopen button (the Approvals screen). */ onReopen?: (id: string) => void; personName: (id: string) => string }) {
   if (runs.length === 0) {
-    return <EmptyState icon={<History />} variant="inline" title="No runs yet" description="Every run is kept here for the session; reopen one to see its steps and result again." />;
+    return <EmptyState icon={<History />} variant="inline" title="No runs yet" description={`Every run is kept here for the session${onReopen ? '; reopen one to see its steps and result again' : ''}.`} />;
   }
   return (
     <div className="overflow-x-auto rounded-md border border-line" data-testid="run-history">
@@ -175,9 +175,11 @@ export function RunHistory({ runs, proposals, data, activeRunId, onReopen, perso
                     {open > 0 ? <span className="block text-xs text-accent">{open} awaiting</span> : null}
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => onReopen(r.id)} disabledReason={r.status !== 'completed' ? 'This run did not complete.' : undefined}>
-                      Reopen
-                    </Button>
+                    {onReopen ? (
+                      <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => onReopen(r.id)} disabledReason={r.status !== 'completed' ? 'This run did not complete.' : undefined}>
+                        Reopen
+                      </Button>
+                    ) : null}
                   </td>
                 </tr>
               );
