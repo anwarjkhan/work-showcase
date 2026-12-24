@@ -104,6 +104,7 @@ All deliverables, outcomes, milestones and PTS requests. Of every other type, 50
 - `--json` is required. It refuses when the file already exists, and when it is inside the repository. "Inside" means: the real path of the file's folder (`fs.realpathSync`), compared, ignoring case on Windows, with the git root from `git rev-parse --show-toplevel` (run once, without a shell), or with the app folder when there is no git. A path that equals the root or starts with the root plus a separator is inside. The file is written with mode 600. Windows ignores the mode, so file permissions there are the firm's job, and the README says so.
 - The console shows totals only, never field values.
 - Exit code 0 for `pass`, 2 for `pass with exceptions`, 1 for anything else.
+- `result` is one of exactly four strings: `pass`, `pass with exceptions`, `fail` and `run the sync and try again` (fixed at the 15.1 review; 15.2 builds on them). A record `changed since the sync`, with nothing else, gives `pass with exceptions`, as being left out on purpose does: it was not compared, so it cannot give `pass`.
 - The extract is checked against its manifest's checksums, and must be the one the database loaded last. Otherwise it stops.
 
 ```json
@@ -253,3 +254,15 @@ Each case has a passing test named by its id. Each fault in A01 to A29 was confi
 | P6 | Rule 6 drops PTS rows whose ref or key is withheld, on both sides, through `isWithheld`; A19 includes such a row |
 | Minor: work-product slot | A lowered work product slot is `deferred` with `held-slot`, like a review slot (rule 7, A25) |
 | Minor: owner column | `owner-pts` applies while the extract's manifest lists no `PTS_OWNER_COLUMN` column, a seam with the default `Deliverable Owner` |
+
+### Answers at build, 24 December 2026, by the orchestrator
+
+| Question | Answer |
+|---|---|
+| `isWithheld` did not exist | 15.1 adds `isWithheld(kind, value, hashes)` to `lib/sync/jira/restricted.ts`: SHA-256 hex of `ref:` + ref or `key:` + key, as the purge writes and `withheld()` in `lib/db/upsert.ts` reads, over the hashes the caller read from `sync.withheld_ref`; a database test shows the two agree |
+| `lib/config/pts.ts` did not exist | `PTS_OWNER_COLUMN` lives in `lib/config/portfolio-feed.ts` (default `Deliverable Owner`), which rule 2 already allows |
+| What A21 forbids | It fails when any file reached through the import graph is on rule 2's forbidden list, or when the check imports a file of `lib/` outside `lib/acceptance/` that is not on the allowed list; other files reached through allowed ones, and packages, are allowed |
+| PTS rows the latest extract leaves out (review S2) | The check follows the app's rule. A reported status the latest extract leaves out keeps its last reported value: the check reads the stored raw rows of the earlier succeeded portfolio loads (`raw.portfolio_import`, file `reported_status`) and keeps, per deliverable and period, the row with the latest `reported_at`, as the importer's upsert does. Links are a snapshot: the importer soft-deletes a link the latest extract leaves out, so the app's rule for links is the latest extract, and the check compares links with the latest extract only. A13 has the second-extract case |
+| Cases the normaliser list did not cover (review S4) | Where `normaliser-cases.md` is silent, the check follows the sync's present behaviour. Two cases were added as N88 (an app account with no Assignee Type on a type other than a story is a human assignee, and the app account is not a person, so no assignee) and N89 (a valid but unregistered Agent ID with an assignee account that is a registered agent: the agent is unknown, with no fallback to the account), marked "added 24 December 2026 at 15.1 review, by the orchestrator". Both are tested on the sync and on the check |
+| Real path of the `--json` folder (review S5) | `fs.realpathSync.native`, for the folder and for the root, so a Windows 8.3 short name resolves to the long one |
+| Result strings (review S6) | Recorded in section 4: `fail` names the failure, and `changed since the sync` alone gives `pass with exceptions` |

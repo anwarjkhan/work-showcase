@@ -214,6 +214,14 @@ With `purgeDeleted: true` in `lib/config/jira.ts` (an InfoSec setting, off by de
 
 **Deploying a version that has migration `sync_run_projects`: stop the sync first** (stop `sync:watch`, or the scheduler that calls `sync:due`), then run `npm run db:migrate`, then start it again. The migration marks every run that is `running` as `failed` (`interrupted`), because old records name no project, so it would also mark a run that is live during the deploy.
 
+### Acceptance check
+
+```bash
+npm run accept:check -- --extract <the PTS extract folder last imported> --json <a new file outside the repository>
+```
+
+It reads Jira and the PTS extract again, with its own code, and compares them with the database: counts, every mapped field of a sample (`--seed <text>` repeats a sample, `--all` takes every record), and the field map. It only reads; its only rows are its own budget reservations, so it needs `JIRA_POINTS_PER_HOUR` like every Jira command, and the sync must have run in the last 24 hours. The console shows totals only. Exit code 0 for pass, 2 for pass with exceptions, 1 otherwise. **The JSON file holds real data**: it refuses a path inside the repository or a file that exists. It is written with mode 600, which Windows ignores: keep it in a folder only you can read, and on Windows file permissions are the firm's job.
+
 ### Estate scan
 
 The scan reads how every Jira project is set up, to see how far each is from the template. It only reads: the code can send the requests `--dry-run` lists and no others. When everything is read, the scan compares each project with template 0.3.0 (scores in seven dimensions, gaps, suggested maps, site warnings, and a class for every configuration and project) and ends `complete`. A scan that stops part-way stays `partial`, and the last complete one stays in view. A suggested map never applies itself: a person approves it, and the classes are then worked out again from the stored rows with `reassess` in `lib/estate/assess.ts`, with no new scan. The approval screen is a later task.

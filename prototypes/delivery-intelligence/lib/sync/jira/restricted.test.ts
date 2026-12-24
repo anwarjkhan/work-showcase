@@ -187,11 +187,12 @@ describe('scrubNotices', () => {
 });
 
 describe('R26: the filter module stands alone', () => {
-  it('R26 restricted.ts imports only ./errors and types from ./types', () => {
+  it('R26 restricted.ts imports only node:crypto (for isWithheld, packet 15 P6), ./errors and types from ./types', () => {
     const source = readFileSync(fileURLToPath(new URL('./restricted.ts', import.meta.url)), 'utf8');
     // Every import and re-export, a bare `import 'x'` included.
     const imports = [...source.matchAll(/^\s*(?:import|export)\s+(type\s+)?(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((m) => [m[1] ? 'type' : 'value', m[2]]);
     expect(imports).toEqual([
+      ['value', 'node:crypto'],
       ['value', './errors'],
       ['type', './types'],
     ]);

@@ -5,8 +5,10 @@
  * Rule: an issue with a security level is in no table, total, finding, log, export or error message, and nothing
  * says how many were left out.
  *
- * This module imports only `./errors` and types (test R26), so packet 15 can use it without the run or the database.
+ * This module imports only `./errors`, types and `node:crypto` (test R26), so packet 15 can use it without the run or
+ * the database.
  */
+import { createHash } from 'node:crypto';
 import { JiraError } from './errors';
 import type { JiraChangelogHistory, JiraChangelogItem, JiraIssue } from './types';
 
@@ -47,6 +49,22 @@ export const SECURITY_FIELD = 'security';
 export function isRestricted(issue: { fields?: { security?: unknown; [field: string]: unknown } } | null | undefined): boolean {
   const value = issue?.fields?.security;
   return value !== undefined && value !== null;
+}
+
+/**
+ * Whether a PTS target is withheld (packet 15, rule 6, P6): its text hashes to a row of `sync.withheld_ref`. It is the
+ * hash of the run's step 8 (packet 13, 6.3, `refreshWithheld` in `purge.ts`) and of `withheld()` in `lib/db/upsert.ts`:
+ * the lower-case hex SHA-256 of the UTF-8 text `'ref:' + ref` for a Deliverable ID and `'key:' + key` for an issue key.
+ * `hashes` is what the caller read from `sync.withheld_ref.ref_hash`. Pure: it reads nothing and writes nothing.
+ */
+export function isWithheld(kind: 'ref' | 'key', value: string, hashes: ReadonlySet<string>): boolean {
+  if (!hashes.size || typeof value !== 'string') return false;
+  return hashes.has(withheldHash(kind, value));
+}
+
+/** The hash `sync.withheld_ref` holds for a Deliverable ID (`ref`) or an issue key (`key`). */
+export function withheldHash(kind: 'ref' | 'key', value: string): string {
+  return createHash('sha256').update(kind + ':' + value, 'utf8').digest('hex');
 }
 
 /** What the restricted query found: ids, keys (older keys included) and Deliverable IDs. Memory only. */
