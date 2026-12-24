@@ -9,7 +9,7 @@ import { plannedRetirements, upsertJiraRows } from '@/lib/db/upsert';
 import { openRunConnections, readDbConnection } from '../connections';
 import type { TickCache } from '../tick-cache';
 import { assertProjectLocks, takeWriterLock, tryProjectLock, unlockAll } from '../locks';
-import { backfillToCore, unfinishedBackfills, unfinishedMessage, type BackfillContext } from './backfill';
+import { backfillToCore, confirmationMessage, notPausedBy, unfinishedBackfills, unfinishedMessage, type BackfillContext } from './backfill';
 import { closeReservation, isRunMeter, reserve, type BudgetMode, type RunMeter } from './budget';
 import type { JiraClient } from './client';
 import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type JiraDirectory } from './directory';
@@ -95,10 +95,10 @@ export interface JiraResult {
   /** `refused` is returned, never stored: another run holds a project of this one, so nothing ran and nothing was written. */
   status: 'succeeded' | 'failed' | 'paused' | 'refused';
   /** Only for `refused`. */
-  reason?: 'locked' | 'backfill-unfinished';
-  /** Only for `refused`: the project whose lock another run holds, or whose backfill is unfinished. */
+  reason?: 'locked' | 'backfill-unfinished' | 'confirmation-unknown';
+  /** Only for `refused`: the project whose lock another run holds, whose backfill is unfinished, or that the confirmation is not for. */
   project?: string;
-  /** Only for a `backfill-unfinished` refusal: what a person does next. */
+  /** Only for a `backfill-unfinished` or `confirmation-unknown` refusal: what a person does next. */
   message?: string;
   counts: Record<string, number>;
   /** Jira issues that gave at least one record. */
@@ -884,6 +884,17 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
       if (open) {
         await unlockAll(lockDb);
         return { ...result, status: 'refused', reason: 'backfill-unfinished', project: open.projectKey, message: unfinishedMessage(open) };
+      }
+    }
+    // A confirmation of a backfill is for the run whose core step paused, and for nothing else: checked before any
+    // request, so an unknown id, or the same confirmation again after it went through, reads nothing from Jira and
+    // restarts no backfill (review 12.2, S1). A matching id whose list no longer fits still pauses with
+    // `confirmation-differs`, in the core step.
+    if (options.mode === 'backfill' && options.confirmDeletions) {
+      const key = await notPausedBy(lockDb, projectKeys, options.confirmDeletions);
+      if (key) {
+        await unlockAll(lockDb);
+        return { ...result, status: 'refused', reason: 'confirmation-unknown', project: key, message: confirmationMessage(key) };
       }
     }
     // Any live run that shares a project would hold its lock, which this run now holds. Their reservations keep counting.

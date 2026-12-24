@@ -315,6 +315,34 @@ describe.skipIf(!url)('12.2: schedule, budget, backfill and reconcile', () => {
     expect(await position()).toMatchObject({ pausedRunId: null });
     expect((await position())!.completedAt).not.toBeNull();
     expect(await db.select().from(t.deliverable).where(isNull(t.deliverable.deletedAt))).toHaveLength(0);
+
+    // S1: the same confirmation again, after it went through: refused before any request, and nothing restarts.
+    const finished = (await position())!;
+    const sent = jira.client.requestCount;
+    const repeated = await run(jira, 'backfill', { confirmDeletions: again.runId, now: () => at(3) });
+    expect(repeated).toMatchObject({ status: 'refused', reason: 'confirmation-unknown', project: A });
+    expect(repeated.message).toContain('Nothing was run.');
+    expect(jira.client.requestCount).toBe(sent);
+    expect(await position()).toEqual(finished);
+    expect(await records()).toHaveLength(5);
+  }, 60000);
+
+  it('B36 S1 a confirmation that is no paused backfill of the project is refused before any request, and restarts nothing', async () => {
+    const jira = jiraWith(stories(2));
+    expect((await run(jira)).status).toBe('succeeded');
+    const loaded = (await position())!;
+    const unknown = '00000000-0000-0000-0000-0000000000ff';
+    // On a loaded project: no Jira request, no record, the position as it was.
+    const sent = jira.client.requestCount;
+    for (const id of [unknown, 'not-a-run-id'])
+      expect(await run(jira, 'backfill', { confirmDeletions: id, now: at(1) })).toMatchObject({ status: 'refused', reason: 'confirmation-unknown' });
+    expect(jira.client.requestCount).toBe(sent);
+    expect(await position()).toEqual(loaded);
+    expect(await records()).toHaveLength(1);
+    // On a project whose core step waits for a person: an id that is no paused backfill run is refused too.
+    await db.update(t.backfillPosition).set({ completedAt: null, pausedRunId: (await records())[0]!.id });
+    expect(await run(jira, 'backfill', { confirmDeletions: unknown, now: at(1) })).toMatchObject({ status: 'refused', reason: 'confirmation-unknown' });
+    expect(jira.client.requestCount).toBe(sent);
   }, 60000);
 
   // ---- Catch-up after budget stops ----

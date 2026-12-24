@@ -3,7 +3,7 @@
  * issues by id, then a catch-up of what changed meanwhile, then histories. The core step, which writes what screens
  * read, is in `run.ts`. A step stops before the request that would pass its grant, saves its position and commits.
  */
-import { and, asc, eq, gte, gt, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, gte, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { JiraConfig } from '@/lib/config/jira';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
@@ -40,6 +40,36 @@ export async function loadedProjects(db: Database, projectKeys: string[]): Promi
 
 export const backfillWarning = (keys: string[]) =>
   `A backfill of ${keys.join(', ')} stops their other syncs until it finishes, which may take hours. Add --yes to run it.`;
+
+/**
+ * Why a confirmation cannot go on, before any request (review 12.2, S1): the first project, in key order, whose backfill
+ * is not waiting for a person, or every project when the id is no paused backfill run of them. Undefined when it may go
+ * on: then it redoes the core step from raw, and a list that no longer fits pauses again with `confirmation-differs`.
+ */
+export async function notPausedBy(db: Database, projectKeys: string[], confirmation: string): Promise<string | undefined> {
+  const keys = [...projectKeys].sort();
+  const rows = await db.select().from(t.backfillPosition).where(inArray(t.backfillPosition.projectKey, keys));
+  const waiting = new Set(rows.filter((r) => !r.completedAt && r.pausedRunId).map((r) => r.projectKey));
+  const notWaiting = keys.find((key) => !waiting.has(key));
+  if (notWaiting) return notWaiting;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(confirmation)) return keys[0];
+  const [run] = await db
+    .select({ id: t.syncRun.id })
+    .from(t.syncRun)
+    .where(
+      and(
+        eq(t.syncRun.id, confirmation),
+        eq(t.syncRun.source, 'jira'),
+        eq(t.syncRun.mode, 'backfill'),
+        eq(t.syncRun.status, 'paused'),
+        sql`${t.syncRun.projectKeys} @> array[${sql.join(keys.map((k) => sql`${k}`), sql`, `)}]::text[]`,
+      ),
+    );
+  return run ? undefined : keys[0];
+}
+
+export const confirmationMessage = (key: string) =>
+  `The confirmation is not for a backfill of ${key} that is waiting for a person. Nothing was run. Use the run id that the paused backfill printed.`;
 
 export const unfinishedMessage = (row: Position) =>
   row.pausedRunId
