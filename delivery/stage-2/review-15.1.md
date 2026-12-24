@@ -106,3 +106,36 @@ Today's graph is clean: a walk with TypeScript's scanner reaches the same 39 fil
 | JSON shape against section 4 | `types.ts:31-49` has the same keys in the same order. `counts.state` is `match` or `different`; `fields.state` is `different`; `deferred` holds `what`, `reason`, `why` and `until`; `forReview.values` holds `field` and `value`. `totals.different` is the field rows plus the count rows not `match` (`check.ts:535`) |
 | Rules table against the cases | Read row by row against `normaliser-cases.md`. The stage rule (N50, N55, N56, C22, C28: the last mapped change, else the present status, Closed with no history the last stage), C4's pod, N01 and N02 refs, N08 and N73 amounts, N10, N11, N13, N14, C3, C14, C19, C24 and N66 all agree with the cases. I found no shared misreading in the stage rule or C4. The disagreements found are S3 and S4 |
 | A21 today | A walk of the same roots with TypeScript's scanner reaches 39 files, none forbidden; `lib/sync/jira/types.ts` is imported with `import type` only. Exception: M4 |
+
+## Re-check of the fixes
+
+Re-checked at `c8fb616`: the fixes in `ad92d7c`, then the merge of codex with 12.3. It was run on a fresh database, `rev_151s`. My own probes (`rev151-probe.test.ts` and `rev151-walker.mjs`) were run again, unchanged, against the new code, and the walker probe was run against the new AST scanner.
+
+**Verdict: ready to merge.** Every must-fix and should-fix is closed. Two new nits remain; neither blocks the merge.
+
+| Finding | State | How proved |
+|---|---|---|
+| M1 restricted key or ref in the JSON | Closed | P1, the same book plus a restricted Epic `DEMO-9881` with an open story, and a restricted `TD-987654` with an open Epic. The result is `pass with exceptions` with no field rows. None of `DEMO-9881`, `DEMO-9883`, `TD-987654`, `TD-555551` or `ZQX` is in the JSON. `book.ts` makes a token (`isWithheld` by key or ref) empty in `get`, `summary`, `parentRef` and `ends`, as `reduceIssue` does. The output scrub in `check.ts` is a second guard. Its break, M1c, fails no test, which is by design: it cannot be reached while M1a holds |
+| M2 a row for a left-out issue passes | Closed | P2: an extra `core.deliverable` row for DEMO-5 gives `fail`, with `extra: ["DEMO-5"]`, and DEMO-5 stays under "left out on purpose". An extra `core.dependency` row for DEMO-101 does the same. The rule is `gives()` from the cases, plus a row-dropping error |
+| M3 any error explains a missing row | Closed | P3: DEMO-3's `core.work_item` row deleted gives `fail`, with `missing: ["DEMO-3"]`. The `governanceModeAdvice` error no longer explains it |
+| M4 the A21 scanner misses imports | Closed | `rev151-walker.mjs` on the new `specifiers` (TypeScript AST) finds all six forms it missed before, and `export * as`. A dynamic import with a substitution is refused. New nit N1 below |
+| S1 key of an issue restricted since the sync | Closed | P4: DEMO-23 secured in the fake. The JSON has no `DEMO-23`. `changedSince` names `Jira id 20023` |
+| S2 PTS status from history | Closed | P5: a second extract with no TD-1001 status row gives `pass with exceptions`, with no field or count difference. Expected values now come from the stored raw rows of earlier loads plus this extract, the latest `reported_at` for each target and period winning. This matches what the importer and `applyPortfolioAssignments` keep. Recorded in packet section 8 |
+| S3 evidence joins | Closed | `book.ts` `ends()` reads both directions and drops tokens. `evidence()` follows C25 and C26 as the sync's `records.ts` does: the parent decides, then work items of every type, then outcomes, with links into another deliverable dropped. The A04 C25/C26 test passes |
+| S4 assignee | Closed | N88 and N89 in `normaliser-cases.md` section I describe what `normalise/work.ts:196-209` does. For N88, the `app` fallback applies only to `story`-level types, otherwise `human` with `c.person(app)` null and no error. For N89, a valid handle decides through `handles.get`, giving null and `unknown-agent`. `normalise.review-15-1.test.ts` pins the sync, and `book.assignee()` (`book.ts:244-256`) follows the same rule |
+| S5 8.3 short names | Closed | `paths.ts` uses `realpathSync.native` for the folder and the root. A20's short-name test runs on this machine |
+| S6 result strings | Closed | Packet section 4 and section 8 |
+| S7 withheld Initiative and node keys | Closed | Nodes, links and status rows of type `initiative` or `node` are filtered by `isWithheld('key', …)`. This is covered by the new A19 test |
+| `ROW_DROPPING` tied to the sync | Yes | `rules.sync.test.ts` runs `normaliseJira` over the book plus 19 planted issues. It asserts, for every issue with an error and every table its type gives, that the row is there exactly when no listed error names it, and that every list entry except `unreadable` is seen to drop a row. Break M3b (removing `self-dependency`) fails it |
+
+New nits (not blocking):
+
+- **N1. The scanner does not follow an alias of `require`.** A `require` made with `createRequire(import.meta.url)` and given another name (`const r = createRequire(…); r('@/lib/db/upsert')`) is not followed. TypeScript's own scanner misses it too. Refusing any `createRequire` in the check's files would close it.
+- **N2. `ROW_DROPPING` has no entry for C23's `duplicate-ref` on `key`.** When two issues share one key, the one not used gives no rows. If that happens, the check reports it as `missing` rather than "left out on purpose". The error goes the safe way (loud, not silent), and `rules.sync.test.ts` does not plant such an issue.
+
+Checks:
+
+- `npx tsc --noEmit` and `npx eslint .`, in parallel: clean.
+- `npm run build`, alone: clean. `out/` holds none of the sync or acceptance strings.
+- Full suite on `rev_151s` (`--maxWorkers=3`): 153 files, 3113 passed, 1 skipped (L17, `DI_LONG_TESTS`), exit 0. No timeouts.
+- The fixture book with nothing planted is still `pass with exceptions`, with only the on-purpose exceptions. Left out: DEMO-5, DEMO-6, DEMO-7, DEMO-83 and DEMO-101. Deferred: the three owners and the held slot. This is shown by A28 in the suite and by the baseline left-out list in P2 and P3.
