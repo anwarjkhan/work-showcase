@@ -14,7 +14,7 @@ import { ScopeBanner } from '@/components/shell/ScopeBanner';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import type { CoreRole, ReviewState } from '@/lib/types';
 import { buildRoleBoards, forPerson, seatGapCount, parseRolesHash, workflowHref, type RoleGapItem, type RoleReviewItem } from '@/lib/roles/boards';
-import { subscribeHash } from '@/lib/nav/hash';
+import { subscribeHash, takeMissedHash } from '@/lib/nav/hash';
 
 const LINK_BUTTON = 'inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium';
 const LINK_PRIMARY = 'border-transparent bg-accent text-on-accent shadow-card hover:bg-accent-strong';
@@ -45,8 +45,8 @@ function RolesBody() {
 
   // `#role=risk-lead` and `#person=<id>` (read on arrival and when the hash changes).
   useEffect(() => {
-    const apply = () => {
-      const h = parseRolesHash(window.location.hash);
+    const apply = (hash: string = window.location.hash) => {
+      const h = parseRolesHash(hash);
       if (h.role) setRole(h.role);
       if (h.person) {
         setPerson(h.person);
@@ -57,8 +57,13 @@ function RolesBody() {
         }
       } else if (h.role) setPerson(null);
     };
-    apply();
-    return subscribeHash(apply);
+    // A link that came while the page hydrated, which the router's first URL write has erased from the address.
+    const missed = takeMissedHash((h) => {
+      const parsed = parseRolesHash(h);
+      return parsed.role !== null || parsed.person !== null;
+    });
+    apply(missed ?? undefined);
+    return subscribeHash(() => apply());
   }, [boards]);
 
   const choose = useCallback((nextRole: CoreRole, nextPerson: string | null) => {

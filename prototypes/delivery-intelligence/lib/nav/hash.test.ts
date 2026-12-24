@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { subscribeHash, watchHistory } from './hash';
+import { subscribeHash, takeMissedHash, watchHistory } from './hash';
 
 /** Just enough of a window: a location hash that pushState and replaceState move, and events. */
 function fakeWindow() {
-  const location = { hash: '' };
+  const location = { hash: '', pathname: '/lifecycle/x/' };
   const move = (_d: unknown, _u: string, url?: string | URL | null) => {
     if (url != null) location.hash = new URL(String(url), 'https://demo.invalid/lifecycle/x/').hash;
   };
@@ -60,5 +60,41 @@ describe('subscribeHash', () => {
     await settle();
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('takeMissedHash', () => {
+  const actAs = (h: string) => h.startsWith('#act-as=');
+
+  it('keeps a hash set before anyone listened, after the router has written its first URL over it; once', () => {
+    const win = fakeWindow();
+    watchHistory(win);
+    win.history.pushState(null, '', '#act-as=p-2');
+    win.history.replaceState({ __NA: true }, '', '/lifecycle/x/');
+    expect(win.location.hash).toBe('');
+    expect(takeMissedHash(actAs, win)).toBe('#act-as=p-2');
+    expect(takeMissedHash(actAs, win)).toBeNull();
+  });
+
+  it('leaves a hash another screen wants, and gives nothing on another page', () => {
+    const win = fakeWindow();
+    watchHistory(win);
+    win.history.pushState(null, '', '#role=ux-lead');
+    win.history.replaceState(null, '', '/lifecycle/x/');
+    expect(takeMissedHash(actAs, win)).toBeNull();
+    (win.location as { pathname: string }).pathname = '/roles/';
+    expect(takeMissedHash((h) => h.startsWith('#role='), win)).toBeNull();
+  });
+
+  it('gives nothing when the hash is still in the address (the screen reads it there) or a listener heard a later change', () => {
+    const win = fakeWindow();
+    watchHistory(win);
+    win.history.pushState(null, '', '#act-as=p-2');
+    expect(takeMissedHash(actAs, win)).toBeNull();
+    win.history.pushState(null, '', '#act-as=p-3');
+    const stop = subscribeHash(() => undefined, win);
+    win.history.replaceState(null, '', '/lifecycle/x/');
+    expect(takeMissedHash(actAs, win)).toBeNull();
+    stop();
   });
 });

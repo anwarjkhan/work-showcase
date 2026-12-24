@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { expectClean, FLOW, hydrated, open, resetDemo, watch } from './helpers';
 
 test('workflow walk-through: the Core Four take a deliverable from the first stage to Ready, with the test failing before launch and the move back to Build; reset returns to the start', async ({ page }) => {
+  // About 37 steps, five of them an agent playing its steps at their set pace (about 2.5 s each, waited out below),
+  // so the walk takes 22 to 30 s with the suite running in parallel: too close to the 30 s default. Its own budget.
+  test.setTimeout(90_000);
   const w = watch(page);
   // The final approvals ask for confirmation; the presenter says yes.
   page.on('dialog', (dialog) => void dialog.accept());
