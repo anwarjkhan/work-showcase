@@ -53,7 +53,10 @@ export const JIRA_CONFIG = {
   pdlcClosedStatus: closedStatus,
   /** Board ids for sprints. Set from the environment; none means no sprints are read. */
   boards: [] as number[],
+  /** Incremental runs are due this often. Below `staleAfterMinutes`, so a healthy schedule never shows "stale". */
   pollMinutes: 10,
+  /** Jira data whose last good run started this many minutes ago or more is stale (packet 12, section 5). */
+  staleAfterMinutes: 15,
   /**
    * What a request costs against the hourly points limit (packet 12, 4.2). Every number is a PLACEHOLDER ESTIMATE.
    * Atlassian's page, read 2026-12-23: https://developer.atlassian.com/cloud/jira/platform/rate-limiting/

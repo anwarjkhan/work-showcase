@@ -127,9 +127,15 @@ describe('JIRA_CONFIG', () => {
     expect(JIRA_CONFIG.requiredFields).toContain('acceptedBy');
   });
 
+  it('F13 polls every 10 minutes and calls data stale at 15', () => {
+    expect(JIRA_CONFIG.pollMinutes).toBe(10);
+    expect(JIRA_CONFIG.staleAfterMinutes).toBe(15);
+    // A healthy schedule never reaches the stale limit.
+    expect(JIRA_CONFIG.pollMinutes).toBeLessThan(JIRA_CONFIG.staleAfterMinutes);
+  });
+
   it('holds the sync settings', () => {
     expect(JIRA_CONFIG.boards).toEqual([]);
-    expect(JIRA_CONFIG.pollMinutes).toBe(10);
     expect(JIRA_CONFIG.overlapMinutes).toBe(5);
     expect(JIRA_CONFIG.themeLevel).toBe('programme');
     expect(JIRA_CONFIG.defaultHubId).toBe('hub-ldn');

@@ -21,7 +21,8 @@
  */
 import { DEMO_CLOCK } from '@/lib/config/clock';
 import { HERO_DELIVERABLE_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story';
-import type { PortfolioData } from '@/lib/types';
+import { PORTFOLIO_FEED } from '@/lib/config/portfolio-feed';
+import type { PortfolioData, SourceFreshness, SourceSystemId } from '@/lib/types';
 import { settleCoreTeamDates } from './core-team';
 import { buildEvidence } from './evidence';
 import { catalogueFor, LOADABLE_FUNCTIONS } from './catalogue';
@@ -47,6 +48,17 @@ export interface SyntheticOptions {
    * streams, so every default record is identical with or without them (tested).
    */
   functions?: readonly string[];
+}
+
+/**
+ * A sample source's freshness: as of its sync time, with no projects, failures or unreadable records. Sample data is
+ * never called stale (packet 12, section 5, rule 7); the limits only keep the shape the database build has.
+ * Jira's 15 is `JIRA_CONFIG.staleAfterMinutes`, written out so the static app never bundles the sync config; a test
+ * checks the two agree.
+ */
+export function sampleFreshness(system: SourceSystemId, lastSyncedAt: string, recordCount: number): SourceFreshness {
+  const limitMinutes = system === 'work-tracker' ? 15 : PORTFOLIO_FEED.staleAfterMinutes;
+  return { system, asOf: lastSyncedAt, lastSyncedAt, recordCount, projects: [], lastFailure: null, unreadable: [], waitingForPerson: [], limitMinutes };
 }
 
 export function createSyntheticPortfolio(seed: number = DEFAULT_SEED, options: SyntheticOptions = {}): PortfolioData {
@@ -75,12 +87,12 @@ export function createSyntheticPortfolio(seed: number = DEFAULT_SEED, options: S
       generatedAt: DEMO_CLOCK.now,
       asOf: DEMO_CLOCK.today,
       freshness: [
-        { system: 'portfolio-system', lastSyncedAt: '2027-03-07T22:00:00.000Z', recordCount: hierarchy.deliverables.length + hierarchy.pmNodes.length + hierarchy.investmentRequests.length },
-        { system: 'work-tracker', lastSyncedAt: '2027-03-08T06:00:00.000Z', recordCount: workItems.length + raid.length },
-        { system: 'test-harness', lastSyncedAt: '2027-03-08T06:30:00.000Z', recordCount: evidence.filter((e) => e.source === 'test-harness').length },
-        { system: 'document-store', lastSyncedAt: '2027-03-07T20:00:00.000Z', recordCount: evidence.filter((e) => e.source === 'document-store').length },
-        { system: 'control-register', lastSyncedAt: '2027-03-07T18:00:00.000Z', recordCount: evidence.filter((e) => e.source === 'control-register').length },
-        { system: 'release-tool', lastSyncedAt: '2027-03-07T18:30:00.000Z', recordCount: evidence.filter((e) => e.source === 'release-tool').length },
+        sampleFreshness('portfolio-system', '2027-03-07T22:00:00.000Z', hierarchy.deliverables.length + hierarchy.pmNodes.length + hierarchy.investmentRequests.length),
+        sampleFreshness('work-tracker', '2027-03-08T06:00:00.000Z', workItems.length + raid.length),
+        sampleFreshness('test-harness', '2027-03-08T06:30:00.000Z', evidence.filter((e) => e.source === 'test-harness').length),
+        sampleFreshness('document-store', '2027-03-07T20:00:00.000Z', evidence.filter((e) => e.source === 'document-store').length),
+        sampleFreshness('control-register', '2027-03-07T18:00:00.000Z', evidence.filter((e) => e.source === 'control-register').length),
+        sampleFreshness('release-tool', '2027-03-07T18:30:00.000Z', evidence.filter((e) => e.source === 'release-tool').length),
       ],
       heroDeliverableId: HERO_DELIVERABLE_ID,
       workflowDeliverableId: WORKFLOW_DELIVERABLE_ID,
