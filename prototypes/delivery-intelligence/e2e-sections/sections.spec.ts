@@ -66,14 +66,14 @@ test('estate discovery: a configuration opens its detail, Rescan and Approve are
   expect(download.suggestedFilename()).toMatch(/\.csv$/);
 });
 
-// Freshness label (packet 12, section 5, F08 and F11): in the top bar of every screen, whatever the switches; sample data is never stale.
-test('the freshness label is in the top bar of every screen, even of a hidden one, and adds no stale words to sample data', async ({ page }) => {
+// Freshness label (packet 12, section 5, F08): sample data keeps its own marks and the label adds nothing to any
+// screen, hidden ones included. F11 (always on, with real data) is in components/shell/FreshnessLabel.test.tsx.
+test('sample data: no freshness label and no stale words on any screen, and its own sample marks stay', async ({ page }) => {
   for (const path of ['/', '/plan/', '/global/', '/evidence/', '/approvals/', '/about/']) {
     await page.goto(path);
-    const label = page.getByRole('banner').getByTestId('freshness-label');
-    await expect(label, path).toBeAttached();
-    await expect(label, path).toHaveAttribute('data-state', 'sample');
-    await expect(label, path).toHaveText('');
+    await expect(page.getByTestId('page-title'), path).toBeVisible();
+    await expect(page.getByTestId('freshness-label'), path).toHaveCount(0);
+    await expect(page.getByRole('banner'), path).not.toContainText(/stale|not loaded/i);
     await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByText('Synthetic data for demonstration only'), path).toBeVisible();
   }
 });

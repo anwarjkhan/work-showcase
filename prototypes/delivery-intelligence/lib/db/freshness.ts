@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { JIRA_CONFIG } from '@/lib/config/jira';
 import { PORTFOLIO_FEED } from '@/lib/config/portfolio-feed';
-import type { FreshnessFailureKind, SourceFreshness, SourceSystemId } from '@/lib/types';
+import type { FreshnessFailureKind, ProjectFreshness, SourceFreshness, SourceSystemId } from '@/lib/types';
 import type { Database } from './client';
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -43,17 +43,11 @@ const KEY = /^[A-Z][A-Z0-9]{1,9}-\d+$/;
 const CODE = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
-type Latest = {
-  key: string;
-  id: string;
-  started_at: string;
-  errors: unknown;
-};
 type Failure = {
   key: string;
   status: 'failed' | 'paused' | 'rejected';
-  finished_at: string;
-  started_at: string;
+  finished_at: string | Date;
+  started_at: string | Date;
   limit_stop: boolean;
 };
 
@@ -65,46 +59,66 @@ function failureOf(rows: Failure[]): SourceFreshness['lastFailure'] {
   return { at: iso(newest.finished_at), kind };
 }
 
+type ProjectRow = {
+  key: string;
+  good_started: string | Date | null;
+  errors: unknown;
+  status: 'failed' | 'paused' | null;
+  finished_at: string | Date | null;
+  started_at: string | Date | null;
+  limit_stop: boolean | null;
+  waiting: boolean;
+};
+
+const limitStop = (alias: string) =>
+  sql`exists (select 1 from jsonb_array_elements(case when jsonb_typeof(${sql.raw(alias)}.errors) = 'array' then ${sql.raw(alias)}.errors else '[]'::jsonb end) e
+          where e->>'code' in (${sql.join(LIMIT_CODES.map((c) => sql`${c}`), sql`, `)}))`;
+
 /**
- * The Jira entry, or null when no Jira run has succeeded. `newest` is the newest succeeded Jira run (by finish), which
- * gives the footer's finish time and record count as before.
+ * The Jira entry, or null when no Jira run has run at all. `newest` is the newest succeeded Jira run (by finish), which
+ * gives the footer's finish time and record count as before; null when none has succeeded.
+ *
+ * Every project the sync has run, or is backfilling, is listed, loaded or not (review 12.3, M1): a project that has
+ * only failed is the oldest there is, and must not hide behind another one's age.
  */
-export async function jiraFreshness(tx: Tx, newest: { finishedAt: string; recordCount: number; startedAt: string }): Promise<SourceFreshness> {
-  const latest = (
-    await tx.execute<Latest>(sql`
-      select distinct on (k) k as key, r.id, r.started_at, r.errors
-      from sync.sync_run r, unnest(r.project_keys) k
-      where r.source = 'jira' and r.status = 'succeeded'
-      order by k, r.started_at desc, r.id`)
+export async function jiraFreshness(tx: Tx, newest: { finishedAt: string; recordCount: number; startedAt: string } | null): Promise<SourceFreshness | null> {
+  const rows = (
+    await tx.execute<ProjectRow>(sql`
+      with keys as (
+        select distinct k as key from sync.sync_run r cross join lateral unnest(r.project_keys) as k where r.source = 'jira'
+        union
+        select project_key from sync.backfill_position where completed_at is null
+      ),
+      good as (
+        select distinct on (k) k as key, r.id, r.started_at, r.errors
+        from sync.sync_run r cross join lateral unnest(r.project_keys) as k
+        where r.source = 'jira' and r.status = 'succeeded'
+        order by k, r.started_at desc, r.id
+      ),
+      bad as (
+        select distinct on (k) k as key, f.status, f.finished_at, f.started_at, ${limitStop('f')} as limit_stop
+        from sync.sync_run f cross join lateral unnest(f.project_keys) as k
+        left join good g on g.key = k
+        where f.source = 'jira' and f.status in ('failed', 'paused') and (g.started_at is null or f.started_at > g.started_at)
+        order by k, f.started_at desc, f.id
+      )
+      select keys.key, good.started_at as good_started, good.errors, bad.status, bad.finished_at, bad.started_at, bad.limit_stop,
+        exists (select 1 from sync.backfill_position b where b.project_key = keys.key and b.paused_run_id is not null and b.completed_at is null) as waiting
+      from keys left join good on good.key = keys.key left join bad on bad.key = keys.key
+      order by keys.key`)
   ).rows;
-  const failures = (
-    await tx.execute<Failure>(sql`
-      select distinct on (k) k as key, f.status, f.finished_at, f.started_at,
-        exists (select 1 from jsonb_array_elements(case when jsonb_typeof(f.errors) = 'array' then f.errors else '[]'::jsonb end) e
-                where e->>'code' in (${sql.join(LIMIT_CODES.map((c) => sql`${c}`), sql`, `)})) as limit_stop
-      from sync.sync_run f
-      cross join lateral unnest(f.project_keys) as k
-      join (
-        select k2 as key, max(s.started_at) as good
-        from sync.sync_run s cross join lateral unnest(s.project_keys) as k2
-        where s.source = 'jira' and s.status = 'succeeded'
-        group by k2
-      ) g on g.key = k
-      where f.source = 'jira' and f.status in ('failed', 'paused') and f.started_at > g.good
-      order by k, f.started_at desc, f.id`)
-  ).rows;
-  const waiting = (
-    await tx.execute<{ key: string }>(sql`
-      select project_key as key from sync.backfill_position
-      where paused_run_id is not null and completed_at is null
-      order by project_key`)
-  ).rows.map((r) => r.key);
+  if (rows.length === 0 && newest === null) return null;
   const withheld = new Set((await tx.execute<{ ref_hash: string }>(sql`select ref_hash from sync.withheld_ref`)).rows.map((r) => r.ref_hash));
 
-  const projects = latest.map((l) => ({ key: l.key, asOf: iso(l.started_at) }));
+  const projects: ProjectFreshness[] = rows.map((r) => ({
+    key: r.key,
+    asOf: r.good_started === null ? null : iso(r.good_started),
+    lastFailure: r.status === null ? null : failureOf([{ key: r.key, status: r.status, finished_at: r.finished_at!, started_at: r.started_at!, limit_stop: !!r.limit_stop }]),
+    waiting: r.waiting,
+  }));
   const unreadable: SourceFreshness['unreadable'] = [];
   const seen = new Set<string>();
-  for (const l of latest) {
+  for (const l of rows) {
     if (!Array.isArray(l.errors)) continue;
     for (const e of l.errors as Array<Record<string, unknown>>) {
       const key = e?.issueKey;
@@ -120,35 +134,39 @@ export async function jiraFreshness(tx: Tx, newest: { finishedAt: string; record
   }
   unreadable.sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }) || a.code.localeCompare(b.code, 'en'));
 
-  // The oldest project counts (rule 2). A run from before 12.1 names no project: then the newest run's start.
-  const asOf = projects.length > 0 ? projects.reduce((o, p) => (Date.parse(p.asOf) < Date.parse(o.asOf) ? p : o)).asOf : iso(newest.startedAt);
+  // The oldest loaded project counts (rule 2). A run from before 12.1 names no project: then the newest run's start.
+  const loaded = projects.flatMap((p) => (p.asOf === null ? [] : [p.asOf]));
+  const asOf = projects.length > 0 ? (loaded.length > 0 ? loaded.reduce((o, a) => (Date.parse(a) < Date.parse(o) ? a : o)) : null) : iso(newest!.startedAt);
+  const failures = projects.flatMap((p) => (p.lastFailure ? [p.lastFailure] : []));
   return {
     system: 'work-tracker',
     asOf,
-    lastSyncedAt: iso(newest.finishedAt),
-    recordCount: newest.recordCount,
+    lastSyncedAt: newest === null ? null : iso(newest.finishedAt),
+    recordCount: newest?.recordCount ?? 0,
     projects,
-    lastFailure: failureOf(failures),
+    lastFailure: failures.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null,
     unreadable,
-    waitingForPerson: waiting,
+    waitingForPerson: projects.filter((p) => p.waiting).map((p) => p.key),
     limitMinutes: limitMinutesFor('work-tracker'),
   };
 }
 
-/** The portfolio feed: as of the extract's as-of, with the newest failed, rejected or paused import after it. */
-export async function portfolioFreshness(tx: Tx, newest: { finishedAt: string; recordCount: number; startedAt: string; asOf: string | null }): Promise<SourceFreshness> {
+/**
+ * The portfolio feed: as of the extract's as-of, with the newest failed, rejected or paused import after it. With no
+ * good import yet it is "not loaded" with that failure (review 12.3, S2); null when it has never run.
+ */
+export async function portfolioFreshness(tx: Tx, newest: { finishedAt: string; recordCount: number; startedAt: string; asOf: string | null } | null): Promise<SourceFreshness | null> {
   const failures = (
     await tx.execute<Failure>(sql`
       select '' as key, f.status, f.finished_at, f.started_at, false as limit_stop
       from sync.sync_run f
       where f.source = 'portfolio-csv' and f.status in ('failed', 'paused', 'rejected')
-        and f.started_at > (select max(s.started_at) from sync.sync_run s where s.source = 'portfolio-csv' and s.status = 'succeeded')
+        and f.started_at > coalesce((select max(s.started_at) from sync.sync_run s where s.source = 'portfolio-csv' and s.status = 'succeeded'), '-infinity')
       order by f.started_at desc, f.id
       limit 1`)
   ).rows;
-  return {
-    ...finishedOnly('portfolio-system', iso(newest.finishedAt), newest.recordCount),
-    asOf: iso(newest.asOf ?? newest.finishedAt),
-    lastFailure: failureOf(failures),
-  };
+  if (newest === null && failures.length === 0) return null;
+  const lastFailure = failureOf(failures);
+  if (newest === null) return { ...finishedOnly('portfolio-system', '', 0), asOf: null, lastSyncedAt: null, lastFailure };
+  return { ...finishedOnly('portfolio-system', iso(newest.finishedAt), newest.recordCount), asOf: iso(newest.asOf ?? newest.finishedAt), lastFailure };
 }

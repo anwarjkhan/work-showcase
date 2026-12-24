@@ -1,11 +1,14 @@
 /**
  * How fresh a source's data is, and the words the top bar says about it (packet 12, section 5).
  *
- * Pure and client-safe: it imports only the terminology and types, so the label can use it in the static build. The browser works out
- * the age from the built `asOf`, so a static build ages correctly without a rebuild.
+ * Pure and client-safe: it imports only the terminology and types, so the label can use it in the static build. The
+ * browser works out the state from the built `asOf`, so a static build goes stale without a rebuild.
+ *
+ * The label states the data's time ("Jira, as of 09:04"), not a count of minutes, so the words stay true on a page
+ * left open with only one timer (review 12.3, S1).
  */
 import { terms } from '@/lib/config/terminology';
-import type { FreshnessFailureKind, IsoDateTime, PortfolioMeta, SourceFreshness, SourceSystemId } from '@/lib/types';
+import type { FreshnessFailureKind, IsoDateTime, PortfolioMeta, ProjectFreshness, SourceFreshness, SourceSystemId } from '@/lib/types';
 
 export type FreshnessState = 'fresh' | 'stale' | 'clock-problem' | 'not-loaded';
 
@@ -34,14 +37,14 @@ export function staleAt(asOf: IsoDateTime, limitMinutes: number): number {
   return Date.parse(asOf) + limitMinutes * MINUTE_MS;
 }
 
-/** The project the label names: the one whose latest good run is oldest (rule 2). Ties go to the first key. */
-export function oldestProject(projects: SourceFreshness['projects']): string | null {
-  let oldest: SourceFreshness['projects'][number] | null = null;
-  for (const p of projects) if (!oldest || Date.parse(p.asOf) < Date.parse(oldest.asOf)) oldest = p;
-  return oldest?.key ?? null;
+/** The loaded project whose latest good run is oldest (rule 2). Ties go to the first key. */
+export function oldestProject(projects: readonly ProjectFreshness[]): (ProjectFreshness & { asOf: IsoDateTime }) | null {
+  let oldest: (ProjectFreshness & { asOf: IsoDateTime }) | null = null;
+  for (const p of projects) if (p.asOf !== null && (!oldest || Date.parse(p.asOf) < Date.parse(oldest.asOf))) oldest = p as ProjectFreshness & { asOf: IsoDateTime };
+  return oldest;
 }
 
-/** "4 min", "25 h", "3 days": the age in the largest unit that keeps it readable. */
+/** "4 min", "25 h", "3 days": an age, for the tooltip worked out when it is shown. */
 export function ageText(ageMs: number): string {
   const minutes = Math.max(0, Math.floor(ageMs / MINUTE_MS));
   if (minutes < 120) return `${minutes} min`;
@@ -50,25 +53,49 @@ export function ageText(ageMs: number): string {
   return `${Math.floor(hours / 24)} days`;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function parts(at: number, timeZone: string | undefined) {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);
+  const get = (type: string) => p.find((x) => x.type === type)?.value ?? '';
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, day: Number(get('day')), month: Number(get('month')), time: `${get('hour')}:${get('minute')}` };
+}
+
+/**
+ * The data's time, in the browser's own zone unless `timeZone` is given: "09:04" today, "23 Dec 09:04" on another day.
+ */
+export function timeText(at: number, now: number, timeZone?: string): string {
+  const a = parts(at, timeZone);
+  if (a.date === parts(now, timeZone).date) return a.time;
+  return `${a.day} ${MONTHS[a.month - 1]} ${a.time}`;
+}
+
 /** The words a newer failure adds (rule 5). */
 export const FAILURE_WORDS: Readonly<Record<FreshnessFailureKind, string>> = {
   failed: 'last sync failed',
   budget: 'over the hourly limit',
   paused: 'waiting for a person',
 };
+const KINDS: readonly FreshnessFailureKind[] = ['failed', 'budget', 'paused'];
 
 /** What the label shows for one source. */
 export interface FreshnessItem {
   system: SourceSystemId;
   state: FreshnessState | 'waiting';
-  /** The whole sentence, words only: "Jira, stale: 27 min old (PAY), last sync failed, 3 records could not be read". */
+  /** The whole sentence, words only: "Jira, stale: as of 08:37 (PAY), last sync failed (CARD), 3 records could not be read". */
   text: string;
-  /** The sentence without the unreadable records: "Jira, stale: 27 min old (PAY), last sync failed". */
+  /** The first part, which may be shortened on a narrow screen: "Jira, stale: as of 08:37 (PAY)". */
+  head: string;
+  /** The failure words, never shortened: "last sync failed (CARD)". */
+  suffixes: string[];
+  /** `head` and `suffixes`, without the unreadable records. */
   lead: string;
   /** "3 records could not be read", or null when every record was read. */
   unreadableText: string | null;
-  /** When a fresh item turns stale, in milliseconds; null otherwise. */
-  staleAt: number | null;
+  /** The as-of the state was worked out from, for the tooltip's age; null when nothing loaded. */
+  asOf: IsoDateTime | null;
+  /** When the state changes by itself (a fresh source turns stale, a clock problem clears), in milliseconds; null otherwise. */
+  changeAt: number | null;
   /** Issue keys and codes only. */
   unreadable: { key: string; code: string }[];
   /** How many records could not be read: distinct issue keys. */
@@ -99,39 +126,93 @@ export function unreadableList(list: SourceFreshness['unreadable']): { key: stri
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const named = (keys: readonly string[]) => (keys.length > 0 ? ` (${keys.join(', ')})` : '');
 
-/** One source's words at `now` (rules 1 to 6). */
-export function describeSource(f: SourceFreshness, now: number): FreshnessItem {
+/** The head for a state worked out from one as-of. */
+function headOf(name: string, state: FreshnessState, asOf: IsoDateTime | null, now: number, project: string, timeZone: string | undefined): string {
+  if (state === 'not-loaded') return `${name}, not loaded${project}`;
+  if (state === 'clock-problem') return `${name}, clock problem: dated after this computer's clock`;
+  const time = timeText(Date.parse(asOf!), now, timeZone);
+  return state === 'stale' ? `${name}, stale: as of ${time}${project}` : `${name}, as of ${time}`;
+}
+
+function changeOf(state: FreshnessState, asOf: IsoDateTime | null, limitMinutes: number): number | null {
+  if (state === 'fresh') return staleAt(asOf!, limitMinutes);
+  // A clock problem clears by itself once the browser's clock comes within a minute of the data (review 12.3, N3).
+  if (state === 'clock-problem') return Date.parse(asOf!) - CLOCK_TOLERANCE_MS;
+  return null;
+}
+
+/**
+ * One source's words at `now` (rules 1 to 6).
+ *
+ * With projects (Jira), each project counts on its own (review 12.3, M1 and M2):
+ * - a project that has never loaded is the oldest there is, so the source reads "not loaded (CARD)";
+ * - a project whose backfill waits for a person is left out of the age, and named in "waiting for a person (PAY)";
+ *   only when every project waits does the source read "waiting for a person", with the oldest time;
+ * - the others give the age, the stale state and the timer, from the oldest of them;
+ * - every newer failure adds its words, naming its projects.
+ */
+export function describeSource(f: SourceFreshness, now: number, timeZone?: string): FreshnessItem {
   const name = terms.systems[f.system];
   const unreadable = unreadableList(f.unreadable ?? []);
   const unreadableCount = new Set(unreadable.map((u) => u.key)).size;
-  const suffixes: string[] = [];
-  if (f.lastFailure) suffixes.push(FAILURE_WORDS[f.lastFailure.kind]);
   const unreadableText = unreadableCount > 0 ? `${plural(unreadableCount, 'record', 'records')} could not be read` : null;
-  const waiting = f.waitingForPerson ?? [];
-  let state: FreshnessItem['state'] = freshness(f.asOf, now, f.limitMinutes);
+  // A project waits when its own entry says so, or when the source lists it (`waitingForPerson`).
+  const projects = (f.projects ?? []).map((p) => ((f.waitingForPerson ?? []).includes(p.key) && !p.waiting ? { ...p, waiting: true } : p));
+  const suffixes: string[] = [];
+  let state: FreshnessItem['state'];
   let head: string;
-  if (waiting.length > 0) {
-    // P1: the backfill waits for a person, so its age says nothing useful.
-    state = 'waiting';
-    head = `${name}, waiting for a person (${waiting.join(', ')})`;
-    const i = suffixes.indexOf(FAILURE_WORDS.paused);
-    if (i >= 0) suffixes.splice(i, 1);
-  } else if (state === 'not-loaded') head = `${name}, not loaded`;
-  else if (state === 'clock-problem') head = `${name}, clock problem: dated after this computer's clock`;
-  else {
-    const age = ageText(now - Date.parse(f.asOf));
-    const project = oldestProject(f.projects ?? []);
-    head = state === 'stale' ? `${name}, stale: ${age} old${project ? ` (${project})` : ''}` : `${name}, ${age} ago`;
+  let asOf: IsoDateTime | null;
+  let changeAt: number | null;
+
+  if (projects.length === 0) {
+    // The portfolio feed, or Jira runs from before 12.1, which name no project.
+    asOf = f.asOf;
+    state = freshness(asOf, now, f.limitMinutes);
+    head = headOf(name, state, asOf, now, '', timeZone);
+    changeAt = changeOf(state, asOf, f.limitMinutes);
+    if (f.lastFailure) suffixes.push(FAILURE_WORDS[f.lastFailure.kind]);
+  } else {
+    const waiting = projects.filter((p) => p.waiting).map((p) => p.key);
+    const active = projects.filter((p) => !p.waiting);
+    const pool = active.length > 0 ? active : projects;
+    const notLoaded = pool.filter((p) => p.asOf === null).map((p) => p.key);
+    const oldest = oldestProject(pool);
+    asOf = oldest?.asOf ?? null;
+    if (notLoaded.length > 0) {
+      state = 'not-loaded';
+      changeAt = null;
+      head = `${name}, not loaded${named(notLoaded)}`;
+    } else {
+      state = freshness(asOf, now, f.limitMinutes);
+      changeAt = changeOf(state, asOf, f.limitMinutes);
+      head = headOf(name, state, asOf, now, named([oldest!.key]), timeZone);
+    }
+    if (active.length === 0) {
+      // Every project waits for a person: that is the news, with the oldest time.
+      state = 'waiting';
+      changeAt = null;
+      head = `${name}, waiting for a person${named(waiting)}, ${notLoaded.length > 0 ? 'not loaded' : `as of ${timeText(Date.parse(asOf!), now, timeZone)}`}`;
+    }
+    for (const kind of KINDS) {
+      const keys = projects.filter((p) => p.lastFailure?.kind === kind || (kind === 'paused' && p.waiting)).map((p) => p.key);
+      // When every project waits, the head already says so.
+      if (kind === 'paused' && active.length === 0) continue;
+      if (keys.length > 0) suffixes.push(`${FAILURE_WORDS[kind]}${named(keys)}`);
+    }
   }
   const lead = [head, ...suffixes].join(', ');
   return {
     system: f.system,
     state,
     text: unreadableText ? `${lead}, ${unreadableText}` : lead,
+    head,
+    suffixes,
     lead,
     unreadableText,
-    staleAt: state === 'fresh' ? staleAt(f.asOf, f.limitMinutes) : null,
+    asOf,
+    changeAt,
     unreadable,
     unreadableCount,
   };
@@ -142,25 +223,25 @@ export const isSample = (meta: Pick<PortfolioMeta, 'sourceKind'>) => meta.source
 
 /**
  * Every item the label shows. A Jira build with no Jira entry says "Jira, not loaded" (rule 5); the portfolio feed
- * shows only once it has loaded. Sample data gives no items.
+ * shows once it has an entry, loaded or not. Sample data gives no items.
  */
-export function describeMeta(meta: Pick<PortfolioMeta, 'sourceKind' | 'freshness'>, now: number): FreshnessItem[] {
+export function describeMeta(meta: Pick<PortfolioMeta, 'sourceKind' | 'freshness'>, now: number, timeZone?: string): FreshnessItem[] {
   if (isSample(meta)) return [];
   const items: FreshnessItem[] = [];
   for (const system of LABELLED) {
     const f = meta.freshness.find((s) => s.system === system);
-    if (f) items.push(describeSource(f, now));
+    if (f) items.push(describeSource(f, now, timeZone));
     else if (system === 'work-tracker') {
       const text = `${terms.systems[system]}, not loaded`;
-      items.push({ system, state: 'not-loaded', text, lead: text, unreadableText: null, staleAt: null, unreadable: [], unreadableCount: 0 });
+      items.push({ system, state: 'not-loaded', text, head: text, suffixes: [], lead: text, unreadableText: null, asOf: null, changeAt: null, unreadable: [], unreadableCount: 0 });
     }
   }
   return items;
 }
 
-/** The next instant any shown item turns stale, or null. The label sets one timer for it. */
+/** The next instant any shown item changes by itself, or null. The label sets one timer for it. */
 export function nextChange(items: FreshnessItem[]): number | null {
   let next: number | null = null;
-  for (const i of items) if (i.staleAt !== null && (next === null || i.staleAt < next)) next = i.staleAt;
+  for (const i of items) if (i.changeAt !== null && (next === null || i.changeAt < next)) next = i.changeAt;
   return next;
 }

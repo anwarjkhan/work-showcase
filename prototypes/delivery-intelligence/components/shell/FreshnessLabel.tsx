@@ -2,7 +2,7 @@
 
 import { CircleCheck, CircleOff, ClockAlert, Hand, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { describeMeta, isSample, nextChange, type FreshnessItem } from '@/lib/data/freshness';
+import { ageText, describeMeta, isSample, nextChange, type FreshnessItem } from '@/lib/data/freshness';
 import { useDemoState } from '@/lib/store';
 import type { PortfolioMeta } from '@/lib/types';
 
@@ -11,8 +11,10 @@ import type { PortfolioMeta } from '@/lib/types';
  * alone. It is not a demo label, so the labels switch never hides it, and it is in `NOT_SWITCHABLE`, so no section
  * switch can either.
  *
- * The age is worked out in the browser from the built `asOf`. The label sets one `setTimeout` for the exact moment the
- * next source turns stale, not a polling interval, and announces that change once through its polite live region.
+ * The state is worked out in the browser from the built `asOf`. The words give the data's time ("as of 09:04"), so they
+ * stay true on an open page. The label sets one `setTimeout` for the exact moment the next source changes by itself (turns
+ * stale, or a clock problem clears), not a polling interval, and announces a change to stale once through its polite
+ * live region.
  */
 export function FreshnessLabel() {
   const meta = useDemoState((s) => s.seed.meta);
@@ -69,19 +71,18 @@ export function FreshnessLabelView({ meta }: { meta: Pick<PortfolioMeta, 'source
     return () => clearTimeout(id);
   }, [sample, next, now]);
 
-  const state = sample ? 'sample' : now === null ? 'pending' : worst(items);
+  // Sample data keeps its own Sample data marks (sidebar, provenance, footer) and is never called stale (rule 7). The
+  // label renders nothing for it, so every sample screen stays as it was, gaps included (F08; review 12.3, N1).
+  if (sample) return null;
+  const state = now === null ? 'pending' : worst(items);
   return (
     <div data-testid="freshness-label" data-state={state} className="flex min-w-0 shrink items-center gap-1.5">
-      {sample
-        ? // Sample data keeps its own Sample data marks (sidebar, provenance, footer) and is never called stale (rule 7).
-          // The label adds no words to it, so every sample screen stays as it was (F08).
-          null
-        : items.map((item) => (
-          <span key={item.system} data-testid="freshness-item" data-system={item.system} data-state={item.state} className="flex min-w-0 items-center gap-1">
-            <Pill state={item.state} text={item.lead} title={item.text} />
-            {item.unreadableText ? <Unreadable item={item} /> : null}
-          </span>
-        ))}
+      {items.map((item) => (
+        <span key={item.system} data-testid="freshness-item" data-system={item.system} data-state={item.state} className="flex min-w-0 items-center gap-1">
+          <Pill item={item} now={now!} />
+          {item.unreadableText ? <Unreadable item={item} /> : null}
+        </span>
+      ))}
       <span data-testid="freshness-announcement" aria-live="polite" className="sr-only">
         {announcement}
       </span>
@@ -89,16 +90,29 @@ export function FreshnessLabelView({ meta }: { meta: Pick<PortfolioMeta, 'source
   );
 }
 
-function Pill({ state, text, title }: { state: FreshnessItem['state']; text: string; title: string }) {
-  const Icon = ICON[state];
+/**
+ * The words of one source. On a narrow screen only the head is shortened; the failure words are never cut off
+ * (review 12.3, N5). The tooltip adds the data's age, worked out when it is shown.
+ */
+function Pill({ item, now }: { item: FreshnessItem; now: number }) {
+  const Icon = ICON[item.state];
+  const [shownAt, setShownAt] = useState<number | null>(null);
+  const at = shownAt ?? now;
+  const title = item.asOf === null ? item.text : `${item.text}. The data is ${ageText(at - Date.parse(item.asOf))} old.`;
   return (
     <span
       data-testid="freshness-text"
       title={title}
-      className={`inline-flex h-6 min-w-0 items-center gap-1.5 rounded-pill border px-2 text-[11.5px] font-medium whitespace-nowrap ${TONE[state]}`}
+      onPointerEnter={() => setShownAt(Date.now())}
+      className={`inline-flex h-6 min-w-0 items-center gap-1.5 rounded-pill border px-2 text-[11.5px] font-medium whitespace-nowrap ${TONE[item.state]}`}
     >
       <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={2.2} />
-      <span className="truncate">{text}</span>
+      <span data-testid="freshness-head" className="min-w-0 truncate">{item.head}</span>
+      {item.suffixes.map((s) => (
+        <span key={s} data-testid="freshness-suffix" className="-ml-1.5 shrink-0">
+          , {s}
+        </span>
+      ))}
     </span>
   );
 }

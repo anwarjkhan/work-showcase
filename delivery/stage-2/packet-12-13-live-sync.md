@@ -378,7 +378,7 @@ Kept as built: ids missing from a complete id list are marked deleted, and above
 1. A source's data is as of the **start** of its last successful run. Anything changed in Jira after that may be missing, so the finish time would flatter it.
 2. With several projects, the oldest counts, and the label names that project.
 3. Under 15 minutes is fresh. At exactly 15:00.000 it is stale.
-4. Words: "Jira, 4 min ago" and "Jira, stale: 27 min old (PAY)". Words plus an icon, never colour alone. A change to stale is announced once through an `aria-live="polite"` region.
+4. Words: "Jira, as of 09:04" and "Jira, stale: as of 08:37 (PAY)": the data's time in the browser's local time, with the date when it is not today ("as of 23 Dec 09:04"), never a count of minutes, so the words stay true on a page left open with the one timer. The age can go in the tooltip, worked out when it is shown. Words plus an icon, never colour alone. A change to stale is announced once through an `aria-live="polite"` region. (Changed at build, see section 9, "Answer at build".)
 5. A source that never loaded says "Jira, not loaded". A newer failure adds "last sync failed". A newer `budget` stop adds "over the hourly limit". A newer pause adds "waiting for a person".
 6. When the last good run left records out, the label adds "3 records could not be read" and opens the list of issue keys and error codes, nothing more. Missing records must not look like a clean load.
 7. Sample data keeps its "Sample data" mark and is never called stale.
@@ -663,3 +663,9 @@ Every case has a passing test named by its id, and the existing sync tests still
 | P4 | 6.6 states that `withheld_ref` is empty when the account cannot see restricted issues, with its effect on PTS rows and rule R8. Threat model T4 says the same |
 | P5 | A completed backfill or catch-up resets `budgetStopsInARow`; a catch-up rewrites a completed `backfill_position` row (4.1, B38) |
 | Minor: `held_release` | A trigger refuses update and delete (R33); the firm's permissions can enforce it too |
+
+### Answer at build, 24 December 2026, by the orchestrator (review 12.3, S1)
+
+| Finding | What changed, or why not |
+|---|---|
+| S1 (review 12.3) | The label read once at mount and again only when its one timer fired, so "Jira, 4 min ago" stayed on an open page while the data aged (up to 14 minutes for Jira, 25 hours for the feed). The one `setTimeout` is kept, and the words now give the data's time instead of an age: "Jira, as of 09:04", "Jira, stale: as of 08:37 (PAY)", in the browser's local time, with the date when it is not today. The age is in the tooltip, worked out when it is shown. Section 5, rule 4, says so |

@@ -617,20 +617,34 @@ export interface PdlcRun {
 /** What happened after a source's last good load (packet 12, section 5, rule 5). `budget` includes a stop by Jira's own rate-limit header. */
 export type FreshnessFailureKind = 'failed' | 'budget' | 'paused';
 
+/** One Jira project's part of the source (packet 12, section 5; review 12.3, M1 and M2). */
+export interface ProjectFreshness {
+  key: string;
+  /** Start of the project's latest successful run; null when it has never loaded. */
+  asOf: IsoDateTime | null;
+  /** The newest failed or paused run of the project that started after its latest success (any, when it never loaded). */
+  lastFailure: { at: IsoDateTime; kind: FreshnessFailureKind } | null;
+  /** Its backfill waits for a person (4.3, P1). */
+  waiting: boolean;
+}
+
 export interface SourceFreshness {
   system: SourceSystemId;
-  /** Jira: start of the oldest of the projects' latest successful runs. Portfolio: the extract's as-of. Sample and snapshot builds: `lastSyncedAt`. */
-  asOf: IsoDateTime;
-  /** Finish time, kept for the footer. */
-  lastSyncedAt: IsoDateTime;
+  /**
+   * Jira: start of the oldest of the projects' latest successful runs. Portfolio: the extract's as-of. Sample and
+   * snapshot builds: `lastSyncedAt`. Null when nothing has loaded yet (the label says "not loaded").
+   */
+  asOf: IsoDateTime | null;
+  /** Finish time of the newest good run, kept for the footer; null when nothing has loaded. */
+  lastSyncedAt: IsoDateTime | null;
   recordCount: number;
-  /** Each project's latest successful run start, by key. Empty for the portfolio feed. */
-  projects: { key: string; asOf: IsoDateTime }[];
+  /** Every Jira project the sync has run or is backfilling, loaded or not. Empty for the portfolio feed. */
+  projects: ProjectFreshness[];
   /** The newest failed, budget-stopped or paused run that started after the last good one. */
   lastFailure: { at: IsoDateTime; kind: FreshnessFailureKind } | null;
   /** Records the last good runs could not read: issue key and error code only, never the message or value. */
   unreadable: { key: string; code: string }[];
-  /** Projects whose backfill waits for a person (packet 12, 4.3, P1): the label says so instead of an age. */
+  /** Projects whose backfill waits for a person (packet 12, 4.3, P1). */
   waitingForPerson: string[];
   /** Data older than this many minutes is stale. */
   limitMinutes: number;

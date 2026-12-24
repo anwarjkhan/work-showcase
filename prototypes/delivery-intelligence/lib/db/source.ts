@@ -510,12 +510,19 @@ export class DbSource implements DataSource {
     const finished = (r: (typeof runs)[number]) => need('sync.sync_run', 'finished_at', r.id, r.finishedAt);
     // A snapshot build keeps its finish times as the as-of. Without one, Jira and the portfolio feed say how fresh
     // they are (packet 12, section 5): Jira by the start of each project's latest good run.
+    // A source that has run but never succeeded is listed too, as not loaded with its failure (review 12.3, M1, S2).
     const freshness: SourceFreshness[] = [];
-    for (const r of runs) {
-      const newest = { finishedAt: finished(r), recordCount: r.recordCount, startedAt: r.startedAt, asOf: r.asOf };
-      if (snapshot || r.source === 'synthetic') freshness.push(finishedOnly(r.system, iso(newest.finishedAt), r.recordCount));
-      else if (r.source === 'jira') freshness.push(await jiraFreshness(tx, newest));
-      else freshness.push(await portfolioFreshness(tx, newest));
+    const newestOf = (source: string) => {
+      const r = runs.find((x) => x.source === source);
+      return r ? { finishedAt: finished(r), recordCount: r.recordCount, startedAt: r.startedAt, asOf: r.asOf } : null;
+    };
+    if (snapshot) for (const r of runs) freshness.push(finishedOnly(r.system, iso(finished(r)), r.recordCount));
+    else {
+      const jira = await jiraFreshness(tx, newestOf('jira'));
+      if (jira) freshness.push(jira);
+      const feed = await portfolioFreshness(tx, newestOf('portfolio-csv'));
+      if (feed) freshness.push(feed);
+      for (const r of runs) if (r.source === 'synthetic') freshness.push(finishedOnly(r.system, iso(finished(r)), r.recordCount));
     }
     let meta: PortfolioData['meta'];
     if (snapshot) {
