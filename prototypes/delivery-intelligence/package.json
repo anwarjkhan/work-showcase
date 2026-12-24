@@ -32,6 +32,7 @@
     "estate:scan": "node scripts/estate-scan.mjs",
     "import:portfolio": "node scripts/portfolio-import.mjs",
     "accept:check": "node scripts/accept-check.mjs",
+    "accept:sheet": "node scripts/accept-sheet.mjs",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:generate": "drizzle-kit generate",

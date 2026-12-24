@@ -30,12 +30,34 @@ export function isInside(inner: string, outer: string, platform: NodeJS.Platform
   return a === b || a.startsWith(b + path.sep) || (platform === 'win32' && a.startsWith(b + '/'));
 }
 
+/** What a refusal says, for each output the acceptance commands write. */
+export interface OutputWords {
+  exists: string;
+  noFolder: string;
+  inside: string;
+}
+
+const JSON_WORDS: OutputWords = {
+  exists: 'The --json file already exists. Choose a new file name.',
+  noFolder: 'The folder of the --json file does not exist.',
+  inside: 'The --json file would be inside the repository. It holds real data: write it to a folder outside the repository.',
+};
+
 /**
  * Why the JSON may not be written to `file`, or null when it may. `root` is the repository's root (the git root, or the
  * app folder when there is no git).
  */
 export function jsonRefusal(file: string, root: string, platform: NodeJS.Platform = process.platform): string | null {
   if (!file) return '--json needs a file name.';
+  return outputRefusal(file, root, JSON_WORDS, platform);
+}
+
+/**
+ * Why an output file of the acceptance commands may not be written to `file`, or null when it may: the file exists
+ * (even as a broken link), its folder does not exist, or its folder is inside the repository. The JSON (15.1) and the
+ * sheet (15.2) share this one rule; only the words differ.
+ */
+export function outputRefusal(file: string, root: string, words: OutputWords, platform: NodeJS.Platform = process.platform): string | null {
   const target = path.resolve(file);
   let exists = existsSync(target);
   try {
@@ -44,19 +66,19 @@ export function jsonRefusal(file: string, root: string, platform: NodeJS.Platfor
   } catch {
     // Not there, not even as a broken link.
   }
-  if (exists) return 'The --json file already exists. Choose a new file name.';
+  if (exists) return words.exists;
   let folder: string;
   let realRoot: string;
   try {
     folder = realpathSync.native(path.dirname(target));
   } catch {
-    return 'The folder of the --json file does not exist.';
+    return words.noFolder;
   }
   try {
     realRoot = realpathSync.native(root);
   } catch {
     realRoot = path.resolve(root);
   }
-  if (isInside(folder, realRoot, platform)) return 'The --json file would be inside the repository. It holds real data: write it to a folder outside the repository.';
+  if (isInside(folder, realRoot, platform)) return words.inside;
   return null;
 }

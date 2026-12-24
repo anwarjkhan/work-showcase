@@ -185,11 +185,15 @@ describe('the built browser bundle', () => {
   const chunks = path.join(rootDir, 'out/_next');
   const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (statSync(path.join(dir, name)).isDirectory() ? files(path.join(dir, name)) : [path.join(dir, name)]));
 
-  it.skipIf(!existsSync(chunks))('holds no pg or Drizzle code (checked when out/ exists)', () => {
+  it.skipIf(!existsSync(chunks))('holds no pg or Drizzle code, and nothing of lib/sync or lib/acceptance (checked when out/ exists)', () => {
     for (const file of files(chunks).filter((f) => f.endsWith('.js'))) {
       const text = readFileSync(file, 'utf8');
       expect(text.includes('pg-protocol'), file).toBe(false);
       expect(text.includes('drizzle-orm'), file).toBe(false);
+      // Nothing of the acceptance check or its sheet (packet 15), nor of the Jira sync.
+      expect(text.includes('mso-number-format'), file).toBe(false);
+      expect(text.includes('The deliverable owner moves to the PTS'), file).toBe(false);
+      expect(text.includes('JIRA_POINTS_PER_HOUR'), file).toBe(false);
     }
   });
 });
