@@ -133,6 +133,13 @@ describe('the meter', () => {
     await meter.finish();
     await expect(meter.beforeRequest('fields', 1)).rejects.toThrow(/No points/);
   });
+
+  it('serves one run at a time: a second start before the first finishes is refused', async () => {
+    const { meter } = session(2000);
+    expect(() => meter.start({ points, first: { id: 'b', grant: 2000 }, reserveAgain: async () => null, close: async () => {} })).toThrow(/already serving/);
+    await meter.finish();
+    expect(() => meter.start({ points, first: { id: 'c', grant: 2000 }, reserveAgain: async () => null, close: async () => {} })).not.toThrow();
+  });
 });
 
 describe('the ledger arithmetic', () => {
