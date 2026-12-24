@@ -171,6 +171,8 @@ export function createRunMeter(): RunMeter {
       return used;
     },
     start(next) {
+      // One client serves one run at a time: two runs on one meter would charge each other's grants.
+      if (session) throw new JiraError('This Jira client is already serving a run.');
       session = next;
       step = next.first;
       grant = next.first.grant;

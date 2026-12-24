@@ -121,6 +121,8 @@ describe('due runs', () => {
       expect(modes(new Date(T.getTime() + minutes * 60000), s(i + 1))).toContain('reconcile');
     });
     expect(modes(new Date(T.getTime() + 9 * 60000), s(5))).not.toContain('reconcile');
+    // Not all day either: hours later, the same night, it still waits.
+    expect(modes(new Date(T.getTime() + 6 * 3600000), s(5))).not.toContain('reconcile');
   });
 
   it('plans nothing at all for a project whose core step paused', () => {
