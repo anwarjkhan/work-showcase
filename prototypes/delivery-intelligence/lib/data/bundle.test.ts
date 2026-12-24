@@ -16,6 +16,7 @@ import { writeSnapshot } from './snapshot-writer';
 import { SyntheticSource } from './source';
 import { createSyntheticPortfolio, DEFAULT_SEED, SYNTHETIC_LOADABLE_FUNCTIONS } from './synthetic';
 import { COLLECTIONS, idOf, portfolioDifference, splitFunctions } from './merge';
+import { takeTestSuiteLock } from '@/lib/sync/locks';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -184,11 +185,15 @@ describe('the built browser bundle', () => {
   const chunks = path.join(rootDir, 'out/_next');
   const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (statSync(path.join(dir, name)).isDirectory() ? files(path.join(dir, name)) : [path.join(dir, name)]));
 
-  it.skipIf(!existsSync(chunks))('holds no pg or Drizzle code (checked when out/ exists)', () => {
+  it.skipIf(!existsSync(chunks))('holds no pg or Drizzle code, and nothing of lib/sync or lib/acceptance (checked when out/ exists)', () => {
     for (const file of files(chunks).filter((f) => f.endsWith('.js'))) {
       const text = readFileSync(file, 'utf8');
       expect(text.includes('pg-protocol'), file).toBe(false);
       expect(text.includes('drizzle-orm'), file).toBe(false);
+      // Nothing of the acceptance check or its sheet (packet 15), nor of the Jira sync.
+      expect(text.includes('mso-number-format'), file).toBe(false);
+      expect(text.includes('The deliverable owner moves to the PTS'), file).toBe(false);
+      expect(text.includes('JIRA_POINTS_PER_HOUR'), file).toBe(false);
     }
   });
 });
@@ -204,11 +209,11 @@ describe.skipIf(!url)('the snapshot writer', () => {
     // Test files share one database: take the session lock the lib/db tests use.
     lock = new pg.Client({ connectionString: url });
     await lock.connect();
-    await lock.query('select pg_advisory_lock(727201)');
+    await takeTestSuiteLock(lock);
     handle = createDb(url);
     await migrate(handle.db, { migrationsFolder: path.join(rootDir, 'lib/db/migrations') });
     dir = mkdtempSync(path.join(tmpdir(), 'di-snapshot-'));
-  }, 60_000);
+  }, 240_000);
 
   afterAll(async () => {
     await handle?.close();
@@ -231,7 +236,7 @@ describe.skipIf(!url)('the snapshot writer', () => {
     expect(readdirSync(dir).sort()).toEqual(['bundle.ts', 'meta.json']);
     expect(meta.onRequest).toEqual([]);
     expect(() => written.bundle.loadFunction?.('treasury')).toThrow(/cannot load "treasury"/);
-  }, 60_000);
+  }, 240_000);
 
   it('holds a function back as a loadable slice when asked', async () => {
     await writePortfolio(handle.db, createSyntheticPortfolio(DEFAULT_SEED, { functions: ['treasury'] }));
@@ -248,7 +253,7 @@ describe.skipIf(!url)('the snapshot writer', () => {
     } finally {
       rmSync(held, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 240_000);
 
   it('on an empty database throws a clear error and writes nothing', async () => {
     await writePortfolio(handle.db, createSyntheticPortfolio(DEFAULT_SEED));
@@ -261,5 +266,5 @@ describe.skipIf(!url)('the snapshot writer', () => {
     } finally {
       rmSync(empty, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 240_000);
 });

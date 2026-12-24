@@ -1,13 +1,16 @@
 'use client';
 
-import { CheckCircle2, CircleDashed, CircleDot, Clock3, FileWarning, Hourglass, Undo2, XCircle } from 'lucide-react';
+import { CheckCircle2, CircleDashed, CircleDot, Clock3, FileWarning, Hourglass, Lock, Undo2, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { terms } from '@/lib/config/terminology';
 import { Badge } from '@/components/ui';
-import type { EvidenceHeldState, EvidenceResult, ReviewState, WorkProductState } from '@/lib/types';
+import { documentUrl } from '@/lib/work-product';
+import { useWorkflow } from './context';
+import type { PdlcWorkProductState, EvidenceHeldState, EvidenceResult, ReviewState, WorkProductState } from '@/lib/types';
 
-export function ResultBadge({ result }: { result: EvidenceResult | 'missing' }) {
+export function ResultBadge({ result }: { result: EvidenceResult | 'missing' | 'undated' }) {
   if (result === 'missing') return <Badge size="sm" tone="unknown" icon={<CircleDashed />}>{terms.evidenceHeld.missing}</Badge>;
+  if (result === 'undated') return <HeldBadge state="undated" />;
   if (result === 'pass') return <Badge size="sm" tone="green" icon={<CheckCircle2 />}>{terms.evidenceResults.pass}</Badge>;
   if (result === 'fail') return <Badge size="sm" tone="red" icon={<XCircle />}>{terms.evidenceResults.fail}</Badge>;
   if (result === 'conditional') return <Badge size="sm" tone="amber" icon={<CheckCircle2 />}>{terms.evidenceResults.conditional}</Badge>;
@@ -20,6 +23,7 @@ export function HeldBadge({ state }: { state: EvidenceHeldState }) {
     failing: { tone: 'red', icon: <XCircle /> },
     pending: { tone: 'amber', icon: <Hourglass /> },
     stale: { tone: 'amber', icon: <Clock3 /> },
+    undated: { tone: 'unknown', icon: <Clock3 /> },
     missing: { tone: 'unknown', icon: <CircleDashed /> },
   };
   return (
@@ -51,13 +55,48 @@ export function ReviewStateBadge({ state }: { state: ReviewState }) {
 
 const WP_LABEL: Record<WorkProductState, string> = { missing: 'Missing', drafted: 'Drafted', complete: 'Complete' };
 
-export function WorkProductChip({ label, state }: { label: string; state: WorkProductState }) {
-  const icon = state === 'complete' ? <CheckCircle2 /> : state === 'drafted' ? <CircleDot /> : <FileWarning />;
+/**
+ * A slot that a purge holds (packet 13, 6.4): it shows no better than it did before, until a person releases it. The
+ * words name no issue and no person, and no section switch hides them (`held-slot` is in NOT_SWITCHABLE).
+ */
+export const HELD_WORDS = 'Held: ask the product owner';
+export const HELD_RETURNED_WORDS = 'Returned. Decision recorded earlier: ask the product owner.';
+export function HeldMark() {
   return (
+    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-status-amber-fg" data-testid="held-slot">
+      <Lock aria-hidden className="size-3" />
+      {HELD_WORDS}
+    </span>
+  );
+}
+
+export function WorkProductChip({ label, product }: { label: string; product?: PdlcWorkProductState }) {
+  const { person } = useWorkflow();
+  const state = product?.state ?? 'missing';
+  const jira = product?.jira;
+  const href = documentUrl(jira?.documentLink ?? null);
+  const icon = state === 'complete' ? <CheckCircle2 /> : state === 'drafted' ? <CircleDot /> : <FileWarning />;
+  const chip = (
     <Badge size="sm" tone={state === 'complete' ? 'green' : state === 'drafted' ? 'accent' : 'neutral'} icon={icon} title={`${label}: ${WP_LABEL[state]}`}>
       {label}
-      <span className="sr-only">: {WP_LABEL[state]}</span>
+      <span className={jira ? 'font-normal' : 'sr-only'}> · {WP_LABEL[state]}</span>
     </Badge>
+  );
+  if (!jira && !product?.held) return chip;
+  if (!jira)
+    return (
+      <div className="flex flex-col gap-1 text-[11px] text-fg-muted">
+        {chip}
+        <HeldMark />
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-1 text-[11px] text-fg-muted">
+      {chip}
+      {product?.held ? <HeldMark /> : null}
+      <span>{jira.key} · {person(jira.ownerId)?.name ?? 'Owner not recorded'}</span>
+      {href ? <a className="text-accent underline" href={href} target="_blank" rel="noopener noreferrer">Open {label}</a> : <span>Document link not recorded</span>}
+    </div>
   );
 }
 

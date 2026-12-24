@@ -8,7 +8,7 @@
 //       replacing whatever snapshot is there. --functions adds loadable functions.
 //
 //   npm run test:db
-//       Runs the database tests (vitest run lib/db). DATABASE_URL defaults to the
+//       Runs the database tests (vitest run lib/db and sync integration suites). DATABASE_URL defaults to the
 //       local Docker database (docker-compose.yml) when it is not set.
 //
 // DATABASE_URL comes from the environment or from a .env file in the app folder.
@@ -44,7 +44,7 @@ if (args.help || !mode) {
 
 if (mode === 'test') {
   const vitest = path.join(rootDir, 'node_modules', 'vitest', 'vitest.mjs');
-  const result = spawnSync(process.execPath, [vitest, 'run', 'lib/db'], {
+  const result = spawnSync(process.execPath, [vitest, 'run', 'lib/db', 'lib/sync/jira/run.test.ts', 'lib/sync/jira/run.locks.test.ts', 'lib/sync/jira/schedule.db.test.ts', 'lib/sync/connections.test.ts', 'lib/sync/estate-locks.test.ts', 'lib/sync/jira/raw.write.test.ts', 'lib/sync/jira/restricted.db.test.tsx', 'lib/sync/portfolio/import.test.ts', 'lib/acceptance/check.db.test.ts', 'lib/acceptance/withheld.db.test.ts'], {
     cwd: rootDir,
     stdio: 'inherit',
     env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL || LOCAL_URL },

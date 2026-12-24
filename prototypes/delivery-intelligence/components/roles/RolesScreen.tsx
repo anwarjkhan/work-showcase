@@ -1,7 +1,8 @@
 'use client';
 
 import { ArrowRight, CheckCircle2, CircleDashed, Hourglass, ShieldCheck, UserRoundX, UsersRound, Clock3 } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
+import { SectionGate, SectionPart, useView } from '@/components/sections/SectionGate';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Avatar, Badge, cx, DemoNote, EmptyState, Section, Tabs, type TabItem } from '@/components/ui';
 import { FOCUS_RING, TRANSITION } from '@/components/ui/cx';
@@ -13,7 +14,7 @@ import { ScopeBanner } from '@/components/shell/ScopeBanner';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import type { CoreRole, ReviewState } from '@/lib/types';
 import { buildRoleBoards, forPerson, seatGapCount, parseRolesHash, workflowHref, type RoleGapItem, type RoleReviewItem } from '@/lib/roles/boards';
-import { subscribeHash } from '@/lib/nav/hash';
+import { subscribeHash, takeMissedHash } from '@/lib/nav/hash';
 
 const LINK_BUTTON = 'inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium';
 const LINK_PRIMARY = 'border-transparent bg-accent text-on-accent shadow-card hover:bg-accent-strong';
@@ -23,6 +24,16 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** "By role": what each of the Core Four has waiting, coming up, and the seat gaps. */
 export function RolesScreen() {
+  return (
+    <SectionGate id="roles">
+      <RolesBody />
+    </SectionGate>
+  );
+}
+
+function RolesBody() {
+  const gapsShown = useView('roles.seat-gaps').visible;
+  const workflowShown = useView('workflow').visible;
   // Lists follow the portfolio switcher’s scope; per-record results are the same for every scope.
   const scoped = useScopedSnapshot();
   const data = scoped.data;
@@ -34,8 +45,8 @@ export function RolesScreen() {
 
   // `#role=risk-lead` and `#person=<id>` (read on arrival and when the hash changes).
   useEffect(() => {
-    const apply = () => {
-      const h = parseRolesHash(window.location.hash);
+    const apply = (hash: string = window.location.hash) => {
+      const h = parseRolesHash(hash);
       if (h.role) setRole(h.role);
       if (h.person) {
         setPerson(h.person);
@@ -46,8 +57,13 @@ export function RolesScreen() {
         }
       } else if (h.role) setPerson(null);
     };
-    apply();
-    return subscribeHash(apply);
+    // A link that came while the page hydrated, which the router's first URL write has erased from the address.
+    const missed = takeMissedHash((h) => {
+      const parsed = parseRolesHash(h);
+      return parsed.role !== null || parsed.person !== null;
+    });
+    apply(missed ?? undefined);
+    return subscribeHash(() => apply());
   }, [boards]);
 
   const choose = useCallback((nextRole: CoreRole, nextPerson: string | null) => {
@@ -71,14 +87,14 @@ export function RolesScreen() {
   return (
     <div className="flex flex-col gap-8" data-testid="roles-screen" data-role={role} data-person={validPerson ?? ''}>
       <ScopeBanner />
-      <Section
+      <Section data-testid="roles-section-person"
         title="The Core Four, role by role"
         actions={<AddToSlides kind="role-queue" scope={{ kind: 'portfolio' }} label="the Core Four queues" />}
         description={`Every deliverable names a ${terms.coreRoles['product-manager']}, ${terms.coreRoles['tech-lead']}, ${terms.coreRoles['risk-lead']} and ${terms.coreRoles['ux-lead']}. Pick a role to see what waits on it across ${total} deliverables.`}
       >
         <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Confirmations waiting, by role" data-testid="role-counts">
           {CORE_ROLES.map((r) => (
-            <RoleCount key={r} roleId={r} selected={r === role} onSelect={() => choose(r, null)} waiting={boards[r].waiting.length} comingUp={boards[r].comingUp.length} gaps={seatGapCount(boards[r])} />
+            <RoleCount key={r} roleId={r} selected={r === role} onSelect={() => choose(r, null)} waiting={boards[r].waiting.length} comingUp={boards[r].comingUp.length} gaps={gapsShown ? seatGapCount(boards[r]) : null} />
           ))}
         </ul>
 
@@ -104,14 +120,14 @@ export function RolesScreen() {
           <p className="text-[13px] text-fg-muted" aria-live="polite" data-testid="role-summary">
             {validPerson && personRow ? `${personRow.name} as ${terms.coreRoles[role]}: ` : `${terms.coreRoles[role]}s: `}
             <strong className="font-semibold text-title">{plural(view.waiting.length, role === GATE_ROLE ? 'gate' : 'confirmation')} waiting</strong>
-            {`, ${view.comingUp.length} coming up, ${plural(seatGapCount(view), 'seat gap')}.`}
+            {gapsShown ? `, ${view.comingUp.length} coming up, ${plural(seatGapCount(view), 'seat gap')}.` : `, ${view.comingUp.length} coming up.`}
           </p>
         </div>
       </Section>
 
-      <Section
+      <Section data-testid="roles-section-waiting"
         title="Waiting on you"
-        description={`Reviews where ${validPerson && personRow ? personRow.name : `a ${terms.coreRoles[role]}`} is the next to decide. Open the workflow with the persona already switched.`}
+        description={`Reviews where ${validPerson && personRow ? personRow.name : `a ${terms.coreRoles[role]}`} is the next to decide.${workflowShown ? ' Open the workflow with the persona already switched.' : ''}`}
       >
         {view.waiting.length === 0 ? (
           <EmptyState variant="inline" title="Nothing is waiting" description={`No deliverable is waiting on ${validPerson && personRow ? personRow.name : `a ${terms.coreRoles[role]}`} right now.`} />
@@ -124,7 +140,7 @@ export function RolesScreen() {
         )}
       </Section>
 
-      <Section title="Coming up" description={`This role's reviews in the current stage that are not next yet: they wait on an earlier confirmation in the same stage.`}>
+      <Section data-testid="roles-section-coming" title="Coming up" description={`This role's reviews in the current stage that are not next yet: they wait on an earlier confirmation in the same stage.`}>
         {view.comingUp.length === 0 ? (
           <EmptyState variant="inline" title="Nothing queued behind another review" description="No review of this role is waiting on an earlier confirmation." />
         ) : (
@@ -136,7 +152,8 @@ export function RolesScreen() {
         )}
       </Section>
 
-      <Section title="Seat gaps" description={`Deliverables where the ${terms.coreRoles[role]} seat is not named or held twice, and findings about work that started before the ${terms.coreTeam.name} was complete (rule R16).`}>
+      <SectionPart id="roles.seat-gaps">
+      <Section data-testid="roles-seat-gaps" title="Seat gaps" description={`Deliverables where the ${terms.coreRoles[role]} seat is not named or held twice, and findings about work that started before the ${terms.coreTeam.name} was complete (rule R16).`}>
         {view.gaps.length === 0 ? (
           <EmptyState variant="inline" title="No seat gaps for this role" description={`Every deliverable has a distinct ${terms.coreRoles[role]} named${validPerson ? ' for this person' : ''}.`} />
         ) : (
@@ -147,15 +164,16 @@ export function RolesScreen() {
           </ul>
         )}
       </Section>
+      </SectionPart>
 
-      <DemoNote as="p" className="text-xs text-fg-subtle">
+      <DemoNote as="p" className="text-xs text-fg-subtle" data-testid="roles-note">
         The Core Four, their seats and the reviews are sample data held in this prototype. The lists are computed from it on the demo clock and update as reviews are decided.
       </DemoNote>
     </div>
   );
 }
 
-function RoleCount({ roleId, selected, onSelect, waiting, comingUp, gaps }: { roleId: CoreRole; selected: boolean; onSelect: () => void; waiting: number; comingUp: number; gaps: number }) {
+function RoleCount({ roleId, selected, onSelect, waiting, comingUp, gaps }: { roleId: CoreRole; selected: boolean; onSelect: () => void; waiting: number; comingUp: number; gaps: number | null }) {
   const gate = roleId === GATE_ROLE;
   return (
     <li>
@@ -178,7 +196,7 @@ function RoleCount({ roleId, selected, onSelect, waiting, comingUp, gaps }: { ro
           <span className="text-[12.5px] text-fg-muted">{gate ? (waiting === 1 ? 'gate waiting' : 'gates waiting') : waiting === 1 ? 'confirmation waiting' : 'confirmations waiting'}</span>
         </span>
         <span className="text-[11.5px] text-fg-subtle">
-          {comingUp} coming up · {plural(gaps, 'seat gap')}
+          {comingUp} coming up{gaps === null ? '' : ` · ${plural(gaps, 'seat gap')}`}
         </span>
       </button>
     </li>
@@ -206,9 +224,9 @@ function ReviewRow({ item, idx, primary }: { item: RoleReviewItem; idx: ReturnTy
     >
       <div className="min-w-0">
         <div className="font-mono text-[10.5px] text-fg-subtle">{item.ref}</div>
-        <Link href={hrefs.deliverable(item.deliverableId)} className={cx('block truncate rounded-xs text-[13px] font-semibold text-title hover:text-accent hover:underline', FOCUS_RING)} title={item.title}>
+        <SectionLink href={hrefs.deliverable(item.deliverableId)} className={cx('block truncate rounded-xs text-[13px] font-semibold text-title hover:text-accent hover:underline', FOCUS_RING)} title={item.title}>
           {item.title}
-        </Link>
+        </SectionLink>
       </div>
       <div className="min-w-0 text-[12.5px] leading-snug max-xl:col-span-2 max-xl:row-start-2">
         <div className="font-medium text-fg">{item.what}</div>
@@ -224,14 +242,15 @@ function ReviewRow({ item, idx, primary }: { item: RoleReviewItem; idx: ReturnTy
           {badge.label}
         </Badge>
       </div>
-      <Link
+      <SectionLink
         href={href}
+        plain="hide"
         data-testid="open-workflow-as"
         className={cx(LINK_BUTTON, primary ? LINK_PRIMARY : LINK_SECONDARY, TRANSITION, FOCUS_RING, 'max-xl:col-start-2 max-xl:row-start-1')}
       >
         Open workflow{p ? ` as ${p.name}` : ''}
         <ArrowRight aria-hidden className="size-3.5" />
-      </Link>
+      </SectionLink>
     </li>
   );
 }
@@ -254,9 +273,9 @@ function GapRow({ gap }: { gap: RoleGapItem }) {
           {gap.text}
         </div>
       </div>
-      <Link href={`${hrefs.deliverable(gap.deliverableId)}#pod`} className={cx('shrink-0 rounded-xs text-xs font-medium text-accent hover:underline', FOCUS_RING)}>
+      <SectionLink href={`${hrefs.deliverable(gap.deliverableId)}#pod`} plain="hide" className={cx('shrink-0 rounded-xs text-xs font-medium text-accent hover:underline', FOCUS_RING)}>
         Open the pod
-      </Link>
+      </SectionLink>
     </li>
   );
 }

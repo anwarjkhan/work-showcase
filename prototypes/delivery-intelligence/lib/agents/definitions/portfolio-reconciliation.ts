@@ -9,6 +9,7 @@
  */
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { deliverableForecasts } from '@/lib/engine';
 import type { AgentRunOutput, DraftSentence, EntityRef } from '@/lib/types';
 import { AgentKit, date, plural, quote, ref } from '../kit';
@@ -55,7 +56,7 @@ export const portfolioReconciliationAgent: ScriptedAgent = {
       const rag = kit.results.deliverableRag[d.id];
       if (rag?.disagrees) {
         mismatches.push({
-          text: `${d.ref} is reported ${terms.rag[rag.reported]} in ${PS}; the records in ${WT} and the evidence register support ${terms.rag[rag.evidence]}.`,
+          text: `${d.ref} is reported ${recordedLabel(terms.rag, rag.reported)} in ${PS}; the records in ${WT} and the evidence register support ${terms.rag[rag.evidence]}.`,
           refs: [ref.deliverable(d.id), ...rag.reasons.flatMap((r) => r.refs)],
           kind: 'Reported status',
         });

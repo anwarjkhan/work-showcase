@@ -2,7 +2,7 @@
 
 import { ArrowRight, ArrowUpRight, Sigma } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { RagPill, ReadinessPill, SeverityBadge, cx } from '@/components/ui';
@@ -76,13 +76,14 @@ export function EffectStrip({ effect, deliverable }: { effect: ApprovalEffect; d
         <div className="flex items-center gap-2">
           <ProvenanceBadge kind="computed" size="sm" />
           {deliverable ? (
-            <Link
+            <SectionLink
+              plain="hide"
               href={hrefs.deliverable(deliverable.id)}
               className="inline-flex items-center gap-1 rounded-sm text-[12.5px] font-medium text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none"
               data-testid="effect-deliverable-link"
             >
               Open {deliverable.ref} <ArrowUpRight aria-hidden className="size-3.5" />
-            </Link>
+            </SectionLink>
           ) : null}
         </div>
       </header>

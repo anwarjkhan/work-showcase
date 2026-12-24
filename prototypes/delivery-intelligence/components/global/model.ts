@@ -11,8 +11,10 @@ import type {
   EngineResult,
   EvidenceRagStatus,
   Hub,
+  Person,
   PortfolioData,
   RagCounts,
+  TechDeliverable,
 } from '@/lib/types';
 
 export type HubMetric = 'deliverables' | 'openWork' | 'people';
@@ -58,10 +60,20 @@ export function weightedHealth(items: Array<{ rag: EvidenceRagStatus; weight: nu
   return { status: score >= HEALTH_RULE.redFrom ? 'red' : score >= HEALTH_RULE.amberFrom ? 'amber' : 'green', score };
 }
 
-export type ArcTone = 'late' | 'at-risk' | 'on-track' | 'delivered';
+export type ArcTone = 'late' | 'at-risk' | 'on-track' | 'unknown' | 'delivered';
+
+/** A dependency with a hub at both ends: the only kind the map can draw. */
+export type PlacedDependency = Dependency & { fromHubId: string; toHubId: string };
+
+/** Records no hub can be shown for. They are listed beside the map, and counted under no hub. */
+export interface UnplacedRecords {
+  deliverables: TechDeliverable[];
+  dependencies: Dependency[];
+  people: Person[];
+}
 
 export interface DependencyView {
-  dep: Dependency;
+  dep: PlacedDependency;
   tone: ArcTone;
   /** Days past need-by (engine rule); 0 when not late. */
   lateDays: number;
@@ -112,6 +124,7 @@ export interface GlobalModel {
   hubById: Map<string, HubView>;
   regions: RegionView[];
   dependencies: DependencyView[];
+  unplaced: UnplacedRecords;
   /** The late dependency into the hero deliverable, if any. */
   heroDependency: DependencyView | null;
   totals: {
@@ -128,6 +141,7 @@ export interface GlobalModel {
 function arcTone(dep: Dependency, lateDays: number, clock: DemoClock): ArcTone {
   if (!isDependencyOpen(dep)) return 'delivered';
   if (isDependencyTroubled(dep, clock)) return 'late';
+  if (!dep.needBy && dep.status === 'on-track') return 'unknown';
   if (dep.status === 'at-risk' || lateDays > 0 || dep.committed === null) return 'at-risk';
   return 'on-track';
 }
@@ -170,8 +184,10 @@ export function buildGlobalModel(data: PortfolioData, results: EngineResult, clo
   const ragOf = (deliverableId: string): EvidenceRagStatus => results.deliverableRag[deliverableId]?.evidence ?? 'unknown';
   const disagrees = (deliverableId: string) => results.deliverableRag[deliverableId]?.disagrees ?? false;
 
+  const known = (id: string | null): id is string => id !== null && hubById.has(id);
+  const isPlaced = (d: Dependency): d is PlacedDependency => known(d.fromHubId) && known(d.toHubId);
   const dependencies: DependencyView[] = data.dependencies
-    .filter((d) => hubById.has(d.fromHubId) && hubById.has(d.toHubId))
+    .filter(isPlaced)
     .map((dep) => {
       const lateDays = dependencyLateDays(dep, clock);
       const from = hubById.get(dep.fromHubId)!;
@@ -255,6 +271,11 @@ export function buildGlobalModel(data: PortfolioData, results: EngineResult, clo
     hubById: new Map(hubs.map((h) => [h.hub.id, h])),
     regions,
     dependencies,
+    unplaced: {
+      deliverables: data.deliverables.filter((d) => !d.hubIds.some(known)),
+      dependencies: data.dependencies.filter((d) => !isPlaced(d)),
+      people: data.people.filter((p) => !known(p.hubId)),
+    },
     heroDependency: heroCandidates[0] ?? null,
     totals: {
       hubs: hubs.length,

@@ -1,7 +1,7 @@
 'use client';
 
 import { CheckCircle2, UserRoundX, UsersRound, Clock3, TriangleAlert } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { DemoNote, Avatar, Badge, Card, EmptyState } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
 import { GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-modes';
@@ -9,6 +9,7 @@ import { hrefs } from '@/lib/config/routes';
 import { CORE_ROLE_SUMMARY, GATE_ROLE } from '@/lib/config/pdlc';
 import { StackedBar, chartColor } from '@/components/charts';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { AGENT_CATALOGUE } from '@/lib/agents';
 import type { GovernanceMode } from '@/lib/types';
 import type { CoreSeatRow, CoreSeatStatus, DeliverableModel } from './model';
@@ -59,7 +60,7 @@ function CoreSeat({ seat }: { seat: CoreSeatRow }) {
 function CoreFourPanel({ model }: { model: DeliverableModel }) {
   const { coreFour } = model;
   return (
-    <Card
+    <Card data-testid="pod-core-team"
       level={4}
       padding="sm"
       eyebrow="Named on this deliverable"
@@ -89,7 +90,7 @@ function GovernancePanel({ model }: { model: DeliverableModel }) {
   const label = (m: GovernanceMode) => GOVERNANCE_MODES[m].label;
   const flagged = g ? relaxedOnFlaggedTier(g.mode, d.riskTier) : false;
   return (
-    <Card
+    <Card data-testid="pod-governance"
       level={4}
       padding="sm"
       eyebrow={`Set by the ${terms.coreRoles['product-manager']}, advised by the ${terms.coreRoles['risk-lead']}`}
@@ -110,15 +111,12 @@ function GovernancePanel({ model }: { model: DeliverableModel }) {
         {flagged && g ? (
           <span className="inline-flex items-center gap-1.5 font-medium text-status-amber-fg">
             <TriangleAlert aria-hidden className="size-3.5" />
-            {terms.riskTiers[d.riskTier]} work in {label(g.mode)} governance raises rule R17.
+            {recordedLabel(terms.riskTiers, d.riskTier)} work in {label(g.mode)} governance raises rule R17.
           </span>
         ) : null}
-        <span>
-          <Link href={hrefs.workflow(d.id)} className="text-accent hover:underline">
-            Change it on the workflow page
-          </Link>
-          , acting as the {terms.coreRoles['product-manager']}.
-        </span>
+        <SectionLink href={hrefs.workflow(d.id)} plain="hide" className="text-accent hover:underline">
+          Change it on the workflow page, acting as the {terms.coreRoles['product-manager']}.
+        </SectionLink>
       </div>
     </Card>
   );
@@ -139,7 +137,7 @@ export function PodTab({ model }: { model: DeliverableModel }) {
     <div className="flex flex-col gap-4">
       <CoreFourPanel model={model} />
       <GovernancePanel model={model} />
-      <Card
+      <Card data-testid="pod-card"
         level={4}
         padding="sm"
         title={`${pod.name}`}
@@ -163,7 +161,7 @@ export function PodTab({ model }: { model: DeliverableModel }) {
         )}
       </Card>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card level={4} padding="sm" title={`People (${members.length})`}>
+        <Card data-testid="pod-people" level={4} padding="sm" title={`People (${members.length})`}>
           <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
             {members.map((m) => (
               <li key={m.person.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
@@ -184,7 +182,7 @@ export function PodTab({ model }: { model: DeliverableModel }) {
             ))}
           </ul>
         </Card>
-        <Card level={4} padding="sm" title={`Agent identities (${agents.length})`} description="Scripted agents named on this pod. An agent never approves, accepts an outcome or sets readiness.">
+        <Card data-testid="pod-agents" level={4} padding="sm" title={`Agent identities (${agents.length})`} description="Scripted agents named on this pod. An agent never approves, accepts an outcome or sets readiness.">
           {agents.length === 0 ? (
             <p className="text-[13px] text-fg-muted">No agent identities are attached to this pod.</p>
           ) : (

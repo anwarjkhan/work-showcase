@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
 import { clockModeFor, dataSourceMode, loadDotEnv, PORTFOLIO_BUNDLE_ALIAS, portfolioBundleFile } from './scripts/data-source-alias.mjs';
+import { sectionsPreview, sectionsProfile } from './scripts/sections-profile.mjs';
 import { TERMINOLOGY_ALIAS, terminologyOverrideFile } from './scripts/terminology-alias.mjs';
 
 // No network at build or run time: opt out of Next.js telemetry before the
@@ -14,6 +15,9 @@ const overrideFile = terminologyOverrideFile(rootDir);
 // fixed at build time and reach the browser bundle through `env` below.
 loadDotEnv(rootDir);
 const dataSource = dataSourceMode();
+// The section-switch profile and the preview flag are checked here, so a bad value stops the build.
+const sectionsProfileName = sectionsProfile(dataSource);
+const sectionsPreviewFlag = sectionsPreview();
 const bundleFile = portfolioBundleFile(rootDir, dataSource);
 const toTurbopackPath = (file: string) => `./${path.relative(rootDir, file).split(path.sep).join('/')}`;
 
@@ -28,7 +32,12 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // `next dev` would otherwise write an AGENTS.md into the project folder.
   agentRules: false,
-  env: { DATA_SOURCE: dataSource, APP_CLOCK: clockModeFor(dataSource) },
+  env: {
+    DATA_SOURCE: dataSource,
+    APP_CLOCK: clockModeFor(dataSource),
+    NEXT_PUBLIC_SECTIONS_PROFILE: sectionsProfileName,
+    NEXT_PUBLIC_SECTIONS_PREVIEW: sectionsPreviewFlag,
+  },
   turbopack: {
     root: rootDir,
     resolveAlias: {

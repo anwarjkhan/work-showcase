@@ -9,6 +9,7 @@ import { dependencyLateDays, isDependencyTroubled, type Forecast, type Hierarchy
 import type { DeliverableMeasures, Dependency, EvidenceRag, Finding, InvestmentRequest, Milestone, PmNode, RaidItem, TechDeliverable } from '@/lib/types';
 import type { MeasureView, ReadinessView } from '../types';
 import type { SlideEnv } from './common';
+import { byDate } from '@/lib/recorded';
 import { acceptedView, readinessRollupView, readinessView, workView } from './format';
 import { nodeChain } from './scope';
 
@@ -76,7 +77,7 @@ export function nodeFacts(env: SlideEnv, nodeId: string): NodeFacts {
   const clock = env.extras.clock;
   return {
     node,
-    request: idx.investmentRequests.get(node.investmentRequestId),
+    request: node.investmentRequestId ? idx.investmentRequests.get(node.investmentRequestId) : undefined,
     chain: nodeChain(env, node.id),
     children: (eng.pmChildren.get(node.id) ?? []).map((child) => {
       const r = env.rollups.pmNodes[child.id];
@@ -98,7 +99,7 @@ export function nodeFacts(env: SlideEnv, nodeId: string): NodeFacts {
     troubledDependencies: data.dependencies
       .filter((dep) => (ids.has(dep.toDeliverableId) || ids.has(dep.fromDeliverableId)) && isDependencyTroubled(dep, clock))
       .map((dep) => ({ dependency: dep, lateDays: dependencyLateDays(dep, clock) })),
-    milestones: data.milestones.filter((m) => ids.has(m.deliverableId)).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
+    milestones: data.milestones.filter((m) => ids.has(m.deliverableId)).sort((a, b) => byDate(a.date, b.date) || a.id.localeCompare(b.id)),
     knockOn: env.knockOn.filter((k) => ids.has(k.receiverId)),
     findings: result.findings.filter((f) => f.deliverableId !== null && ids.has(f.deliverableId)),
     outcomeCount: data.outcomes.filter((o) => ids.has(o.deliverableId)).length,

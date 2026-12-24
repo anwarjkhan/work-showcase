@@ -53,6 +53,7 @@ export interface RuleRow {
 export interface PortfolioView {
   total: number;
   disagreementCount: number;
+  comparableCount: number;
   optimisticCount: number;
   cautiousCount: number;
   headline: string;
@@ -89,7 +90,7 @@ export function buildPortfolioView(data: PortfolioData, result: EngineResult): P
   for (const id of summary.disagreementDeliverableIds) {
     const d = deliverables.get(id);
     const rag = result.deliverableRag[id];
-    if (!d || !rag) continue;
+    if (!d || !rag?.reported || rag.evidence === 'unknown') continue;
     disagreements.push({
       id,
       ref: d.ref,
@@ -107,7 +108,16 @@ export function buildPortfolioView(data: PortfolioData, result: EngineResult): P
   const o = optimistic.length;
   const c = n - o;
   let headline: string;
-  if (n === 0) headline = `Reported and evidence-based status agree on all ${total} deliverables.`;
+  const comparableCount = data.deliverables.filter(d => {
+    const rag = result.deliverableRag[d.id];
+    return rag?.reported && rag.evidence !== 'unknown';
+  }).length;
+  // The original wording stands whenever every deliverable has a reported status; comparison wording is for gaps only.
+  const missingReports = data.deliverables.filter((d) => !result.deliverableRag[d.id]?.reported).length;
+  if (total === 0) headline = 'No deliverables in this scope.';
+  else if (missingReports === 0 && n === 0) headline = `Reported and evidence-based status agree on all ${total} deliverables.`;
+  else if (missingReports > 0 && comparableCount === 0) headline = 'No deliverables have both a reported status and enough evidence for comparison.';
+  else if (missingReports > 0) headline = `Of ${total} deliverables, ${comparableCount} can be compared. ${n} show a disagreement.`;
   else if (c === 0) {
     const colours = (['green', 'amber', 'red'] as const).filter((s) => optimistic.some((r) => r.reported === s)).map((s) => terms.rag[s]);
     headline = `${n} of ${total} deliverables are reported ${joinColours(colours)} where the evidence says otherwise.`;
@@ -146,6 +156,7 @@ export function buildPortfolioView(data: PortfolioData, result: EngineResult): P
 
   return {
     total,
+    comparableCount,
     disagreementCount: n,
     optimisticCount: o,
     cautiousCount: c,

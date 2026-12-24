@@ -30,7 +30,8 @@ function decideInOrder(deliverableId: string, state: PdlcStageState, at: IsoDate
 export function buildPdlcRuns(hierarchy: Hierarchy, evidence: Evidence[]): PdlcRun[] {
   return hierarchy.deliverables.map((d) => {
     const spec = hierarchy.specs.get(d.id);
-    const startDate = minDate(d.plannedStart, addDays(TODAY, -7));
+    if (!d.plannedStart) throw new Error('Synthetic deliverables require a planned start.');
+  const startDate = minDate(d.plannedStart, addDays(TODAY, -7));
     const startedAt = stamp(startDate, 9, 0);
     const run = createPdlcRun(d, d.pdlcStage, startedAt);
     if (d.id === WORKFLOW_DELIVERABLE_ID || !spec) return run;
@@ -83,8 +84,8 @@ export function buildPdlcRuns(hierarchy: Hierarchy, evidence: Evidence[]): PdlcR
       if (forward) {
         const base = forward.at.slice(0, 10);
         moves.push(
-          { id: 'mv-td-1012-back', from: 'build-test-validate', to: 'risk-control-compliance', direction: 'back', at: stamp(addDays(base, 12), 11, 0), by: { kind: 'human', personId: d.coreTeam['tech-lead']?.personId ?? d.ownerId }, reason: 'Segregation-of-duties evidence for the mapping approvals was incomplete.' },
-          { id: 'mv-td-1012-fwd', from: 'risk-control-compliance', to: 'build-test-validate', direction: 'forward', at: stamp(addDays(base, 19), 14, 0), by: { kind: 'human', personId: d.coreTeam['product-manager']?.personId ?? d.ownerId }, reason: null },
+          { id: 'mv-td-1012-back', from: 'build-test-validate', to: 'risk-control-compliance', direction: 'back', at: stamp(addDays(base, 12), 11, 0), by: { kind: 'human', personId: d.coreTeam['tech-lead']?.personId ?? d.ownerId! }, reason: 'Segregation-of-duties evidence for the mapping approvals was incomplete.' },
+          { id: 'mv-td-1012-fwd', from: 'risk-control-compliance', to: 'build-test-validate', direction: 'forward', at: stamp(addDays(base, 19), 14, 0), by: { kind: 'human', personId: d.coreTeam['product-manager']?.personId ?? d.ownerId! }, reason: null },
         );
       }
     }

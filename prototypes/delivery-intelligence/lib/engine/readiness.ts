@@ -2,21 +2,24 @@
  * Measure 3, delivery readiness: three states, never a percentage.
  * Required evidence kinds come from the deliverable's risk tier in config.
  *   not-ready  any required kind is failing, or a critical dependency is still open
- *   unknown    otherwise, any required kind is missing, stale or pending
+ *              (with no tier, kinds every tier requires still count)
+ *   unknown    otherwise, any required kind is missing, stale, undated or pending
  *   ready      every required kind is held, current and passing
  * Work completion and accepted outcomes play no part.
  */
-import { requiredEvidenceFor } from '@/lib/config/risk-tiers';
+import { commonRequiredEvidence, requiredEvidenceFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import type { Evidence, EvidenceKind, HeldEvidence, ReadinessAssessment, Reason, TechDeliverable } from '@/lib/types';
 import type { EngineContext } from './context';
-import { dependencyLateDays, isDependencyOpen } from './dependencies';
-import { currentEvidenceByKind, evidenceStaleness, recordState, worseHeldState } from './evidence';
-import { date, days, evidenceKindLabel, listPhrases, lowerFirst, quote } from './messages';
+import { dependencyLateDays, dependencyStatusLabel, dependencyTiming, isDependencyOpen } from './dependencies';
+import { currentEvidenceByKind, evidenceStaleness, isDated, recordState, worseHeldState } from './evidence';
+import { days, evidenceKindLabel, listPhrases, lowerFirst, quote } from './messages';
 import { toMs } from './util';
 
 export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): ReadinessAssessment {
-  const required = requiredEvidenceFor(d.riskTier);
+  const required = d.riskTier ? requiredEvidenceFor(d.riskTier) : [];
+  // With no tier, kinds that every tier requires are still checked, so a known failure is never hidden.
+  const checked = d.riskTier ? required : commonRequiredEvidence();
   const current = currentEvidenceByKind(ctx, d.id);
 
   const held: HeldEvidence[] = [];
@@ -24,11 +27,13 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
   const failing: EvidenceKind[] = [];
   const stale: EvidenceKind[] = [];
   const pending: EvidenceKind[] = [];
+  const undated: EvidenceKind[] = [];
   const recordsFor: Record<string, Evidence[]> = {};
 
-  for (const kind of required) {
+  for (const kind of checked) {
     const records = current.get(kind) ?? [];
     if (records.length === 0) {
+      if (!d.riskTier) continue;
       held.push({ kind, state: 'missing', evidenceId: null, observedAt: null, workChangedAt: null });
       missing.push(kind);
       continue;
@@ -40,7 +45,7 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
     let worst: (typeof assessed)[number] | null = null;
     for (const a of assessed) {
       const worse = worst === null || worseHeldState(a.state, worst.state) !== worst.state;
-      const sameButLater = worst !== null && a.state === worst.state && toMs(a.e.observedAt) > toMs(worst.e.observedAt);
+      const sameButLater = worst !== null && a.state === worst.state && isDated(a.e) && isDated(worst.e) && toMs(a.e.observedAt) > toMs(worst.e.observedAt);
       if (worse || sameButLater) worst = a;
     }
     if (!worst) continue;
@@ -50,6 +55,7 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
     if (worst.state === 'failing') failing.push(kind);
     else if (worst.state === 'stale') stale.push(kind);
     else if (worst.state === 'pending') pending.push(kind);
+    else if (worst.state === 'undated') undated.push(kind);
   }
 
   const blocking = (ctx.dependenciesInto.get(d.id) ?? []).filter((dep) => dep.critical && isDependencyOpen(dep));
@@ -73,11 +79,13 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
       code: 'critical-dependency-open',
       message:
         `Critical dependency ${quote(dep.title)}${provider ? ` from ${provider.ref}` : ''} is not yet delivered ` +
-        `(${lowerFirst(terms.dependencyStatus[dep.status])}, needed by ${date(dep.needBy)}${late > 0 ? `, ${days(late)} late` : ''}).`,
+        `(${lowerFirst(dependencyStatusLabel(dep))}, ${dependencyTiming(dep)}${late > 0 ? `, ${days(late)} late` : ''}).`,
       refs: [{ kind: 'dependency', id: dep.id }],
     });
   }
-  if (missing.length > 0) {
+  if (!d.riskTier) {
+    reasons.push({ code: 'missing-risk-tier', message: 'The risk tier is not recorded, so the required evidence cannot be determined.', refs: [{ kind: 'deliverable', id: d.id }] });
+  } else if (missing.length > 0) {
     reasons.push({
       code: 'evidence-missing',
       message: `Required evidence for ${terms.riskTiers[d.riskTier]} is missing: ${kindList(missing)}.`,
@@ -91,6 +99,13 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
       refs: evRefs(stale),
     });
   }
+  if (undated.length > 0) {
+    reasons.push({
+      code: 'evidence-undated',
+      message: `Evidence has no date, so it cannot be called current: ${kindList(undated)}.`,
+      refs: evRefs(undated),
+    });
+  }
   if (pending.length > 0) {
     reasons.push({
       code: 'evidence-pending',
@@ -100,7 +115,7 @@ export function deliverableReadiness(ctx: EngineContext, d: TechDeliverable): Re
   }
 
   const state: ReadinessAssessment['state'] =
-    failing.length > 0 || blocking.length > 0 ? 'not-ready' : missing.length + stale.length + pending.length > 0 ? 'unknown' : 'ready';
+    failing.length > 0 || blocking.length > 0 ? 'not-ready' : !d.riskTier || missing.length + stale.length + pending.length + undated.length > 0 ? 'unknown' : 'ready';
 
   if (state === 'ready') {
     reasons.push({

@@ -81,9 +81,9 @@ export function GlobalList({ model, arcs, selectedHubId, onSelectHub }: { model:
         </span>
       ),
     },
-    { id: 'status', header: 'Status', accessor: (d) => ({ late: 3, 'at-risk': 2, 'on-track': 1, delivered: 0 })[d.tone], cell: (d) => <DependencyStatusBadge view={d} /> },
+    { id: 'status', header: 'Status', accessor: (d) => ({ late: 3, 'at-risk': 2, 'on-track': 1, unknown: 0, delivered: 0 })[d.tone], cell: (d) => <DependencyStatusBadge view={d} /> },
     { id: 'needBy', header: 'Need by', accessor: (d) => d.dep.needBy, cell: (d) => <span className="whitespace-nowrap tabular-nums">{formatDate(d.dep.needBy)}</span> },
-    { id: 'late', header: 'Days late', numeric: true, accessor: (d) => d.lateDays, cell: (d) => (d.lateDays > 0 ? d.lateDays : '—') },
+    { id: 'late', header: 'Days late', numeric: true, accessor: (d) => d.dep.needBy ? d.lateDays : null, cell: (d) => (!d.dep.needBy ? 'Not computable' : d.lateDays > 0 ? d.lateDays : '—') },
   ];
 
   return (

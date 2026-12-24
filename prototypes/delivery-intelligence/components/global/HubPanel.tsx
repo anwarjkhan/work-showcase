@@ -1,15 +1,17 @@
 'use client';
 
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Clock, Globe2, MapPin, X } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { AvatarStack, Badge, Button, IconButton, RagPair, RagPill, ReadinessPill } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { useSection } from '@/lib/sections/hooks';
 import { usePortfolioIndex, useEngineResult } from '@/lib/store';
-import type { DependencyStatus } from '@/lib/types';
+import { dependencyStatusLabel } from '@/lib/engine';
+import type { Dependency, DependencyStatus } from '@/lib/types';
 import { ARC_STYLE } from './WorldMap';
 import { CONTINENT_LABEL, HEALTH_RULE, type DependencyView, type GlobalModel, type HubView } from './model';
 
@@ -17,13 +19,14 @@ const DEP_TONE: Record<DependencyView['tone'], 'red' | 'amber' | 'accent' | 'neu
   late: 'red',
   'at-risk': 'amber',
   'on-track': 'accent',
+  unknown: 'neutral',
   delivered: 'neutral',
 };
 
 /** Status word for the computed tone: a dependency the engine finds late reads "Late" even if reported "At risk". */
 export function toneStatus(view: DependencyView): DependencyStatus {
   if (view.tone === 'late') return view.dep.status === 'blocked' ? 'blocked' : 'late';
-  return view.tone;
+  return view.tone === 'unknown' ? view.dep.status : view.tone;
 }
 
 /** Dependency status as text plus a line sample matching the map's arc style. */
@@ -39,7 +42,7 @@ export function DependencyStatusBadge({ view }: { view: DependencyView }) {
         </svg>
       }
     >
-      {terms.dependencyStatus[toneStatus(view)]}
+      {view.tone === 'unknown' ? 'Timing unknown' : terms.dependencyStatus[toneStatus(view)]}
       {view.lateDays > 0 ? ` · ${view.lateDays}d` : ''}
     </Badge>
   );
@@ -59,9 +62,9 @@ function DeliverableLink({ id }: { id: string }) {
   const d = index.deliverables.get(id);
   if (!d) return <span className="font-mono text-xs text-fg-subtle">{id}</span>;
   return (
-    <Link href={hrefs.deliverable(id)} className="rounded-xs text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none">
+    <SectionLink href={hrefs.deliverable(id)} className="rounded-xs text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none">
       <span className="font-mono text-[11px] text-fg-subtle">{d.ref}</span> {d.title}
-    </Link>
+    </SectionLink>
   );
 }
 
@@ -89,6 +92,23 @@ export function DependencyRow({ view, perspective }: { view: DependencyView; per
         {toneStatus(view) !== view.dep.status ? <span className="text-fg-subtle">reported {terms.dependencyStatus[view.dep.status].toLowerCase()}</span> : null}
         {!view.crossHub ? <span className="text-fg-subtle">Within hub</span> : null}
       </div>
+    </li>
+  );
+}
+
+/** A dependency with a hub missing at one end or both. */
+export function UnplacedDependencyRow({ dep }: { dep: Dependency }) {
+  const index = usePortfolioIndex();
+  const hub = (id: string | null) => (id ? index.hubs.get(id)?.name ?? id : 'Hub not recorded');
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5 last:border-b-0">
+      <span className="font-medium text-fg">{dep.title}</span>
+      <span className="text-xs text-fg-muted">
+        {hub(dep.fromHubId)} <ArrowRight aria-label="to" className="inline size-3" /> {hub(dep.toHubId)}
+      </span>
+      <span className="text-xs text-fg-muted">
+        {dependencyStatusLabel(dep)} · Need by {formatDate(dep.needBy)}
+      </span>
     </li>
   );
 }
@@ -260,10 +280,11 @@ export function HubDetail({ hub, onClose }: { hub: HubView; onClose: () => void 
 
 /** Shown in the panel when no hub is selected: where to look first. */
 export function GlobalOverview({ model, onSelectHub, onShowHero, focusLabel }: { model: GlobalModel; onSelectHub: (id: string) => void; onShowHero: () => void; focusLabel: string }) {
+  const listShown = useSection('global.list').visible;
   const attention = model.hubs.filter((h) => h.attention).sort((a, b) => b.lateDependencyIds.length - a.lateDependencyIds.length || b.disagreementIds.length - a.disagreementIds.length);
   const late = model.dependencies.filter((d) => d.crossHub && (d.tone === 'late' || d.tone === 'at-risk')).sort((a, b) => Number(b.tone === 'late') - Number(a.tone === 'late') || b.lateDays - a.lateDays);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" data-testid="global-overview">
       <header>
         <div className="di-eyebrow mb-1 flex items-center gap-1.5">
           <Globe2 aria-hidden className="size-3" /> Where to look
@@ -271,7 +292,7 @@ export function GlobalOverview({ model, onSelectHub, onShowHero, focusLabel }: {
         <h3 className="font-display text-lg leading-tight font-semibold text-title">
           {model.totals.attentionHubs} of {model.totals.hubs} hubs need attention
         </h3>
-        <p className="mt-1 text-xs text-fg-muted">Select a hub on the map, in this list or in the list view to see its pods, deliverables and dependencies.</p>
+        <p className="mt-1 text-xs text-fg-muted">Select a hub on the map{listShown ? ', in this list or in the list view' : ' or in this list'} to see its pods, deliverables and dependencies.</p>
       </header>
       {model.heroDependency ? (
         <Button variant="secondary" size="sm" onClick={onShowHero} className="self-start">
@@ -326,14 +347,14 @@ export function HeroCallout({ view, onExit }: { view: DependencyView; onExit: ()
         </div>
         <IconButton label="Close dependency focus" icon={<X />} size="sm" onClick={onExit} />
       </div>
-      <div className="flex items-end gap-3">
+      {!view.dep.needBy ? <p>Need-by date not recorded. Days late cannot be calculated.</p> : <div className="flex items-end gap-3">
         <div className="font-display text-[44px] leading-none font-semibold text-status-red-fg tabular-nums">{view.lateDays}</div>
         <div className="pb-1 text-sm leading-tight text-status-red-fg">
           days late
           <br />
           <span className="text-xs text-fg-muted">past the receiver&apos;s need-by date</span>
         </div>
-      </div>
+      </div>}
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
         <div>
           <dt className="text-fg-subtle">Provider hub</dt>

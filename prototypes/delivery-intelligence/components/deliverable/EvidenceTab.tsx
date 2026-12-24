@@ -4,6 +4,7 @@ import { ProvenanceBadge } from '@/components/shell';
 import { Badge, DataTable, EmptyState, SectionHeading, cx, type Column } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
+import { NO_DATE } from '@/lib/recorded';
 import { usePortfolioIndex } from '@/lib/store';
 import { HeldBadge, PersonCell } from './bits';
 import type { DeliverableModel, EvidenceRow } from './model';
@@ -12,7 +13,7 @@ import { RecordChip, useOpenRecord } from './records';
 export function EvidenceTab({ model }: { model: DeliverableModel }) {
   const open = useOpenRecord();
   const idx = usePortfolioIndex();
-  const tier = terms.riskTiers[model.deliverable.riskTier];
+  const tier = model.deliverable.riskTier && terms.riskTiers[model.deliverable.riskTier];
   const r = model.measures.readiness;
 
   const columns: Column<EvidenceRow>[] = [
@@ -35,10 +36,11 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
       accessor: (x) => x.evidence.result,
       cell: (x) => (
         <span className="inline-flex flex-wrap items-center gap-1.5">
-          <Badge size="sm" tone={x.evidence.result === 'pass' ? 'green' : x.evidence.result === 'fail' ? 'red' : x.evidence.result === 'conditional' ? 'amber' : 'neutral'} title={x.evidence.conditions ?? undefined}>
+          <Badge size="sm" tone={x.evidence.result === 'pass' && x.evidence.observedAt ? 'green' : x.evidence.result === 'fail' ? 'red' : x.evidence.result === 'conditional' ? 'amber' : 'neutral'} title={x.evidence.conditions ?? undefined}>
             {terms.evidenceResults[x.evidence.result]}
           </Badge>
           {x.stale ? <HeldBadge state="stale" /> : null}
+          {!x.evidence.observedAt ? <HeldBadge state="undated" /> : null}
         </span>
       ),
       minWidth: 150,
@@ -62,8 +64,8 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
     {
       id: 'stale',
       header: 'Currency',
-      accessor: (x) => Number(x.stale),
-      cell: (x) => (x.stale ? <span className="text-status-amber-fg">{x.staleReason ?? 'Stale'}</span> : <span className="text-fg-muted">Current</span>),
+      accessor: (x) => (x.evidence.observedAt ? Number(x.stale) : null),
+      cell: (x) => (!x.evidence.observedAt ? <span className="text-fg-muted">Not known: no date</span> : x.stale ? <span className="text-status-amber-fg">{x.staleReason ?? 'Stale'}</span> : <span className="text-fg-muted">Current</span>),
       minWidth: 200,
     },
   ];
@@ -71,9 +73,9 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <SectionHeading level={3} title={`Required versus held, ${tier}`} description="What the risk tier requires before release, and what is held, passing, failing, stale or missing today." />
+        <SectionHeading level={3} title={tier ? `Required versus held, ${tier}` : "Required versus held"} description="What the risk tier requires before release, and what is held, passing, failing, stale or missing today." />
         {model.matrix.length === 0 ? (
-          <EmptyState variant="inline" title="No required evidence is set for this tier" />
+          <EmptyState variant="inline" title={tier ? 'No required evidence is set for this tier' : 'Risk tier not recorded'} />
         ) : (
           <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3" data-testid="evidence-matrix">
             {model.matrix.map((m) => (
@@ -91,7 +93,7 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
                   {m.evidenceId ? (
                     <span className="inline-flex flex-wrap items-center gap-1.5">
                       <RecordChip to={{ kind: 'evidence', id: m.evidenceId }} />
-                      {m.observedAt ? `observed ${formatDate(m.observedAt, { withYear: false })}` : null}
+                      {m.observedAt ? `observed ${formatDate(m.observedAt, { withYear: false })}` : NO_DATE}
                     </span>
                   ) : (
                     'No record held'
@@ -106,7 +108,7 @@ export function EvidenceTab({ model }: { model: DeliverableModel }) {
             ? 'Every required kind is held and passing, so readiness is Ready.'
             : r.state === 'not-ready'
               ? 'Readiness is Not ready because at least one required kind is failing or a critical dependency is open.'
-              : 'Readiness is Unknown because required evidence is missing or stale. Unknown is never shown as ready.'}
+              : !tier ? 'Record a risk tier to determine the required evidence.' : 'Readiness is Unknown because required evidence is missing or stale. Unknown is never shown as ready.'}
         </p>
       </div>
 

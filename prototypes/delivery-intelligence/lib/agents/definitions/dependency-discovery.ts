@@ -12,7 +12,7 @@
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { terms } from '@/lib/config/terminology';
 import { isClosed } from '@/lib/engine';
-import type { AgentRunOutput, Dependency, EntityRef, RaidItem, TechDeliverable, WorkItem } from '@/lib/types';
+import type { AgentRunOutput, Dependency, EntityRef, Milestone, RaidItem, TechDeliverable, WorkItem } from '@/lib/types';
 import { AgentKit, compareKeys, date, listPhrases, plural, quote, ref, tokens } from '../kit';
 import type { ScriptedAgent, ScriptedAgentInput } from '../types';
 
@@ -132,8 +132,13 @@ export const dependencyDiscoveryAgent: ScriptedAgent = {
     for (const c of list) {
       const first = c.items[0];
       const r = c.raid[0];
-      const nextMs = (kit.ctx.milestonesByDeliverable.get(c.receiver.id) ?? []).filter((m) => m.status === 'planned' && m.date >= kit.today).sort((a, b) => a.date.localeCompare(b.date))[0];
+      const nextMs = (kit.ctx.milestonesByDeliverable.get(c.receiver.id) ?? []).filter((m): m is Milestone & { date: string } => m.status === 'planned' && m.date !== null && m.date >= kit.today).sort((a, b) => a.date.localeCompare(b.date))[0];
       const needBy = first?.due ?? r?.mitigationDue ?? nextMs?.date ?? c.receiver.plannedEnd;
+      const riskTier = first?.riskTier ?? c.receiver.riskTier;
+      if (!needBy || !riskTier) {
+        kit.step('blocked', 'Dependency proposal needs more information', 'Record a need-by date and risk tier before proposing a dependency.', [ref.deliverable(c.receiver.id)]);
+        continue;
+      }
       const isBlocked = c.items.some((w) => w.status.toLowerCase() === 'blocked');
       const critical = isBlocked || c.raid.some((x) => x.severity === 'critical' || x.severity === 'high');
       const status: Dependency['status'] = isBlocked ? 'blocked' : kit.daysFromToday(needBy) <= 14 ? 'at-risk' : 'on-track';
@@ -142,8 +147,8 @@ export const dependencyDiscoveryAgent: ScriptedAgent = {
         title: first?.summary ?? r?.title ?? `${c.provider.ref} to ${c.receiver.ref}`,
         fromDeliverableId: c.provider.id,
         toDeliverableId: c.receiver.id,
-        fromHubId: c.provider.hubIds[0] ?? '',
-        toHubId: first?.hubId ?? c.receiver.hubIds[0] ?? '',
+        fromHubId: c.provider.hubIds[0] ?? null,
+        toHubId: first?.hubId ?? c.receiver.hubIds[0] ?? null,
         needBy,
         committed: null,
         deliveredOn: null,
@@ -167,7 +172,7 @@ export const dependencyDiscoveryAgent: ScriptedAgent = {
         patch: { op: 'add-dependency', dependency: dep },
         beforeText: `No dependency recorded from ${c.provider.ref} to ${c.receiver.ref}.`,
         afterText: `${dep.critical ? 'Critical dependency' : 'Dependency'} ${quote(dep.title)} from ${c.provider.ref} (${kit.hubName(dep.fromHubId)}) to ${c.receiver.ref} (${kit.hubName(dep.toHubId)}), needed by ${date(needBy)}, no committed date, ${terms.dependencyStatus[status].toLowerCase()}.`,
-        riskTier: first?.riskTier ?? c.receiver.riskTier,
+        riskTier,
         assigneeId: first?.assigneeId ?? r?.ownerId ?? null,
       });
     }

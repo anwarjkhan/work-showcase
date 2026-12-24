@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { LayoutId, RegionId } from '@/lib/slides/types';
-import { BANDS, COLOUR_TOKENS, COVER, LAYOUT_REGIONS, SLIDE_H, SLIDE_W, STATUS_GLYPHS, TONES, TYPE, type Rect } from './theme';
+import { BANDS, COLOUR_TOKENS, COVER, LAYOUT_REGIONS, SLIDE_H, SLIDE_W, STATUS_GLYPHS, TONES, TYPE, subtitleFit, textWidth, type Rect } from './theme';
 
 function lightThemeVars(): Map<string, string> {
   const cssText = readFileSync(path.join(process.cwd(), 'app/theme.css'), 'utf8');
@@ -92,5 +92,29 @@ describe('slide theme', () => {
     }
     expect(overlaps(BANDS.footerText, BANDS.logo)).toBe(false);
     expect(overlaps(BANDS.logo, BANDS.slideNumber)).toBe(false);
+  });
+});
+
+describe('subtitle band', () => {
+  // A narrowed node slide has the longest subtitle: its path, then what it leaves out (review 32.3, round three, m-A).
+  const path = 'IR-2027-003 › Group finance simplification › Finance Ledger Consolidation › General ledger migration';
+  const height = (fit: ReturnType<typeof subtitleFit>) => (fit.lines * fit.fontSize * 1.2 * fit.lineSpacingMultiple) / 72;
+  const fitsBand = (text: string) => {
+    const fit = subtitleFit(text);
+    expect(textWidth(text, fit.fontSize) * 0.92, text).toBeLessThanOrEqual((SLIDE_W - 2 * BANDS.subtitle.x) * fit.lines + 0.001);
+    expect(height(fit), text).toBeLessThanOrEqual(BANDS.subtitle.h + 0.001);
+    return fit;
+  };
+  it('keeps a subtitle that fits on one line at 14 pt', () => {
+    expect(fitsBand(path)).toEqual({ fontSize: TYPE.subtitle, lines: 1, lineSpacingMultiple: 1 });
+  });
+  it('steps down and wraps, inside the band, with several portfolios left out', () => {
+    const two = fitsBand(`${path} · leaving out Market Risk & Capital, Risk Data Platforms`);
+    expect(two.fontSize).toBeLessThan(TYPE.subtitle);
+    const three = fitsBand(`${path} · leaving out Counterparty & Credit Risk, Market Risk & Capital, Risk Data Platforms, deliverables in no portfolio`);
+    expect(three.lines).toBe(2);
+    expect(three.fontSize).toBeGreaterThanOrEqual(9);
+    // Past what two lines at 9 pt can hold, the size goes no lower.
+    expect(subtitleFit('x'.repeat(400)).fontSize).toBe(9);
   });
 });

@@ -21,6 +21,8 @@ const MAX_PARAMETERS = 60000;
 
 /** Every table of `core` and `sync`, children before parents: the order rows are deleted in. */
 const DELETE_ORDER: PgTable[] = [
+  t.reportedStatus,
+  t.investmentRequestLink,
   t.pdlcReviewDecision,
   t.pdlcMove,
   t.pdlcReview,
@@ -52,6 +54,9 @@ const DELETE_ORDER: PgTable[] = [
   t.person,
   t.hub,
   t.syncRun,
+  t.syncCursor,
+  t.fieldMap,
+  t.statusMap,
   t.snapshot,
 ];
 
@@ -283,7 +288,11 @@ export async function writePortfolio(db: Database, data: PortfolioData, options:
       tx,
       t.pdlcWorkProduct,
       stages.flatMap(({ run, stage }) =>
-        stage.workProducts.map((w, position) => ({ runId: run.id, stageId: stage.stageId, position, id: w.id, state: w.state, refKind: w.ref?.kind ?? null, refId: w.ref?.id ?? null })),
+        stage.workProducts.map((w, position) => ({
+          runId: run.id, stageId: stage.stageId, position, id: w.id, state: w.state,
+          refKind: w.ref?.kind ?? null, refId: w.ref?.id ?? null,
+          issueKey: w.jira?.key ?? null, ownerId: w.jira?.ownerId ?? null, documentLink: w.jira?.documentLink ?? null,
+        })),
       ),
     );
     await insertRows(

@@ -105,11 +105,25 @@ export function scopeName(env: SlideEnv, scope: SlideScope): string {
 
 /** Path above and including the scope: "IR-2027-001 › Counterparty Credit Risk Modernisation › TD-1001". */
 export function scopePath(env: SlideEnv, scope: SlideScope): string {
+  // A slide that leaves something out says so, and is never called the whole portfolio.
+  // A programme brief on the portfolio-brief slide is labelled as one, and never called the whole portfolio.
+  if (scope.kind === 'portfolio' && env.briefOf) {
+    const head = `${env.briefOf.kind[0]!.toUpperCase()}${env.briefOf.kind.slice(1)}: ${env.briefOf.label}`;
+    return env.leftOut.length > 0 ? `${head}, leaving out ${env.leftOut.join(', ')}` : head;
+  }
+  if (env.leftOut.length > 0) {
+    const names = env.leftOut.join(', ');
+    return scope.kind === 'portfolio' ? `The portfolios in view, leaving out ${names}` : `${wholePath(env, scope)} · leaving out ${names}`;
+  }
+  return wholePath(env, scope);
+}
+
+function wholePath(env: SlideEnv, scope: SlideScope): string {
   const parts: string[] = [];
   const addDeliverable = (deliverableId: string) => {
     const d = env.idx.deliverables.get(deliverableId);
     if (!d) return;
-    const ir = env.idx.investmentRequests.get(d.investmentRequestId);
+    const ir = d.investmentRequestId ? env.idx.investmentRequests.get(d.investmentRequestId) : undefined;
     if (ir) parts.push(ir.ref);
     if (d.pmNodeId) for (const n of nodeChain(env, d.pmNodeId)) parts.push(n.title);
     else parts.push(terms.routes.standalone);
@@ -122,7 +136,7 @@ export function scopePath(env: SlideEnv, scope: SlideScope): string {
       return `${terms.templates.target} · planned design for the ${terms.systems['work-tracker']} estate`;
     case 'pm-node': {
       const chain = nodeChain(env, scope.pmNodeId);
-      const ir = chain[0] ? env.idx.investmentRequests.get(chain[0].investmentRequestId) : undefined;
+      const ir = chain[0]?.investmentRequestId ? env.idx.investmentRequests.get(chain[0].investmentRequestId) : undefined;
       if (ir) parts.push(ir.ref);
       for (const n of chain) parts.push(n.title);
       break;

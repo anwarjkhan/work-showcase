@@ -1,0 +1,180 @@
+[
+  {
+    "rule": "assigned-secret",
+    "print": "1b92d8039939",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/estate/env.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "b2074ed4be8a",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/estate/env.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "133e26593311",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/auth.test.ts",
+      "prototypes/delivery-intelligence/lib/sync/jira/auth.ts"
+    ],
+    "reason": "Not a secret: Atlassian's public sign-in address, in a constant named TOKEN_URL."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "435b35dd53f6",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/auth.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "7dcba404088b",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/auth.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "813d1148c59e",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/auth.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "6619308b4993",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/client.test.ts",
+      "prototypes/delivery-intelligence/lib/sync/jira/fixtures/changelogs.json"
+    ],
+    "reason": "Invented page marker in the fixtures. Not a credential."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "12a638fdec0b",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/env.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "5a5784f5d3c1",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/env.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "6008055b41f6",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/env.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "a1adab561c0d",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/env.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "e73d0c2d9918",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/fixtures/search-page-1.json"
+    ],
+    "reason": "Invented page marker in the fixtures. Not a credential."
+  },
+  {
+    "rule": "assigned-secret",
+    "print": "df6e66e4b0d1",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/sandbox-book.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  },
+  {
+    "rule": "auth-header",
+    "print": "5067f213677f",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/auth.test.ts"
+    ],
+    "reason": "Encodes an invented address and token, to test the header."
+  },
+  {
+    "rule": "email",
+    "print": "3c205d8fc749",
+    "paths": [
+      "commit authors"
+    ],
+    "reason": "GitHub's own no-reply address, on merge commits."
+  },
+  {
+    "rule": "env-secret",
+    "print": "e9501a252b77",
+    "paths": [
+      "prototypes/delivery-intelligence/docker-compose.yml"
+    ],
+    "reason": "Earlier password of the same local container. History only."
+  },
+  {
+    "rule": "url-password",
+    "print": "225ed6562f68",
+    "paths": [
+      ".github/workflows/delivery-intelligence.yml",
+      "delivery/phase-1/build-report-01.md",
+      "delivery/phase-1/packet-01-schema-and-dbsource.md",
+      "delivery/phase-2/build-report-2.3-schema.md",
+      "delivery/phase-3/build-report-3.1.md",
+      "prototypes/delivery-intelligence/.env.example",
+      "prototypes/delivery-intelligence/drizzle.config.ts",
+      "prototypes/delivery-intelligence/scripts/db.mjs"
+    ],
+    "reason": "Password of the throwaway local database container, documented as such."
+  },
+  {
+    "rule": "url-password",
+    "print": "e9501a252b77",
+    "paths": [
+      "prototypes/delivery-intelligence/.env.example",
+      "prototypes/delivery-intelligence/drizzle.config.ts"
+    ],
+    "reason": "Earlier password of the same local container. History only."
+  },
+  {
+    "rule": "url-password",
+    "print": "2bb80d537b1d",
+    "paths": [
+      "prototypes/delivery-intelligence/components/workflow/document-link.test.tsx"
+    ],
+    "reason": "Invented password in a test that proves a link with a password is never shown."
+  },
+  {
+    "rule": "url-password",
+    "print": "523742fde9a6",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/estate/env.test.ts"
+    ],
+    "reason": "Invented password in a test that proves a database address is never repeated (commit 0454721, branches build/08.4 to build/08.6)."
+  },
+  {
+    "rule": "url-password",
+    "print": "e2580302de80",
+    "paths": [
+      "prototypes/delivery-intelligence/lib/sync/jira/sandbox-book.test.ts"
+    ],
+    "reason": "Invented marker, used by tests that prove credentials never leak."
+  }
+]

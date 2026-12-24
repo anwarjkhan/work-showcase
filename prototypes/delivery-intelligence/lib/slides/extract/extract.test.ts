@@ -78,7 +78,7 @@ describe('portfolio facts', () => {
     expect(quarterOf('2027-03-08')).toEqual({ label: 'Q1 2027', start: '2027-01-01', end: '2027-03-31' });
     expect(quarterOf('2027-11-30')).toEqual({ label: 'Q4 2027', start: '2027-10-01', end: '2027-12-31' });
     expect(f.quarter.label).toBe('Q1 2027');
-    expect(f.quarter.due.every((l) => l.deliverable.plannedEnd >= '2027-01-01' && l.deliverable.plannedEnd <= '2027-03-31')).toBe(true);
+    expect(f.quarter.due.every((l) => l.deliverable.plannedEnd && l.deliverable.plannedEnd >= '2027-01-01' && l.deliverable.plannedEnd <= '2027-03-31')).toBe(true);
   });
 
   it('group findings per rule, most severe first, covering every finding', () => {

@@ -14,6 +14,7 @@ import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { CORE_ROLES } from '@/lib/config/pdlc';
 import { requiredEvidenceFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { missingCoreRoles } from '@/lib/engine/core-team';
 import type { AgentRunOutput, DraftSentence, EntityRef, RiskTier, TechDeliverable } from '@/lib/types';
 import { AgentKit, listPhrases, lowerFirst, plural, ref } from '../kit';
@@ -45,7 +46,7 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
       return kit.output('No deliverable in scope.');
     }
     const evidenceCount = ds.reduce((n, d) => n + (kit.ctx.evidenceByDeliverable.get(d.id)?.length ?? 0), 0);
-    const tiers = [...new Set(ds.map((d) => d.riskTier))].sort();
+    const tiers = [...new Set(ds.flatMap((d) => d.riskTier ? [d.riskTier] : []))].sort();
     kit.step('read', `Read ${plural(ds.length, 'deliverable')} and ${plural(evidenceCount, 'evidence record')}`, `Risk tiers in scope: ${listPhrases(tiers.map((t) => terms.riskTiers[t]))}.`, ds.slice(0, 25).map((d) => ref.deliverable(d.id)));
     kit.step('read', 'Read the evidence each risk tier requires', listPhrases(tiers.map((t) => `${t}: ${requiredEvidenceFor(t).length} kinds`)) + '.', []);
 
@@ -58,16 +59,16 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
       const rd = kit.results.deliverables[d.id]?.readiness;
       const dRef = ref.deliverable(d.id);
       const evidence: DraftSentence[] = [];
-      if (rd) {
+      if (rd && d.riskTier) {
         checked += rd.requiredEvidence.length;
         held += rd.held.filter((h) => h.state !== 'missing').length;
         missing += rd.missing.length;
-        const groups = (['passing', 'failing', 'stale', 'pending', 'missing'] as const)
+        const groups = (['passing', 'failing', 'stale', 'undated', 'pending', 'missing'] as const)
           .map((state) => ({ state, kinds: rd.held.filter((h) => h.state === state) }))
           .filter((g) => g.kinds.length > 0);
         evidence.push(
           kit.sentence(
-            `${d.ref} (${terms.riskTiers[d.riskTier]}) requires ${plural(rd.requiredEvidence.length, 'evidence kind')}: ${listPhrases(groups.map((g) => `${listPhrases(g.kinds.map((h) => lowerFirst(terms.evidenceKinds[h.kind])))} ${lowerFirst(terms.evidenceHeld[g.state])}`))}.`,
+            `${d.ref} (${terms.riskTiers[d.riskTier]}) requires ${plural(rd.requiredEvidence.length, 'evidence kind')}: ${listPhrases(groups.map((g) => `${listPhrases(g.kinds.map((h) => lowerFirst(terms.evidenceKinds[h.kind])))} ${g.state === 'undated' ? 'with no date' : lowerFirst(terms.evidenceHeld[g.state])}`))}.`,
             [dRef, ...rd.held.flatMap((h) => (h.evidenceId ? [ref.evidence(h.evidenceId)] : []))],
           ),
         );
@@ -81,6 +82,7 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
           }
         }
       }
+      if (!d.riskTier) evidence.push(kit.sentence(`${d.ref} has no risk tier recorded, so the evidence it requires cannot be listed.`, [dRef]));
       const gaps = fieldGapsFor(kit, d);
       fieldGaps += gaps.length;
       rows.push({ d, gaps, evidence });
@@ -89,15 +91,16 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
     kit.step('check', 'Checked the fields each tier depends on', `${plural(fieldGaps, 'field gap')} found.`, rows.flatMap((r) => r.gaps.flatMap((g) => g.refs)).slice(0, 25));
 
     const withGaps = rows.filter((r) => r.gaps.length > 0 || (kit.results.deliverables[r.d.id]?.readiness.state ?? 'unknown') !== 'ready');
+    const undated = withGaps.some((r) => kit.results.deliverables[r.d.id]?.readiness.held.some((h) => h.state === 'undated'));
     const shown = ds.length === 1 ? rows : withGaps.slice(0, 10);
     if (ds.length > 1) {
       kit.section('Summary', [
-        kit.sentence(`${plural(withGaps.length, 'deliverable')} of ${ds.length} ${withGaps.length === 1 ? 'has' : 'have'} missing, failing or stale control evidence or a field gap.`, withGaps.map((r) => ref.deliverable(r.d.id)), ref.deliverable(ds[0]!.id)),
+        kit.sentence(`${plural(withGaps.length, 'deliverable')} of ${ds.length} ${withGaps.length === 1 ? 'has' : 'have'} missing, failing${undated ? ', stale or undated' : ' or stale'} control evidence or a field gap.`, withGaps.map((r) => ref.deliverable(r.d.id)), ref.deliverable(ds[0]!.id)),
       ]);
     }
     for (const r of shown) {
       const sentences = [...r.evidence, ...r.gaps.map((g) => kit.sentence(g.text, g.refs, ref.deliverable(r.d.id)))];
-      if (r.gaps.length === 0) sentences.push(kit.sentence(`No field gaps for ${terms.riskTiers[r.d.riskTier]}.`, [ref.deliverable(r.d.id)]));
+      if (r.gaps.length === 0) sentences.push(kit.sentence(`No field gaps for ${recordedLabel(terms.riskTiers, r.d.riskTier)}.`, [ref.deliverable(r.d.id)]));
       kit.section(`${r.d.ref} ${r.d.title}`, sentences);
     }
     kit.step('note', 'Report only', 'This agent reports what is held and missing; it records no evidence and sets no readiness.', []);
@@ -115,7 +118,8 @@ export const controlEvidenceCheckAgent: ScriptedAgent = {
 export function fieldGapsFor(kit: AgentKit, d: TechDeliverable): ControlGap[] {
   const gaps: ControlGap[] = [];
   const dRef = ref.deliverable(d.id);
-  const tier = TIER_RANK[d.riskTier];
+  if (!d.riskTier) gaps.push({ text: 'The risk tier is not recorded. Required evidence cannot be determined.', refs: [dRef] });
+  const tier = d.riskTier ? TIER_RANK[d.riskTier] : null;
 
   for (const key of kit.epics(d.id)) {
     const epic = kit.ctx.idx.workItems.get(key);
@@ -128,7 +132,7 @@ export function fieldGapsFor(kit: AgentKit, d: TechDeliverable): ControlGap[] {
   const unnamed = CORE_ROLES.filter((r) => missingCoreRoles(d).includes(r) || !kit.ctx.idx.people.has(d.coreTeam[r]?.personId ?? ''));
   if (unnamed.length > 0) gaps.push({ text: `No named ${listPhrases(unnamed.map((r) => terms.coreRoles[r]))} in the ${terms.coreTeam.name}.`, refs: [dRef] });
 
-  if (tier >= 2) {
+  if (tier !== null && tier >= 2) {
     const agentItems = kit.stories(d.id).filter((w) => w.assigneeType === 'agent');
     const noReviewer = agentItems.filter((w) => !w.reviewerId || !kit.ctx.idx.people.has(w.reviewerId));
     if (noReviewer.length > 0) {
@@ -136,18 +140,25 @@ export function fieldGapsFor(kit: AgentKit, d: TechDeliverable): ControlGap[] {
       for (const w of noReviewer) kit.finding('R10', 'high', ref.item(w.key), d.id, `${w.key} is assigned to an agent with no named human reviewer.`, [dRef]);
     }
   }
-  if (tier >= 3) {
+  if (tier !== null && tier >= 3) {
     const serious = (kit.ctx.raidByDeliverable.get(d.id) ?? []).filter((r) => r.status !== 'closed' && (r.severity === 'high' || r.severity === 'critical'));
     const weak = serious.filter((r) => !r.ownerId || !r.mitigationDue);
     if (weak.length > 0) {
       gaps.push({ text: `${plural(weak.length, 'high or critical RAID item')} ${weak.length === 1 ? 'lacks' : 'lack'} an owner or mitigation date: ${listPhrases(weak.map((r) => r.key))}.`, refs: weak.map((r) => ref.raid(r.id)) });
-      for (const r of weak) kit.finding('R4', 'medium', ref.raid(r.id), d.id, `${r.key} (${lowerFirst(terms.severity[r.severity])}) lacks ${!r.ownerId ? 'an owner' : 'a mitigation date'}.`, [dRef]);
+      for (const r of weak) kit.finding('R4', 'medium', ref.raid(r.id), d.id, `${r.key} (${lowerFirst(recordedLabel(terms.severity, r.severity))}) lacks ${!r.ownerId ? 'an owner' : 'a mitigation date'}.`, [dRef]);
+    }
+    // An unrated item may be high or critical, so it is held to the same owner and date check.
+    const unratedWeak = (kit.ctx.raidByDeliverable.get(d.id) ?? []).filter((r) => r.status !== 'closed' && !r.severity && (!r.ownerId || !r.mitigationDue));
+    if (unratedWeak.length > 0) {
+      const one = unratedWeak.length === 1;
+      gaps.push({ text: `${plural(unratedWeak.length, 'RAID item')} ${one ? 'is' : 'are'} not rated and ${one ? 'lacks' : 'lack'} an owner or mitigation date: ${listPhrases(unratedWeak.map((r) => r.key))}.`, refs: unratedWeak.map((r) => ref.raid(r.id)) });
+      for (const r of unratedWeak) kit.finding('R4', 'medium', ref.raid(r.id), d.id, `${r.key} (not rated) lacks ${!r.ownerId ? 'an owner' : 'a mitigation date'}.`, [dRef]);
     }
     const outcomes = kit.ctx.idx.outcomesByDeliverable.get(d.id) ?? [];
     const noCriteria = outcomes.filter((o) => !(kit.ctx.idx.criteriaByOutcome.get(o.id) ?? []).some((c) => c.mandatory));
     if (noCriteria.length > 0) gaps.push({ text: `${plural(noCriteria.length, 'outcome')} ${noCriteria.length === 1 ? 'has' : 'have'} no mandatory acceptance: ${listPhrases(noCriteria.map((o) => o.ref))}.`, refs: noCriteria.map((o) => ref.outcome(o.id)) });
   }
-  if (tier >= 4 && d.coreTeam['risk-lead']?.personId === d.ownerId) {
+  if (tier !== null && tier >= 4 && d.coreTeam['risk-lead']?.personId === d.ownerId) {
     gaps.push({ text: `The ${terms.coreRoles['risk-lead']} (${kit.person(d.ownerId)}) is also the deliverable owner; ${terms.riskTiers.T4} needs them to be different people.`, refs: [dRef, ref.person(d.ownerId)] });
   }
   return gaps;

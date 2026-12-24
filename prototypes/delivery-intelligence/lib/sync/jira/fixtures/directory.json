@@ -1,5 +1,4 @@
 {
-  "defaultHubId": "hub-london",
   "hubs": [
     {
       "id": "hub-london",
@@ -69,6 +68,7 @@
   "agentIdentities": [
     {
       "id": "agent-code-assist-01",
+      "agentId": "requirements-structuring",
       "handle": "code-assist",
       "accountId": "5b10ac8d82e05b22cc7d4ea1",
       "podId": "pod-alpha",

@@ -12,7 +12,7 @@
  * Deep link: `#record=CCR-142` (Jira key) or `#record=OC-1001-2` (outcome ref).
  */
 import { ArrowRight, Ban, CircleAlert, Lock, Pencil, Send, ShieldCheck, Undo2 } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { Badge, Button, Drawer, SeverityBadge, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
@@ -191,9 +191,9 @@ function SourceBanner({ r }: { r: ResolvedRecord }) {
               {portfolio.name} ›
             </span>
           ) : null}
-          <Link href={hrefs.deliverable(d.id)} className={cx('rounded-sm font-mono text-accent hover:underline', FOCUS_RING)}>
+          <SectionLink href={hrefs.deliverable(d.id)} className={cx('rounded-sm font-mono text-accent hover:underline', FOCUS_RING)}>
             {d.ref}
-          </Link>
+          </SectionLink>
         </span>
       ) : null}
     </div>
@@ -277,7 +277,7 @@ function ViewBody({ r, values, findings, idx, onOpen }: { r: ResolvedRecord; val
   const flags = flaggedFields(findings);
   return (
     <>
-      <section className="flex flex-col gap-2.5">
+      <section data-testid="record-fields-section" className="flex flex-col gap-2.5">
         <h3 className="di-eyebrow">{t.fields}</h3>
         <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3" data-testid="record-fields">
           {r.fields.map((f) => (
@@ -298,7 +298,7 @@ function ViewBody({ r, values, findings, idx, onOpen }: { r: ResolvedRecord; val
         </dl>
       </section>
       <Related r={r} idx={idx} onOpen={onOpen} />
-      <section className="flex flex-col gap-2">
+      <section data-testid="record-findings-section" className="flex flex-col gap-2">
         <h3 className="di-eyebrow">{t.findings}</h3>
         {findings.length === 0 ? (
           <p className="text-[13px] text-fg-muted">{t.noFindings}</p>
@@ -337,7 +337,7 @@ function Related({ r, idx, onOpen }: { r: ResolvedRecord; idx: PortfolioIndex; o
     heading = `${terms.systems['work-tracker']} items carrying this ${terms.hierarchy.outcomeIdField} (${stories.length})`;
     return (
       <>
-        <section className="flex flex-col gap-2">
+        <section data-testid="record-acceptances-section" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">Acceptances ({crit.length})</h3>
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
             {crit.map((c) => (
@@ -372,7 +372,7 @@ function RelatedList({ heading, rows, onOpen }: { heading: string; rows: { ref: 
   if (rows.length === 0) return null;
   const shown = rows.slice(0, 12);
   return (
-    <section className="flex flex-col gap-2">
+    <section data-testid="record-related-section" className="flex flex-col gap-2">
       <h3 className="di-eyebrow">{heading}</h3>
       <ul className="m-0 flex list-none flex-col p-0" data-testid="record-related">
         {shown.map((x) => (
@@ -456,7 +456,7 @@ function ChangeTable({ changes, after, original, idx }: { changes: FieldChange[]
 
 function ReviewBody({ r, changes, values, original, idx }: { r: ResolvedRecord; changes: FieldChange[]; values: FieldValues; original: FieldValues; idx: PortfolioIndex }) {
   return (
-    <section className="flex flex-col gap-2.5">
+    <section data-testid="record-changes-section" className="flex flex-col gap-2.5">
       <h3 className="di-eyebrow">
         {t.changesHeading} · {terms.systems[r.source]} {r.displayKey}
       </h3>

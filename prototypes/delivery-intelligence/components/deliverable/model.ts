@@ -8,6 +8,7 @@ import { terms } from '@/lib/config/terminology';
 import { RULE_THRESHOLDS } from '@/lib/config/thresholds';
 import { buildContext, coreTeamSeats, workStartedAt, dependencyKnockOn, dependencyLateDays, evidenceStaleness, isClosed, type EngineContext, type KnockOn } from '@/lib/engine';
 import { currentEvidenceByKind, recordState } from '@/lib/engine/evidence';
+import { byDate } from '@/lib/recorded';
 import { indexPortfolio } from '@/lib/store/indexes';
 import type {
   CoreRole,
@@ -103,14 +104,15 @@ export interface RaidRow {
 export interface DependencyRow {
   dependency: Dependency;
   direction: 'in' | 'out';
-  lateDays: number;
+  lateDays: number | null;
   open: boolean;
   knockOn: KnockOn | null;
 }
 
 export interface MilestoneRow {
   milestone: Milestone;
-  daysAway: number;
+  /** Null when the milestone has no date. */
+  daysAway: number | null;
   shiftedTo: string | null;
   shiftDays: number;
   drivenBy: string | null;
@@ -240,6 +242,8 @@ function buildVerdict(
     clauses.push(`the required ${terms.evidenceKinds[kind].toLowerCase()}${rec ? ` (${rec.title})` : ''} is failing`);
   }
   if (r.missing.length > 0) clauses.push(`${listWords(r.missing.map((k) => terms.evidenceKinds[k].toLowerCase()))} ${r.missing.length === 1 ? 'evidence is' : 'evidence are'} missing`);
+  const undated = r.held.filter((h) => h.state === 'undated').map((h) => terms.evidenceKinds[h.kind].toLowerCase());
+  if (undated.length > 0) clauses.push(`${listWords(undated)} evidence has no date`);
   if (r.stale.length > 0) clauses.push(`${listWords(r.stale.map((k) => terms.evidenceKinds[k].toLowerCase()))} evidence is stale`);
 
   const depIds = new Set<string>(r.blockingDependencyIds);
@@ -248,7 +252,7 @@ function buildVerdict(
     const dep = idx.dependencies.get(id);
     if (!dep) continue;
     const provider = idx.deliverables.get(dep.fromDeliverableId);
-    const hub = idx.hubs.get(dep.fromHubId);
+    const hub = dep.fromHubId ? idx.hubs.get(dep.fromHubId) : undefined;
     const late = dependencyLateDays(dep, clock);
     clauses.push(
       `a dependency from ${hub ? `${hub.city}` : (provider?.ref ?? 'another deliverable')} is ${dep.status === 'blocked' ? 'blocked' : late > 0 ? `${plural(late, 'day')} late` : 'at risk'}`,
@@ -270,7 +274,11 @@ function buildVerdict(
   const more = clauses.length - shown.length;
   const tail = shown.length > 0 ? `${listWords(shown)}${more > 0 ? `, and ${more} more` : ''}` : '';
   let sentence: string;
-  if (disagrees) {
+  if (!reported) {
+    sentence = evidence === 'unknown'
+      ? 'Reported status is not recorded. There is too little information to assess the evidence.'
+      : `Reported status is not recorded. The evidence indicates ${terms.rag[evidence]}.`;
+  } else if (disagrees) {
     sentence = `Reported ${terms.rag[reported]} in the ${terms.systems['portfolio-system'].toLowerCase()}, but the evidence says ${terms.rag[evidence]}${tail ? `: ${tail}` : (rag?.reasons[0] ? `: ${rag.reasons[0].message}` : '')}.`;
   } else if (evidence === 'unknown') {
     sentence = `Reported ${terms.rag[reported]}. There is too little data to compute an evidence-based status${rag?.reasons[0] ? `: ${rag.reasons[0].message}` : ''}`.replace(/\.?$/, '.');
@@ -345,7 +353,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
         gapText: gap
           ? `${outcome.reportedStatus === 'complete' ? 'Reported complete' : 'Reported on track'} in the ${terms.systems['portfolio-system'].toLowerCase()}, but not accepted: ${acc ? `${acc.mandatoryAccepted} of ${acc.mandatoryCount} mandatory acceptances accepted` : 'no acceptance recorded'}${acc && acc.businessAcceptanceEvidenceIds.length === 0 ? ', no business acceptance record' : ''}.`
           : null,
-        acceptanceOwner: idx.people.get(outcome.acceptanceOwnerId)?.name ?? null,
+        acceptanceOwner: outcome.acceptanceOwnerId ? idx.people.get(outcome.acceptanceOwnerId)?.name ?? null : null,
       };
     });
 
@@ -381,7 +389,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
       const ageDays = daysBetween(item.updated, today);
       return { item, ageDays, open, stale: open && ageDays > RULE_THRESHOLDS.raidStaleDays, noOwner: open && !item.ownerId, noMitigation: open && !item.mitigationDue };
     })
-    .sort((a, b) => Number(b.open) - Number(a.open) || severityRank[a.item.severity] - severityRank[b.item.severity] || b.ageDays - a.ageDays);
+    .sort((a, b) => Number(b.open) - Number(a.open) || (a.item.severity ? severityRank[a.item.severity] : 4) - (b.item.severity ? severityRank[b.item.severity] : 4) || b.ageDays - a.ageDays);
 
   const knockOns = dependencyKnockOn(ctx);
   const dependencies: DependencyRow[] = [
@@ -390,7 +398,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
   ].map(({ dep, direction }) => ({
     dependency: dep,
     direction,
-    lateDays: dependencyLateDays(dep, clock),
+    lateDays: dep.needBy ? dependencyLateDays(dep, clock) : null,
     open: dep.status !== 'delivered' && dep.deliveredOn === null,
     knockOn: knockOns.find((k) => k.dependencyId === dep.id) ?? null,
   }));
@@ -398,7 +406,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
   const intoKnock = knockOns.filter((k) => k.receiverId === id);
   const milestones: MilestoneRow[] = (ctx.milestonesByDeliverable.get(id) ?? [])
     .slice()
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort((a, b) => byDate(a.date, b.date))
     .map((milestone) => {
       let shiftedTo: string | null = null;
       let drivenBy: string | null = null;
@@ -409,11 +417,11 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
           drivenBy = k.dependencyId;
         }
       }
-      return { milestone, daysAway: daysBetween(today, milestone.date), shiftedTo, shiftDays: shiftedTo ? daysBetween(milestone.date, shiftedTo) : 0, drivenBy };
+      return { milestone, daysAway: milestone.date ? daysBetween(today, milestone.date) : null, shiftedTo, shiftDays: shiftedTo && milestone.date ? daysBetween(milestone.date, shiftedTo) : 0, drivenBy };
     });
 
   // --- Pod ---------------------------------------------------------------
-  const pod = idx.pods.get(d.podId);
+  const pod = d.podId ? idx.pods.get(d.podId) : undefined;
   const humanItems = stories.filter((s) => s.assigneeType === 'human');
   const agentItems = stories.filter((s) => s.assigneeType === 'agent');
   const pts = (list: WorkItem[]) => list.reduce((s, w) => s + (w.points ?? 0), 0);
@@ -424,7 +432,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
     agentPoints: pts(agentItems),
     agentShare: stories.length === 0 ? 0 : agentItems.length / stories.length,
   };
-  const memberIds = new Set<string>([...(pod?.memberIds ?? []), d.ownerId]);
+  const memberIds = new Set<string>([...(pod?.memberIds ?? []), ...(d.ownerId ? [d.ownerId] : [])]);
   const members: MemberRow[] = [...memberIds]
     .map((pid) => idx.people.get(pid))
     .filter((p): p is Person => Boolean(p))
@@ -464,7 +472,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
     programme: programmePath.find((n) => n.level === 'programme') ?? programmePath[0] ?? null,
     hubs: d.hubIds.map((h) => idx.hubs.get(h)).filter((h): h is Hub => Boolean(h)),
     pod,
-    owner: idx.people.get(d.ownerId),
+    owner: d.ownerId ? idx.people.get(d.ownerId) : undefined,
     outcomes,
     epics,
     work,
@@ -486,6 +494,7 @@ export function buildDeliverableModel(data: PortfolioData, result: EngineResult,
 
 /** Straight-line share of the planned window that has elapsed by today (null when the window is invalid). */
 export function plannedPercentOf(d: Pick<TechDeliverable, 'plannedStart' | 'plannedEnd'>, today: string): number | null {
+  if (!d.plannedStart || !d.plannedEnd) return null;
   const total = daysBetween(d.plannedStart, d.plannedEnd);
   if (total <= 0) return null;
   const elapsed = daysBetween(d.plannedStart, today);

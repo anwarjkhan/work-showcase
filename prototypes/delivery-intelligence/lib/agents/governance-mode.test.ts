@@ -23,7 +23,7 @@ describe('seeded governance mode and requirements validation', () => {
       expect(d.governance, d.ref).toBeDefined();
       expect(d.governance!.setById).toBe(d.coreTeam['product-manager']?.personId ?? null);
       expect(d.governance!.advice?.personId ?? null).toBe(d.coreTeam['risk-lead']?.personId ?? null);
-      if (d.id !== 'td-1008') expect(d.governance!.mode, d.ref).toBe(defaultGovernanceMode(d.riskTier));
+      if (d.id !== 'td-1008') expect(d.governance!.mode, d.ref).toBe(defaultGovernanceMode(d.riskTier!));
     }
     expect(byId(data, 'td-1008').governance).toMatchObject({ mode: 'light', advice: { mode: 'standard' } });
     // TD-1014 has no Risk Lead, so no advice.
@@ -40,7 +40,7 @@ describe('seeded governance mode and requirements validation', () => {
       }
       expect(rv, run.deliverableId).toHaveLength(1);
       const gate = ideation.reviews.find((r) => r.roleId === 'product-manager')!.decisions[0]!;
-      expect(rv[0]!.observedAt < gate.decidedAt).toBe(true);
+      expect(rv[0]!.observedAt! < gate.decidedAt).toBe(true);
       expect(ideation.evidenceIds).toContain(rv[0]!.id);
     }
     const conditional = data.evidence.filter((e) => e.result === 'conditional');

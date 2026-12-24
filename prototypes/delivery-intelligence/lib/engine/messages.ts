@@ -36,7 +36,8 @@ export function pct(ratio: number): string {
  * calendar date: locale formatting is slow and the same dates recur across findings.
  */
 const dateLabels = new Map<string, string>();
-export function date(d: IsoDate | IsoDateTime): string {
+export function date(d: IsoDate | IsoDateTime | null): string {
+  if (d === null) return formatDate(null);
   const key = d.slice(0, 10);
   let label = dateLabels.get(key);
   if (label === undefined) {

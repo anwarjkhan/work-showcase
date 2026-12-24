@@ -7,6 +7,7 @@
 import { Sparkles } from 'lucide-react';
 import { routeById, type RouteId } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { useDeliverable } from '@/lib/store';
 import { PageMeta } from './page-meta';
 
@@ -40,7 +41,7 @@ export function RoutePlaceholder({ routeId, entityId }: RoutePlaceholderProps) {
             {isDeliverableRoute && deliverable && (
               <p className="mt-3 font-mono text-xs text-fg-subtle">
                 {terms.hierarchy.deliverableIdField} {deliverable.ref} · {deliverable.epicKeys.length} {terms.hierarchy.epic}
-                {deliverable.epicKeys.length === 1 ? '' : 's'} · {terms.riskTiers[deliverable.riskTier]}
+                {deliverable.epicKeys.length === 1 ? '' : 's'} · {recordedLabel(terms.riskTiers, deliverable.riskTier)}
               </p>
             )}
           </div>

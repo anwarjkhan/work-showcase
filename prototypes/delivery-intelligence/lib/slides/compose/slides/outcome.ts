@@ -3,6 +3,7 @@
  * criteria, the work carrying the outcome and its evidence.
  */
 import { terms } from '@/lib/config/terminology';
+import { NOT_RECORDED } from '@/lib/recorded';
 import type { EntityRef } from '@/lib/types';
 import { date, outcomeFacts, outcomeStatusTone, outcomeStatusWord, personName, plural, reportedOnTrack, type OutcomeFacts } from '../../extract';
 import type { Cell } from '../../types';
@@ -20,7 +21,9 @@ export const outcomeSummary: SlideBuilder = (input) => {
   const o = f.outcome;
   const a = f.measures.acceptance;
   const status = outcomeStatusWord(o.reportedStatus).toLowerCase();
-  const title = a.accepted
+  const title = !o.reportedStatus
+    ? `${o.ref} has no reported status and is not accepted`
+    : a.accepted
     ? `${o.ref} is reported ${status} and accepted`
     : reportedOnTrack(o.reportedStatus)
       ? `${o.ref} is reported ${status} but not accepted`
@@ -38,10 +41,10 @@ export const outcomeSummary: SlideBuilder = (input) => {
           type: 'kpis',
           items: [
             { label: terms.ragKinds.reported, value: outcomeStatusWord(o.reportedStatus), caption: terms.systems['portfolio-system'], tone: outcomeStatusTone(o.reportedStatus) },
-            { label: 'Acceptance', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, caption: `${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory acceptances`, tone: a.accepted ? 'green' : 'red' },
-            { label: 'Weight', value: `${f.weight.own} of ${f.weight.total}`, caption: `Across ${f.deliverable?.ref ?? 'the deliverable'}` },
-            { label: 'Due', value: date(o.dueDate), tone: !a.accepted && o.dueDate < input.env.asOf ? 'amber' : 'neutral' },
-            { label: 'Acceptance owner', value: f.owner?.name ?? 'Not named' },
+            { label: 'Acceptance', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, caption: a.mandatoryCount ? `${a.mandatoryAccepted} of ${a.mandatoryCount} mandatory acceptances` : 'No mandatory criteria', tone: a.accepted ? 'green' : 'red' },
+            { label: 'Weight', value: f.weight.own === null ? NOT_RECORDED : f.weight.total ? `${f.weight.own} of ${f.weight.total}` : f.weight.total === null ? String(f.weight.own) : 'Not computable', caption: f.weight.total === null && f.weight.own !== null ? 'Total not computable: an outcome has no weight' : `Across ${f.deliverable?.ref ?? 'the deliverable'}` },
+            { label: 'Due', value: date(o.dueDate), tone: !a.accepted && o.dueDate && o.dueDate < input.env.asOf ? 'amber' : 'neutral' },
+            { label: 'Acceptance owner', value: f.owner?.name ?? 'Not recorded' },
             { label: f.work.label, value: f.work.value, caption: f.work.caption },
           ],
         }),
@@ -59,6 +62,8 @@ export const outcomeCriteria: SlideBuilder = (input) => {
   const o = f.outcome;
   const a = f.measures.acceptance;
   const ba = f.businessAcceptance[0];
+  const failed = a.reasons.find((r) => r.code === 'business-acceptance-failed');
+  const undated = f.evidence.find((l) => l.evidence.kind === 'business-acceptance' && l.evidence.result === 'pass' && !l.evidence.observedAt)?.evidence;
   const rows: Cell[][] = f.criteria.map((c) => [
     String(c.number),
     c.criterion.text,
@@ -77,8 +82,8 @@ export const outcomeCriteria: SlideBuilder = (input) => {
           type: 'kpis',
           items: [
             { label: 'Mandatory accepted', value: `${a.mandatoryAccepted} of ${a.mandatoryCount}`, tone: a.mandatoryAccepted === a.mandatoryCount ? 'green' : 'red' },
-            { label: terms.evidenceKinds['business-acceptance'], value: ba ? ba.sourceRef || 'Held' : 'None held', caption: ba ? `${terms.evidenceResults[ba.result]} · ${date(ba.observedAt)}` : undefined, tone: ba ? 'green' : 'red' },
-            { label: 'Acceptance owner', value: f.owner?.name ?? 'Not named' },
+            { label: terms.evidenceKinds['business-acceptance'], value: ba ? ba.sourceRef || 'Held' : undated ? undated.sourceRef || 'Held' : 'None held', caption: failed ? 'A failing record stands against it' : ba ? `${terms.evidenceResults[ba.result]} · ${date(ba.observedAt)}` : undated ? 'Date not recorded, so it does not count' : undefined, tone: ba && !failed ? 'green' : 'red' },
+            { label: 'Acceptance owner', value: f.owner?.name ?? 'Not recorded' },
             { label: 'Outcome', value: a.accepted ? terms.acceptance.accepted : terms.acceptance.notAccepted, tone: a.accepted ? 'green' : 'red' },
           ],
         }),
@@ -133,23 +138,24 @@ export const outcomeEvidence: SlideBuilder = (input) => {
   const f = factsOf(input);
   const o = f.outcome;
   const stale = f.evidence.filter((e) => e.stale).length;
+  const undated = f.evidence.filter((e) => !e.evidence.observedAt).length;
   const simulated = f.evidence.some((e) => e.evidence.provenance === 'simulated');
   const rows: Cell[][] = f.evidence.map((l) => [
     l.evidence.sourceRef || '—',
     terms.evidenceKinds[l.evidence.kind],
     l.evidence.title,
-    toned(terms.evidenceResults[l.evidence.result], l.evidence.result === 'pass' ? 'green' : l.evidence.result === 'fail' ? 'red' : 'unknown'),
+    toned(terms.evidenceResults[l.evidence.result], l.evidence.result === 'pass' && l.evidence.observedAt ? 'green' : l.evidence.result === 'fail' ? 'red' : 'unknown'),
     date(l.evidence.observedAt),
-    l.stale ? toned(`Stale: ${l.changedItemKey ?? 'work'} changed ${l.workChangedAt ? date(l.workChangedAt) : ''}`.trim(), 'amber') : 'Current',
+    !l.evidence.observedAt ? toned(terms.evidenceHeld.undated, 'unknown') : l.stale ? toned(`Stale: ${l.changedItemKey ?? 'work'} changed ${l.workChangedAt ? date(l.workChangedAt) : ''}`.trim(), 'amber') : 'Current',
     terms.systems[l.evidence.source],
   ]);
   return [
     makeSlide(input, {
       kind: 'outcome-evidence',
-      title: f.evidence.length === 0 ? `No evidence is linked to ${o.ref}` : `${plural(f.evidence.length, 'evidence record')} for ${o.ref}; ${stale} stale`,
+      title: f.evidence.length === 0 ? `No evidence is linked to ${o.ref}` : `${plural(f.evidence.length, 'evidence record')} for ${o.ref}; ${stale} stale${undated > 0 ? `, ${undated} with no date` : ''}`,
       layout: 'table',
       blocks: [at('main', table([col('Record', 2, { maxChars: 16 }), col('Kind', 3), col('Title', 5, { maxChars: 44 }), col('Result', 2), col('Observed', 2), col('Staleness', 4, { maxChars: 36 }), col('System', 2)], rows, `No evidence records name ${o.ref}.`))],
-      say: `Evidence goes stale when the work it covers changes after it was observed. ${stale > 0 ? `${plural(stale, 'record')} here ${stale === 1 ? 'is' : 'are'} stale.` : 'None here is stale.'}`,
+      say: `Evidence goes stale when the work it covers changes after it was observed. ${stale > 0 ? `${plural(stale, 'record')} here ${stale === 1 ? 'is' : 'are'} stale.` : undated > 0 ? 'None with a date is stale.' : 'None here is stale.'}${undated > 0 ? ` ${plural(undated, 'record')} ${undated === 1 ? 'has' : 'have'} no date, so ${undated === 1 ? 'it' : 'they'} cannot be called current.` : ''}`,
       refs: [oRef(f), ...f.evidence.map((e) => ({ kind: 'evidence' as const, id: e.evidence.id }))],
       provenance: simulated ? ['computed', 'simulated'] : ['computed'],
     }),

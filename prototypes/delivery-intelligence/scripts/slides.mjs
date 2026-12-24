@@ -15,6 +15,9 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { dataSourceMode, loadDotEnv } from './data-source-alias.mjs';
+import { checkSectionSwitches } from './sections-check.mjs';
+import { sectionsPreview, sectionsProfile } from './sections-profile.mjs';
 import { registerTsLoader } from './ts-loader.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,11 +30,29 @@ function fail(message) {
   process.exit(1);
 }
 
+// The section-switch profile must be valid here too (32.3 makes this command follow the switches).
+loadDotEnv(rootDir);
+let profile;
+try {
+  const dataSource = dataSourceMode();
+  // This command always reads the sample book, so a database build must not be passed off with it.
+  if (dataSource !== 'synthetic') throw new Error('this command builds slides from the synthetic sample book only. With DATA_SOURCE=' + dataSource + ' it would pass sample data off as real, so it stops. Unset DATA_SOURCE to build sample slides.');
+  profile = sectionsProfile(dataSource);
+  sectionsPreview();
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}
+
 // ---------------------------------------------------------------------------
 // TypeScript loading
 // ---------------------------------------------------------------------------
 
 registerTsLoader(rootDir, fail);
+try {
+  await checkSectionSwitches(profile);
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
+}
 
 // ---------------------------------------------------------------------------
 // Arguments
@@ -90,20 +111,32 @@ for (const name of ['buildDeck', 'buildPackDeck', 'buildSlides', 'defaultPackFor
 }
 
 // The same snapshot the app starts from: seeded data, engine results, drafts and the demo clock.
-const state = createDemoStore().getState();
-const ctx = { data: state.data, result: state.results, drafts: state.drafts, clock: state.clock };
+const store = createDemoStore();
+const state = store.getState();
+// The command reads the whole loaded book, so it asks the section rule about all portfolios at once.
+const { makeSlideGate } = await import('@/lib/sections/slides');
+const gate = makeSlideGate(store.sections, 'all', state.clock);
+const ctx = { data: state.data, result: state.results, drafts: state.drafts, clock: state.clock, gate };
+if (!gate.shown(scope, ctx)) fail('slides are not available for that scope in this build, so nothing was written.');
 const options = { includeAgentNarrative: !args['no-agent-narrative'], includeRoleQueue: args['role-queue'] };
+
+const sayLeftOut = (n) => n > 0 && console.log(`${n} ${n === 1 ? 'slide was' : 'slides were'} left out.`);
 
 let deck;
 try {
   if (kinds) {
     // Single slides: the named kinds, wrapped as a deck.
+    const left = slides.slidesLeftOut(scope, kinds, ctx);
+    if (left === kinds.length) fail(kinds.length === 1 ? `the slide "${kinds[0]}" is not available for that scope in this build, so nothing was written.` : 'none of those slides is available for that scope in this build, so nothing was written.');
     deck = slides.buildDeck(slides.buildSlides(scope, kinds, ctx, options), ctx, { scope });
+    sayLeftOut(left);
   } else {
     const packId = args.pack ?? slides.defaultPackFor(scope, ctx);
     const accepted = slides.packsFor(scope, ctx);
     if (!accepted.includes(packId)) fail(`pack "${packId}" does not accept scope ${args.scope} (accepted: ${accepted.join(', ') || 'none'}).`);
     deck = slides.buildPackDeck(packId, scope, options, ctx);
+    if (deck.slides.length === 0) fail(`every slide with content in the pack "${packId}" is left out of this build, so nothing was written.`);
+    sayLeftOut(slides.packLeftOut(packId, scope, options, ctx));
   }
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));

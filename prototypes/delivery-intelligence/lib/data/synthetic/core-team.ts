@@ -71,6 +71,7 @@ export function settleCoreTeamDates(deliverables: TechDeliverable[], workItems: 
   for (const d of deliverables) {
     const own = items.get(d.id) ?? [];
     const started = workStartedAt(own.filter((w) => STORY_LEVEL_TYPES.has(w.type)));
+    if (!d.plannedStart) throw new Error('Synthetic deliverables require a planned start.');
     let anchor = d.plannedStart;
     for (const w of own) anchor = minDate(anchor, w.created.slice(0, 10));
     if (started) anchor = minDate(anchor, started.at.slice(0, 10));

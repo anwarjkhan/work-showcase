@@ -22,19 +22,21 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { Avatar, Drawer, KeyValue, ReadinessPill, RagPill, SeverityBadge, cx, type KeyValueItem } from '@/components/ui';
+import { NotRecorded } from '@/components/ui/NotRecorded';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { formatDate, daysBetween } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
 import { RULE_DESCRIPTIONS } from '@/lib/config/thresholds';
 import { hrefs } from '@/lib/config/routes';
 import { resolveRef } from '@/lib/agents';
-import { dependencyLateDays, evidenceStaleness, type EngineContext } from '@/lib/engine';
+import { dependencyLateDays, dependencyStatusLabel, evidenceStaleness, type EngineContext } from '@/lib/engine';
 import { recordState } from '@/lib/engine/evidence';
 import { useDemoState } from '@/lib/store';
+import { hubCity } from './bits';
 import type {
   AcceptanceCriterion,
   Dependency,
@@ -157,7 +159,8 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
   const state = useDemoState((s) => s);
   const rec = r.record;
   const d = (date: string | null | undefined) => (date ? formatDate(date) : 'Not set');
-  const age = (date: string) => {
+  const age = (date: string | null) => {
+    if (date === null) return <NotRecorded />;
     const n = daysBetween(date, clock.today);
     return `${formatDate(date)} (${n === 0 ? 'today' : `${n} day${n === 1 ? '' : 's'} ago`})`;
   };
@@ -189,7 +192,7 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
       const held = recordState(e, st);
       const items: KeyValueItem[] = [
         { label: 'Kind', value: terms.evidenceKinds[e.kind] },
-        { label: 'Result', value: `${terms.evidenceResults[e.result]}${held === 'stale' ? ' (stale)' : ''}` },
+        { label: 'Result', value: `${terms.evidenceResults[e.result]}${held === 'stale' ? ' (stale)' : held === 'undated' ? ' (does not count: no date)' : ''}` },
         ...(e.conditions ? [{ label: 'Conditions', value: e.conditions }] : []),
         { label: 'Source', value: `${terms.systems[e.source]}`, hint: e.sourceRef },
         { label: 'Observed', value: age(e.observedAt) },
@@ -201,7 +204,9 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
         { label: 'Provenance', value: <ProvenanceBadge kind={e.provenance} size="sm" />, demoLabel: true },
         {
           label: 'Currency',
-          value: st.stale ? (
+          value: !e.observedAt ? (
+            'Not known: the record has no date'
+          ) : st.stale ? (
             <span className="font-medium text-status-amber-fg">
               Stale: {st.changedItemKey ? <RecordChip to={{ kind: 'work-item', id: st.changedItemKey }} /> : 'covered work'} changed {st.workChangedAt ? formatDate(st.workChangedAt) : ''} after it was observed
             </span>
@@ -237,13 +242,13 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
       const to = idx.deliverables.get(x.toDeliverableId);
       const late = dependencyLateDays(x, clock);
       const items: KeyValueItem[] = [
-        { label: 'Provider', value: from ? <RecordChip to={{ kind: 'deliverable', id: from.id }} label={`${from.ref} (${idx.hubs.get(x.fromHubId)?.city ?? ''})`} /> : x.fromDeliverableId },
-        { label: 'Receiver', value: to ? <RecordChip to={{ kind: 'deliverable', id: to.id }} label={`${to.ref} (${idx.hubs.get(x.toHubId)?.city ?? ''})`} /> : x.toDeliverableId },
+        { label: 'Provider', value: from ? <RecordChip to={{ kind: 'deliverable', id: from.id }} label={`${from.ref} (${hubCity(idx, x.fromHubId)})`} /> : x.fromDeliverableId },
+        { label: 'Receiver', value: to ? <RecordChip to={{ kind: 'deliverable', id: to.id }} label={`${to.ref} (${hubCity(idx, x.toHubId)})`} /> : x.toDeliverableId },
         { label: 'Needed by', value: formatDate(x.needBy) },
         { label: 'Committed', value: d(x.committed) },
         { label: 'Delivered', value: d(x.deliveredOn) },
-        { label: 'Status', value: terms.dependencyStatus[x.status] },
-        { label: 'Days late', value: late > 0 ? `${late}` : 'Not late' },
+        { label: 'Status', value: dependencyStatusLabel(x) },
+        { label: 'Days late', value: !x.needBy ? 'Not computable' : late > 0 ? `${late}` : 'Not late' },
         { label: 'Critical', value: x.critical ? 'Yes' : 'No' },
         { label: 'Linked RAID item', value: x.raidKey ? <RecordChip to={{ kind: 'raid', id: idx.raid.get(x.raidKey)?.id ?? x.raidKey }} label={x.raidKey} /> : 'None' },
         { label: 'Origin', value: x.origin === 'agent-proposed' ? 'Proposed by a scripted agent' : terms.ragKinds.reported },
@@ -271,10 +276,10 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
       const m = state.results.outcomes[x.id];
       const crit = idx.criteriaByOutcome.get(x.id) ?? [];
       const items: KeyValueItem[] = [
-        { label: 'Weight', value: x.weight },
+        { label: 'Weight', value: x.weight ?? <NotRecorded /> },
         { label: 'Due', value: formatDate(x.dueDate) },
-        { label: `Reported (${terms.systems['portfolio-system']})`, value: x.reportedStatus },
-        { label: 'Acceptance owner', value: <PersonValue person={idx.people.get(x.acceptanceOwnerId)} /> },
+        { label: `Reported (${terms.systems['portfolio-system']})`, value: x.reportedStatus ?? <NotRecorded /> },
+        { label: 'Acceptance owner', value: x.acceptanceOwnerId ? <PersonValue person={idx.people.get(x.acceptanceOwnerId)} /> : <NotRecorded /> },
         { label: 'Accepted', value: m?.acceptance.accepted ? 'Yes' : `No: ${m?.acceptance.mandatoryAccepted ?? 0} of ${m?.acceptance.mandatoryCount ?? 0} mandatory acceptances accepted` },
         { label: terms.measures.workCompletion, value: m?.workCompletion.computable ? `${m.workCompletion.value.percent}% (${m.workCompletion.value.closedPoints} of ${m.workCompletion.value.totalPoints} points)` : terms.measures.notComputable },
       ];
@@ -344,7 +349,7 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
         <div className="flex flex-col gap-4">
           <p className="text-[13px] text-fg">{x.title}</p>
           <div className="flex flex-wrap items-center gap-3">
-            <RagPill status={x.reportedRag} size="sm" label={`${terms.ragKinds.reported} ${terms.rag[x.reportedRag]}`} />
+            <RagPill status={x.reportedRag} size="sm" label={`${terms.ragKinds.reported} ${x.reportedRag ? terms.rag[x.reportedRag] : 'Not recorded'}`} />
             {rag ? <RagPill status={rag.evidence} size="sm" label={`${terms.ragKinds.evidence} ${terms.rag[rag.evidence]}`} /> : null}
             {m ? <ReadinessPill state={m.readiness.state} size="sm" /> : null}
           </div>
@@ -359,7 +364,7 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
           items={[
             { label: 'Name', value: <PersonValue person={p} /> },
             { label: 'Title', value: p.title },
-            { label: 'Hub', value: idx.hubs.get(p.hubId)?.city ?? p.hubId },
+            { label: 'Hub', value: p.hubId ? hubCity(idx, p.hubId) : <NotRecorded /> },
             { label: 'Roles', value: p.roles.join(', ') },
           ]}
         />
@@ -373,9 +378,9 @@ function RecordBody({ r, ctx }: { r: ReturnType<typeof resolveRef> & {}; ctx: En
 function drawerFooter(r: NonNullable<ReturnType<typeof resolveRef>>, currentId: string): ReactNode {
   if (r.ref.kind === 'deliverable' && r.ref.id !== currentId) {
     return (
-      <Link href={hrefs.deliverable(r.ref.id)} className={cx('inline-flex h-9 items-center rounded-md bg-accent px-3.5 text-[13px] font-medium text-on-accent', FOCUS_RING)}>
+      <SectionLink href={hrefs.deliverable(r.ref.id)} plain="hide" className={cx('inline-flex h-9 items-center rounded-md bg-accent px-3.5 text-[13px] font-medium text-on-accent', FOCUS_RING)}>
         Open deliverable
-      </Link>
+      </SectionLink>
     );
   }
   return null;

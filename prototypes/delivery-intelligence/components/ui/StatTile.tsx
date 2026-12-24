@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import type { ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell/ProvenanceBadge';
 import type { Provenance } from '@/lib/types';
@@ -38,6 +38,7 @@ export interface StatTileProps {
   /** Makes the tile a button. */
   onClick?: () => void;
   className?: string;
+  'data-testid'?: string;
 }
 
 const DELTA_ICON = { up: ArrowUpRight, down: ArrowDownRight, flat: Minus } as const;
@@ -47,7 +48,7 @@ const DELTA_ICON = { up: ArrowUpRight, down: ArrowDownRight, flat: Minus } as co
  *
  *   <StatTile label="Deliverables" value={26} delta={{ value: '+2', direction: 'up', sentiment: 'neutral', context: 'this quarter' }} spark={[18, 20, 22, 26]} provenance="computed" />
  */
-export function StatTile({ label, value, unit, delta, caption, spark, sparkLabel, provenance, icon, href, onClick, className }: StatTileProps) {
+export function StatTile({ label, value, unit, delta, caption, spark, sparkLabel, provenance, icon, href, onClick, className, 'data-testid': testId }: StatTileProps) {
   const interactive = Boolean(href || onClick);
   const DeltaIcon = delta ? DELTA_ICON[delta.direction] : null;
   const deltaTone = delta?.sentiment === 'good' ? TONE.green : delta?.sentiment === 'bad' ? TONE.red : null;
@@ -97,17 +98,17 @@ export function StatTile({ label, value, unit, delta, caption, spark, sparkLabel
 
   if (href) {
     return (
-      <Link href={href} className={classes}>
+      <SectionLink href={href} plain="hide" data-testid={testId} className={classes}>
         {content}
-      </Link>
+      </SectionLink>
     );
   }
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className={classes}>
+      <button type="button" onClick={onClick} data-testid={testId} className={classes}>
         {content}
       </button>
     );
   }
-  return <div className={classes}>{content}</div>;
+  return <div data-testid={testId} className={classes}>{content}</div>;
 }

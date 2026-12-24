@@ -145,6 +145,8 @@ lib/config       terminology, theme tokens, demo clock, estate numbers
 
 ### Domain model (`lib/types.ts`)
 
+Imported data can be incomplete. The [missing-value design](../../delivery/wp11/missing-values.md) covers the nullable fields, the three measures, R1 to R17 and the display on each route. A missing source value displays as “Not recorded”. A calculation that lacks the inputs it needs explains why.
+
 | Type | Key fields |
 |---|---|
 | `InvestmentRequest` | ref, title, objective, owner, activityRisk, route (`formal` or `standalone`) |
@@ -393,7 +395,7 @@ Each deliverable is built by one subagent. "Model" is the cheapest that should d
 1. Add `terminology.local.ts` with internal names.
 2. Set brand colours, fonts and logo in `app/theme.css`.
 3. Set the real estate numbers in `lib/config`.
-4. Implement `JiraSource` against the Jira API, read-only first.
+4. Validate the read-only Jira sync and portfolio import against the pilot projects and PTS extract (B3 and B4).
 5. Implement a `ModelProvider` against the approved agent platform.
 6. Fill the measured baseline into `lib/config/pilot.ts` (`PILOT_MEASUREMENTS`) as the pilot records it; the Pilot evidence charts fill in, week by week.
 
@@ -524,7 +526,7 @@ The full plan, and where the build differs from it, is in `docs/SLIDES_PLAN.md`.
 - **Synthetic data (`lib/data/synthetic/governance.ts`):** draws no random numbers, so every other record is unchanged. Each deliverable gets its tier default, set by its Product Manager when its run started, with the Risk Lead's matching advice (none on TD-1014, which has no Risk Lead). Each deliverable past the first stage gets a requirements validation, recorded by its Product Manager half an hour before the gate decision. Deliberate cases: TD-1008 (T4, already Red) runs Light-touch against the Risk Lead's advice of Standard, raising R17; TD-1010 (T3) passed its validation with conditions. The headline figures did not move.
 - **Screens:** the workflow page has a governance mode panel in the Core Four review (advise as the Risk Lead, set as the Product Manager, as the acting person) and a mode badge in the header. The Ideation & Requirements evidence offers Pass, Conditional pass (with a conditions box) and Fail. The gate row says it needs the validation. The guided next step records the validation as the Product Manager just before the first gate, so the TD-2001 walk-through is 36 clicks. The Pod tab shows the mode, who set it, the advice and any R17 flag. Evidence records show their conditions.
 - **Slides:** the stage slide lists the requirements validation; the pod slide's notes state the mode and the advice; the decisions slide has an action for R17.
-- **Jira template (version 0.2.0):** adds Governance Mode and Governance Mode Advice (select fields on the Tech Deliverable), Evidence Conditions (paragraph, on Evidence), the `requirements-validation` evidence kind and the `conditional` evidence result. Regenerate the build guide with `npm run jira:template -- guide`.
+- **Jira template (version 0.3.0).** Work Product issues sit under Tech Deliverables. Each has a Work Product Type and requires an assignee and Document Link to move from Drafted to Complete. The [Jira reader](../../delivery/wp11/missing-values.md#jira-work-products) resolves the stage from the type. The Core Four still decide each gate, and release readiness uses evidence and critical dependencies. Version 0.2.0 added Governance Mode and Governance Mode Advice (select fields on the Tech Deliverable), Evidence Conditions (paragraph, on Evidence), the `requirements-validation` evidence kind and the `conditional` evidence result. Regenerate the build guide with `npm run jira:template -- guide`.
 
 ### Synthetic data (`lib/data/synthetic/core-team.ts`)
 Every deliverable has four distinct people, except these deliberate gaps:
@@ -586,14 +588,14 @@ The gaps sit on deliverables that were already Amber, or are medium severity, so
 
 ## 15. Backlog
 
-Ordered by value for the next MD conversation. "Model" is a suggestion for an AI coding agent; any capable engineer can do it.
+For the current build order and remaining work, see the [Platform Extensions Plan](Delivery%20Intelligence%20%E2%80%94%20Platform%20Extensions%20Plan.md#development-status) and [phase 2 checklist](../../delivery/phase-2/plan.md). This table tracks the prototype backlog. The platform plan assigns builders for the numbered tasks.
 
-| # | Item | Acceptance | Main files | Model |
+| # | Item | Acceptance | Main files | Model or work package |
 |---|---|---|---|---|
 | B1 | **Governance mode and requirements validation as evidence** (proposal change 5; built 4 Dec 2026, see section 13. Open: what a relaxed mode may skip) | Deliverable carries a governance mode chosen by the PM, advised by the Risk Lead. Evidence gains a `conditional` result. Ideation & Requirements needs a requirements validation record (Pass, Conditional pass or Fail) before the PM gate. A finding fires when a T3 or T4 deliverable uses a relaxed mode. Screens, slides and tests updated | `lib/types.ts`, `lib/config/pdlc.ts`, `lib/engine/*`, `lib/agents/governance.ts`, workflow and Pod screens | Opus |
 | B2 | **Requirements workspace adapter** | A `DataSource` addition that reads team membership, gate decisions and validation results from the requirements workspace export, mapped to `coreTeam`, reviews and evidence. Mock adapter first, with fixtures | `lib/data/*` | Opus |
-| B3 | **Read-only Jira source** (design section 8) | `JiraSource` implements `DataSource` for an allowlisted set of projects. Mapping documented. Synthetic remains the default | `lib/data/*` | Opus |
-| B4 | **Portfolio system source** | As B3, for deliverables, outcomes and reported status | `lib/data/*` | Opus |
+| B3 | **Read-only Jira source** (in progress) | Sign-in, the normaliser and Postgres sync pass offline checks. Review the local changes, validate sandbox results and verify allowlisted projects through `DbSource`. Synthetic data remains the default | `lib/sync/jira/*`, `lib/db/*` | WP09, WP12 |
+| B4 | **Portfolio system source** (in progress) | The CSV importer applies request links and reported status in Postgres on sample extracts. The Jira writer reapplies late links and status history. Review both writers and validate the first approved extract at the firm | `lib/sync/portfolio/*`, `lib/db/*` | WP09, WP10 |
 | B5 | **Approved model provider** | A `ModelProvider` behind the scripted agents for drafting only. Every draft still labelled and cited; governance unchanged | `lib/agents/provider.ts` | Opus |
 | B6 | **Confirm the Core Four mapping with the central PDLC team** | Gate table in section 13 confirmed or corrected in `lib/config/pdlc.ts`. Tests updated | `lib/config/pdlc.ts` | Sonnet |
 | B7 | **Guided demo: a Core Four step** (built 4 Dec 2026) | A step on the By role screen (for example the Risk Lead view) between the lifecycle board and the workflow. Script wording, README table and journey test updated | `lib/config/demo-script.ts`, `e2e/journey.spec.ts` | Sonnet |
@@ -613,7 +615,7 @@ Ordered by value for the next MD conversation. "Model" is a suggestion for an AI
 4. **Repository visibility:** no change.
 5. **Two seats:** one person may hold two core roles. No R17; R15 no longer flags it and reviews are no longer refused. Built.
 
-No open questions remain.
+These answers cover the 4 December review. The outstanding governance question is recorded under B1.
 
 ---
 
@@ -646,7 +648,7 @@ A function can hold several portfolios. The synthetic book is grouped into four 
 - **Not changed:** the Agent centre and the workflow pages act on the whole book (an agent run's scope is set in the run console); Pilot evidence and About are not scoped.
 - **Tests:** `lib/config/portfolios.test.ts`, `lib/engine/scope.test.ts`, `e2e/portfolio-switcher.spec.ts`; `e2e/roles.spec.ts` and `e2e/screens.spec.ts` updated.
 - **Loading another function (B14, built 4 Dec 2026):** `DataSource` gains optional `loadable` (node ids it can add on request) and `loadFunction(id)`, which returns only the records `load()` does not have; `mergePortfolio` (`lib/data/merge.ts`) appends them, so loaded records, demo changes included, stay as they are. The synthetic source offers Treasury & Liquidity Technology: one portfolio (PF-TLQ), one investment request, a programme with two projects and four deliverables (TD-3001 to TD-3004), using existing people and pods. It is generated by the same pipeline after the default records, and every default record is identical with or without it (unit-tested), as are the default deliverables' own results. The store's `loadFunction` merges the slice; the action `loadFunction(scopeId)` then shows it. The preview of a node the source can supply has "Load its sample data"; afterwards Treasury and Finance Technology are loaded, All portfolios covers 30 deliverables, and Reset demo or a reload unloads it. Deliverable and workflow pages are built for loadable deliverables too; opened before their function is loaded, they offer to load it. Tests: `lib/data/load-function.test.ts`, `lib/config/portfolios.test.ts`, `e2e/portfolio-switcher.spec.ts`.
-- **Next step:** for a real source, implement `loadable` and `loadFunction` in the Jira source (B3) for each function's allowlisted projects.
+- **Next step.** For live data, enforce project access when loading each function from Postgres (WP19 and WP24).
 
 ---
 

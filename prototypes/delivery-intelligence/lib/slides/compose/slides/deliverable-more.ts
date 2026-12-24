@@ -5,9 +5,11 @@
 import { AGENT_CATALOGUE } from '@/lib/agents';
 import { daysBetween } from '@/lib/config/clock';
 import { GOVERNANCE_MODES } from '@/lib/config/governance-modes';
+import { dependencyStatusLabel } from '@/lib/engine';
 import { stageDefinition } from '@/lib/config/pdlc';
 import { routeById } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import type { CoreRole, EntityRef, GovernanceMode, PdlcStageStatus, ReviewState, Severity } from '@/lib/types';
 import { date, personName, plural, type CoreSeatLine } from '../../extract';
 import type { Cell, StageView, Tone } from '../../types';
@@ -26,7 +28,7 @@ export const tdRaid: SlideBuilder = (input) => {
   const ref = f.deliverable.ref;
   const raid = f.raid
     .slice()
-    .sort((a, b) => Number(a.status === 'closed') - Number(b.status === 'closed') || SEV_RANK[b.severity] - SEV_RANK[a.severity] || a.key.localeCompare(b.key, 'en', { numeric: true }));
+    .sort((a, b) => Number(a.status === 'closed') - Number(b.status === 'closed') || (b.severity ? SEV_RANK[b.severity] : 0) - (a.severity ? SEV_RANK[a.severity] : 0) || a.key.localeCompare(b.key, 'en', { numeric: true }));
   const open = raid.filter((r) => r.status !== 'closed').length;
   const troubled = f.dependencies.filter((d) => d.troubled).length;
   // Open and mitigating items only, so the half-width table keeps room for its columns; closed items are listed in notes.
@@ -44,8 +46,8 @@ export const tdRaid: SlideBuilder = (input) => {
     d.direction === 'inbound' ? `In from ${d.other?.ref ?? '?'}` : `Out to ${d.other?.ref ?? '?'}`,
     d.dependency.title,
     date(d.dependency.needBy),
-    toned(terms.dependencyStatus[d.dependency.status], DEP_TONE[d.dependency.status] ?? 'neutral'),
-    d.lateDays > 0 ? `${d.lateDays}d` : '—',
+    toned(dependencyStatusLabel(d.dependency), !d.dependency.needBy && d.dependency.status === 'on-track' ? 'neutral' : DEP_TONE[d.dependency.status] ?? 'neutral'),
+    !d.dependency.needBy ? 'Unknown' : d.lateDays > 0 ? `${d.lateDays}d` : '—',
   ]);
   return [
     makeSlide(input, {
@@ -104,11 +106,12 @@ export const tdPdlc: SlideBuilder = (input) => {
   };
   const stages: StageView[] = wf.stages.map((s, i) => {
     const state = s.current ? 'current' : i < currentIndex ? 'done' : 'not-started';
-    const approvedBy = s.reviews.flatMap((r) => r.decisions.filter((d) => d.decision === 'approved').map((d) => personName(env, d.reviewerId)));
+    // Each review names its last approver: earlier decisions were replaced. A stage whose reviews are not all approved now names none (passed).
+    const approvedBy = s.reviews.flatMap((r) => r.decisions.filter((d) => d.decision === 'approved').slice(-1).map((d) => personName(env, d.reviewerId)));
     const held = s.evidence.filter((e) => e.latest).length;
     const detail =
       state === 'done'
-        ? `${approvedBy.length > 0 ? `Approved by ${[...new Set(approvedBy)].join(', ')}` : STAGE_STATUS[s.state.status]} · ${plural(held, 'record')}`
+        ? `${s.passed === 'unapproved' || s.passed === 'refused' ? terms.pdlcStagePassed[s.passed] : approvedBy.length > 0 ? `Approved by ${[...new Set(approvedBy)].join(', ')}` : STAGE_STATUS[s.state.status]} · ${plural(held, 'record')}`
         : state === 'current'
           ? s.reviews.filter((r) => r.state !== 'approved').map(reviewText).join('; ') || 'Reviews approved'
           : // The card already says "Not started"; repeating it read twice in PowerPoint (B11).
@@ -128,10 +131,16 @@ export const tdPdlc: SlideBuilder = (input) => {
   const title = candidates.find((t) => t.length <= TITLE_TARGET) ?? (candidates.at(-1) as string);
   const rows: Cell[][] = wf.stages.map((s) => [
     s.definition.name,
-    STAGE_STATUS[s.state.status],
+    s.passed === 'unapproved' || s.passed === 'refused' ? terms.pdlcStagePassed[s.passed] : STAGE_STATUS[s.state.status],
     reviewsText(s.reviews),
-    s.evidence.map((e) => `${terms.evidenceKinds[e.kind]}: ${e.result === 'missing' ? 'missing' : terms.evidenceResults[e.result].toLowerCase()}`).join('; ') || '—',
+    s.evidence.map((e) => `${terms.evidenceKinds[e.kind]}: ${e.result === 'missing' ? 'missing' : e.result === 'undated' ? 'date not recorded' : terms.evidenceResults[e.result].toLowerCase()}`).join('; ') || '—',
   ]);
+  const productNotes = wf.stages.flatMap(stage => stage.definition.workProducts.flatMap(def => {
+    const product = stage.state.workProducts.find(p => p.id === def.id);
+    if (!product?.jira) return [];
+    const { key, ownerId, documentLink } = product.jira;
+    return [`${stage.definition.name} · ${def.label} (${key}) · ${product.state} · ${personName(env, ownerId)} · ${documentLink ? 'Document linked' : 'Link not recorded'}`];
+  }));
   const backMoves = wf.run.moves.filter((m) => m.direction === 'back');
   return [
     makeSlide(input, {
@@ -142,7 +151,7 @@ export const tdPdlc: SlideBuilder = (input) => {
       say: `${title}. ${wf.forward.allowed ? 'It can move forward now.' : wf.forward.reason}`,
       refs: [{ kind: 'deliverable', id: f.deliverable.id }, ...wf.stages.flatMap((s) => s.evidence.flatMap((e) => (e.latest ? [{ kind: 'evidence' as const, id: e.latest.id }] : [])))],
       provenance: ['computed', 'reported'],
-      extraNotes: backMoves.length > 0 ? [`Moves back:\n${backMoves.map((m) => `- ${date(m.at)}: ${stageDefinition(m.from).name} to ${stageDefinition(m.to).name}. ${m.reason ?? ''}`.trim()).join('\n')}`] : [],
+      extraNotes: [...productNotes, ...(backMoves.length > 0 ? [`Moves back:\n${backMoves.map((m) => `- ${date(m.at)}: ${stageDefinition(m.from).name} to ${stageDefinition(m.to).name}. ${m.reason ?? ''}`.trim()).join('\n')}`] : [])],
     }),
   ];
 };
@@ -167,7 +176,7 @@ export const tdPod: SlideBuilder = (input) => {
   }
   const totalItems = f.workShare.human + f.workShare.agent;
   const agentShare = totalItems === 0 ? 'No work' : `${Math.round((f.workShare.agent / totalItems) * 100)}%`;
-  const hub = (id: string | null) => (id ? env.idx.hubs.get(id)?.name ?? '—' : '—');
+  const hub = (id: string | null) => (id ? env.idx.hubs.get(id)?.name ?? '—' : 'Not recorded');
   const roleLabel = (r: CoreRole) => terms.coreRoles[r];
   const flagCell = (s: CoreSeatLine): Cell => {
     switch (s.flag) {
@@ -255,11 +264,12 @@ export const tdJiraMap: SlideBuilder = (input) => {
   const mismatches = epicRows.filter((r) => typeof r[2] !== 'string' && r[2]?.tone !== 'green').length;
   const path = [f.request?.ref, ...f.nodes.map((n) => n.ref)].filter(Boolean).join(' › ') || terms.routes.standalone;
   const ptsRows: Cell[][] = [
+    ...(!f.request ? [[terms.hierarchy.investmentRequest, 'Not recorded']] : []),
     [field, d.ref],
     ['Title', d.title],
     ['Path', path],
     [terms.ragKinds.reported, ragCell(d.reportedRag)],
-    ['Template', terms.templates[d.template]],
+    ['Template', recordedLabel(terms.templates, d.template)],
     [`${terms.hierarchy.outcome}s`, f.outcomes.map((o) => o.outcome.ref).join(', ') || 'None'],
   ];
   return [

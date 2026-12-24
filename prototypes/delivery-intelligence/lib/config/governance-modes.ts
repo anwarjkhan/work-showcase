@@ -49,6 +49,6 @@ export function isRelaxed(mode: GovernanceMode): boolean {
 }
 
 /** True when the mode is relaxed and the tier is one R17 checks. */
-export function relaxedOnFlaggedTier(mode: GovernanceMode, tier: RiskTier): boolean {
-  return isRelaxed(mode) && RELAXED_MODE_FLAGGED_TIERS.includes(tier);
+export function relaxedOnFlaggedTier(mode: GovernanceMode, tier: RiskTier | null): boolean {
+  return tier !== null && isRelaxed(mode) && RELAXED_MODE_FLAGGED_TIERS.includes(tier);
 }

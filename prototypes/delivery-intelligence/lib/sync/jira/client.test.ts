@@ -11,6 +11,7 @@ import {
 } from './client';
 import { JiraAuthError, JiraError, JiraNotFoundError, JiraRateLimitError, JiraUnavailableError } from './errors';
 import { changelogs, fields, searchPage1, searchPage2, sprints, statuses, users } from './fixtures';
+import { testMeter } from './test-meter';
 
 // No test here touches the network: every client gets a fake fetch, sleep and random, and a fake timeout signal where it matters.
 
@@ -113,6 +114,7 @@ function setup(steps: Step[], extra: SetupOptions = {}) {
   const sleeps: number[] = [];
   const made = fakeAuth();
   const client = createJiraClient({
+    meter: testMeter(),
     cloudId: CLOUD_ID,
     auth: extra.auth ?? made.auth,
     fetch: f.fn,
@@ -165,24 +167,24 @@ afterEach(() => {
 describe('createJiraClient', () => {
   it('refuses a cloud id that is not a UUID', () => {
     for (const bad of ['', 'not-a-uuid', 'example.atlassian.net', 'https://example.atlassian.net', `${CLOUD_ID}/..`]) {
-      expect(() => createJiraClient({ cloudId: bad, auth: fakeAuth().auth, fetch: fakeFetch([]).fn })).toThrow(JiraError);
+      expect(() => createJiraClient({ meter: testMeter(), cloudId: bad, auth: fakeAuth().auth, fetch: fakeFetch([]).fn })).toThrow(JiraError);
     }
   });
 
   it('refuses a maxTries below 1', () => {
-    expect(() => createJiraClient({ cloudId: CLOUD_ID, auth: fakeAuth().auth, maxTries: 0 })).toThrow(JiraError);
+    expect(() => createJiraClient({ meter: testMeter(), cloudId: CLOUD_ID, auth: fakeAuth().auth, maxTries: 0 })).toThrow(JiraError);
   });
 
   it('refuses a maxRetryAfterMs that is not a finite number of 0 or more', () => {
     for (const bad of [Number.NaN, -1, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      expect(() => createJiraClient({ cloudId: CLOUD_ID, auth: fakeAuth().auth, maxRetryAfterMs: bad }), String(bad)).toThrow(JiraError);
+      expect(() => createJiraClient({ meter: testMeter(), cloudId: CLOUD_ID, auth: fakeAuth().auth, maxRetryAfterMs: bad }), String(bad)).toThrow(JiraError);
     }
-    expect(() => createJiraClient({ cloudId: CLOUD_ID, auth: fakeAuth().auth, maxRetryAfterMs: 0 })).not.toThrow();
+    expect(() => createJiraClient({ meter: testMeter(), cloudId: CLOUD_ID, auth: fakeAuth().auth, maxRetryAfterMs: 0 })).not.toThrow();
   });
 
   it('refuses a timeoutMs that is not a finite number above 0', () => {
     for (const bad of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) {
-      expect(() => createJiraClient({ cloudId: CLOUD_ID, auth: fakeAuth().auth, timeoutMs: bad }), String(bad)).toThrow(JiraError);
+      expect(() => createJiraClient({ meter: testMeter(), cloudId: CLOUD_ID, auth: fakeAuth().auth, timeoutMs: bad }), String(bad)).toThrow(JiraError);
     }
   });
 
@@ -270,7 +272,7 @@ describe('a short list is never returned as a complete one (response shapes)', (
 
   it('accepts a null token as the last page', async () => {
     const { client } = setup([() => json({ issues: [{ id: '1' }], nextPageToken: null })]);
-    expect(await client.idsInScope('x')).toEqual(['1']);
+    expect(await client.idsInScope('x')).toEqual([{id: '1', restricted: false}]);
   });
 
   it('changelogs throws for each malformed body, also on page 2', async () => {
@@ -370,17 +372,24 @@ describe('searchAll', () => {
   it('uses the console for warnings by default', async () => {
     const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const f = fakeFetch([() => json({ issues: [], nextPageToken: 't', isLast: true }), () => json({ issues: [] })]);
-    const client = createJiraClient({ cloudId: CLOUD_ID, auth: fakeAuth().auth, fetch: f.fn, timeoutSignal: () => new AbortController().signal });
+    const client = createJiraClient({ meter: testMeter(), cloudId: CLOUD_ID, auth: fakeAuth().auth, fetch: f.fn, timeoutSignal: () => new AbortController().signal });
     await collect(client.searchAll('x', []));
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('idsInScope', () => {
-  it('asks for fields=id only and returns the ids across pages', async () => {
-    const { client, f } = setup([() => json({ issues: [{ id: '1' }, { id: '2' }], nextPageToken: 't' }), () => json({ issues: [{ id: '3' }] })]);
-    expect(await client.idsInScope('project = DEMO')).toEqual(['1', '2', '3']);
-    expect((f.calls[0]!.body as { fields: string[] }).fields).toEqual(['id']);
+  it('asks for fields=id,security only and returns the ids across pages, each saying whether it has a security level', async () => {
+    const { client, f } = setup([
+      () => json({ issues: [{ id: '1' }, { id: '2', fields: { security: { id: '10000', name: 'Restricted' } } }], nextPageToken: 't' }),
+      () => json({ issues: [{ id: '3', fields: { security: null } }] }),
+    ]);
+    expect(await client.idsInScope('project = DEMO')).toEqual([
+      { id: '1', restricted: false },
+      { id: '2', restricted: true },
+      { id: '3', restricted: false },
+    ]);
+    expect((f.calls[0]!.body as { fields: string[] }).fields).toEqual(['id', 'security']);
   });
 });
 
@@ -544,6 +553,7 @@ describe('one request at a time', () => {
     const order: string[] = [];
     const f = fakeFetch([() => json({}, 429), () => json([]), () => json([])]);
     const client = createJiraClient({
+      meter: testMeter(),
       cloudId: CLOUD_ID,
       auth: fakeAuth().auth,
       fetch: ((url: string, init?: RequestInit) => {
@@ -736,7 +746,7 @@ describe('retries and rate limits', () => {
 
   it('retries a cut body inside a paged read, and gives up as JiraUnavailableError without leaking', async () => {
     const a = setup([() => json({ issues: [{ id: '1' }], nextPageToken: 't' }), cutBody, () => json({ issues: [{ id: '2' }] })]);
-    expect(await a.client.idsInScope('x')).toEqual(['1', '2']);
+    expect(await a.client.idsInScope('x')).toEqual([{id: '1', restricted: false}, {id: '2', restricted: false}]);
     const b = setup([cutBody], { maxTries: 2 });
     const err = await caught(b.client.fields());
     expect(err).toBeInstanceOf(JiraUnavailableError);
@@ -841,7 +851,7 @@ describe('the request time limit', () => {
 
   it('uses AbortSignal.timeout when no signal is injected', async () => {
     const f = fakeFetch([() => json([])]);
-    const client = createJiraClient({ cloudId: CLOUD_ID, auth: fakeAuth().auth, fetch: f.fn });
+    const client = createJiraClient({ meter: testMeter(), cloudId: CLOUD_ID, auth: fakeAuth().auth, fetch: f.fn });
     await client.fields();
     expect(f.calls[0]!.signal).toBeInstanceOf(AbortSignal);
   });
@@ -1140,6 +1150,7 @@ describe('the header value never leaks', () => {
       expect(everything(err), name).not.toContain(MARKER);
     }
     const mismatch = createJiraClient({
+      meter: testMeter(),
       cloudId: CLOUD_ID,
       auth: fakeAuth().auth,
       fetch: fakeFetch([() => json({ issues: [], nextPageToken: 't', isLast: true }), () => json({ issues: [] })]).fn,
@@ -1157,7 +1168,7 @@ describe('the header value never leaks', () => {
     await client.fields();
     expect(JSON.stringify(client)).not.toContain(MARKER);
     expect(inspect(client, { showHidden: true, depth: null })).not.toContain(MARKER);
-    expect(Object.keys(client).sort()).toEqual(['changelogs', 'fields', 'idsInScope', 'requestCount', 'searchAll', 'sprints', 'statuses', 'users']);
+    expect(Object.keys(client).sort()).toEqual(['changelogs', 'fields', 'idsInScope', 'meter', 'requestCount', 'searchAll', 'sprints', 'statuses', 'users']);
   });
 
   it('is sent in the Authorization header only', async () => {

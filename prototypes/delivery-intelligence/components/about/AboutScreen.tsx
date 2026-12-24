@@ -5,30 +5,37 @@ import type { ReactNode } from 'react';
 import { ProvenanceBadge, ProvenanceBadges } from '@/components/shell';
 import { Card, DataTable, Section, StatTile, type Column } from '@/components/ui';
 import { clockMode, formatDate } from '@/lib/config/clock';
+import type { RouteId } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
 import { getBundle } from '@/lib/data/bundle';
-import { useEngineResult, usePortfolioData } from '@/lib/store';
+import { useBookSnapshot } from '@/lib/store';
+import { BookLeavesOut } from '@/components/sections/LeavesOut';
+import { capital, countWord } from '@/components/agents/model';
+import { useBookVisible, useShownAgents } from '@/lib/sections/hooks';
+import { SectionGate } from '@/components/sections/SectionGate';
 import type { Provenance } from '@/lib/types';
 
 interface RegisterRow {
   id: string;
+  /** The screen the row is about, if it is about one. */
+  screen?: RouteId;
   area: string;
   what: string;
   kinds: Provenance[];
 }
 
-const REGISTER: RegisterRow[] = [
-  { id: 'portfolio', area: 'Portfolio', what: 'Counts, three measures and evidence-based status are calculated from the records. Reported status is as held in the data.', kinds: ['computed', 'reported', 'sample'] },
-  { id: 'hierarchy', area: 'Hierarchy explorer', what: 'The tree is built from the records; levels and owners are sample data.', kinds: ['sample', 'reported'] },
-  { id: 'deliverable', area: 'Deliverable detail', what: 'Measures, findings and readiness reasons are computed. Status drafts come from a scripted agent.', kinds: ['computed', 'scripted-agent', 'sample'] },
-  { id: 'plan', area: 'Plan', what: 'Forecast against plan is computed from dates and dependencies; the dates are sample data.', kinds: ['computed', 'sample'] },
-  { id: 'global', area: 'Global', what: 'Hub size, health and arcs are computed; hubs and dependencies are sample data.', kinds: ['computed', 'sample'] },
-  { id: 'lifecycle', area: 'Lifecycle', what: 'Stage placement and the human and agent share are computed from work items. Reviews shown are illustrative.', kinds: ['computed', 'sample'] },
-  { id: 'workflow', area: 'PDLC workflow', what: 'Stage agents are scripted. Test evidence arrives through a simulated control; nothing is executed.', kinds: ['scripted-agent', 'simulated', 'computed'] },
-  { id: 'agents', area: 'Agent centre', what: `Nine deterministic agents, not a language model. Approving a change updates in-app data only, standing in for a ${terms.systems['work-tracker']} write.`, kinds: ['scripted-agent', 'computed'] },
-  { id: 'blueprint', area: 'Template blueprint', what: 'The target template is a proposal. Estate numbers are round placeholders.', kinds: ['planned', 'sample'] },
-  { id: 'evidence-placeholder', area: 'Pilot evidence: measures', what: 'Every pilot figure is a placeholder to be replaced by measured values.', kinds: ['planned'] },
-  { id: 'evidence-baseline', area: 'Pilot evidence: day-zero baseline', what: 'Findings per rule, from the engine on the current data.', kinds: ['computed', 'sample'] },
+const register = (agents: number): RegisterRow[] => [
+  { id: 'portfolio', screen: 'portfolio', area: 'Portfolio', what: 'Counts, three measures and evidence-based status are calculated from the records. Reported status is as held in the data.', kinds: ['computed', 'reported', 'sample'] },
+  { id: 'hierarchy', screen: 'hierarchy', area: 'Hierarchy explorer', what: 'The tree is built from the records; levels and owners are sample data.', kinds: ['sample', 'reported'] },
+  { id: 'deliverable', screen: 'deliverable', area: 'Deliverable detail', what: 'Measures, findings and readiness reasons are computed. Status drafts come from a scripted agent.', kinds: ['computed', 'scripted-agent', 'sample'] },
+  { id: 'plan', screen: 'plan', area: 'Plan', what: 'Forecast against plan is computed from dates and dependencies; the dates are sample data.', kinds: ['computed', 'sample'] },
+  { id: 'global', screen: 'global', area: 'Global', what: 'Hub size, health and arcs are computed; hubs and dependencies are sample data.', kinds: ['computed', 'sample'] },
+  { id: 'lifecycle', screen: 'lifecycle', area: 'Lifecycle', what: 'Stage placement and the human and agent share are computed from work items. Reviews shown are illustrative.', kinds: ['computed', 'sample'] },
+  { id: 'workflow', screen: 'workflow', area: 'PDLC workflow', what: 'Stage agents are scripted. Test evidence arrives through a simulated control; nothing is executed.', kinds: ['scripted-agent', 'simulated', 'computed'] },
+  { id: 'agents', screen: 'agents', area: 'Agent centre', what: `${capital(countWord(agents))} deterministic agent${agents === 1 ? '' : 's'}, not a language model. Approving a change updates in-app data only, standing in for a ${terms.systems['work-tracker']} write.`, kinds: ['scripted-agent', 'computed'] },
+  { id: 'blueprint', screen: 'blueprint', area: 'Template blueprint', what: 'The target template is a proposal. Estate numbers are round placeholders.', kinds: ['planned', 'sample'] },
+  { id: 'evidence-placeholder', screen: 'evidence', area: 'Pilot evidence: measures', what: 'Every pilot figure is a placeholder to be replaced by measured values.', kinds: ['planned'] },
+  { id: 'evidence-baseline', screen: 'evidence', area: 'Pilot evidence: day-zero baseline', what: 'Findings per rule, from the engine on the current data.', kinds: ['computed', 'sample'] },
   { id: 'live', area: 'Live connections', what: `Not built. No ${terms.systems['work-tracker']}, ${terms.systems['portfolio-system']} or model calls.`, kinds: ['planned'] },
 ];
 
@@ -48,27 +55,39 @@ function Code({ children }: { children: string }) {
 
 function Step({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <Card title={title} bodyClassName="flex flex-col gap-3" actions={<span className="text-accent [&>svg]:size-4">{icon}</span>}>
+    <Card data-testid={`about-step-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} title={title} bodyClassName="flex flex-col gap-3" actions={<span className="text-accent [&>svg]:size-4">{icon}</span>}>
       {children}
     </Card>
   );
 }
 
 export function AboutScreen() {
-  const data = usePortfolioData();
+  return (
+    <SectionGate id="about">
+      <AboutBody />
+    </SectionGate>
+  );
+}
+
+function AboutBody() {
+  const { data, results: result } = useBookSnapshot();
+  const agents = useShownAgents('book');
+  const shown = useBookVisible();
+  // Screens that are hidden for the whole book are not registered, nor is the Agent centre when it offers no agent.
+  const rows = register(agents.length).filter((r) => (r.screen ? shown(r.screen) : true) && (r.id !== 'agents' || agents.length > 0));
   const bundle = getBundle();
-  const result = useEngineResult();
   const epics = data.workItems.filter((w) => w.type === 'epic' || w.type === 'tech-deliverable').length;
   return (
     <div className="flex flex-col gap-8" data-testid="about-screen">
-      <div className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      <BookLeavesOut />
+      <div data-testid="about-intro" className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           An honest account of this build: what is calculated, what is scripted, what is sample data, and what is still only a plan.
         </p>
         <ProvenanceBadge kind="sample" />
       </div>
 
-      <Section title="Live data volumes" description={`Read from the store now (${data.meta.sourceId}, seed ${data.meta.seed ?? 'none'}).${bundle.sourceId === 'db' ? ` Source: ${bundle.label}.` : ''}${clockMode() === 'real' ? ` Data as of ${formatDate(data.meta.generatedAt)}.` : ''}`}>
+      <Section data-testid="about-data-volumes" title="Live data volumes" description={`Read from the store now (${data.meta.sourceId}, seed ${data.meta.seed ?? 'none'}).${bundle.sourceId === 'db' ? ` Source: ${bundle.label}.` : ''}${clockMode() === 'real' ? ` Data as of ${formatDate(data.meta.generatedAt)}.` : ''}`}>
         <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-5">
           <StatTile label="Deliverables" value={data.deliverables.length} provenance="sample" />
           <StatTile label="Epics" value={epics} provenance="sample" />
@@ -78,11 +97,11 @@ export function AboutScreen() {
         </div>
       </Section>
 
-      <Section title="Register of what is real" description="For each screen and capability: computed from data, scripted agent, simulated, sample data, reported, or planned.">
-        <DataTable<RegisterRow> ariaLabel="Provenance register" rows={REGISTER} getRowId={(r) => r.id} columns={columns} dense />
+      <Section data-testid="about-register" title="Register of what is real" description="For each screen and capability: computed from data, scripted agent, simulated, sample data, reported, or planned.">
+        <DataTable<RegisterRow> ariaLabel="Provenance register" rows={rows} getRowId={(r) => r.id} columns={columns} dense />
       </Section>
 
-      <Section title="How it is built">
+      <Section data-testid="about-built" title="How it is built">
         <div className="grid gap-4 md:grid-cols-4">
           {[
             ['Static', 'A static export. Open it from any file host.'],
@@ -111,7 +130,7 @@ export function AboutScreen() {
         </div>
       </Section>
 
-      <Section id="plugging-in" title="Plugging in" description="Four places to change after import. None needs a screen to be rewritten.">
+      <Section data-testid="about-plugging-in" id="plugging-in" title="Plugging in" description="Four places to change after import. None needs a screen to be rewritten.">
         <div className="grid gap-4 xl:grid-cols-2">
           <Step icon={<Database aria-hidden />} title="Real data: DataSource">
             <p className="text-xs text-fg-muted">Build-time code reads a source (the generator, or Postgres) through one async interface. A script writes the result as a snapshot, and the static app bundles it; the browser never calls the source.</p>
@@ -120,7 +139,7 @@ export function AboutScreen() {
   readonly label: string;
   load(): Promise<PortfolioData>;   // deterministic snapshot
 }
-// DATA_SOURCE=db npm run build  -> npm run snapshot
+// DATA_SOURCE=db NEXT_PUBLIC_SECTIONS_PROFILE=production npm run build  -> npm run snapshot
 //   writes .snapshot/bundle.ts, bundled as @di/portfolio-bundle`}</Code>
           </Step>
           <Step icon={<Cpu aria-hidden />} title="An approved model: ModelProvider">
@@ -144,7 +163,7 @@ export function AboutScreen() {
         </div>
       </Section>
 
-      <Section title="What this build does not do">
+      <Section data-testid="about-limits" title="What this build does not do">
         <Card bodyClassName="grid gap-3 md:grid-cols-2">
           {[
             `Connect to ${terms.systems['work-tracker']}, the ${terms.systems['portfolio-system']} or any model.`,

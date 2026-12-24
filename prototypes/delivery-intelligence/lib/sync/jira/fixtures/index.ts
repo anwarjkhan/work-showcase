@@ -4,25 +4,25 @@
  * `README.md` in this folder maps each normaliser case (N01 to N82) to the issue
  * that covers it.
  */
-import changelogsJson from './changelogs.json';
-import directoryJson from './directory.json';
-import fieldsJson from './fields.json';
-import fieldsSiteBJson from './fields-site-b.json';
-import searchPage1Json from './search-page-1.json';
-import searchPage2Json from './search-page-2.json';
-import sprintsJson from './sprints.json';
-import statusesJson from './statuses.json';
-import usersJson from './users.json';
+import changelogsJson from './changelogs.json' with { type: 'json' };
+import directoryJson from './directory.json' with { type: 'json' };
+import fieldsJson from './fields.json' with { type: 'json' };
+import fieldsSiteBJson from './fields-site-b.json' with { type: 'json' };
+import searchPage1Json from './search-page-1.json' with { type: 'json' };
+import searchPage2Json from './search-page-2.json' with { type: 'json' };
+import sprintsJson from './sprints.json' with { type: 'json' };
+import statusesJson from './statuses.json' with { type: 'json' };
+import usersJson from './users.json' with { type: 'json' };
+import type { AgentId } from '@/lib/types';
 import type { JiraBulkChangelogPage, JiraFieldDefinition, JiraSearchPage, JiraSprintPage, JiraStatus, JiraUserBulkPage } from '../types';
 
 /** The directory the normaliser is given. Not a Jira response. */
 export interface DirectoryFixture {
-  defaultHubId: string;
   hubs: Array<{ id: string; name: string }>;
   people: Array<{ id: string; name: string; accountId: string; hubId: string; podId: string | null }>;
   /** Jira pod option value to pod id and hub. */
   pods: Array<{ jiraOption: string; podId: string; hubId: string }>;
-  agentIdentities: Array<{ id: string; handle: string; accountId: string; podId: string | null; hubId: string | null; accountableOwnerId: string }>;
+  agentIdentities: Array<{ id: string; agentId: AgentId; handle: string; accountId: string; podId: string | null; hubId: string | null; accountableOwnerId: string }>;
 }
 
 /** `users.json`: what was asked for, and what `GET /user/bulk` returned. */

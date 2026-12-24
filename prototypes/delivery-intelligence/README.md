@@ -124,14 +124,129 @@ npm run e2e          # builds, serves out/ on port 4173, runs the Playwright bro
 
 By default the app does not use a database (see "Data source and clock" below). Phase 1 adds a Postgres 16 schema (`lib/db`), a writer that loads a snapshot into it, and `DbSource`, which reads it back; the contract test proves the round trip is identical to the synthetic source. The static export builds without a database. Docker is needed only for the database tests.
 
+The [missing-value guide](../../delivery/wp11/missing-values.md) covers incomplete records on every route and in slide exports. Run `npm test -- sparse work-products` for the focused checks. The Postgres suite also checks all 21 nullable fields and replays Jira Work Product changes.
+
+Run `npm run db:migrate` before using an existing database with this version. Migration `0002` adds Work Product issue keys, owners and document links. After a sync, open a deliverable’s workflow to inspect the products for each stage. A completed document does not count as passing release evidence.
+
 ```bash
 npm run db:up        # Postgres 16 in Docker on localhost:55432 (set DI_DB_PORT to use another port)
 npm run db:seed      # apply the migrations, then load the synthetic book (add: -- --functions treasury)
-npm run test:db      # the database tests in lib/db
+npm run test:db      # database and sync integration tests on a disposable database
 npm run db:down      # stop the container
 ```
 
 Copy `.env.example` to `.env` to set `DATABASE_URL` (the default matches `docker-compose.yml`; if you change the port, change it in both). `npm test` skips the database tests with a message when `DATABASE_URL` is not set. After a change to `lib/db/schema`, run `npm run db:generate` and commit the new migration; never edit a generated migration.
+
+### Import a sample portfolio extract
+
+Use a fresh local Postgres database and set `DATABASE_URL` as above. Run these commands from `prototypes/delivery-intelligence`. Keep imports separate from `db:seed`, which replaces the snapshot. The sample book and imports use overlapping references.
+
+```bash
+npm run db:migrate
+npm run import:portfolio -- lib/sync/portfolio/fixtures/pts-20261126-1730
+npm run import:portfolio -- lib/sync/portfolio/fixtures/pts-20261127-0900
+```
+
+The first extract contains ten requests. The second removes one and updates the reported status for TD-1001. An empty directory of people produces `unknown-email` warnings and leaves owners unset. The importer stores links and status history even if the corresponding Jira issues have yet to arrive. Jira sync reapplies those assignments when their targets arrive. A portfolio extract alone cannot populate the full application.
+
+Use `--json <file>` to save the result outside the extract folder. If that file cannot be written, the command says so and ends with code 1, but the import stands.
+
+An extract is rejected when every row of a file fails its checks, or when more than five rows and over 10% of a file do (`maxRejectedRows` and `maxRejectedShare` in `lib/config/portfolio-feed.ts`). Nothing is loaded, and the corrected extract can use the same id. Below that limit the good rows load. The counts name the loaded rows, and `skipped.<file>` the others.
+
+More than 10% missing from any supplied snapshot file pauses the load. Inspect the listed references before rerunning the same command with `--confirm-deletions <extract-id>`. Only the listed deletions are accepted: anything new pauses again. A row that fails a check keeps its loaded record, and a row whose reference cannot be read stops all deletions from that file. An extract that uses a reference of the synthetic book is refused. A missing optional nodes file leaves existing nodes in place. The [phase 2 plan](../../delivery/phase-2/plan.md) lists the remaining checks.
+
+### Jira sync and sandbox checks
+
+Run these commands from `prototypes/delivery-intelligence` with Node 22.15 or newer. The seed preview works offline with no credentials or database.
+
+```bash
+npm run jira:sandbox-seed -- --dry-run --project DEMO
+npm test -- lib/sync/jira/sandbox-book.test.ts lib/sync/jira/run.test.ts
+```
+
+The preview prints logical field names, placeholder issue keys and transitions. Its [expected results](lib/sync/jira/sandbox-book.expected.json) have three parts: `offline` is the complete fixture book, `live` is what a seeded sandbox should give once the manual cases are set, and `manualEffects` lists the figures that differ while a manual case is not set. Compare a real load with `live`. Some invalid values, history and relationships need manual checks. See the [sandbox report](../../delivery/phase-2/build-report-2.5.md) for limitations.
+
+**Only the product owner runs the commands below against Jira.** Follow the [sandbox setup and review steps](../../delivery/phase-2/plan.md#4-setup-for-the-live-gate-and-pilot). Put credentials and scope in the ignored `.env` file using `.env.example`. Set `JIRA_SITE_KIND=sandbox` for the sandbox directory. Optional `JIRA_SANDBOX_ACCOUNTS` is a JSON object mapping fixture account IDs to sandbox IDs. Unmapped user fields are omitted during seeding.
+
+The seed command writes to an empty sandbox project only. It checks the site kind and the exact cloud ID, then asks Jira which site that ID belongs to and stops unless it is the one you named with `--confirm-site`. Run it as a person, not an app account: the template's automation reverts an acceptance made by an app account. Jira writes cannot be rolled back as a group. If a run stops part way, open the project in a browser, then start again with a new empty project.
+
+```bash
+npm run jira:sandbox-seed -- --project <KEY> --confirm-sandbox <cloud-id> --confirm-site <your-site.atlassian.net>
+```
+
+**`sync:jira:dry` reads Jira over the network.** It runs the normaliser without a database. The other sync commands read Jira and update Postgres. Use one migrated database per site, separate from the synthetic snapshot and database test suites. These share deliverable IDs with the fixture book.
+
+```bash
+npm run sync:jira:dry -- --json dry.json
+npm run db:migrate
+npm run sync:jira -- --mode backfill --json backfill.json
+npm run sync:jira -- --mode incremental
+npm run sync:jira -- --mode reconcile
+SYNC_TIME_ZONE=Europe/London npm run sync:watch
+```
+
+The incremental search reads each project back to its own cursor, plus five minutes. It uses a relative date, so time zones do not matter. Reconcile fails on an empty list. It pauses when a project loses every issue, or more than five issues and over 10% of its live issues. A run in any mode fails when a status of the template is not on the site. It pauses when more than five records and over 10% of one table would disappear although their issues are still in Jira, for example after an issue type was renamed. This covers PDLC reviews and work products too, and records deleted in the same run do not count towards the 10%. A run also pauses, whatever the count, when it would leave a table with no live records although the table had some: for example after every deliverable of a small pilot was retyped, or when a reconcile finds every RAID item or milestone deleted in Jira. Records that go only with their deliverable, or because their issue was deleted in Jira by this run, count. A smaller loss that leaves records in every table does not stop the run, but the command prints it and the run lists it as `records-retired` (or `deliverable-retired`) with the table and the issue keys. Look at these: a few in every run add up. Check permissions and the Jira settings, and review the printed keys. Then repeat the run in the same mode with `--confirm-deletions <paused-run-id>`. Additional losses require a new review. When a board returns no sprints, the stored sprints that no other board returned are kept, and the run names them. People from Jira follow the name that Jira shows. Keep JSON reports private as they can contain field values.
+
+**Scheduled sync.** `npm run sync:watch` looks every minute at what is due and runs it. `npm run sync:due` does one such tick and ends, for an outside scheduler. Use one of the two, not both. For each project: an incremental 10 minutes after the last one, a reconcile each night from 02:00 in `SYNC_TIME_ZONE`, and a backfill when the project is not loaded or its backfill is unfinished. A failed run is retried after 1, 2, 4 and 8 minutes and then every 10; a reconcile stops after its fifth failure of a night; a refused sign-in stops all runs for an hour. After two incremental runs in a row end on the points limit, the schedule runs a catch-up backfill from the project's cursor. The schedule never passes `--confirm-deletions`. A log line holds counts and error codes only. A project that was loaded before this version has no backfill position, so the schedule backfills it once.
+
+**Points limit.** Every command that calls Jira needs `JIRA_POINTS_PER_HOUR`. A run reserves points in `sync.budget_use` before it sends requests: up to 10% of the hour for an incremental and 25% for other modes, which together may use at most 70% of the hour. A run that cannot reserve, or that uses up the limit, ends `failed` with the code `budget`. A run that Jira itself stops (its `X-RateLimit-Remaining` header leaves no room) ends `failed` with `jira-limit`: the schedule then runs nothing for any project until Jira's `X-RateLimit-Reset` time (at most an hour), or after 1, 2, 4 and 8 minutes and then every 10 when Jira gives none, and such stops never start a catch-up. The cost of each request in `lib/config/jira.ts` is a **placeholder estimate**. A dry run records its use when `DATABASE_URL` is set, and says when it does not.
+
+**Backfill in steps.** A backfill saves its position and goes on from there after a failure, a restart or a budget stop. While it is unfinished, the other modes of that project are refused. Its last step builds the records; if that step pauses, nothing runs for the project until a person runs `--mode backfill --confirm-deletions <paused-run-id>`. A backfill by hand without it reads from Jira again. A manual backfill of a loaded project asks for `--yes`, because it stops that project's other syncs until it ends; `--project <key>` limits any manual run to one project.
+
+**One run per project, on two connections.** Each Jira run takes its own two connections from the pool: one holds a session lock for every project of the run until the run ends (and writes the run's record), the other runs the data transaction. A second run for a project that is running is not queued: it is *refused*, prints "Another Jira sync is running for <project>", exits with code 1, and writes no record and makes no request. A run that was killed leaves its record as `running` until the next run for the same project marks it `failed` with the error `interrupted`. The server notices a lost client in about a minute (TCP keepalives set per connection), so a lost machine does not hold a lock for hours.
+
+`SYNC_DB_CONNECTION` is `direct` (the default) or `session-pooler`. With any other value, such as `transaction-pooler`, every sync command refuses to start: session advisory locks need a direct connection or session pooling. Behind a pooler the keepalives protect only the pooler's link, so set the pooler's own client timeout.
+
+**Restricted issues are never stored.** Every search asks only for issues with no security level (`... AND level is EMPTY`). Each run first asks Jira which issues in scope do have one (`level is not EMPTY`, fields `id`, `key`, `security` and the Deliverable ID only) and keeps their ids, keys and Deliverable IDs in memory, never in a file or a row. An issue that arrives with a level anyway is dropped. A stored issue that gains one is purged from every table, with its links, its history, the places other rows name it and past runs' findings, before the run writes anything else. A portfolio row that names a restricted deliverable or Initiative stays in the portfolio tables but is not applied; `sync.withheld_ref` holds only a hash of its target. If Jira refuses `level` (a site without issue security may), the run fails and says so: it never searches without the filter. A site that does not report the `security` field also fails.
+
+**A held slot.** When a purged issue was behind a review or work product, the slot shows no better than it did before the purge, names no reviewer, owner or link, and the workflow screen shows "Held: ask the product owner". Only the deliverable's product manager (the gate role) or the product owner named in `SYNC_PRODUCT_OWNER` releases a hold, with a reason of at least 10 characters. Every release is kept in `sync.held_release` with who released it and which right was used (`basis`: `gate-seat` or `product-owner`); the table refuses an update, a delete and a truncate, and a hold cannot be deleted without a recorded release. The next run then shows the slot as Jira shows it. **Until sign-in exists (stage 3) the command cannot check who is typing**: `--by` is taken on trust, and the product owner is whoever `SYNC_PRODUCT_OWNER` names in the environment of that command, so anyone who can run it can release a hold. Check releases on the `product-owner` basis afterwards.
+
+A review or work product issue that a reconcile finds gone (deleted, or restricted for a sync account that cannot see it) holds its slot too, as a purge does, so the gate never looks better for it. A real deletion is released the same way.
+
+A search that Jira refuses with a 400 fails the run. When the answer names the field `level`, the message says the site may have no issue security; any other 400 (a project key that does not exist or is not visible, say) gets a plain search failure. The run never searches without the filter.
+
+```bash
+npm run sync:held
+npm run sync:held -- --release TD-1001 build-test-validate tech-lead --by person-id --reason "Checked with InfoSec"
+```
+
+With `purgeDeleted: true` in `lib/config/jira.ts` (an InfoSec setting, off by default), a reconcile purges the issues it would mark deleted instead. An issue that comes back is rebuilt only from what Jira sends then.
+
+**Deploying a version that has migration `sync_run_projects`: stop the sync first** (stop `sync:watch`, or the scheduler that calls `sync:due`), then run `npm run db:migrate`, then start it again. The migration marks every run that is `running` as `failed` (`interrupted`), because old records name no project, so it would also mark a run that is live during the deploy.
+
+### Acceptance check
+
+```bash
+npm run accept:check -- --extract <the PTS extract folder last imported> --json <a new file outside the repository>
+```
+
+It reads Jira and the PTS extract again, with its own code, and compares them with the database: counts, every mapped field of a sample (`--seed <text>` repeats a sample, `--all` takes every record), and the field map. It only reads; its only rows are its own budget reservations, so it needs `JIRA_POINTS_PER_HOUR` like every Jira command, and the sync must have run in the last 24 hours. The console shows totals only. Exit code 0 for pass, 2 for pass with exceptions, 1 otherwise. **The JSON file holds real data**: it refuses a path inside the repository or a file that exists. It is written with mode 600, which Windows ignores: keep it in a folder only you can read, and on Windows file permissions are the firm's job.
+
+```bash
+npm run accept:sheet -- --from <the --json file> --out <a folder outside the repository>
+```
+
+It turns the JSON into a self-contained HTML page, `acceptance-<extract id>-<checked at>.html`, to print on paper or to PDF. The pilot user fills in the "Matches?", "Comment" and "Agreed action" boxes by hand, and signs the Summary with the product owner. Every printed page carries the result, the sync run ids and the first 12 characters of the JSON file's SHA-256. The page has no script and loads nothing. With `JIRA_SITE_URL` set (`https://<host>`, no path or port), "Where to look in Jira" is a link. **The sheet holds real data, like the JSON**: the command refuses an `--out` folder inside the repository and a sheet that is already there; keep both outside the repository. **The signed sheet goes back to the product owner**, who keeps it with the JSON it came from. The sheet is meant to be printed, not opened in Excel: its cells are marked as text so that a value starting with `=` is not a formula, but how Excel treats the page is not tested.
+
+### Estate scan
+
+The scan reads how every Jira project is set up, to see how far each is from the template. It only reads: the code can send the requests `--dry-run` lists and no others. When everything is read, the scan compares each project with template 0.3.0 (scores in seven dimensions, gaps, suggested maps, site warnings, and a class for every configuration and project) and ends `complete`. A scan that stops part-way stays `partial`, and the last complete one stays in view. A suggested map never applies itself: a person approves it, and the classes are then worked out again from the stored rows with `reassess` in `lib/estate/assess.ts`, with no new scan. The approval screen is a later task.
+
+```bash
+npm run estate:scan -- --full --dry-run       # checks the settings; no Jira, no database
+npm run estate:scan -- --full                 # every project
+npm run estate:scan -- --delta                # projects, and schemes not seen before
+npm run estate:scan -- --project DEMO --json scan.json
+npm run estate:scan -- --help                 # every option, the settings and the exit codes
+```
+
+The command takes only these options. Credentials come from the environment: any other argument, a token included, is refused, and the command does not repeat it. But npm prints the command line it runs and the shell keeps it in its history, so a token typed there must be revoked (`npm run -s` hides npm's line, not the history). `--json` takes a file name ending in `.json`. The scan's lock needs a direct connection or session pooling, so like the other sync commands it refuses to start when `SYNC_DB_CONNECTION` is anything but `direct` (the default) or `session-pooler`, in a dry run too. `--dry-run` calls neither Jira nor the database, and exits 0 only when the settings can be used. Any run that is not `complete` exits 1.
+
+**Only the product owner runs it against Jira.** It has its own settings, `JIRA_DISCOVERY_*` in `.env.example`, and never uses the sync's. The account must see every project and its settings. A project hidden from it looks empty, so the scan leaves it as not assessed when its counts disagree.
+
+`JIRA_DISCOVERY_SCOPES` lists the scopes the token was given. The scan refuses to start when the list is empty or holds anything but `read:` scopes. This checks what you wrote there, **not what the token can really do**. Check the token itself when you make it.
+
+A run sends at most 5,000 requests (`lib/config/estate-scan.ts`). If it stops part-way, run the same command within 7 days to carry on, also after the database connection was lost. What Jira refuses, or answers in a shape that cannot be used, is listed as not read, and the scan goes on. A scan in which no scheme at all could be read fails and leaves the last complete scan in view. A delta cannot notice an edit inside a scheme it already knows, so run a full scan every week. Names, emails and descriptions of people are not stored, except the account id of a project's lead.
 
 ### Data source and clock
 
@@ -146,8 +261,8 @@ The app is a static export with no server, so the browser never talks to Postgre
 
 ```bash
 npm run db:up && npm run db:seed          # a database to read (DATABASE_URL, as above)
-DATA_SOURCE=db npm run build              # snapshot, then build from it
-npm run e2e:db                            # the browser suite against a db build: seeds, DATA_SOURCE=db, APP_CLOCK=demo
+DATA_SOURCE=db NEXT_PUBLIC_SECTIONS_PROFILE=production npm run build   # snapshot, then build from it (a db build must name its section profile)
+npm run e2e:db                            # the browser suite against a db build: seeds, DATA_SOURCE=db, profile sample, APP_CLOCK=demo
 ```
 
 With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot's `generatedAt`; once the page is open the clock moves to the present, and is re-read every 5 minutes. A database seeded from the synthetic book gives the same data as the generator, so a `db` build with `APP_CLOCK=demo` renders every screen as the synthetic build does, except the source label in the sidebar and the About page. A `db` build is a snapshot: fresh data means a new build.
@@ -156,6 +271,8 @@ With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot
 
 **The database tests reseed it.** `npm run test:db` and `npm test` with `DATABASE_URL` set rewrite, and in places empty, the database `DATABASE_URL` names. Point it at a development database, then run `npm run db:seed` before a `db` build.
 
+**How fresh the data is.** The top bar of every screen shows a freshness label, in words with an icon. Jira data is as of the **start** of its last successful run (anything changed after that may be missing). Each project counts: the oldest gives the time, a project that has never loaded makes it "Jira, not loaded (CARD)", and a project whose backfill waits for a confirmation is named in "waiting for a person (PAY)" while the others still give the time and go stale. The words give the data's time, in the computer's local time, not an age: "Jira, as of 09:04", then from exactly 15 minutes "Jira, stale: as of 09:04 (PAY)", with the date when it is not today; the tooltip has the age. The portfolio feed is as of its extract and turns stale at 26 hours. The label adds "last sync failed", "over the hourly limit" (a `budget` or `jira-limit` stop) or "waiting for a person" for runs after the last good one, naming their projects, also before anything has loaded. It says "clock problem" when the data is dated more than a minute after the computer's clock. When the last good runs could not read some records, it adds "3 records could not be read", which opens their issue keys and error codes, nothing more. It is worked out in the browser from the built as-of, so a static build goes stale on its own; the label sets one timer for the next change and announces a change to stale once to screen readers. With sample data the label shows nothing (the sample keeps its own "Sample data" marks) and is never called stale. No section switch hides the label, and nor does Labels off.
+
 **Access control.** In `db` mode the snapshot, and so `out/`, can hold real Jira data once the sync has loaded it. Serve a `db` build's `out/` only behind access control, and never commit `.snapshot/` or `out/`.
 
 ### Labels on/off
@@ -163,6 +280,12 @@ With `APP_CLOCK=real` the static HTML is rendered with the clock at the snapshot
 A small tag button in the top bar, next to the theme switch, hides the explanatory layer for a crisper screen when you present it yourself. Default is **Labels on** (fully labelled, safe when someone runs the demo alone). Its tooltip and accessible name say "Labels on" or "Labels off"; **Shift+L** toggles it (ignored while focus is in an input, select or text area), and the Start guided demo popover has a matching "Labels on" checkbox. The choice is `data-labels="on|off"` on `<html>`, set before first paint and kept in `localStorage` (`di-labels`); **Reset demo** resets data only and leaves it alone.
 
 With labels off these are hidden completely, not shrunk: provenance badges (Scripted agent, Simulated evidence, Simulated step, Planned, Computed from data, Sample data, reported), the page provenance pills in the top bar (replaced by one quiet "Prototype" marker), provenance columns and rows in tables and record panels, and explanatory notes, disclaimers and keyboard-hint lines. Notes are written with `DemoNote` (`components/ui`) and badges carry `di-demo-label`; one CSS rule in `app/globals.css` does the hiding. Section descriptions, status pills (RAG, readiness, severity, review state), figures, the guided demo bar, the sidebar line "Synthetic data for demonstration only" and the "Not measured yet" tags and page notice on Pilot evidence are content and always show. Exported slides are unaffected. A unit test fails if a known demo-note phrase is written outside `DemoNote`; the browser suite runs once with labels on and once with them off.
+
+### Section switches
+
+`lib/config/sections.ts` lists every screen and switchable part; `lib/config/section-switches.ts` says which are on; `lib/sections/evaluate.ts` is the one rule that decides what is visible. The profile is `NEXT_PUBLIC_SECTIONS_PROFILE`: `sample` (everything on; the default for a synthetic build), `production` (must be named for a `db` build; every entry starts off) or `test` (browser tests, synthetic data only). Any other value, or unset with `DATA_SOURCE=db`, stops the build. `NEXT_PUBLIC_SECTIONS_PREVIEW=1` lets the build show preview sections; nothing else can. An entry with no switch is off. A change takes effect at the next build.
+
+**Hiding is not access control.** In the static build a hidden screen's code and data are still in the files that are served. The switches decide what the app shows; they do not keep anyone from reading the files. Every screen, part, link, slide and demo step follows the switches (task 32.3): a hidden screen's address shows "Not available", a hidden part is not drawn, no link is offered to either, totals and slides leave out portfolios an entry does not include (the scope banner says "Leaves out: ..."), and the guided demo skips steps whose screen or part is hidden. A decision that waits is never hidden: the Approvals screen (`/approvals/`, always on, holding the audit trail) lists waiting proposals and reviews, and a hidden workflow opens a decision view while a review waits. Links go through `SectionLink` and `useSectionNav` (`components/sections`); a lint rule (`eslint-rules/sections.mjs`, in `app/`, `components/` and `lib/**/*.tsx`) refuses `next/link` however it is brought in, the Next router and `redirect`, writes to `window.location`, screen addresses written out (whole, relative or built from pieces) and a plain `<a>` to an address from `hrefs` elsewhere. With every switch on, every screen shows what it showed before the switches existed; `components/sections/merge-base.test.tsx` checks this. `npm run slides` follows the switches. It refuses when `slides` is hidden, when the one slide named with `--kinds` is hidden, and when a pack has no slide with content left. It says how many slides were left out. Browser tests for the switches: `npm run e2e:sections` (builds with the `test` profile).
 
 ### What the browser tests cover (`e2e/`)
 

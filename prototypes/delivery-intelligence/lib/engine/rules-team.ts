@@ -26,7 +26,7 @@ const role = (r: CoreRole) => terms.coreRoles[r];
 
 /** Severity of a missing core role on a deliverable, from config. */
 export function missingRoleSeverity(d: Pick<TechDeliverable, 'riskTier'>, roleId: CoreRole): Severity {
-  const raised = CORE_TEAM_SEVERITY.find((c) => c.role === roleId && c.tiers.includes(d.riskTier));
+  const raised = CORE_TEAM_SEVERITY.find((c) => c.role === roleId && d.riskTier && c.tiers.includes(d.riskTier));
   return raised ? raised.severity : RULE_SEVERITY.R15;
 }
 
@@ -45,7 +45,7 @@ export const ruleR15: Rule = ({ ctx }) => {
           dRef,
           d.id,
           `${d.ref} has no ${listPhrases(missing.map(role))} named in its ${terms.coreTeam.name}` +
-            (severity !== RULE_SEVERITY.R15 ? `; ${terms.riskTiers[d.riskTier]} work needs ${missing.length === 1 ? 'that role' : 'those roles'} filled before it moves on.` : '.'),
+            (d.riskTier && severity !== RULE_SEVERITY.R15 ? `; ${terms.riskTiers[d.riskTier]} work needs ${missing.length === 1 ? 'that role' : 'those roles'} filled before it moves on.` : '.'),
           named,
           'missing',
           severity,
@@ -89,7 +89,7 @@ export const ruleR17: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const d of ctx.data.deliverables) {
     const g = d.governance;
-    if (!g || !relaxedOnFlaggedTier(g.mode, d.riskTier)) continue;
+    if (!g || !d.riskTier || !relaxedOnFlaggedTier(g.mode, d.riskTier)) continue;
     const name = (id: string) => ctx.idx.people.get(id)?.name ?? id;
     const label = (m: typeof g.mode) => GOVERNANCE_MODES[m].label;
     let message = `${d.ref} is ${terms.riskTiers[d.riskTier]} work but runs in ${label(g.mode)} governance`;

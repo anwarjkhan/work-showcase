@@ -10,7 +10,10 @@ import {
   ISSUE_TYPES,
   LINK_TYPES,
   REVIEW_ORDER,
+  SANDBOX_TESTS,
+  STORY_LEVEL_WORK,
   WORKFLOWS,
+  WORK_ITEM_TYPES,
 } from './template';
 
 const typeIds = new Set(ISSUE_TYPES.map((t) => t.id));
@@ -143,6 +146,73 @@ describe('workflows', () => {
   });
 });
 
+describe('work products', () => {
+  const type = ISSUE_TYPES.find((t) => t.id === 'work-product')!;
+  const workflow = WORKFLOWS.find((w) => w.id === 'work-product')!;
+  const products = PDLC_STAGES.flatMap((s) => s.workProducts);
+
+  it('have their own story-level type, only under a Tech Deliverable', () => {
+    expect(type).toMatchObject({ name: 'Work Product', level: 0, standard: false, parents: ['tech-deliverable'], mapsTo: 'PdlcWorkProductState' });
+  });
+
+  it('are not counted as delivery work', () => {
+    expect(WORK_ITEM_TYPES).not.toContain('work-product');
+    expect(STORY_LEVEL_WORK).not.toContain('work-product');
+  });
+
+  it('carry a type and a link, both written by people, and no PDLC Stage', () => {
+    const own = CUSTOM_FIELDS.filter((f) => f.on.includes('work-product'));
+    expect(own.map((f) => [f.key, f.name, f.kind, f.writer, f.on])).toEqual([
+      ['workProductType', 'Work Product Type', 'select', 'people', ['work-product']],
+      ['documentLink', 'Document Link', 'url', 'people', ['work-product']],
+    ]);
+  });
+
+  it('offer the work products in pdlc.ts as types, in stage order', () => {
+    expect(CUSTOM_FIELDS.find((f) => f.key === 'workProductType')!.options).toEqual(products.map((wp) => wp.label));
+  });
+
+  it('have an id and a label no other stage uses, since the type alone decides the stage', () => {
+    const ids = products.map((wp) => wp.id.toLowerCase());
+    const labels = products.map((wp) => wp.label.trim().toLowerCase());
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it('go from To do to Drafted to Complete, read as missing, drafted and complete', () => {
+    expect(workflow.issueTypes).toEqual(['work-product']);
+    expect(workflow.statuses).toEqual([
+      { name: 'To do', category: 'to-do', mapsTo: "WorkProductState 'missing'" },
+      { name: 'Drafted', category: 'in-progress', mapsTo: "WorkProductState 'drafted'" },
+      { name: 'Complete', category: 'done', mapsTo: "WorkProductState 'complete'" },
+    ]);
+    expect(workflow.transitions.map((t) => [t.name, t.from, t.to])).toEqual([
+      ['Draft', 'To do', 'Drafted'],
+      ['Complete', 'Drafted', 'Complete'],
+      ['Reopen', 'Complete', 'Drafted'],
+    ]);
+    expect(workflow.noGlobalTransitions).toBe(true);
+  });
+
+  it('need a type to be created, and an owner and a link to be complete, with no other rule', () => {
+    expect(workflow.createRules).toHaveLength(1);
+    expect(workflow.createRules![0]!.enforcement).toBe('validator');
+    expect(workflow.createRules![0]!.text).toContain('Work Product Type');
+    const ruled = workflow.transitions.filter((t) => t.rules.length);
+    expect(ruled.map((t) => t.name)).toEqual(['Complete']);
+    expect(ruled[0]!.rules).toHaveLength(1);
+    expect(ruled[0]!.rules[0]!.enforcement).toBe('validator');
+    expect(ruled[0]!.rules[0]!.text).toContain('Assignee');
+    expect(ruled[0]!.rules[0]!.text).toContain('Document Link');
+  });
+
+  it('have sandbox tests T18 to T20', () => {
+    const ids = SANDBOX_TESTS.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.slice(-3)).toEqual(['T18', 'T19', 'T20']);
+  });
+});
+
 describe('reviews and automation', () => {
   it('follow the stage review order from pdlc.ts, the Product Manager last', () => {
     expect(REVIEW_ORDER).toHaveLength(PDLC_STAGES.length);
@@ -170,6 +240,11 @@ describe('build guide', () => {
     for (const t of ISSUE_TYPES) expect(guide).toContain(t.name);
     for (const f of CUSTOM_FIELDS) expect(guide).toContain(f.name);
     for (const a of AUTOMATIONS) expect(guide).toContain(`${a.id}. ${a.name}`);
+  });
+
+  it('says which stage each Work Product Type option belongs to', () => {
+    const guide = buildGuide();
+    for (const s of PDLC_STAGES) expect(guide).toContain(`| ${s.name} | ${s.workProducts.map((wp) => wp.label).join('; ')} |`);
   });
 
   it('is committed up to date (run `npm run jira:template -- guide` after changing the template)', () => {

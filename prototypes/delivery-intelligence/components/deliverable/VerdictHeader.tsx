@@ -1,13 +1,15 @@
 'use client';
 
 import { ArrowRight, ChevronLeft, ChevronRight, GitCompareArrows, Globe2, CalendarRange, Workflow } from 'lucide-react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { SectionLink } from '@/components/sections/SectionLink';
+import { useSectionNav } from '@/components/sections/SectionLink';
+import { useDeliverableAllowed } from '@/lib/sections/hooks';
 import { ProvenanceBadges } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import { ExportPack } from '@/components/slides/ExportPack';
 import { DemoNote, AvatarLabel, Badge, IconButton, MeasureTriple, RagPill, ReadinessPill, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
+import { NotRecorded } from '@/components/ui/NotRecorded';
 import { formatDate } from '@/lib/config/clock';
 import { stageDefinition } from '@/lib/config/pdlc';
 import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
@@ -24,9 +26,11 @@ const linkClass = cx(
 
 /** Compact switcher: a select of every deliverable (grouped by programme) and previous / next within the programme. */
 export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
-  const router = useRouter();
+  const nav = useSectionNav();
+  const allowed = useDeliverableAllowed('deliverable');
   const data = useDemoState((s) => s.data);
-  const { deliverable, siblings } = model;
+  const { deliverable } = model;
+  const siblings = model.siblings.filter((s) => s.id === deliverable.id || allowed(s.id));
   const at = siblings.findIndex((s) => s.id === deliverable.id);
   const prev = at > 0 ? siblings[at - 1] : undefined;
   const next = at >= 0 && at < siblings.length - 1 ? siblings[at + 1] : undefined;
@@ -34,6 +38,7 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
 
   const groups = new Map<string, { label: string; items: typeof data.deliverables }>();
   for (const d of data.deliverables) {
+    if (d.id !== deliverable.id && !allowed(d.id)) continue;
     const pm = d.pmNodeId ? data.pmNodes.find((n) => n.id === d.pmNodeId) : null;
     let root = pm;
     while (root?.parentId) root = data.pmNodes.find((n) => n.id === root?.parentId) ?? root;
@@ -44,14 +49,14 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
   }
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5" data-testid="deliverable-detail-switcher">
       <IconButton
         label={prev ? `Previous in ${groupName}: ${prev.ref}` : `First in ${groupName}`}
         icon={<ChevronLeft />}
         variant="secondary"
         size="sm"
         disabledReason={prev ? undefined : `${deliverable.ref} is the first deliverable in ${groupName}`}
-        onClick={() => prev && router.push(hrefs.deliverable(prev.id))}
+        onClick={() => prev && nav.push(hrefs.deliverable(prev.id))}
       />
       <label className="sr-only" htmlFor="deliverable-switcher">
         Switch deliverable
@@ -59,7 +64,7 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
       <select
         id="deliverable-switcher"
         value={deliverable.id}
-        onChange={(e) => router.push(hrefs.deliverable(e.target.value))}
+        onChange={(e) => nav.push(hrefs.deliverable(e.target.value))}
         className={cx('h-7 max-w-[22rem] rounded-md border border-line-strong bg-surface px-2 text-xs text-fg', FOCUS_RING)}
       >
         {[...groups.entries()].map(([key, g]) => (
@@ -81,7 +86,7 @@ export function DeliverableSwitcher({ model }: { model: DeliverableModel }) {
         variant="secondary"
         size="sm"
         disabledReason={next ? undefined : `${deliverable.ref} is the last deliverable in ${groupName}`}
-        onClick={() => next && router.push(hrefs.deliverable(next.id))}
+        onClick={() => next && nav.push(hrefs.deliverable(next.id))}
       />
       <span className="ml-1 hidden text-xs text-fg-subtle tabular-nums min-[1500px]:inline">
         {at + 1} of {siblings.length} in {groupName}
@@ -106,11 +111,13 @@ function MeasureExplanations({ model }: { model: DeliverableModel }) {
   const ao = measures.acceptedOutcomes;
   const r = measures.readiness;
   const heldPassing = r.held.filter((h) => h.state === 'passing').length;
-  const tier = terms.riskTiers[r.riskTier];
+  const undated = r.held.filter((h) => h.state === 'undated').length;
+  const tier = r.riskTier && terms.riskTiers[r.riskTier];
   const parts = [
     r.failing.length > 0 ? `${r.failing.length} failing` : null,
     r.missing.length > 0 ? `${r.missing.length} missing` : null,
     r.stale.length > 0 ? `${r.stale.length} stale` : null,
+    undated > 0 ? `${undated} with no date` : null,
     r.blockingDependencyIds.length > 0 ? `${r.blockingDependencyIds.length} critical dependenc${r.blockingDependencyIds.length === 1 ? 'y' : 'ies'} open` : null,
   ].filter(Boolean);
   return (
@@ -130,7 +137,7 @@ function MeasureExplanations({ model }: { model: DeliverableModel }) {
       <div className="flex items-start justify-between gap-3 p-4">
         <p className="text-xs leading-relaxed text-fg-muted">
           <strong className="font-semibold text-fg">Is there verified evidence it can be released.</strong>{' '}
-          {tier} requires {r.requiredEvidence.length} kinds of evidence: {heldPassing} held and passing
+          {tier ? `${tier} requires ${r.requiredEvidence.length} kinds of evidence: ${heldPassing} held and passing` : 'Record the risk tier to identify the required evidence'}
           {parts.length > 0 ? `; ${parts.join(', ')}` : ''}. Never a percentage.
         </p>
         <AddToSlides kind="td-readiness" scope={{ kind: 'deliverable', deliverableId: deliverable.id }} label={`the readiness slide for ${deliverable.ref}`} />
@@ -158,7 +165,7 @@ export function VerdictHeader({ model }: { model: DeliverableModel }) {
                 <span className="min-w-0 truncate">
                   {terms.hierarchy.investmentRequest} <span className="font-mono">{ir.ref}</span> · {ir.title}
                 </span>
-              ) : null}
+              ) : <span>{terms.hierarchy.investmentRequest} <NotRecorded /></span>}
               <span aria-hidden className="text-line-strong">/</span>
               {standalone ? (
                 <Badge tone="accent" size="sm" data-testid="route-marker">
@@ -171,36 +178,39 @@ export function VerdictHeader({ model }: { model: DeliverableModel }) {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1.5">
-              <MetaItem label="Owner">{owner ? <AvatarLabel initials={owner.initials} name={owner.name} size="sm" /> : 'Not named'}</MetaItem>
-              <MetaItem label="Pod">{pod?.name ?? 'No pod'}</MetaItem>
+              <MetaItem label="Owner">{owner ? <AvatarLabel initials={owner.initials} name={owner.name} size="sm" /> : <NotRecorded />}</MetaItem>
+              <MetaItem label="Pod">{pod?.name ?? <NotRecorded />}</MetaItem>
               <MetaItem label={hubs.length === 1 ? 'Hub' : 'Hubs'}>{hubs.map((h) => h.city).join(', ') || 'None'}</MetaItem>
               <MetaItem label={terms.app.lifecycleShort + ' stage'}>
-                <Link href={hrefs.workflow(d.id)} className={cx('rounded-xs hover:text-accent', FOCUS_RING)}>
+                <SectionLink href={hrefs.workflow(d.id)} className={cx('rounded-xs hover:text-accent', FOCUS_RING)}>
                   {stage.order}. {stage.name}
-                </Link>
+                </SectionLink>
               </MetaItem>
-              <MetaItem label="Risk tier">{terms.riskTiers[d.riskTier]}</MetaItem>
+              <MetaItem label="Risk tier">{d.riskTier ? terms.riskTiers[d.riskTier] : <NotRecorded />}</MetaItem>
+              <MetaItem label="Template">{d.template ? terms.templates[d.template] : <NotRecorded />}</MetaItem>
               <MetaItem label="Planned">
-                {formatDate(d.plannedStart, { withYear: false })} to {formatDate(d.plannedEnd)}
+                {d.plannedStart && d.plannedEnd ? `${formatDate(d.plannedStart, { withYear: false })} to ${formatDate(d.plannedEnd)}`
+                  : d.plannedStart ? `Starts ${formatDate(d.plannedStart)} · End not recorded`
+                  : d.plannedEnd ? `Start not recorded · Ends ${formatDate(d.plannedEnd)}` : <NotRecorded />}
               </MetaItem>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <AddToSlides kind="td-verdict" scope={{ kind: 'deliverable', deliverableId: d.id }} label={`the verdict slide for ${d.ref}`} />
             <ExportPack text scope={{ kind: 'deliverable', deliverableId: d.id }} />
-            <Link href={hrefs.workflow(d.id)} className={linkClass} data-testid="link-workflow">
+            <SectionLink href={hrefs.workflow(d.id)} plain="hide" className={linkClass} data-testid="link-workflow">
               <Workflow aria-hidden className="size-3.5" />
               Workflow
-            </Link>
-            <Link href="/plan/" className={linkClass}>
+            </SectionLink>
+            <SectionLink href={hrefs.screen('plan')} plain="hide" className={linkClass}>
               <CalendarRange aria-hidden className="size-3.5" />
               Plan
-            </Link>
+            </SectionLink>
             {d.id === HERO_DELIVERABLE_ID ? (
-              <Link href="/global/#hero" className={linkClass}>
+              <SectionLink href={hrefs.screen('global', 'hero')} plain="hide" className={linkClass}>
                 <Globe2 aria-hidden className="size-3.5" />
                 Global map
-              </Link>
+              </SectionLink>
             ) : null}
           </div>
         </div>

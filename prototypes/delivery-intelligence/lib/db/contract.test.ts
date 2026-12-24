@@ -10,6 +10,7 @@ import { createDb, type DbHandle } from './client';
 import { DbSource } from './source';
 import * as schema from './schema';
 import { writePortfolio } from './write';
+import { takeTestSuiteLock } from '@/lib/sync/locks';
 
 const url = process.env.DATABASE_URL;
 
@@ -26,10 +27,10 @@ describe.skipIf(!url)('DbSource contract', () => {
     // Test files share one database: take a session lock so they run one at a time.
     lock = new pg.Client({ connectionString: url });
     await lock.connect();
-    await lock.query('select pg_advisory_lock(727201)');
+    await takeTestSuiteLock(lock);
     handle = createDb(url);
     await migrate(handle.db, { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });
-  }, 60_000);
+  }, 240_000);
 
   afterAll(async () => {
     await handle?.close();
@@ -44,7 +45,7 @@ describe.skipIf(!url)('DbSource contract', () => {
       const read = await new DbSource(handle.db).load();
       expect(read).toStrictEqual(source);
       expect(source).toStrictEqual(before); // the writer did not mutate its input
-    }, 60_000);
+    }, 240_000);
   });
 
   it('writing the same snapshot twice leaves the same row counts', async () => {
@@ -68,14 +69,14 @@ describe.skipIf(!url)('DbSource contract', () => {
     expect(await counts()).toEqual(first);
     expect(first['core.work_item']).toBe(data.workItems.length);
     expect(first['sync.snapshot']).toBe(1);
-  }, 60_000);
+  }, 240_000);
 
   it('fails clearly when no snapshot has been written', async () => {
     await writePortfolio(handle.db, createSyntheticPortfolio(DEFAULT_SEED));
     await handle.db.execute(sql`delete from sync.sync_run`);
     await handle.db.execute(sql`delete from sync.snapshot`);
     await expect(new DbSource(handle.db).load()).rejects.toThrow(/sync\.snapshot is empty/);
-  }, 60_000);
+  }, 240_000);
 
   it('does not return soft-deleted rows, and nothing else changes', async () => {
     const source = createSyntheticPortfolio(DEFAULT_SEED);
@@ -84,6 +85,10 @@ describe.skipIf(!url)('DbSource contract', () => {
     const evidence = source.evidence[Math.floor(source.evidence.length / 3)]!;
     // A deliverable with a governance record, a full core team and several epics.
     const deliverable = source.deliverables.find((d) => d.governance && d.epicKeys.length > 1 && Object.keys(d.coreTeam).length === 4) ?? source.deliverables[3]!;
+
+    // The soft-deleted evidence must be listed on a stage, or the dropped-reference check below would pass emptily.
+    const listed = source.pdlcRuns.some((r) => Object.values(r.stages).some((s) => s.evidenceIds.includes(evidence.id)));
+    expect(listed).toBe(true);
 
     await handle.db.execute(sql`update core.work_item set deleted_at = now() where key = ${workItem.key}`);
     await handle.db.execute(sql`update core.evidence set deleted_at = now() where id = ${evidence.id}`);
@@ -98,8 +103,13 @@ describe.skipIf(!url)('DbSource contract', () => {
       workItems: source.workItems.filter((w) => w.key !== workItem.key),
       evidence: source.evidence.filter((e) => e.id !== evidence.id),
       deliverables: source.deliverables.filter((d) => d.id !== deliverable.id),
+      // A reference to a soft-deleted row that has a foreign key is dropped.
+      pdlcRuns: source.pdlcRuns.map((r) => ({
+        ...r,
+        stages: Object.fromEntries(Object.entries(r.stages).map(([id, st]) => [id, { ...st, evidenceIds: st.evidenceIds.filter((e) => e !== evidence.id) }])) as typeof r.stages,
+      })),
     });
-  }, 60_000);
+  }, 240_000);
 
   it('does not return the children of a soft-deleted parent', async () => {
     const source = createSyntheticPortfolio(DEFAULT_SEED);
@@ -113,5 +123,5 @@ describe.skipIf(!url)('DbSource contract', () => {
     expect(read.pdlcRuns.map((r) => r.id)).not.toContain(run.id);
     expect(read.milestones).toStrictEqual(source.milestones.filter((m) => m.id !== milestone.id));
     expect(read.pdlcRuns).toStrictEqual(source.pdlcRuns.slice(1));
-  }, 60_000);
+  }, 240_000);
 });

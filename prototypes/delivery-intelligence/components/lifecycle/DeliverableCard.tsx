@@ -1,7 +1,7 @@
 'use client';
 
 import { CheckCircle2, CircleDashed, Hourglass, Undo2, Undo, GitBranch, GitCompareArrows, UserRoundX } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { hrefs } from '@/lib/config/routes';
 import { stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
@@ -58,7 +58,7 @@ export function DeliverableCard({ model, compact }: { model: CardModel; compact:
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="font-mono text-[10.5px] text-fg-subtle">{d.ref}</div>
-          <Link
+          <SectionLink
             href={hrefs.workflow(d.id)}
             title={`Open workflow: ${d.title}`}
             className={cx(
@@ -68,7 +68,7 @@ export function DeliverableCard({ model, compact }: { model: CardModel; compact:
             )}
           >
             {d.title}
-          </Link>
+          </SectionLink>
         </div>
       </div>
 
@@ -81,7 +81,7 @@ export function DeliverableCard({ model, compact }: { model: CardModel; compact:
           </span>
         ) : null}
         {rag?.disagrees ? <Badge size="sm" tone="amber" icon={<GitCompareArrows />}>Disagreement</Badge> : null}
-        <Badge size="sm" tone="neutral">{terms.riskTiers[d.riskTier].split(' ')[0]}</Badge>
+        <Badge size="sm" tone="neutral">{d.riskTier ? terms.riskTiers[d.riskTier].split(' ')[0] : 'Risk tier not recorded'}</Badge>
         {model.standalone ? (
           <Badge size="sm" tone="accent" icon={<GitBranch />} title={terms.routes.standalone}>Standalone</Badge>
         ) : null}
@@ -117,12 +117,12 @@ export function DeliverableCard({ model, compact }: { model: CardModel; compact:
 
       {!compact ? (
         <div className="flex items-center justify-between gap-2 text-[11px]">
-          <Link href={hrefs.workflow(d.id)} className={cx('rounded-xs font-medium text-accent hover:underline', FOCUS_RING)}>
+          <SectionLink href={hrefs.workflow(d.id)} plain="hide" className={cx('rounded-xs font-medium text-accent hover:underline', FOCUS_RING)}>
             Open workflow
-          </Link>
-          <Link href={hrefs.deliverable(d.id)} className={cx('rounded-xs text-fg-muted hover:text-accent hover:underline', FOCUS_RING)}>
+          </SectionLink>
+          <SectionLink href={hrefs.deliverable(d.id)} plain="hide" className={cx('rounded-xs text-fg-muted hover:text-accent hover:underline', FOCUS_RING)}>
             Detail
-          </Link>
+          </SectionLink>
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -130,9 +130,9 @@ export function DeliverableCard({ model, compact }: { model: CardModel; compact:
             {wc?.computable ? `${wc.value.percent}%` : 'n/c'} · {ao?.computable ? `${ao.value.acceptedCount}/${ao.value.totalCount}` : 'n/c'}
             {measures ? ` · ${terms.readiness[measures.readiness.state]}` : ''}
           </span>
-          <Link href={hrefs.deliverable(d.id)} className={cx('rounded-xs text-fg-muted hover:text-accent hover:underline', FOCUS_RING)}>
+          <SectionLink href={hrefs.deliverable(d.id)} plain="hide" className={cx('rounded-xs text-fg-muted hover:text-accent hover:underline', FOCUS_RING)}>
             Detail
-          </Link>
+          </SectionLink>
         </div>
       )}
     </li>

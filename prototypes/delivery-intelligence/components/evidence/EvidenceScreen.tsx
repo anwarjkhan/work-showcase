@@ -7,7 +7,9 @@ import { ProvenanceBadge } from '@/components/shell';
 import { Badge, Card, DataTable, EmptyState, Section, SeverityBadge, StatTile, cx, type Column } from '@/components/ui';
 import { RULE_DESCRIPTIONS, RULE_SEVERITY } from '@/lib/config/thresholds';
 import { terms } from '@/lib/config/terminology';
-import { useEngineResult } from '@/lib/store';
+import { useBookSnapshot } from '@/lib/store';
+import { BookLeavesOut } from '@/components/sections/LeavesOut';
+import { SectionGate } from '@/components/sections/SectionGate';
 import type { RuleId, Severity } from '@/lib/types';
 import { formatDate } from '@/lib/config/clock';
 import {
@@ -40,7 +42,7 @@ function MeasureCard({ def, children }: { def: PilotMeasureDefinition; children:
   const tag = STATE_TAG[state];
   const m = PILOT_MEASUREMENTS;
   return (
-    <Card
+    <Card data-testid={`pilot-card-${def.id}`}
       title={def.title}
       description={def.description}
       className={cx(state === 'not-measured' && 'border-dashed')}
@@ -90,7 +92,15 @@ function WeeklyChart({ def }: { def: PilotMeasureDefinition & { id: 'exceptions'
 const isWeekly = (d: PilotMeasureDefinition): d is PilotMeasureDefinition & { id: 'exceptions' | 'accepted' | 'users' } => d.id !== 'effort';
 
 export function EvidenceScreen() {
-  const result = useEngineResult();
+  return (
+    <SectionGate id="evidence">
+      <EvidenceBody />
+    </SectionGate>
+  );
+}
+
+function EvidenceBody() {
+  const { results: result } = useBookSnapshot();
   const findings = result.findings;
   const counts = new Map<RuleId, number>();
   for (const f of findings) counts.set(f.ruleId, (counts.get(f.ruleId) ?? 0) + 1);
@@ -121,7 +131,8 @@ export function EvidenceScreen() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="evidence-screen">
-      <div className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+      <BookLeavesOut />
+      <div data-testid="evidence-intro" className="di-card flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <p className="max-w-3xl font-display text-[17px] leading-snug text-title">
           {anythingMeasured()
             ? 'This is what we measure, and this is the ask. Each chart says how far the pilot has measured it.'
@@ -130,7 +141,7 @@ export function EvidenceScreen() {
         {anythingMeasured() ? null : <ProvenanceBadge kind="planned" />}
       </div>
 
-      <Section
+      <Section data-testid="evidence-measures"
         title="What the pilot measures"
         description="Four measures. Each chart stays an empty frame, with its real axes and no values, until the pilot measures it. No figure here is invented."
       >
@@ -152,7 +163,7 @@ export function EvidenceScreen() {
         </div>
       </Section>
 
-      <Section
+      <Section data-testid="evidence-baseline"
         title="Day-zero data-quality baseline"
         description="Real output: the checks run on the data in this build today. It shows what the pilot would find on day one."
         actions={<ProvenanceBadge kind="computed" />}
@@ -170,7 +181,7 @@ export function EvidenceScreen() {
         )}
       </Section>
 
-      <Section title="How the baseline will be gathered" description="The empty charts above fill with measured figures from this routine.">
+      <Section data-testid="evidence-gathering" title="How the baseline will be gathered" description="The empty charts above fill with measured figures from this routine.">
         <ol className="grid gap-4 md:grid-cols-3">
           {[
             { icon: UserCheck, title: 'Three or more programme managers', body: 'Volunteers from different programmes, agreed with the sponsor.' },
@@ -191,7 +202,7 @@ export function EvidenceScreen() {
         </ol>
       </Section>
 
-      <Section title="Pilot shape" description="Eight weeks, three to five programme managers, read-only, draft-only." actions={<ProvenanceBadge kind="planned" />}>
+      <Section data-testid="evidence-pilot-shape" title="Pilot shape" description="Eight weeks, three to five programme managers, read-only, draft-only." actions={<ProvenanceBadge kind="planned" />}>
         <Card padding="sm">
           <div className="grid grid-cols-8 gap-1.5" role="list" aria-label="Pilot weeks">
             {PILOT_WEEKS.map((w, i) => (
@@ -215,7 +226,7 @@ export function EvidenceScreen() {
         </Card>
       </Section>
 
-      <Section title="The ask" description="Four things, and four things we are not asking for.">
+      <Section data-testid="evidence-ask" title="The ask" description="Four things, and four things we are not asking for.">
         <div className="grid gap-4 lg:grid-cols-2">
           <Card selected title="What we ask for" bodyClassName="flex flex-col gap-3">
             {([
@@ -253,7 +264,7 @@ export function EvidenceScreen() {
         </div>
       </Section>
 
-      <Section title="Decision criteria" description="Agree thresholds with the sponsor before starting. Then the outcome follows from the measures.">
+      <Section data-testid="evidence-criteria" title="Decision criteria" description="Agree thresholds with the sponsor before starting. Then the outcome follows from the measures.">
         <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
           <Card title="Thresholds to agree" bodyClassName="flex flex-col gap-2">
             {['Minutes per weekly status report and per governance pack', 'Open exceptions over time', 'Share of drafts accepted without edits', 'Weekly users'].map((m) => (

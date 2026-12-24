@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { formatDate } from '@/lib/config/clock';
 import { GOVERNANCE_MODE_IDS, GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-modes';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { Badge, Button, cx } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import type { GovernanceMode } from '@/lib/types';
@@ -48,7 +49,7 @@ export function GovernanceModePanel() {
       </div>
       {flagged && g ? (
         <p className="text-[11.5px] leading-snug font-medium text-status-amber-fg" data-testid="governance-mode-flag">
-          {terms.riskTiers[d.riskTier]} work in {label(g.mode)} governance raises rule R17. The {terms.coreRoles['product-manager']} should confirm the mode with the {terms.coreRoles['risk-lead']}.
+          {recordedLabel(terms.riskTiers, d.riskTier)} work in {label(g.mode)} governance raises rule R17. The {terms.coreRoles['product-manager']} should confirm the mode with the {terms.coreRoles['risk-lead']}.
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-1.5">

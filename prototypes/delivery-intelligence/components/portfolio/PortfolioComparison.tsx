@@ -23,7 +23,9 @@ export function PortfolioComparison() {
   const clock = useClock();
   const scope = useScope();
   const actions = useDemoActions();
-  const ids = portfoliosInScope(data, scope.id);
+  // Only the portfolios this part includes: one it leaves out is neither listed nor counted.
+  const included = scope.section?.included;
+  const ids = new Set([...portfoliosInScope(data, scope.id)].filter((id) => !included || included.has(id)));
   const portfolios = data.portfolios.filter((p) => ids.has(p.id));
   if (portfolios.length < 2) return null;
 
@@ -63,6 +65,7 @@ export function PortfolioComparison() {
                 <td className="px-3 py-2.5 text-right tabular-nums">{n}</td>
                 <td className="px-3 py-2.5">
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {!n && <span className="text-fg-muted">No deliverables</span>}
                     {RAG_ORDER.filter((r) => s.evidenceRag[r] > 0).map((r) => (
                       <span key={r} className="inline-flex items-center gap-1 tabular-nums" title={terms.rag[r]}>
                         <StatusGlyph status={r} />
@@ -73,7 +76,7 @@ export function PortfolioComparison() {
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{s.disagreementDeliverableIds.length}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
-                  {s.readiness.ready} <span className="text-fg-muted">of {n}</span>
+                  {n ? <>{s.readiness.ready} <span className="text-fg-muted">of {n}</span></> : 'No deliverables'}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{s.findingsBySeverity.critical + s.findingsBySeverity.high}</td>
               </tr>

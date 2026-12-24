@@ -82,7 +82,7 @@ function RunView({ run, playing }: { run: AgentRun; playing: boolean }) {
   const epics = view.run.deliverableId ? (data.deliverables.find((d) => d.id === view.run.deliverableId)?.epicKeys ?? []) : [];
   const changed =
     view.run.updatedAt > at ||
-    evidence.some((e) => e.observedAt > at) ||
+    evidence.some((e) => e.observedAt !== null && e.observedAt > at) ||
     data.workItems.some((w) => w.updated > at && (epics.includes(w.key) || (w.epicKey !== null && epics.includes(w.epicKey))));
   // A run with a decision still pending stays open: its proposal is the work in hand.
   const outdated = changed && !allProposals.some((p) => p.runId === run.id && p.status === 'pending');

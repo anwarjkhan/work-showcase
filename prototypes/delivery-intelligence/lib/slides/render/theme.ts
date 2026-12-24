@@ -196,6 +196,22 @@ export function tileValueSize(value: string, width: number): number {
 /** Title size: 26 pt when the title fits on one line, else 24 pt (which may wrap to a second line, upwards). */
 export const titleSize = (title: string): number => (textWidth(title, TYPE.title) * 0.92 <= CONTENT_W ? TYPE.title : TYPE.titleLong);
 
+const SUBTITLE_SMALL = 12;
+const SUBTITLE_MIN = 9;
+/**
+ * Subtitle band fit (0.36 in, one line at 14 pt). A long subtitle (a deep path, then what the slide leaves out)
+ * steps down to one line at 12 pt, then to two lines at 12 pt, closer set; past that the size drops until two
+ * lines fit (never below 9 pt). Measured as `titleSize` measures, so it errs on the wide side.
+ */
+export function subtitleFit(subtitle: string): { fontSize: number; lines: 1 | 2; lineSpacingMultiple: number } {
+  const lineFits = (points: number, lines: number) => textWidth(subtitle, points) * 0.92 <= CONTENT_W * lines;
+  if (lineFits(TYPE.subtitle, 1)) return { fontSize: TYPE.subtitle, lines: 1, lineSpacingMultiple: 1 };
+  if (lineFits(SUBTITLE_SMALL, 1)) return { fontSize: SUBTITLE_SMALL, lines: 1, lineSpacingMultiple: 1 };
+  let size = SUBTITLE_SMALL;
+  while (size > SUBTITLE_MIN && !lineFits(size, 2)) size -= 0.5;
+  return { fontSize: size, lines: 2, lineSpacingMultiple: 0.9 };
+}
+
 /** Whether a tile's status ("▲ Amber") fits beside its label; otherwise it moves to the caption line. */
 export const statusBesideLabel = (label: string, status: string, width: number): boolean => textWidth(label, TYPE.label) * 0.9 + textWidth(status, TYPE.label) + 0.15 <= width;
 

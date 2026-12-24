@@ -6,7 +6,7 @@
  * `resolveRef` against the live store, so the panel always shows current data.
  */
 import { ArrowUpRight, FileSearch } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ProvenanceBadge } from '@/components/shell';
 import { Badge, Drawer, KeyValue, RagPair, ReadinessPill, SeverityBadge, WeightedRagPill, cx, type KeyValueItem } from '@/components/ui';
@@ -14,6 +14,8 @@ import { resolveRef } from '@/lib/agents';
 import { formatDate } from '@/lib/config/clock';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { dependencyStatusLabel } from '@/lib/engine';
+import { recordedLabel } from '@/lib/recorded';
 import { useDemoState } from '@/lib/store';
 import type {
   AcceptanceCriterion,
@@ -97,7 +99,7 @@ export function RefPanelProvider({ children }: { children: ReactNode }) {
 
 const selectState = (s: DemoState) => s;
 
-function PanelBody({ req }: { req: OpenRequest }) {
+export function PanelBody({ req }: { req: OpenRequest }) {
   const state = useDemoState(selectState);
   return (
     <div className="flex flex-col gap-5" data-testid="ref-panel">
@@ -148,12 +150,13 @@ function RecordCard({ state, refValue }: { state: DemoState; refValue: EntityRef
       </header>
       {items.length > 0 ? <KeyValue items={items} layout="inline" /> : null}
       {deliverable ? (
-        <Link
+        <SectionLink
+          plain="hide"
           href={hrefs.deliverable(deliverable.id)}
           className="inline-flex w-fit items-center gap-1 rounded-sm text-[13px] font-medium text-accent hover:underline focus-visible:shadow-focus focus-visible:outline-none"
         >
           Open {deliverable.ref} <ArrowUpRight aria-hidden className="size-3.5" />
-        </Link>
+        </SectionLink>
       ) : null}
     </article>
   );
@@ -175,7 +178,7 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
         title: d.title,
         status: rag ? <RagPair reported={rag.reported} evidence={rag.evidence} size="sm" /> : undefined,
         items: [
-          { label: 'Risk tier', value: terms.riskTiers[d.riskTier] },
+          { label: 'Risk tier', value: recordedLabel(terms.riskTiers, d.riskTier) },
           { label: terms.measures.workCompletion, value: m?.workCompletion.computable ? `${m.workCompletion.value.percent}%` : terms.measures.notComputable },
           { label: terms.measures.acceptedOutcomes, value: m?.acceptedOutcomes.computable ? `${m.acceptedOutcomes.value.acceptedCount} of ${m.acceptedOutcomes.value.totalCount}` : terms.measures.notComputable },
           { label: terms.measures.readiness, value: m ? <ReadinessPill state={m.readiness.state} size="sm" /> : '—' },
@@ -201,7 +204,7 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
     }
     case 'evidence': {
       const e = record as Evidence;
-      const tone = e.result === 'pass' ? 'green' : e.result === 'fail' ? 'red' : e.result === 'conditional' ? 'amber' : 'unknown';
+      const tone = e.result === 'pass' && e.observedAt ? 'green' : e.result === 'fail' ? 'red' : e.result === 'conditional' ? 'amber' : 'unknown';
       return {
         title: e.title,
         status: <Badge size="sm" tone={tone}>{terms.evidenceResults[e.result]}</Badge>,
@@ -234,7 +237,7 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
       const ref = (id: string) => state.data.deliverables.find((x) => x.id === id)?.ref ?? id;
       return {
         title: d.title,
-        status: <Badge size="sm" tone={d.status === 'late' || d.status === 'blocked' ? 'red' : d.status === 'at-risk' ? 'amber' : 'neutral'}>{terms.dependencyStatus[d.status]}</Badge>,
+        status: <Badge size="sm" tone={d.status === 'late' || d.status === 'blocked' ? 'red' : d.status === 'at-risk' ? 'amber' : 'neutral'}>{dependencyStatusLabel(d)}</Badge>,
         items: [
           { label: 'Provided by', value: ref(d.fromDeliverableId), mono: true },
           { label: 'Needed by', value: ref(d.toDeliverableId), mono: true },
@@ -251,7 +254,7 @@ function describe(state: DemoState, ref: EntityRef, record: unknown): { title: s
         title: o.title,
         items: [
           { label: 'Due', value: date(o.dueDate) },
-          { label: 'Reported status', value: o.reportedStatus.replace('-', ' ') },
+          { label: 'Reported status', value: o.reportedStatus ? o.reportedStatus.replace('-', ' ') : 'Not recorded' },
           { label: 'Accepted', value: acc?.accepted ? 'Yes' : 'No' },
           { label: 'Acceptance owner', value: personName(state, o.acceptanceOwnerId) },
         ],

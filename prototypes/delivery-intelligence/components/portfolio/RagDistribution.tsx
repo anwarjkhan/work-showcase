@@ -11,10 +11,11 @@ import type { EvidenceRagStatus, RagCounts } from '@/lib/types';
 const ORDER: EvidenceRagStatus[] = ['red', 'amber', 'green', 'unknown'];
 
 function Row({ label, counts, testId }: { label: string; counts: RagCounts; testId: string }) {
+  const statusLabel = (s: EvidenceRagStatus) => testId === 'rag-reported' && s === 'unknown' ? 'Not recorded' : terms.rag[s];
   return (
     <div data-testid={testId} className="grid grid-cols-[132px_minmax(0,1fr)_auto] items-center gap-4">
       <span className="text-[13px] font-medium text-fg">{label}</span>
-      <div className="flex h-5 w-full gap-0.5 overflow-hidden rounded-pill bg-inset" role="img" aria-label={`${label}: ${ORDER.map((s) => `${counts[s]} ${terms.rag[s]}`).join(', ')}`}>
+      <div className="flex h-5 w-full gap-0.5 overflow-hidden rounded-pill bg-inset" role="img" aria-label={`${label}: ${ORDER.map((s) => `${counts[s]} ${statusLabel(s)}`).join(', ')}`}>
         {ORDER.map((s) =>
           counts[s] > 0 ? (
             <motion.div
@@ -32,7 +33,7 @@ function Row({ label, counts, testId }: { label: string; counts: RagCounts; test
         {ORDER.map((s) => (
           <span key={s} data-testid={`${testId}-${s}`} className="w-[68px] text-right font-display text-lg font-semibold text-title tabular-nums">
             {counts[s]}
-            <span className="sr-only"> {terms.rag[s]}</span>
+            <span className="sr-only"> {statusLabel(s)}</span>
           </span>
         ))}
       </div>
@@ -42,7 +43,7 @@ function Row({ label, counts, testId }: { label: string; counts: RagCounts; test
 
 export function RagDistribution({ reported, evidence, total }: { reported: RagCounts; evidence: RagCounts; total: number }) {
   return (
-    <Card title="Reported against evidence-based status" description={`All ${total} deliverables on one scale: the gap between the bars is the finding.`} padding="sm" bodyClassName="flex flex-col gap-3" actions={<AddToSlides kind="portfolio-rag" scope={{ kind: 'portfolio' }} />}>
+    <Card data-testid="rag-distribution" title="Reported against evidence-based status" description={`All ${total} deliverables on one scale: the gap between the bars is the finding.`} padding="sm" bodyClassName="flex flex-col gap-3" actions={<AddToSlides kind="portfolio-rag" scope={{ kind: 'portfolio' }} />}>
       <div className="grid grid-cols-[132px_minmax(0,1fr)_auto] items-center gap-4" aria-hidden>
         <span />
         <span />
@@ -57,6 +58,11 @@ export function RagDistribution({ reported, evidence, total }: { reported: RagCo
       </div>
       <Row label={terms.ragKinds.reported} counts={reported} testId="rag-reported" />
       <Row label={terms.ragKinds.evidence} counts={evidence} testId="rag-evidence" />
+      {reported.unknown > 0 && (
+        <p className="text-xs text-fg-muted" data-testid="missing-reports">
+          Reported status <strong className="font-medium text-fg">Not recorded</strong> for {reported.unknown} of {total} deliverables. These are excluded from comparisons.
+        </p>
+      )}
     </Card>
   );
 }

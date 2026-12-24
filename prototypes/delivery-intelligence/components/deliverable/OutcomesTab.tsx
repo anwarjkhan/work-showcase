@@ -6,13 +6,15 @@ import { AddToSlides } from '@/components/slides/AddToSlides';
 import { ExportPack } from '@/components/slides/ExportPack';
 import { Badge, Card, EmptyState, ProgressBar, cx, type BadgeTone } from '@/components/ui';
 import { formatDate } from '@/lib/config/clock';
+import { NotRecorded } from '@/components/ui/NotRecorded';
 import { terms } from '@/lib/config/terminology';
+import { NO_DATE } from '@/lib/recorded';
 import type { Outcome } from '@/lib/types';
 import { Flag } from './bits';
 import type { DeliverableModel, OutcomeRow } from './model';
 import { RecordChip } from './records';
 
-const REPORTED: Record<Outcome['reportedStatus'], { label: string; tone: BadgeTone }> = {
+const REPORTED: Record<NonNullable<Outcome['reportedStatus']>, { label: string; tone: BadgeTone }> = {
   'on-track': { label: 'On track', tone: 'green' },
   complete: { label: 'Complete', tone: 'green' },
   'at-risk': { label: 'At risk', tone: 'amber' },
@@ -21,9 +23,9 @@ const REPORTED: Record<Outcome['reportedStatus'], { label: string; tone: BadgeTo
 
 function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
   const { outcome, measures, criteria, acceptanceEvidence, accepted, gap } = row;
-  const rep = REPORTED[outcome.reportedStatus];
+  const rep = outcome.reportedStatus ? REPORTED[outcome.reportedStatus] : null;
   const wc = measures?.workCompletion;
-  const overdue = outcome.dueDate < today && !accepted;
+  const overdue = outcome.dueDate !== null && outcome.dueDate < today && !accepted;
   return (
     <Card
       padding="sm"
@@ -33,7 +35,7 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
       eyebrow={
         <span className="inline-flex items-center gap-2">
           <RecordChip to={{ kind: 'outcome', id: outcome.id }} label={outcome.ref} showKind={false} />
-          <span className="normal-case tracking-normal">Weight {outcome.weight}</span>
+          <span className="normal-case tracking-normal">Weight {outcome.weight ?? 'not recorded'}</span>
           <span className={cx('normal-case tracking-normal', overdue && 'font-semibold text-status-amber-fg')}>
             Due {formatDate(outcome.dueDate)}
             {overdue ? ' (past due)' : ''}
@@ -52,9 +54,13 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
         <div className="flex flex-col gap-1.5">
           <span className="di-eyebrow">Reported in the {terms.systems['portfolio-system'].toLowerCase()}</span>
           <div className="flex items-center gap-2">
-            <Badge tone={rep.tone} icon={rep.tone === 'red' ? <CircleX /> : rep.tone === 'amber' ? <TriangleAlert /> : <CircleCheck />}>
-              {rep.label}
-            </Badge>
+            {rep ? (
+              <Badge tone={rep.tone} icon={rep.tone === 'red' ? <CircleX /> : rep.tone === 'amber' ? <TriangleAlert /> : <CircleCheck />}>
+                {rep.label}
+              </Badge>
+            ) : (
+              <NotRecorded />
+            )}
             <ProvenanceBadge kind="reported" size="sm" label="Reported" />
           </div>
         </div>
@@ -70,7 +76,7 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
               {measures?.acceptance.mandatoryAccepted ?? 0} of {measures?.acceptance.mandatoryCount ?? 0} mandatory acceptances
             </span>
           </div>
-          <span className="text-xs text-fg-subtle">Acceptance owner: {row.acceptanceOwner ?? 'Not named'}</span>
+          <span className="text-xs text-fg-subtle">Acceptance owner: {row.acceptanceOwner ?? 'Not recorded'}</span>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="di-eyebrow">{terms.measures.workCompletion} (items carrying this {terms.hierarchy.outcomeIdField})</span>
@@ -141,7 +147,7 @@ function OutcomeCard({ row, today }: { row: OutcomeRow; today: string }) {
           acceptanceEvidence.map((e) => (
             <span key={e.id} className="inline-flex items-center gap-1.5">
               <RecordChip to={{ kind: 'evidence', id: e.id }} />
-              <span>{terms.evidenceResults[e.result]}, {formatDate(e.observedAt)}</span>
+              <span>{terms.evidenceResults[e.result]}, {e.observedAt ? formatDate(e.observedAt) : `${NO_DATE}, so it does not count`}</span>
             </span>
           ))
         )}

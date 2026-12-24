@@ -3,7 +3,7 @@
  * takes the store's state (or parts of it) and returns plain values, so it can
  * be unit-tested and reused by the guided demo.
  */
-import { AGENT_CATALOGUE, acceptsScope, checkApproval, checkRejection, getAgent, requirePerson, resolveRef, runScopeOf, scopeLabel, type AgentRunScope, type Check } from '@/lib/agents';
+import { AGENT_CATALOGUE, AGENT_IDS, acceptsScope, checkApproval, checkRejection, getAgent, requirePerson, resolveRef, runScopeOf, scopeLabel, type AgentRunScope, type Check } from '@/lib/agents';
 import { RISK_TIERS, RISK_TIER_POLICIES } from '@/lib/config/risk-tiers';
 import { HERO_DELIVERABLE_ID, PRESENTER_PERSON_ID, WORKFLOW_DELIVERABLE_ID } from '@/lib/config/story';
 import { terms } from '@/lib/config/terminology';
@@ -135,8 +135,13 @@ export interface Preset {
   scope: AgentRunScope;
 }
 
-/** One-click presets; labels are built from the data so titles stay true. */
-export function presets(data: PortfolioData): Preset[] {
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** "nine", "one": how many agents, in words. */
+export const countWord = (n: number): string => COUNT_WORDS[n] ?? String(n);
+export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** One-click presets for the agents that are offered; labels are built from the data so titles stay true. */
+export function presets(data: PortfolioData, agents: readonly AgentId[] = AGENT_IDS): Preset[] {
   const hero = data.deliverables.find((d) => d.id === HERO_DELIVERABLE_ID);
   const wf = data.deliverables.find((d) => d.id === WORKFLOW_DELIVERABLE_ID);
   const list: Preset[] = [{ id: 'run-raid-quality', label: 'RAID quality across the portfolio', agentId: 'raid-quality', scope: { kind: 'portfolio' } }];
@@ -148,7 +153,7 @@ export function presets(data: PortfolioData): Preset[] {
   );
   if (hero) list.push({ id: 'readiness-hero', label: `Readiness checklist for ${hero.ref}`, agentId: 'release-readiness', scope: { kind: 'deliverable', deliverableId: hero.id } });
   if (wf) list.push({ id: 'requirements-workflow', label: `Requirements for ${wf.ref}`, agentId: 'requirements-structuring', scope: { kind: 'deliverable', deliverableId: wf.id } });
-  return list.filter((p) => isScopeValid(p.agentId, p.scope, data));
+  return list.filter((p) => agents.includes(p.agentId) && isScopeValid(p.agentId, p.scope, data));
 }
 
 export type HashTarget = { agentId: AgentId; scope: AgentRunScope; tab?: undefined } | { tab: 'audit' | 'history'; agentId?: undefined; scope?: undefined };
@@ -158,17 +163,17 @@ export type HashTarget = { agentId: AgentId; scope: AgentRunScope; tab?: undefin
  *   #run-<agent-id>          that agent with its default scope (e.g. #run-raid-quality, #run-status-reporting)
  *   #<preset-id>             a preset (#status-hero, #outcomes-portfolio, #brief-portfolio, #reconcile-portfolio, #readiness-hero, #requirements-workflow)
  *   #audit, #history         open the audit trail or run history tab
- * Unknown hashes return null. Nothing is run.
+ * Unknown hashes, and an agent that is not offered, return null. Nothing is run.
  */
-export function parseHash(hash: string, data: PortfolioData): HashTarget | null {
+export function parseHash(hash: string, data: PortfolioData, agents: readonly AgentId[] = AGENT_IDS): HashTarget | null {
   const h = decodeURIComponent(hash.replace(/^#/, '')).trim();
   if (!h) return null;
   if (h === 'audit' || h === 'history') return { tab: h };
-  const preset = presets(data).find((p) => p.id === h);
+  const preset = presets(data, agents).find((p) => p.id === h);
   if (preset) return { agentId: preset.agentId, scope: preset.scope };
   if (h.startsWith('run-')) {
     const id = h.slice(4) as AgentId;
-    if (id in AGENT_CATALOGUE) return { agentId: id, scope: defaultScope(id, data) };
+    if (agents.includes(id)) return { agentId: id, scope: defaultScope(id, data) };
   }
   return null;
 }

@@ -26,6 +26,7 @@ import { GATE_ROLE, isPassing, reviewConfirmation, stageDefinition } from '@/lib
 import { RISK_TIER_POLICIES, autonomyFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import { coreRoleHolder } from '@/lib/engine/core-team';
+import { countsAsPass, isDated, latestRecord } from '@/lib/engine/evidence';
 import { indexPortfolio } from '@/lib/store/indexes';
 import { resolveRef } from './refs';
 import type { AutonomyCeiling, CoreRole, Evidence, EvidenceKind, GovernanceMode, PdlcStageId, PortfolioData, ProposalStatus, ProposedChange, ProposedChangeSpec, RiskTier } from '@/lib/types';
@@ -191,28 +192,28 @@ export function checkReviewDecision(data: PortfolioData, deliverableId: string, 
   return { ok: true };
 }
 
-/** Latest record of a kind for a deliverable (by observed time, then id). */
+/** Latest record of a kind for a deliverable (`latestRecord`: by observed time, then id; an undated failure first, any other undated record last). */
 function latestOfKind(data: PortfolioData, deliverableId: string, kind: EvidenceKind): Evidence | null {
-  let best: Evidence | null = null;
-  for (const e of data.evidence) {
-    if (e.deliverableId !== deliverableId || e.kind !== kind) continue;
-    if (!best || e.observedAt > best.observedAt || (e.observedAt === best.observedAt && e.id > best.id)) best = e;
-  }
-  return best;
+  return latestRecord(data.evidence.filter((e) => e.deliverableId === deliverableId && e.kind === kind));
 }
 
 /**
  * G7: evidence the stage requires before this review (`evidenceRequiredBefore`) must be
- * held, and its latest record must be a Pass or a Conditional pass.
+ * held, and its latest record must be a Pass or a Conditional pass with a date: a record
+ * with no date cannot be called current.
  */
 export function checkEvidenceBeforeReview(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole): Check {
   const kind = stageDefinition(stageId).evidenceRequiredBefore?.[roleId];
   if (!kind) return { ok: true };
   const latest = latestOfKind(data, deliverableId, kind);
-  if (latest && isPassing(latest.result)) return { ok: true };
+  if (latest && countsAsPass(latest)) return { ok: true };
   const what = terms.evidenceKinds[kind].toLowerCase();
   const who = roleId === GATE_ROLE ? `The ${terms.coreRoles[roleId]} cannot approve the ${stageDefinition(stageId).name} gate` : `The ${terms.coreRoles[roleId]} review cannot be confirmed`;
-  const state = !latest ? `no ${what} is recorded` : `the latest ${what} (${latest.sourceRef}) is ${terms.evidenceResults[latest.result].toLowerCase()}`;
+  const state = !latest
+    ? `no ${what} is recorded`
+    : !isDated(latest) && isPassing(latest.result)
+      ? `the ${what} (${latest.sourceRef}) has no date recorded, so it cannot be called current`
+      : `the latest ${what} (${latest.sourceRef}) is ${terms.evidenceResults[latest.result].toLowerCase()}`;
   return { ok: false, code: 'evidence-required', reason: `${who}: ${state}. It needs a ${terms.evidenceResults.pass} or ${terms.evidenceResults.conditional} first.` };
 }
 

@@ -147,7 +147,8 @@ export interface Person {
   /** Job title as free text, e.g. "Delivery lead". */
   title: string;
   roles: PersonRole[];
-  hubId: string;
+  /** Null when not recorded: the person is never counted under a hub. */
+  hubId: string | null;
   podId: string | null;
   /** Two-letter initials for avatars. */
   initials: string;
@@ -214,12 +215,12 @@ export interface InvestmentRequest {
   ref: string;
   title: string;
   objective: string;
-  ownerId: string;
+  ownerId: string | null;
   activityRisk: ActivityRisk;
   /** `standalone` when activityRisk is `low`. */
   route: DeliveryRoute;
   /** Programme theme, e.g. "Counterparty credit risk". */
-  theme: string;
+  theme: string | null;
   status: 'proposed' | 'approved' | 'in-delivery' | 'closed';
   approvedOn: IsoDate | null;
 }
@@ -234,12 +235,12 @@ export interface PmNode {
   level: PmNodeLevel;
   /** Parent PmNode, or null at the top of the formal structure. */
   parentId: string | null;
-  investmentRequestId: string;
-  ownerId: string;
-  reportedRag: RagStatus;
-  reportedAt: IsoDate;
-  plannedStart: IsoDate;
-  plannedEnd: IsoDate;
+  investmentRequestId: string | null;
+  ownerId: string | null;
+  reportedRag: RagStatus | null;
+  reportedAt: IsoDate | null;
+  plannedStart: IsoDate | null;
+  plannedEnd: IsoDate | null;
 }
 
 /** The five PDLC stages, in order. Definitions in lib/config/pdlc.ts. */
@@ -294,22 +295,22 @@ export interface TechDeliverable {
   summary: string;
   /** Owning PmNode (formal route) or null (standalone route). */
   pmNodeId: string | null;
-  investmentRequestId: string;
+  investmentRequestId: string | null;
   /** One or more Epic keys. Each Epic belongs to exactly one deliverable. */
   epicKeys: string[];
-  template: TemplateId;
+  template: TemplateId | null;
   /** Book-of-record RAG. Never changed by an agent or an approval. */
-  reportedRag: RagStatus;
-  reportedAt: IsoDate;
+  reportedRag: RagStatus | null;
+  reportedAt: IsoDate | null;
   /** Commentary from the last portfolio-system update. */
   reportedCommentary: string;
   /** Stage as recorded in the portfolio system. The PdlcRun is authoritative inside the app; D5 keeps both in step. */
   pdlcStage: PdlcStageId;
-  riskTier: RiskTier;
+  riskTier: RiskTier | null;
   /** Hubs where the work sits; the first is the lead hub. */
   hubIds: string[];
-  podId: string;
-  ownerId: string;
+  podId: string | null;
+  ownerId: string | null;
   /**
    * The deliverable's Core Four: one named person per core role, with the date they joined.
    * Partial so gaps can be represented (rule R15); one person in two seats is also flagged (R15)
@@ -318,8 +319,8 @@ export interface TechDeliverable {
   coreTeam: Partial<Record<CoreRole, CoreTeamSeat>>;
   /** Governance mode (proposal change 5). Absent when the source does not carry it: shown as "Not set" and never flagged. */
   governance?: GovernanceModeRecord;
-  plannedStart: IsoDate;
-  plannedEnd: IsoDate;
+  plannedStart: IsoDate | null;
+  plannedEnd: IsoDate | null;
   /** Forecast end as recorded in the portfolio system; the engine computes its own forecast too. */
   reportedForecastEnd: IsoDate | null;
 }
@@ -336,11 +337,12 @@ export interface Outcome {
   deliverableId: string;
   title: string;
   description: string;
-  /** Relative weight for the accepted-outcomes measure. May be 0 (then "not computable" if all are 0). */
-  weight: number;
-  dueDate: IsoDate;
-  reportedStatus: 'on-track' | 'at-risk' | 'off-track' | 'complete';
-  acceptanceOwnerId: string;
+  /** Relative weight for the accepted-outcomes measure. May be 0 (then "not computable" if all are 0). Null when not recorded: the weighted measure is then not computable. */
+  weight: number | null;
+  dueDate: IsoDate | null;
+  /** Null when not recorded. Such an outcome is never accepted. */
+  reportedStatus: 'on-track' | 'at-risk' | 'off-track' | 'complete' | null;
+  acceptanceOwnerId: string | null;
 }
 
 export type CriterionState = 'open' | 'accepted' | 'rejected';
@@ -458,7 +460,8 @@ export interface Evidence {
   source: SourceSystemId;
   /** Identifier in the source system, e.g. a test run id. */
   sourceRef: string;
-  observedAt: IsoDateTime;
+  /** Null when not recorded. Such a record is never current or passing; a failing one still fails. */
+  observedAt: IsoDateTime | null;
   /** Named human who recorded it; null for system-fed evidence. */
   recordedById: string | null;
   provenance: Provenance;
@@ -478,7 +481,7 @@ export interface RaidItem {
   description: string;
   deliverableId: string;
   ownerId: string | null;
-  severity: Severity;
+  severity: Severity | null;
   status: RaidStatus;
   created: IsoDateTime;
   updated: IsoDateTime;
@@ -495,10 +498,11 @@ export interface Dependency {
   title: string;
   fromDeliverableId: string;
   toDeliverableId: string;
-  fromHubId: string;
-  toHubId: string;
+  /** Null when the deliverable has no known hub. */
+  fromHubId: string | null;
+  toHubId: string | null;
   /** Date the receiver needs it. */
-  needBy: IsoDate;
+  needBy: IsoDate | null;
   /** Date the provider has committed to; null when uncommitted. */
   committed: IsoDate | null;
   deliveredOn: IsoDate | null;
@@ -514,7 +518,8 @@ export interface Milestone {
   id: string;
   deliverableId: string;
   title: string;
-  date: IsoDate;
+  /** Null when not recorded. */
+  date: IsoDate | null;
   regulatory: boolean;
   status: 'planned' | 'met' | 'missed';
   /** Work that counts towards the milestone (rule R1). Empty means "all work of the deliverable". */
@@ -548,6 +553,8 @@ export interface PdlcReviewState {
   /** Person expected to decide it: the holder of that core role (from TechDeliverable.coreTeam). */
   reviewerId: string | null;
   decisions: PdlcReviewDecision[];
+  /** A purge took away an issue behind this slot, so it shows no better than before; only a person releases it (packet 13, 6.4). */
+  held?: true;
 }
 
 export type WorkProductState = 'missing' | 'drafted' | 'complete';
@@ -556,8 +563,12 @@ export interface PdlcWorkProductState {
   /** Matches a work product id in lib/config/pdlc.ts. */
   id: string;
   state: WorkProductState;
+  /** Jira source details. A document URL is external, unlike an internal EntityRef. */
+  jira?: { key: string; ownerId: string | null; documentLink: string | null };
   /** Draft or record that produced it. */
   ref: EntityRef | null;
+  /** A purge took away an issue behind this slot, so it shows no better than before; only a person releases it (packet 13, 6.4). */
+  held?: true;
 }
 
 export interface PdlcStageState {
@@ -603,10 +614,40 @@ export interface PdlcRun {
 // The complete snapshot
 // ---------------------------------------------------------------------------
 
+/** What happened after a source's last good load (packet 12, section 5, rule 5). `budget` includes a stop by Jira's own rate-limit header. */
+export type FreshnessFailureKind = 'failed' | 'budget' | 'paused';
+
+/** One Jira project's part of the source (packet 12, section 5; review 12.3, M1 and M2). */
+export interface ProjectFreshness {
+  key: string;
+  /** Start of the project's latest successful run; null when it has never loaded. */
+  asOf: IsoDateTime | null;
+  /** The newest failed or paused run of the project that started after its latest success (any, when it never loaded). */
+  lastFailure: { at: IsoDateTime; kind: FreshnessFailureKind } | null;
+  /** Its backfill waits for a person (4.3, P1). */
+  waiting: boolean;
+}
+
 export interface SourceFreshness {
   system: SourceSystemId;
-  lastSyncedAt: IsoDateTime;
+  /**
+   * Jira: start of the oldest of the projects' latest successful runs. Portfolio: the extract's as-of. Sample and
+   * snapshot builds: `lastSyncedAt`. Null when nothing has loaded yet (the label says "not loaded").
+   */
+  asOf: IsoDateTime | null;
+  /** Finish time of the newest good run, kept for the footer; null when nothing has loaded. */
+  lastSyncedAt: IsoDateTime | null;
   recordCount: number;
+  /** Every Jira project the sync has run or is backfilling, loaded or not. Empty for the portfolio feed. */
+  projects: ProjectFreshness[];
+  /** The newest failed, budget-stopped or paused run that started after the last good one. */
+  lastFailure: { at: IsoDateTime; kind: FreshnessFailureKind } | null;
+  /** Records the last good runs could not read: issue key and error code only, never the message or value. */
+  unreadable: { key: string; code: string }[];
+  /** Projects whose backfill waits for a person (packet 12, 4.3, P1). */
+  waitingForPerson: string[];
+  /** Data older than this many minutes is stale. */
+  limitMinutes: number;
 }
 
 export interface PortfolioMeta {
@@ -651,10 +692,10 @@ export interface PortfolioData {
 // Engine results (computed by lib/engine, read by screens)
 // ---------------------------------------------------------------------------
 
-export type NotComputableReason = 'no-linked-work' | 'zero-weight' | 'no-outcomes' | 'no-points' | 'insufficient-data';
+export type NotComputableReason = 'no-linked-work' | 'zero-weight' | 'no-outcomes' | 'no-points' | 'missing-weight' | 'insufficient-data';
 
 /** A measure that may be "not computable" rather than zero (design section 5). */
-export type Computable<T> = { computable: true; value: T } | { computable: false; reason: NotComputableReason; detail: string };
+export type Computable<T> = { computable: true; value: T } | { computable: false; reason: NotComputableReason; detail: string; /** For `missing-weight`: how many outcomes have no weight. */ missing?: number };
 
 /** Closed points / total points. */
 export interface WorkCompletion {
@@ -696,7 +737,8 @@ export interface AcceptedOutcomes {
 
 export type ReadinessState = 'ready' | 'not-ready' | 'unknown';
 
-export type EvidenceHeldState = 'passing' | 'failing' | 'pending' | 'stale' | 'missing';
+/** `undated`: held, with no date, so it cannot be called current. */
+export type EvidenceHeldState = 'passing' | 'failing' | 'pending' | 'stale' | 'undated' | 'missing';
 
 export interface HeldEvidence {
   kind: EvidenceKind;
@@ -719,7 +761,7 @@ export interface Reason {
 export interface ReadinessAssessment {
   deliverableId: string;
   state: ReadinessState;
-  riskTier: RiskTier;
+  riskTier: RiskTier | null;
   requiredEvidence: EvidenceKind[];
   held: HeldEvidence[];
   missing: EvidenceKind[];
@@ -751,9 +793,9 @@ export interface DeliverableMeasures {
 
 export interface EvidenceRag {
   entity: EntityRef;
-  reported: RagStatus;
+  reported: RagStatus | null;
   evidence: EvidenceRagStatus;
-  /** True when reported and evidence-based RAG differ (and evidence is not `unknown`). */
+  /** True only when both statuses are known and differ. */
   disagrees: boolean;
   reasons: Reason[];
   /**
@@ -858,7 +900,7 @@ export interface RagCounts {
 export interface ProgrammeHealth {
   pmNodeId: string;
   deliverableIds: string[];
-  reported: RagStatus;
+  reported: RagStatus | null;
   evidence: EvidenceRagStatus;
   /** Evidence-based RAG counts of its deliverables. */
   deliverableRag: RagCounts;
@@ -1139,6 +1181,15 @@ export interface StatusDraft {
   generatedAt: IsoDateTime;
   sections: DraftSection[];
   provenance: 'scripted-agent';
+  /**
+   * What the run that wrote the draft left out (portfolio names, "deliverables in no portfolio"), when the section
+   * switches narrowed what it read. Absent when it read the whole book. A slide built from the draft says so.
+   */
+  leftOut?: string[];
+  /** What an executive brief from a programme (or project, or initiative) run is about. Absent for a portfolio-wide brief. */
+  subject?: { id: string; label: string; level: PmNodeLevel };
+  /** Executive briefs: the portfolios the brief draws on (names, as in `leftOut`). A slide that leaves one of them out does not show the brief. */
+  covers?: string[];
 }
 
 // --- Model provider (interface ready for an approved model; only the scripted provider exists) ---

@@ -29,6 +29,7 @@ import type {
 } from '@/lib/types';
 import type { MeasureView, ReadinessView } from '../types';
 import type { SlideEnv } from './common';
+import { byDate } from '@/lib/recorded';
 import { acceptedView, ragWord, readinessView, reportedOnTrack, workView } from './format';
 import { nodeChain } from './scope';
 
@@ -98,6 +99,7 @@ export interface CoreSeatLine {
 
 /** The verdict statement for a status pair. */
 export function verdictSentence(ref: string, rag: EvidenceRag): string {
+  if (!rag.reported) return `${ref} has no reported status. Evidence-based status is ${ragWord(rag.evidence)}.`;
   if (rag.evidence === 'unknown') return `${ref} is reported ${ragWord(rag.reported)}; evidence too thin to judge`;
   if (rag.disagrees) return `${ref} is reported ${ragWord(rag.reported)}; the evidence says ${ragWord(rag.evidence)}`;
   return `${ref} is ${ragWord(rag.reported)}, as reported and on evidence`;
@@ -136,7 +138,9 @@ function build(env: SlideEnv, deliverableId: string): DeliverableFacts {
     const of = findings.filter((f) => f.subject.kind === 'outcome' && f.subject.id === o.id);
     const gaps: string[] = [];
     if (!accepted && reportedOnTrack(o.reportedStatus)) gaps.push('Reported on track, not accepted');
-    if (!accepted && o.dueDate < env.asOf) gaps.push('Past due');
+    if (!accepted && o.dueDate && o.dueDate < env.asOf) gaps.push('Past due');
+    if (!o.reportedStatus) gaps.push('Status not recorded');
+    if (o.weight === null) gaps.push('Weight not recorded');
     if (om && !om.workCompletion.computable) gaps.push('No linked work');
     return { outcome: o, measures: om, accepted, findings: of, gaps };
   });
@@ -156,7 +160,7 @@ function build(env: SlideEnv, deliverableId: string): DeliverableFacts {
     });
   }
 
-  const pod = idx.pods.get(d.podId);
+  const pod = d.podId ? idx.pods.get(d.podId) : undefined;
   const started = workStartedAt(eng.storiesByDeliverable.get(d.id) ?? []);
   const seats = coreTeamSeats(d);
   const coreTeam: CoreSeatLine[] = seats.map((s) => {
@@ -172,7 +176,7 @@ function build(env: SlideEnv, deliverableId: string): DeliverableFacts {
 
   return {
     deliverable: d,
-    request: idx.investmentRequests.get(d.investmentRequestId),
+    request: d.investmentRequestId ? idx.investmentRequests.get(d.investmentRequestId) : undefined,
     nodes: nodeChain(env, d.pmNodeId),
     measures,
     rag,
@@ -184,7 +188,7 @@ function build(env: SlideEnv, deliverableId: string): DeliverableFacts {
     knockOnInto: env.knockOn.filter((k) => k.receiverId === d.id),
     raid: (eng.raidByDeliverable.get(d.id) ?? []).slice(),
     dependencies: deps,
-    milestones: (eng.milestonesByDeliverable.get(d.id) ?? []).slice().sort((a, b) => a.date.localeCompare(b.date)),
+    milestones: (eng.milestonesByDeliverable.get(d.id) ?? []).slice().sort((a, b) => byDate(a.date, b.date)),
     evidence: (idx.evidenceByDeliverable.get(d.id) ?? []).slice(),
     workflow: describeWorkflow(data, result, d.id),
     stageName: stageDefinition(idx.pdlcRunsByDeliverable.get(d.id)?.currentStage ?? d.pdlcStage).name,

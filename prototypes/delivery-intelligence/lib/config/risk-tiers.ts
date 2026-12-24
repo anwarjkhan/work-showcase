@@ -72,6 +72,12 @@ export function requiredEvidenceFor(tier: RiskTier): EvidenceKind[] {
   return RISK_TIER_POLICIES[tier].requiredEvidence;
 }
 
+/** Evidence kinds that every tier requires: these can be checked even when the tier is not recorded. */
+export function commonRequiredEvidence(): EvidenceKind[] {
+  const [first, ...rest] = RISK_TIERS.map(requiredEvidenceFor);
+  return (first ?? []).filter((kind) => rest.every((list) => list.includes(kind)));
+}
+
 export function autonomyFor(tier: RiskTier): AutonomyCeiling {
   return RISK_TIER_POLICIES[tier].autonomy;
 }

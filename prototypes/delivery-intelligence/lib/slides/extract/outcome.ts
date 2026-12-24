@@ -7,6 +7,7 @@ import { evidenceStaleness, isClosed } from '@/lib/engine';
 import type { AcceptanceCriterion, Evidence, Finding, Outcome, OutcomeMeasures, Person, TechDeliverable, WorkItem } from '@/lib/types';
 import type { MeasureView } from '../types';
 import type { SlideEnv } from './common';
+import { byDate } from '@/lib/recorded';
 import { workView } from './format';
 
 export interface CriterionLine {
@@ -30,8 +31,8 @@ export interface OutcomeFacts {
   measures: OutcomeMeasures;
   owner: Person | undefined;
   work: MeasureView;
-  /** Weight of this outcome and of all outcomes of its deliverable. */
-  weight: { own: number; total: number };
+  /** Weight of this outcome and of all outcomes of its deliverable. The total is null when any has no weight. */
+  weight: { own: number | null; total: number | null };
   criteria: CriterionLine[];
   businessAcceptance: Evidence[];
   /** Story-level items carrying this Outcome ID, by Epic key then item key. */
@@ -54,7 +55,7 @@ export function outcomeFacts(env: SlideEnv, outcomeId: string): OutcomeFacts {
   const items = (eng.storiesByOutcome.get(outcome.id) ?? []).slice().sort(byKey);
   const evidence = env.data.evidence
     .filter((e) => e.outcomeId === outcome.id)
-    .sort((a, b) => b.observedAt.localeCompare(a.observedAt) || a.id.localeCompare(b.id))
+    .sort((a, b) => (a.observedAt && b.observedAt ? b.observedAt.localeCompare(a.observedAt) : byDate(a.observedAt, b.observedAt)) || a.id.localeCompare(b.id))
     .map((e) => {
       const s = evidenceStaleness(eng, e);
       return { evidence: e, stale: s.stale, workChangedAt: s.workChangedAt, changedItemKey: s.changedItemKey };
@@ -64,9 +65,9 @@ export function outcomeFacts(env: SlideEnv, outcomeId: string): OutcomeFacts {
     outcome,
     deliverable: idx.deliverables.get(outcome.deliverableId),
     measures,
-    owner: idx.people.get(outcome.acceptanceOwnerId),
+    owner: outcome.acceptanceOwnerId ? idx.people.get(outcome.acceptanceOwnerId) : undefined,
     work: workView(measures.workCompletion),
-    weight: { own: outcome.weight, total: siblings.reduce((sum, o) => sum + o.weight, 0) },
+    weight: { own: outcome.weight, total: siblings.reduce<number | null>((sum, o) => (sum === null || o.weight === null ? null : sum + o.weight), 0) },
     criteria: (idx.criteriaByOutcome.get(outcome.id) ?? []).map((c, i) => ({
       criterion: c,
       number: i + 1,

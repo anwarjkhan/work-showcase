@@ -161,3 +161,20 @@ describe('defensive rendering', () => {
     expect(await renderPptx(one, PptxGenJS, 'arraybuffer')).toBeInstanceOf(ArrayBuffer);
   });
 });
+
+describe('subtitle band', () => {
+  it('writes a long subtitle smaller, so it stays inside its band', async () => {
+    const subtitle = 'IR-2027-003 › Group finance simplification › Finance Ledger Consolidation › General ledger migration · leaving out Market Risk & Capital, Risk Data Platforms';
+    const slide = FIXTURE_DECK.slides[4]!;
+    const one: DeckSpec = { ...FIXTURE_DECK, slides: [slide, { ...slide, subtitle }] };
+    const z = await JSZip.loadAsync(await renderPptx(one, PptxGenJS));
+    const sizeOf = async (n: number, text: string) => {
+      const xml = await z.file(`ppt/slides/slide${n}.xml`)!.async('string');
+      const at = xml.indexOf(`<a:t>${escapeXml(text)}<`);
+      expect(at).toBeGreaterThan(-1);
+      return /sz="(\d+)"/.exec(xml.slice(xml.lastIndexOf('sz="', at)))?.[1];
+    };
+    expect(await sizeOf(1, slide.subtitle!)).toBe('1400');
+    expect(Number(await sizeOf(2, subtitle))).toBeLessThan(1400);
+  });
+});

@@ -2,6 +2,7 @@
  * Writes the Jira admin build guide for the template, as Markdown, in the order
  * an admin builds it. Generated from `template.ts`; never edit the output by hand.
  */
+import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { CATEGORY_LABEL } from './labels';
 import {
   AUTOMATIONS,
@@ -88,6 +89,10 @@ export function buildGuide(): string {
   s.push(
     '**Outcome ID.** Jira Cloud has no built-in single-issue picker. Use a Short text field holding the Outcome\'s key (the check accepts it), or an approved app\'s issue picker if your site has one.',
   );
+  s.push(
+    '**Work Product Type.** The option decides the PDLC stage, so a Work Product has no PDLC Stage field. Each option belongs to one stage:',
+  );
+  s.push(table(['Stage', 'Work Product Type options'], PDLC_STAGES.map((st) => [st.name, st.workProducts.map((wp) => wp.label).join('; ')])));
   s.push('System fields the sync reads; put them on the screens of the types that use them:');
   s.push(SYSTEM_FIELDS.map((f) => `- **${f.name}**: ${f.mapsTo}.${'note' in f && f.note ? ` ${f.note}` : ''}`).join('\n'));
 

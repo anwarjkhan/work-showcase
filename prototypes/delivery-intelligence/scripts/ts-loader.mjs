@@ -35,8 +35,9 @@ const isAppTs = (url) => url.startsWith('file:') && url.endsWith('.ts') && !url.
  * Registers the hooks once.
  * @param {string} rootDir absolute path of the app folder
  * @param {(message: string) => never} fail prints a message and exits
+ * @param {{ bundleFile?: string }} [options] `bundleFile`: the portfolio bundle `@di/portfolio-bundle` resolves to (default: the synthetic one)
  */
-export function registerTsLoader(rootDir, fail) {
+export function registerTsLoader(rootDir, fail, options = {}) {
   if (typeof module.registerHooks !== 'function' || typeof module.stripTypeScriptTypes !== 'function') {
     fail(`needs Node 22.15 or later for built-in TypeScript loading (this is ${process.version}).`);
   }
@@ -45,8 +46,8 @@ export function registerTsLoader(rootDir, fail) {
     resolve(specifier, context, nextResolve) {
       let base = null;
       if (specifier === TERMINOLOGY_ALIAS) return { url: pathToFileURL(terminologyOverrideFile(rootDir)).href, format: 'module', shortCircuit: true };
-      // Scripts (slides, snapshot) always read the synthetic bundle; only the built app switches.
-      if (specifier === PORTFOLIO_BUNDLE_ALIAS) return { url: pathToFileURL(syntheticBundleFile(rootDir)).href, format: 'module', shortCircuit: true };
+      // Scripts (slides, snapshot) read the synthetic bundle unless they name another (the section check reads the build's own).
+      if (specifier === PORTFOLIO_BUNDLE_ALIAS) return { url: pathToFileURL(options.bundleFile ?? syntheticBundleFile(rootDir)).href, format: 'module', shortCircuit: true };
       if (specifier.startsWith('@/')) base = path.join(rootDir, specifier.slice(2));
       else if ((specifier.startsWith('./') || specifier.startsWith('../')) && context.parentURL && isAppTs(context.parentURL)) {
         base = path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier);

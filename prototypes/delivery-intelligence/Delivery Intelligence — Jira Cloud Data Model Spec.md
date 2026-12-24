@@ -41,7 +41,7 @@ The template is the `target` profile in `lib/config/blueprint.ts`, made concrete
 1. **Theme** → maps to `PmNode` level `initiative` (optional grouping)
 2. **Initiative** → maps to `PmNode` level `programme` or `project`
 3. **Tech Deliverable** (Epic level) → `TechDeliverable`. Carries the Deliverable ID. Plain **Epics** carry the same Deliverable ID and roll up to it.
-4. **Story level:** Story, New Feature, Task, Bug, Improvement, Spike, Production Issue → `WorkItem`; **Outcome** → `Outcome`; **RAID** → `RaidItem`; **Dependency** → `Dependency`; **Milestone** → `Milestone`; **Evidence** → `Evidence`
+4. **Story level:** Story, New Feature, Task, Bug, Improvement, Spike, Production Issue → `WorkItem`; **Outcome** → `Outcome`; **RAID** → `RaidItem`; **Dependency** → `Dependency`; **Milestone** → `Milestone`; **Evidence** → `Evidence`. Template 0.3.0 also adds **Work Product** under a Tech Deliverable → `PdlcWorkProductState` (ingestion in task 11.5).
 5. **Sub-task level:** Sub-task → `WorkItem`; **Acceptance Criterion** (under an Outcome) → `AcceptanceCriterion`; **PDLC Review** (under a Tech Deliverable's stage) → `PdlcReviewDecision`
 
 ### Workflows
@@ -57,6 +57,7 @@ The template is the `target` profile in `lib/config/blueprint.ts`, made concrete
 | Risk | RAID | Identified → Assessed → Mitigating → Closed | Needs owner and mitigation due date |
 | Dependency | Dependency | Requested → Committed → In progress → Delivered (+ Blocked) | Committed needs a date |
 | Review | PDLC Review | Pending → Approved / Returned | Returned needs a reason |
+| Work Product | Work Product | To do → Drafted → Complete, reopen to Drafted | Creation requires Work Product Type. Completion requires Assignee and Document Link. |
 
 Status categories (To Do, In Progress, Done) map straight to `StatusCategory`. The sync reads category, not status name, so teams can rename statuses safely.
 
@@ -79,10 +80,12 @@ Status categories (To Do, In Progress, Done) map straight to `StatusCategory`. T
 | Weight | Number | Outcome | `Outcome.weight` |
 | Mandatory | Checkbox | Acceptance Criterion | `mandatory` |
 | Accepted By | User | Acceptance Criterion | `acceptedById` |
-| Review Role | Select (6 roles) | PDLC Review | `roleId` |
+| Work Product Type | Select from `PDLC_STAGES` work product labels | Work Product | Identifies the stage and `PdlcWorkProductState.id` |
+| Document Link | URL | Work Product | `PdlcWorkProductState.ref` |
+| Review Role | Select (4 roles) | PDLC Review | `roleId` |
 | PDLC Stage (at review) | Select (5 stages) | PDLC Review, Evidence | `stageId` |
-| Evidence Kind | Select (6 kinds) | Evidence | `Evidence.kind` |
-| Evidence Result | Select: pass, fail, pending | Evidence | `result` |
+| Evidence Kind | Select (7 kinds) | Evidence | `Evidence.kind` |
+| Evidence Result | Select: pass, conditional, fail, pending | Evidence | `result` |
 | Source System | Select | Evidence | `source` |
 | Observed At | Date-time | Evidence | `observedAt` |
 | RAID Kind | Select: risk, assumption, issue, dependency | RAID | `kind` |
@@ -364,7 +367,7 @@ Field ids differ per Jira site, so the worker calls `GET /rest/api/3/field` at s
 ### Sync modes
 
 1. **Backfill.** Run `scopeJql ORDER BY updated ASC` across all pages, then bulk-fetch changelogs for Tech Deliverables, Outcomes and criteria. Write to `raw`, then normalize into `core` in one transaction per project.
-2. **Incremental, every 15 minutes.** Run `scopeJql AND updated >= "<cursor minus 5 minutes>"`. The 5-minute overlap absorbs clock skew, and upserts by `jira_id` with `payload_hash` make re-reads free.
+2. **Incremental, every 15 minutes.** For each project, search `project = "KEY" AND updated >= "-Nm"`, where N is the minutes back to the cursor plus 5. The 5-minute overlap absorbs clock skew, and upserts by `jira_id` with `payload_hash` make re-reads free.
 3. **Webhook.** Handle `jira:issue_created`, `jira:issue_updated`, `jira:issue_deleted` and `issuelink_*` events. Each event queues the issue for re-fetch; the payload itself is not trusted as complete.
 4. **Nightly reconcile.** Fetch every id in scope (`fields=id`), then soft-delete `core` rows that are missing. This catches deletes and moves that webhooks missed.
 
@@ -553,6 +556,7 @@ pts-20261126-1730,2026-11-26T17:30:00Z,reported_status.csv,3,<sha256>
 - [ ] Can PTS export the request-to-Jira links, or do we keep that mapping ourselves?
 - [ ] Reporting cadence, which sets period\_end, and how far back a status can still change
 - [ ] Work email available for owners and reporters, or only a staff id?
+- [ ] The new fields in the PTS workbook, including the deliverable owner: column names, which file they are in, and whether the owner is an email or a staff id
 - [ ] Drop location on the internal platform and who has write access to it
 - [ ] Which programmes need portfolio\_nodes.csv because their Jira site has no Theme or Initiative level
 

@@ -538,5 +538,35 @@
       "colorName": "yellow",
       "name": "In Progress"
     }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10036",
+    "id": "10036",
+    "name": "Drafted",
+    "untranslatedName": "Drafted",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/4",
+      "id": 4,
+      "key": "indeterminate",
+      "colorName": "yellow",
+      "name": "In Progress"
+    }
+  },
+  {
+    "self": "https://sandbox.example.com/rest/api/3/status/10037",
+    "id": "10037",
+    "name": "Complete",
+    "untranslatedName": "Complete",
+    "description": "",
+    "iconUrl": "https://sandbox.example.com/images/icons/statuses/generic.png",
+    "statusCategory": {
+      "self": "https://sandbox.example.com/rest/api/3/statuscategory/3",
+      "id": 3,
+      "key": "done",
+      "colorName": "green",
+      "name": "Done"
+    }
   }
 ]

@@ -2,14 +2,14 @@
  * Schedule rules.
  *   R1  Milestone due within the window with too little linked work closed.
  *   R3  Due date passed and item not closed.
- *   R5  Reported Green while a critical incoming dependency is blocked or late.
+ *   R5  Reported Green, or with no reported status, while a critical incoming dependency is blocked or late.
  *   R6  Dependency committed date falls after the receiver's need-by date.
  */
 import { terms } from '@/lib/config/terminology';
 import type { Finding, Milestone, WorkItem } from '@/lib/types';
 import { RULE_THRESHOLDS } from './constants';
 import { isEpic, isStoryLevel, type EngineContext } from './context';
-import { dependencyLateDays, isDependencyOpen, isDependencyTroubled } from './dependencies';
+import { dependencyLateDays, dependencyTiming, isDependencyOpen, isDependencyTroubled } from './dependencies';
 import { date, days, itemLabel, lowerFirst, pct, plural, portfolioSystem, quote, relativeDays } from './messages';
 import { finding, ref, type Rule } from './rule-kit';
 import { dayDiff, unique } from './util';
@@ -53,7 +53,7 @@ export function closedShare(items: WorkItem[]): { ratio: number; closed: number;
 export const ruleR1: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const m of ctx.data.milestones) {
-    if (m.status !== 'planned') continue;
+    if (m.status !== 'planned' || !m.date) continue;
     const dueIn = dayDiff(ctx.clock.today, m.date);
     if (dueIn < 0 || dueIn > RULE_THRESHOLDS.milestoneWindowDays) continue;
     const items = milestoneLinkedWork(ctx, m);
@@ -99,22 +99,22 @@ export const ruleR3: Rule = ({ ctx }) => {
 export const ruleR5: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const d of ctx.data.deliverables) {
-    if (d.reportedRag !== 'green') continue;
+    if (d.reportedRag !== null && d.reportedRag !== 'green') continue;
     for (const dep of ctx.dependenciesInto.get(d.id) ?? []) {
       if (!dep.critical || !isDependencyTroubled(dep, ctx.clock)) continue;
       const provider = ctx.idx.deliverables.get(dep.fromDeliverableId);
-      const hub = ctx.idx.hubs.get(dep.fromHubId);
+      const hub = dep.fromHubId ? ctx.idx.hubs.get(dep.fromHubId) : undefined;
       const late = dependencyLateDays(dep, ctx.clock);
-      const state = dep.status === 'blocked' ? lowerFirst(terms.dependencyStatus.blocked) : `${days(late)} late`;
+      const state = dep.status === 'blocked' ? lowerFirst(terms.dependencyStatus.blocked) : !dep.needBy ? 'late' : `${days(late)} late`;
       out.push(
         finding(
           ctx,
           'R5',
           ref.deliverable(d.id),
           d.id,
-          `${d.ref} is reported ${terms.rag.green} in ${portfolioSystem()}, but critical dependency ${quote(dep.title)}` +
+          `${d.ref} ${d.reportedRag === null ? 'has no reported status' : `is reported ${terms.rag.green} in ${portfolioSystem()}`}, but critical dependency ${quote(dep.title)}` +
             `${provider ? ` from ${provider.ref}` : ''}${hub ? ` (${hub.name})` : ''} is ${state} ` +
-            `(needed by ${date(dep.needBy)}${dep.committed ? `, committed for ${date(dep.committed)}` : ', no committed date'}).`,
+            `(${dependencyTiming(dep)}${dep.committed ? `, committed for ${date(dep.committed)}` : ', no committed date'}).`,
           [ref.dependency(dep.id), ...(dep.workItemKey ? [ref.item(dep.workItemKey)] : [])],
           dep.id,
         ),
@@ -127,7 +127,7 @@ export const ruleR5: Rule = ({ ctx }) => {
 export const ruleR6: Rule = ({ ctx }) => {
   const out: Finding[] = [];
   for (const dep of ctx.data.dependencies) {
-    if (!dep.committed || !isDependencyOpen(dep)) continue;
+    if (!dep.committed || !dep.needBy || !isDependencyOpen(dep)) continue;
     const gap = dayDiff(dep.needBy, dep.committed);
     if (gap <= 0) continue;
     const receiver = ctx.idx.deliverables.get(dep.toDeliverableId);

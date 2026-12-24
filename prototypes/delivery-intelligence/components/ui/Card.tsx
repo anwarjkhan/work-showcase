@@ -78,6 +78,7 @@ export interface SectionHeadingProps {
   level?: 2 | 3;
   id?: string;
   className?: string;
+  'data-testid'?: string;
 }
 
 /**
@@ -86,10 +87,10 @@ export interface SectionHeadingProps {
  *
  *   <SectionHeading title="Health by programme" description="Reported against evidence-based" actions={<Tabs ... />} />
  */
-export function SectionHeading({ title, eyebrow, description, actions, level = 2, id, className }: SectionHeadingProps) {
+export function SectionHeading({ title, eyebrow, description, actions, level = 2, id, className, 'data-testid': testId }: SectionHeadingProps) {
   const Heading = `h${level}` as ElementType;
   return (
-    <div className={cx('flex items-end justify-between gap-4', className)}>
+    <div data-testid={testId} className={cx('flex items-end justify-between gap-4', className)}>
       <div className="min-w-0">
         {eyebrow ? <div className="di-eyebrow mb-1">{eyebrow}</div> : null}
         <Heading id={id} className={cx('font-display font-semibold text-heading', level === 2 ? 'text-lg leading-tight' : 'text-[15px] leading-snug')}>
@@ -114,9 +115,9 @@ export interface SectionProps extends SectionHeadingProps {
  *     <Section title="Health by programme">...</Section>
  *   </div>
  */
-export function Section({ children, id, ...heading }: SectionProps) {
+export function Section({ children, id, 'data-testid': testId, ...heading }: SectionProps) {
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4">
+    <section aria-labelledby={id} data-testid={testId} className="flex min-w-0 flex-col gap-4">
       <SectionHeading {...heading} id={id} />
       {children}
     </section>

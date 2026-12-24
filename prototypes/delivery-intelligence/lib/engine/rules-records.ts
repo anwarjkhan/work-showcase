@@ -42,13 +42,13 @@ export const ruleR8: Rule = ({ ctx }) => {
     } else if (claimed && !listed) {
       diffs.push(`${jira} gives ${field} ${claimed.ref} but ${pm} does not list the ${epicWord} under it`);
     }
-    if (epic.startDate && dayDiff(epic.startDate, record.plannedStart) > tol) {
+    if (epic.startDate && record.plannedStart && dayDiff(epic.startDate, record.plannedStart) > tol) {
       diffs.push(`start ${date(epic.startDate)} in ${jira} is before the planned start ${date(record.plannedStart)} in ${pm}`);
     }
-    if (epic.targetDate && dayDiff(record.plannedEnd, epic.targetDate) > tol) {
+    if (epic.targetDate && record.plannedEnd && dayDiff(record.plannedEnd, epic.targetDate) > tol) {
       diffs.push(`target ${date(epic.targetDate)} in ${jira} is after the planned end ${date(record.plannedEnd)} in ${pm}`);
     }
-    if (epic.ownerId && epic.ownerId !== record.ownerId) {
+    if (epic.ownerId && record.ownerId && epic.ownerId !== record.ownerId) {
       diffs.push(`owner is ${personName(epic.ownerId)} in ${jira} but ${personName(record.ownerId)} in ${pm}`);
     }
     if (diffs.length === 0) continue;
@@ -94,8 +94,8 @@ function r11Condition(ctx: EngineContext, o: Outcome): string | null {
   const pm = portfolioSystem();
   if (o.reportedStatus === 'complete') return `reported complete in ${pm} with no acceptance recorded`;
   if (o.reportedStatus !== 'on-track') return null;
-  const overdue = dayDiff(o.dueDate, ctx.clock.today);
-  if (overdue > 0) return `reported on track in ${pm}, due ${days(overdue)} ago, with no acceptance recorded`;
+  const overdue = o.dueDate ? dayDiff(o.dueDate, ctx.clock.today) : null;
+  if (overdue !== null && overdue > 0) return `reported on track in ${pm}, due ${days(overdue)} ago, with no acceptance recorded`;
   const items = ctx.storiesByOutcome.get(o.id) ?? [];
   if (items.length > 0 && items.every(isClosed)) {
     return `reported on track in ${pm} with all linked work closed (${plural(items.length, 'item')}) and no acceptance recorded`;
@@ -108,8 +108,11 @@ export const ruleR11: Rule = ({ ctx, measures }) => {
   for (const o of ctx.data.outcomes) {
     const a = measures.acceptance.get(o.id);
     if (!a || a.accepted) continue;
-    const condition = r11Condition(ctx, o);
-    if (!condition) continue;
+    const failed = a.reasons.some((r) => r.code === 'business-acceptance-failed');
+    const found = r11Condition(ctx, o);
+    if (!found) continue;
+    // A pass is held, but a later or undated failure stands against it.
+    const condition = failed ? found.replace('no acceptance recorded', 'a failing acceptance record') : found;
     const held = a.businessAcceptanceEvidenceIds.length > 0;
     // Name only what is missing, so the reader sees the gap.
     const parts: string[] = [];
@@ -122,6 +125,7 @@ export const ruleR11: Rule = ({ ctx, measures }) => {
       );
     }
     if (!held) parts.push(`no ${evidenceKindLabel('business-acceptance')} record is held`);
+    if (failed) parts.push(`its latest ${evidenceKindLabel('business-acceptance')} record is a failure`);
     const deliverable = ctx.idx.deliverables.get(o.deliverableId);
     out.push(
       finding(

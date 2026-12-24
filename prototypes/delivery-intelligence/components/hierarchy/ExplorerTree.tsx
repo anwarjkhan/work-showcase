@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { Boxes, Check, CircleDashed, FileText, Flag, FolderTree, Layers, ListChecks, Route, SquareSplitHorizontal, Target, ArrowUpRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { Fragment, useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { RecordKey } from '@/components/records/RecordPanel';
@@ -8,9 +8,9 @@ import { AddToSlides } from '@/components/slides/AddToSlides';
 import { ExportPack } from '@/components/slides/ExportPack';
 import { DemoNote, Avatar, Badge, Button, EmptyState, RagPair, ReadinessPill, Tabs, Tree, TreeRow, WeightedRagPill, cx } from '@/components/ui';
 import { PDLC_STAGES } from '@/lib/config/pdlc';
-import { HERO_DELIVERABLE_ID } from '@/lib/config/story';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { useEngineResult, usePortfolioIndex, useScopedSnapshot } from '@/lib/store';
 import type { ActivityRisk, DeliveryPortfolio, InvestmentRequest, Outcome, PmNode, TechDeliverable, WorkItem } from '@/lib/types';
 import { allUpperIds, ancestorsOfDeliverable, buildTreeModel, deliverableMatches, type ExplorerView, type GroupMode, type TreeModel } from './model';
@@ -119,7 +119,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
   const model = useMemo(() => buildTreeModel(data), [data]);
 
   // Portfolio rows are open unless collapsed ("pfc:" ids), so a newly chosen scope arrives open.
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(ancestorsOfDeliverable(buildTreeModel(data), data, HERO_DELIVERABLE_ID)));
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(ancestorsOfDeliverable(model, data, data.meta.heroDeliverableId)));
   const [groupMode, setGroupMode] = useState<GroupMode>('epic');
   const [overrides, setOverrides] = useState<Record<string, GroupMode>>({});
 
@@ -133,7 +133,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
   }, []);
 
   const visibleByRequest = useMemo(() => {
-    const m = new Map<string, TechDeliverable[]>();
+    const m = new Map<string | null, TechDeliverable[]>();
     for (const d of data.deliverables) {
       if (!deliverableMatches(view, d, results)) continue;
       const list = m.get(d.investmentRequestId);
@@ -162,6 +162,10 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
   const pmVisible = useMemo(() => new Map([...pmCount].map(([id, n]) => [id, n > 0])), [pmCount]);
 
   const requests = model.requests.filter((r) => view === 'all' || (visibleByRequest.get(r.id)?.length ?? 0) > 0);
+
+  const detachedRoots = (model.pmRootsByRequest.get(null) ?? []).filter(p => pmVisible.get(p.id));
+  const detachedDirect = (model.standaloneByRequest.get(null) ?? []).filter(d => visibleIds.has(d.id));
+  const hasDetached = detachedRoots.length + detachedDirect.length > 0;
 
   const modeFor = (id: string): GroupMode => overrides[id] ?? groupMode;
 
@@ -313,7 +317,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
           }
           trailing={
             <>
-              <span className="text-[11px] text-fg-muted tabular-nums">weight {o.weight}</span>
+              <span className="text-[11px] text-fg-muted tabular-nums">weight {o.weight ?? 'not recorded'}</span>
               <span className="text-[11px] text-fg-muted tabular-nums">
                 {om ? (om.workCompletion.computable ? `${om.workCompletion.value.percent}% work` : terms.measures.notComputable) : ''}
               </span>
@@ -379,7 +383,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
                   </>
                 ) : null}
                 {stage ? <Badge size="sm">{stage.shortName}</Badge> : null}
-                <Badge size="sm">{terms.riskTiers[d.riskTier]}</Badge>
+                <Badge size="sm">{recordedLabel(terms.riskTiers, d.riskTier)}</Badge>
                 {standalone ? (
                   <Badge size="sm" tone="accent" dashed icon={<SquareSplitHorizontal />}>
                     {terms.routes.standalone}
@@ -395,7 +399,8 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
                 {d.epicKeys.length === 1 ? '' : 's'}
               </span>
               <AddToSlides kind="td-verdict" scope={{ kind: 'deliverable', deliverableId: d.id }} label={`the verdict slide for ${d.ref}`} />
-              <Link
+              <SectionLink
+                plain="hide"
                 href={hrefs.deliverable(d.id)}
                 data-detail-link
                 tabIndex={-1}
@@ -405,7 +410,7 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
               >
                 Detail
                 <ArrowUpRight aria-hidden className="size-3" />
-              </Link>
+              </SectionLink>
             </>
           }
         />
@@ -617,10 +622,21 @@ export function ExplorerTree({ view, onViewChange }: { view: ExplorerView; onVie
         <div className="h-[max(560px,calc(100vh-var(--di-topbar-height)-160px))] overflow-auto" data-testid="explorer-scroll">
           <BoundaryKey />
           <div className="p-2" onKeyDownCapture={onKeyDownCapture}>
-            {requests.length === 0 ? (
+            {requests.length === 0 && !hasDetached ? (
               <EmptyState variant="inline" title="Nothing matches this view" description="Switch the quick view to see the full portfolio." />
             ) : (
-              <Tree ariaLabel={`${terms.app.hierarchyModel} explorer`}>{data.portfolios.map(renderPortfolio)}</Tree>
+              <>
+                {requests.length > 0 && <Tree ariaLabel={`${terms.app.hierarchyModel} explorer`}>{data.portfolios.map(renderPortfolio)}</Tree>}
+                {hasDetached && (
+                  <section data-testid="unlinked-work">
+                    <h3 className="px-3 py-2 text-sm font-medium text-fg-muted">Investment request · Not recorded</h3>
+                    <Tree ariaLabel="Work without an investment request">
+                      {detachedRoots.map(p => renderPm(p, 1))}
+                      {detachedDirect.map(d => renderDeliverable(d, 1))}
+                    </Tree>
+                  </section>
+                )}
+              </>
             )}
           </div>
         </div>

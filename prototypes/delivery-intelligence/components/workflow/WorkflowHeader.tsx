@@ -2,13 +2,15 @@
 
 import { ArrowUpRight, Columns3, GitBranch, Layers, Scale, ShieldHalf, Users } from 'lucide-react';
 import { motion } from 'motion/react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { SectionLink } from '@/components/sections/SectionLink';
+import { useSectionNav } from '@/components/sections/SectionLink';
+import { useDeliverableAllowed } from '@/lib/sections/hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GOVERNANCE_MODES, relaxedOnFlaggedTier } from '@/lib/config/governance-modes';
 import { PDLC_STAGES } from '@/lib/config/pdlc';
 import { hrefs } from '@/lib/config/routes';
 import { terms } from '@/lib/config/terminology';
+import { recordedLabel } from '@/lib/recorded';
 import { Badge, cx, MeasureTriple, RagPair } from '@/components/ui';
 import { FOCUS_RING } from '@/components/ui/cx';
 import { useDeliverableRag, usePortfolioData, usePortfolioIndex } from '@/lib/store';
@@ -19,12 +21,12 @@ export function WorkflowHeader({ celebrate, complete }: { celebrate: boolean; co
   const { deliverable: d, measures } = useWorkflow();
   const idx = usePortfolioIndex();
   const rag = useDeliverableRag(d.id);
-  const ir = idx.investmentRequests.get(d.investmentRequestId);
-  const pod = idx.pods.get(d.podId);
+  const ir = d.investmentRequestId ? idx.investmentRequests.get(d.investmentRequestId) : undefined;
+  const pod = d.podId ? idx.pods.get(d.podId) : undefined;
   const route = ir?.route ?? (d.pmNodeId ? 'formal' : 'standalone');
 
   return (
-    <section aria-labelledby="wf-title" className="grid items-stretch gap-3 min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,780px)]">
+    <section data-testid="workflow-header" aria-labelledby="wf-title" className="grid items-stretch gap-3 min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,780px)]">
       <div className="flex min-w-0 flex-col justify-between gap-2.5">
         <div className="min-w-0">
           <div className="di-eyebrow flex items-center gap-2">
@@ -40,7 +42,7 @@ export function WorkflowHeader({ celebrate, complete }: { celebrate: boolean; co
           <Badge size="sm" tone={route === 'standalone' ? 'accent' : 'neutral'} icon={<GitBranch />}>
             {terms.routes[route]}
           </Badge>
-          <Badge size="sm" icon={<ShieldHalf />}>{terms.riskTiers[d.riskTier]}</Badge>
+          <Badge size="sm" icon={<ShieldHalf />}>{recordedLabel(terms.riskTiers, d.riskTier)}</Badge>
           <Badge
             size="sm"
             tone={d.governance && relaxedOnFlaggedTier(d.governance.mode, d.riskTier) ? 'amber' : 'neutral'}
@@ -65,12 +67,12 @@ export function WorkflowHeader({ celebrate, complete }: { celebrate: boolean; co
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DeliverableSwitcher />
-          <Link href="/lifecycle/" className={cx('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent hover:bg-hover', FOCUS_RING)}>
+          <SectionLink href={hrefs.screen('lifecycle')} plain="hide" className={cx('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent hover:bg-hover', FOCUS_RING)}>
             <Columns3 aria-hidden className="size-3.5" /> Lifecycle board
-          </Link>
-          <Link href={hrefs.deliverable(d.id)} className={cx('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent hover:bg-hover', FOCUS_RING)}>
+          </SectionLink>
+          <SectionLink href={hrefs.deliverable(d.id)} plain="hide" className={cx('inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent hover:bg-hover', FOCUS_RING)}>
             <Layers aria-hidden className="size-3.5" /> Deliverable detail <ArrowUpRight aria-hidden className="size-3" />
-          </Link>
+          </SectionLink>
         </div>
       </div>
       <LiveMeasures measures={measures} celebrate={celebrate} complete={complete} />
@@ -81,14 +83,15 @@ export function WorkflowHeader({ celebrate, complete }: { celebrate: boolean; co
 function DeliverableSwitcher() {
   const { deliverable } = useWorkflow();
   const data = usePortfolioData();
-  const router = useRouter();
+  const nav = useSectionNav();
+  const allowed = useDeliverableAllowed('workflow');
   const groups = useMemo(
     () =>
       PDLC_STAGES.map((s) => ({
         stage: s,
-        items: data.deliverables.filter((d) => d.pdlcStage === s.id).sort((a, b) => a.ref.localeCompare(b.ref, 'en', { numeric: true })),
+        items: data.deliverables.filter((d) => d.pdlcStage === s.id && (d.id === deliverable.id || allowed(d.id))).sort((a, b) => a.ref.localeCompare(b.ref, 'en', { numeric: true })),
       })).filter((g) => g.items.length > 0),
-    [data.deliverables],
+    [data.deliverables, allowed, deliverable.id],
   );
   return (
     <label className="inline-flex items-center gap-2 text-xs text-fg-muted">
@@ -96,7 +99,7 @@ function DeliverableSwitcher() {
       <select
         data-testid="deliverable-switcher"
         value={deliverable.id}
-        onChange={(e) => router.push(hrefs.workflow(e.target.value))}
+        onChange={(e) => nav.push(hrefs.workflow(e.target.value))}
         className={cx('h-7 max-w-[300px] rounded-md border border-line-strong bg-surface px-2 text-xs text-fg', FOCUS_RING)}
       >
         {groups.map((g) => (

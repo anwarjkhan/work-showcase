@@ -5,17 +5,19 @@ import { stageDefinition } from '@/lib/config/pdlc';
 import { terms } from '@/lib/config/terminology';
 import { ProvenanceBadge } from '@/components/shell';
 import { AvatarLabel, Badge, cx, Drawer } from '@/components/ui';
+import { useAgentAllowed } from '@/lib/sections/hooks';
 import { useAgentRuns } from '@/lib/store';
 import type { PdlcStageId } from '@/lib/types';
 import { useWorkflow } from './context';
 import { formatStamp } from './model';
-import { ResultBadge, ReviewStateBadge, WorkProductChip } from './bits';
+import { HELD_RETURNED_WORDS, HeldMark, ResultBadge, ReviewStateBadge, WorkProductChip } from './bits';
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Collapsed summary of any stage: work products, agent runs, review decisions, evidence and moves. */
 export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClose: () => void }) {
-  const { view, person, personName } = useWorkflow();
+  const { id, view, person, personName } = useWorkflow();
+  const agentAllowed = useAgentAllowed(id);
   const runs = useAgentRuns();
   const stage = view.stages.find((s) => s.definition.id === stageId)!;
   const def = stage.definition;
@@ -27,16 +29,18 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
       <div className="flex flex-col gap-5 text-[13px]">
         <p className="text-fg-muted">{def.summary}</p>
 
-        <section className="flex flex-col gap-2">
+        <section data-testid="stage-drawer-work-products" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">Work products</h3>
           <div className="flex flex-wrap gap-1.5">
             {def.workProducts.map((wp) => (
-              <WorkProductChip key={wp.id} label={wp.label} state={stage.state.workProducts.find((x) => x.id === wp.id)?.state ?? 'missing'} />
+              <WorkProductChip key={wp.id} label={wp.label} product={stage.state.workProducts.find((x) => x.id === wp.id)} />
             ))}
           </div>
         </section>
 
-        <section className="flex flex-col gap-2">
+        {/* An agent that is not offered is not named, unless it has run here: what it did stays on record. */}
+        {stage.agentId === null || agentAllowed(stage.agentId) || stageRuns.length > 0 ? (
+        <section data-testid="stage-drawer-agent-assists" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">Agent assists</h3>
           {stage.agentId ? (
             <div className="flex flex-col gap-1.5">
@@ -61,8 +65,9 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
             <p className="text-fg-muted">No assisting agent.</p>
           )}
         </section>
+        ) : null}
 
-        <section className="flex flex-col gap-2">
+        <section data-testid="stage-drawer-core-four" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">The Core Four review</h3>
           <ul className="flex flex-col gap-3">
             {stage.reviews.map((r) => {
@@ -79,6 +84,8 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
                     )}
                     <ReviewStateBadge state={r.state} />
                   </div>
+                  {r.held ? <HeldMark /> : null}
+                  {r.held && r.state === 'returned' && !r.decisions.length ? <p className="text-[12px] text-fg-muted">{HELD_RETURNED_WORDS}</p> : null}
                   {r.decisions.map((d) => (
                     <p key={d.id} className="text-[12px] text-fg-muted">
                       {d.decision === 'approved' ? 'Approved' : 'Returned'} by {personName(d.reviewerId)}, {formatStamp(d.decidedAt)}
@@ -91,7 +98,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
           </ul>
         </section>
 
-        <section className="flex flex-col gap-2">
+        <section data-testid="stage-drawer-evidence" className="flex flex-col gap-2">
           <h3 className="di-eyebrow">Evidence recorded</h3>
           <ul className="flex flex-col gap-2">
             {stage.evidence.map((e) => (
@@ -116,7 +123,7 @@ export function StageDrawer({ stageId, onClose }: { stageId: PdlcStageId; onClos
         </section>
 
         {moves.length > 0 ? (
-          <section className="flex flex-col gap-2">
+          <section data-testid="stage-drawer-moves" className="flex flex-col gap-2">
             <h3 className="di-eyebrow">Moves</h3>
             <ul className="flex flex-col gap-1.5">
               {moves.map((m) => (

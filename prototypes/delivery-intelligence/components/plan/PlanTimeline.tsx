@@ -9,7 +9,7 @@ import { FOCUS_RING } from '@/components/ui/cx';
 import { MOTION } from '@/components/ui/motion';
 import { addDays, daysBetween } from '@/lib/config/clock';
 import { terms } from '@/lib/config/terminology';
-import type { Dependency, IsoDate, PlanTick, PlanWindow, Sprint } from '@/lib/types';
+import type { Dependency, IsoDate, Milestone, PlanTick, PlanWindow, Sprint } from '@/lib/types';
 import {
   canvasWidth,
   dayCentre,
@@ -248,7 +248,8 @@ function ConnectorLayer({ state, window, rows, offsets, total, left, canvas, foc
   const reduce = useReducedMotion();
   const deliverableRows = new Set(rows.filter((r) => r.kind === 'deliverable').map((r) => r.key));
   const paths = state.index.troubled
-    .filter((d) => deliverableRows.has(d.fromDeliverableId) && deliverableRows.has(d.toDeliverableId) && focusIds.has(d.toDeliverableId))
+    .filter((d) => state.dependencyShown(d) && deliverableRows.has(d.fromDeliverableId) && deliverableRows.has(d.toDeliverableId) && focusIds.has(d.toDeliverableId))
+    .filter((dep): dep is typeof dep & { needBy: string } => dep.needBy !== null)
     .map((dep) => {
       const fromY = (offsets.get(dep.fromDeliverableId) ?? 0) + 22;
       const toY = (offsets.get(dep.toDeliverableId) ?? 0) + 22;
@@ -425,7 +426,7 @@ const NameCell = memo(function NameCell({ row, state, onToggle }: { row: PlanRow
           </span>
           <span
             className={cx('shrink-0 text-[10.5px] font-medium', accepted ? 'text-status-green-fg' : 'text-fg-subtle')}
-            title={accepted ? 'Accepted outcome' : `Not accepted; reported ${o.reportedStatus.replace('-', ' ')}`}
+            title={accepted ? 'Accepted outcome' : o.reportedStatus ? `Not accepted; reported ${o.reportedStatus.replace('-', ' ')}` : 'Not accepted; status not recorded'}
           >
             {accepted ? (
               <span className="inline-flex items-center gap-0.5">
@@ -445,7 +446,7 @@ const NameCell = memo(function NameCell({ row, state, onToggle }: { row: PlanRow
         <span className="flex min-w-0 flex-1 items-center gap-2 text-[12px] text-fg-muted">
           <Flag aria-hidden className="size-3.5 shrink-0 text-fg-subtle" />
           {planText.milestones}
-          <span className="text-fg-subtle tabular-nums">{info?.milestones.length ?? 0}</span>
+          <span className="text-fg-subtle tabular-nums">{info?.milestones.length ?? 0}{undatedCount(info?.milestones)}</span>
           {info && info.milestones.some((m) => m.regulatory) ? <span className="ml-auto text-[10.5px] font-semibold text-heading">{info.milestones.filter((m) => m.regulatory).length} {planText.regulatory.toLowerCase()}</span> : null}
         </span>
       );
@@ -580,8 +581,8 @@ function DeliverableTrack({ id, state, window, selected, onSelect }: { id: strin
   const endX = furthestX.left + furthestX.width;
   const anyClippedEnd = (ghost?.clippedEnd ?? false) || (slipG?.clippedEnd ?? false) || g.clippedEnd;
 
-  const inbound = index.troubled.filter((x) => x.toDeliverableId === id);
-  const outbound = index.troubled.filter((x) => x.fromDeliverableId === id);
+  const inbound = index.troubled.filter((x) => x.toDeliverableId === id && state.dependencyShown(x));
+  const outbound = index.troubled.filter((x) => x.fromDeliverableId === id && state.dependencyShown(x));
 
   const tooltip = (
     <span className="flex flex-col gap-1">
@@ -648,6 +649,7 @@ function DeliverableTrack({ id, state, window, selected, onSelect }: { id: strin
         />
       ) : null}
       {info.milestones.map((m) => {
+        if (!m.date) return null;
         const x = dayCentre(window, m.date);
         if (x < 0 || x > 1) return null;
         return (
@@ -657,6 +659,7 @@ function DeliverableTrack({ id, state, window, selected, onSelect }: { id: strin
         );
       })}
       {inbound.map((dep) => {
+        if (!dep.needBy) return null;
         const x = dayCentre(window, dep.needBy);
         const late = index.knockOnByDependency.get(dep.id)?.lateDays ?? 0;
         return x >= 0 && x <= 1 ? (
@@ -715,6 +718,7 @@ function OutcomeTrack({ id, deliverableId, state, window }: { id: string; delive
   const info = state.index.deliverables.get(deliverableId);
   const o = info?.outcomes.find((x) => x.id === id);
   if (!info || !o) return null;
+  if (!o.dueDate) return <span className="absolute left-3 top-1 text-xs text-fg-muted">Due date not recorded</span>;
   const m = state.result.outcomes[id];
   const done = m?.workCompletion.computable ? m.workCompletion.value.ratio : 0;
   const accepted = m?.acceptance.accepted ?? false;
@@ -736,6 +740,11 @@ function OutcomeTrack({ id, deliverableId, state, window }: { id: string; delive
   );
 }
 
+function undatedCount(milestones: Milestone[] | undefined): string {
+  const n = milestones?.filter((m) => !m.date).length ?? 0;
+  return n > 0 ? ` (${n} with no date, not drawn)` : '';
+}
+
 function MilestoneTrack({ deliverableId, state, window }: { deliverableId: string; state: PlanState; window: PlanWindow }) {
   const info = state.index.deliverables.get(deliverableId);
   if (!info) return null;
@@ -748,6 +757,7 @@ function MilestoneTrack({ deliverableId, state, window }: { deliverableId: strin
   return (
     <>
       {info.milestones.map((m) => {
+        if (!m.date) return null;
         const x = dayCentre(window, m.date);
         const shifted = state.index.shiftedMilestones.get(m.id);
         const sx = shifted ? dayCentre(window, shifted) : null;

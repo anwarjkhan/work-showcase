@@ -1,3 +1,4 @@
+import { NOT_RECORDED } from '@/lib/recorded';
 import type { DemoClock, IsoDate, IsoDateTime } from '@/lib/types';
 
 /**
@@ -64,7 +65,8 @@ const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
  * Built by hand rather than through the locale API so the server render and
  * every browser produce identical text.
  */
-export function formatDate(date: IsoDate | IsoDateTime, opts: { withYear?: boolean } = {}): string {
+export function formatDate(date: IsoDate | IsoDateTime | null, opts: { withYear?: boolean } = {}): string {
+  if (date === null) return NOT_RECORDED;
   const d = new Date(date.length === 10 ? `${date}T00:00:00Z` : date);
   const dayAndMonth = `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
   return opts.withYear === false ? dayAndMonth : `${dayAndMonth} ${d.getUTCFullYear()}`;

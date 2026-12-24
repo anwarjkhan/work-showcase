@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
-import Link from 'next/link';
+import { SectionLink } from '@/components/sections/SectionLink';
 import { ProvenanceBadge } from '@/components/shell';
 import { AddToSlides } from '@/components/slides/AddToSlides';
 import { Card, RagPair, ReadinessPill } from '@/components/ui';
@@ -29,14 +29,17 @@ export function MeasuresCompact({ m }: { m: DeliverableMeasures | undefined }) {
 
 const COLS = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_150px_28px] 2xl:grid-cols-[minmax(0,1.3fr)_250px_minmax(0,1.6fr)_170px_28px]';
 
+const rowClass = `${COLS} group items-center gap-x-5 gap-y-2 px-5 py-3 transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`;
+
 function Row({ r }: { r: DisagreementRow }) {
   return (
     <li>
-      <Link
+      <SectionLink
         href={hrefs.deliverable(r.id)}
         data-testid="disagreement-row"
         data-deliverable-id={r.id}
-        className={`${COLS} group items-center gap-x-5 gap-y-2 px-5 py-3 transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
+        className={rowClass}
+        plainClassName={`${COLS} group items-center gap-x-5 gap-y-2 px-5 py-3`}
       >
         <div className="min-w-0">
           <div className="truncate text-[14px] font-semibold text-title group-hover:text-accent">{r.title}</div>
@@ -54,14 +57,14 @@ function Row({ r }: { r: DisagreementRow }) {
           <MeasuresCompact m={r.measures} />
         </div>
         <ArrowUpRight aria-hidden className="col-start-4 row-span-2 row-start-1 size-4 text-fg-subtle group-hover:text-accent 2xl:col-start-auto 2xl:row-span-1 2xl:row-start-auto" />
-      </Link>
+      </SectionLink>
     </li>
   );
 }
 
 export function Disagreements({ view }: { view: PortfolioView }) {
   return (
-    <Card
+    <Card data-testid="disagreements"
       title="Where reported status and the evidence disagree"
       description="Widest gap first. Each row opens the deliverable with its evidence."
       padding="none"
@@ -74,7 +77,7 @@ export function Disagreements({ view }: { view: PortfolioView }) {
       }
     >
       {view.disagreements.length === 0 ? (
-        <p className="px-5 pb-5 text-sm text-fg-muted">No disagreements: reported and evidence-based status match everywhere the evidence is sufficient.</p>
+        <p className="px-5 pb-5 text-sm text-fg-muted">{view.comparableCount ? 'No disagreements among deliverables with both statuses available.' : 'There are no comparable statuses yet.'}</p>
       ) : (
         <ul className="divide-y divide-line border-t border-line" aria-label="Status disagreements">
           {view.disagreements.map((r) => (

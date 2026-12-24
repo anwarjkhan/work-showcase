@@ -7,11 +7,20 @@
 import { AGENT_CATALOGUE } from '@/lib/agents/catalogue';
 import { terms } from '@/lib/config/terminology';
 import { dependencyKnockOn, isClosed, isDependencyTroubled, rollupMeasures } from '@/lib/engine';
-import type { AgentRunOutput, DraftSentence, EntityRef } from '@/lib/types';
+import { portfolioOfDeliverable } from '@/lib/sections/scope';
+import type { AgentRunOutput, DraftSentence, EntityRef, PortfolioData } from '@/lib/types';
 import { decisionsFor } from '../facts';
 import { AgentKit, softLower, date, listPhrases, lowerFirst, plural, quote, ref } from '../kit';
 import type { ScriptedAgent, ScriptedAgentInput } from '../types';
-import { ragPair } from './status-reporting';
+import { comparisonCount, noDisagreementText, ragPair } from './status-reporting';
+
+/** Names of the portfolios the deliverables belong to (and "deliverables in no portfolio"), as `leftOut` names them. */
+function coveredPortfolios(data: PortfolioData, deliverableIds: readonly string[]): string[] {
+  const owners = new Set(deliverableIds.map((id) => portfolioOfDeliverable(data, id)));
+  const names = data.portfolios.filter((p) => owners.has(p.id)).map((p) => p.name);
+  if (owners.has(null)) names.push('deliverables in no portfolio');
+  return names;
+}
 
 const meta = AGENT_CATALOGUE['executive-briefing'];
 const WINDOW_DAYS = 7;
@@ -49,15 +58,16 @@ export const executiveBriefingAgent: ScriptedAgent = {
     // --- What changed in the last seven days
     const closed = stories.filter((w) => isClosed(w) && w.resolved && w.resolved.slice(0, 10) > since);
     const closedPoints = closed.reduce((n, w) => n + (w.points ?? 0), 0);
-    const newEvidence = evidence.filter((e) => e.observedAt.slice(0, 10) > since);
+    const newEvidence = evidence.filter((e) => e.observedAt !== null && e.observedAt.slice(0, 10) > since);
+    const undated = evidence.filter((e) => e.observedAt === null);
     const newFails = newEvidence.filter((e) => e.result === 'fail');
     const newPasses = newEvidence.filter((e) => e.result === 'pass');
     const newRaid = raid.filter((r) => r.created.slice(0, 10) > since);
-    const turnedLate = deps.filter((d) => d.status !== 'delivered' && d.deliveredOn === null && d.needBy > since && d.needBy <= kit.today);
+    const turnedLate = deps.filter((d) => d.status !== 'delivered' && d.deliveredOn === null && d.needBy && d.needBy > since && d.needBy <= kit.today);
     kit.step(
       'compute',
       `Compared the last ${WINDOW_DAYS} days with the week before`,
-      `${plural(closed.length, 'item')} closed (${closedPoints} points), ${plural(newEvidence.length, 'evidence record')} arrived (${newFails.length} failing), ${plural(newRaid.length, 'RAID item')} raised.`,
+      `${plural(closed.length, 'item')} closed (${closedPoints} points), ${plural(newEvidence.length, 'evidence record')} arrived (${newFails.length} failing), ${plural(newRaid.length, 'RAID item')} raised.${undated.length > 0 ? ` ${plural(undated.length, 'evidence record')} with no date could not be placed.` : ''}`,
       [...newFails.map((e) => ref.evidence(e.id)), ...newRaid.map((r) => ref.raid(r.id))],
     );
 
@@ -67,6 +77,15 @@ export const executiveBriefingAgent: ScriptedAgent = {
         ? kit.sentence(`${plural(closed.length, 'work item')} closed in the last ${WINDOW_DAYS} days, ${closedPoints} points in total.`, closed.map((w) => ref.item(w.key)))
         : kit.sentence(`No work items closed in the last ${WINDOW_DAYS} days.`, [anchor]),
     );
+    if (undated.length > 0) {
+      const failing = undated.filter((e) => e.result === 'fail').length;
+      changed.push(
+        kit.sentence(
+          `${plural(undated.length, 'evidence record')} ${undated.length === 1 ? 'has' : 'have'} no date (${failing} failing), so it is not known whether ${undated.length === 1 ? 'it is' : 'they are'} new.`,
+          undated.map((e) => ref.evidence(e.id)),
+        ),
+      );
+    }
     if (newFails.length > 0) {
       changed.push(
         kit.sentence(
@@ -117,12 +136,13 @@ export const executiveBriefingAgent: ScriptedAgent = {
     kit.section('Decisions needed', decisionSentences);
 
     // --- Where reported and evidence disagree
+    const comparable = comparisonCount(kit, ds);
     const order = kit.results.portfolio.disagreementDeliverableIds.filter((id) => ids.has(id));
-    kit.step('check', `Compared reported and evidence-based RAG for ${plural(ds.length, 'deliverable')}`, `${plural(order.length, 'disagreement')}.`, order.map(ref.deliverable));
+    kit.step('check', `Compared reported and evidence-based RAG for ${plural(comparable, 'deliverable')}`, `${plural(order.length, 'disagreement')}.`, order.map(ref.deliverable));
     const disagree: DraftSentence[] = [];
-    if (order.length === 0) disagree.push(kit.sentence(`Reported and evidence-based status agree across ${label}.`, ds.map((d) => ref.deliverable(d.id)), anchor));
+    if (order.length === 0) disagree.push(kit.sentence(noDisagreementText(comparable, ds.length, label), ds.map((d) => ref.deliverable(d.id)), anchor));
     else {
-      disagree.push(kit.sentence(`${plural(order.length, 'deliverable')} ${order.length === 1 ? 'is' : 'are'} reported in a better state than the evidence supports.`, order.map(ref.deliverable)));
+      disagree.push(kit.sentence(`${plural(order.length, 'deliverable')} ${order.length === 1 ? 'is' : 'are'} reported differently from the evidence.`, order.map(ref.deliverable)));
       for (const id of order.slice(0, 5)) {
         const rag = kit.results.deliverableRag[id];
         const d = kit.deliverable(id);
@@ -169,6 +189,8 @@ export const executiveBriefingAgent: ScriptedAgent = {
     return kit.output(`Executive brief for ${label}: ${plural(decisionSentences.length, 'decision')}, ${plural(order.length, 'status disagreement')}.`, {
       kind: 'executive-brief',
       deliverableId: null,
+      ...(node ? { subject: { id: node.id, label, level: node.level } } : {}),
+      covers: coveredPortfolios(kit.data, ds.map((d) => d.id)),
       title: `Executive brief: ${label}, ${date(kit.today)}`,
       agentId: 'executive-briefing',
       sections: kit.sections,

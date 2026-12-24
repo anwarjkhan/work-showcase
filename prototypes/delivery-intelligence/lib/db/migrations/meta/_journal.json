@@ -8,6 +8,62 @@
       "when": 1796416376695,
       "tag": "0000_concerned_next_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797711406989,
+      "tag": "0001_dazzling_blue_shield",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797724854567,
+      "tag": "0002_jira_work_products",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797749898389,
+      "tag": "0003_jira_missing_values",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798015029174,
+      "tag": "0004_estate_discovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798030842229,
+      "tag": "0005_sync_run_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798032468432,
+      "tag": "0006_estate_map_withdrawn_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798041672872,
+      "tag": "0007_restricted_issues",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798047396800,
+      "tag": "0008_sync_budget",
+      "breakpoints": true
     }
   ]
 }
