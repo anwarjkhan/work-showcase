@@ -10,4 +10,6 @@ export const PORTFOLIO_FEED = {
   maxRejectedShare: 0.1,
   maxRejectedRows: 5,
   maxFileBytes: 20 * 1024 * 1024,
+  /** An extract whose as-of is this many minutes old or more is stale: 26 hours, a daily feed with two hours' grace. */
+  staleAfterMinutes: 1560,
 } as const;

@@ -290,7 +290,7 @@ const SLIDE_TOOL = 'Part of the slide builder or basket: it goes with the slides
 const RECORD = 'The record panel and citations: how any cited record opens. It keeps evidence trails working, so it is not switchable.';
 const GROUP = 'A heading and layout wrapper around switchable parts: 32.3 removes it when every part inside is hidden.';
 const BOARD = 'The stage board of the workflow screen; the decision view shows only the blocks listed as decision parts.';
-const FRESHNESS = 'The freshness footer of Home. It is the data health view until that screen exists, so it always shows.';
+const FRESHNESS = 'Data freshness: the freshness label in the top bar of every screen and the freshness footer of Home. Hiding it would make old or partly read data look current, so it always shows (packet 12, section 5).';
 const ESTATE = 'The body of the estate discovery screen: it goes when the screen is hidden, and not on its own.';
 const APPROVAL = 'Drawn inside the approval queue, which can never be hidden (packet section 5).';
 
@@ -312,7 +312,7 @@ export const NOT_SWITCHABLE: Readonly<Record<string, string>> = Object.fromEntri
   ...group(BODY, ['about-intro', 'blueprint-intro', 'evidence-intro', 'global-controls', 'roles-note', 'workflow-stage-board', 'global-headline', 'global-overview', 'hub-not-recorded', 'deliverable-detail-switcher', 'deliverable-records', 'roles-section-person', 'roles-section-waiting', 'roles-section-coming']),
   ...group(GROUP, ['book-shape']),
   ...group(HEADLINE, ['home-headline', 'rag-distribution', 'headline-sentence', 'disagreement-count', 'accepted-count', 'measure-accepted', 'measure-readiness', 'measure-work', 'work-percent', 'rag-evidence', 'rag-reported', 'missing-reports', 'weighted-rag', 'verdict', 'verdict-sentence', 'rag-pair', 'readiness-reasons', 'route-marker', 'programme-path', 'workflow-measures']),
-  ...group(FRESHNESS, ['data-freshness']),
+  ...group(FRESHNESS, ['data-freshness', 'freshness-label', 'freshness-item', 'freshness-text', 'freshness-unreadable', 'freshness-unreadable-list', 'freshness-announcement']),
   ...group('Summary strip of the Agent centre: it goes with the screen.', ['agents-headline', 'headline-decided', 'headline-findings', 'headline-pending', 'headline-refused']),
   ...group(DECISION, ['agents-workspace', 'approval-queue', 'queue-body', 'queue-group', 'proposal-card', 'approve-button', 'approve-blocked-reason', 'reject-button', 'bulk-approve', 'attempt-approve', 'before-value', 'after-value', 'auto-applied-note', 'advisory-note', 'pending-count', 'governance-refusal', 'persona-select', 'persona-switch']),
   ...group(APPROVAL, ['agents-queue', 'effect-strip', 'effect-portfolio-findings']),

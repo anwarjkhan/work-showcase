@@ -7,13 +7,14 @@ import { useScreenViews } from '@/lib/sections/hooks';
 import { useScope } from '@/lib/store';
 import { BasketControl } from '@/components/slides/BasketControl';
 import { DemoControlSlot } from './DemoSlot';
+import { FreshnessLabel } from './FreshnessLabel';
 import { useCurrentPageMeta } from './page-meta';
 import { ProvenanceBadges } from './ProvenanceBadge';
 import { ResetDemoButton } from './ResetDemoButton';
 import { LabelsToggle } from './LabelsToggle';
 import { ThemeSwitch } from './ThemeSwitch';
 
-/** Page title, provenance, guided-demo control, theme switch and reset. */
+/** Page title, data freshness, provenance, guided-demo control, theme switch and reset. */
 export function TopBar() {
   const pathname = usePathname() ?? '/';
   const route = routeForPath(pathname);
@@ -47,6 +48,8 @@ export function TopBar() {
         </div>
       </div>
 
+      {/* Always on: neither the labels switch nor a section switch hides it (packet 12, section 5). */}
+      <FreshnessLabel />
       <span className="hidden shrink-0 min-[1536px]:block">
         <ProvenanceBadges kinds={provenance} className="justify-end" />
       </span>

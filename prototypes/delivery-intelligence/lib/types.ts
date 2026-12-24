@@ -614,10 +614,26 @@ export interface PdlcRun {
 // The complete snapshot
 // ---------------------------------------------------------------------------
 
+/** What happened after a source's last good load (packet 12, section 5, rule 5). `budget` includes a stop by Jira's own rate-limit header. */
+export type FreshnessFailureKind = 'failed' | 'budget' | 'paused';
+
 export interface SourceFreshness {
   system: SourceSystemId;
+  /** Jira: start of the oldest of the projects' latest successful runs. Portfolio: the extract's as-of. Sample and snapshot builds: `lastSyncedAt`. */
+  asOf: IsoDateTime;
+  /** Finish time, kept for the footer. */
   lastSyncedAt: IsoDateTime;
   recordCount: number;
+  /** Each project's latest successful run start, by key. Empty for the portfolio feed. */
+  projects: { key: string; asOf: IsoDateTime }[];
+  /** The newest failed, budget-stopped or paused run that started after the last good one. */
+  lastFailure: { at: IsoDateTime; kind: FreshnessFailureKind } | null;
+  /** Records the last good runs could not read: issue key and error code only, never the message or value. */
+  unreadable: { key: string; code: string }[];
+  /** Projects whose backfill waits for a person (packet 12, 4.3, P1): the label says so instead of an age. */
+  waitingForPerson: string[];
+  /** Data older than this many minutes is stale. */
+  limitMinutes: number;
 }
 
 export interface PortfolioMeta {
