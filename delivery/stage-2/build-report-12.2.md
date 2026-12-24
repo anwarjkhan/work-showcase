@@ -31,7 +31,7 @@ Checked and found as the packet asks: every B case and the finished halves of L0
 
 ## Deviations from the packet, with reasons
 
-Each was judged after the build. All fifteen are kept; the reason for keeping is given where it is not plain.
+Each was judged after the build. Fourteen are kept, the reason given where it is not plain; deviation 14 was rejected by the review and changed (M1).
 
 1. `JiraMeter.beforeRequest` may return a promise: a new reservation is a database call.
 2. The points table is `requestPoints`, because `points` already means story points in the config. A user costs 2, as Atlassian's page gives for identity objects. **Kept**: the packet asks the builder to correct the numbers from that page.
@@ -46,7 +46,7 @@ Each was judged after the build. All fifteen are kept; the reason for keeping is
 11. A manual backfill of several projects steps each project and then does one core step. Positions are set to zero on completion, so no id of a purged issue stays there. **Kept**.
 12. `accept:check` does not exist yet. The ledger allows the mode `accept` and `readPointsPerHour` is ready for it. **Kept**: there is no `accept:check` command in this repository; B11 covers the four commands that exist.
 13. B23 raises `SIGINT` inside the child through its standard input, because Windows cannot send it from outside. **Kept**: the handler, exit code and record are the real ones.
-14. A budget stop caused by Jira's header has no backoff in the schedule: the next tick may try again. **Kept, for a reviewer to confirm**: the pools are the ledger's, and the ledger may have room. The cost is one request a minute while Jira says it has no room; the meter refuses the next try in the same run, so a run never spends past Jira's figure.
+14. ~~A budget stop caused by Jira's header has no backoff in the schedule.~~ **Rejected by the review (M1) and changed.** A stop by Jira's `X-RateLimit-Remaining` now ends with its own code `jira-limit` and carries Jira's `X-RateLimit-Reset` when it gave one. The schedule plans nothing for any project (Jira's limit is the site's) until that reset, at most an hour after the stop, or, without one, after 1, 2, 4 and 8 minutes and then every 10. It is not a budget stop: it never counts in `budgetStopsInARow`, so it never starts a catch-up, and it is not in the ordinary retry count either.
 15. B26 and B12 pass a limit of 4440 straight in, below the smallest value the environment accepts. **Kept**: `runJiraSync` takes the number the command has already checked; the small limit is what gives grants of about 1,000 issues.
 
 ## Break list
@@ -108,11 +108,42 @@ If the order is by key, set `backfillPosition: 'key-number'` in `lib/config/jira
 - The header question in "Read this first".
 - The history step reads in batches of 1000 issues; with a very small grant at the end of an hour it is refused until the window frees.
 - The test database container was stopped when this build began; it was started with `docker start delivery-intelligence-postgres-1`.
-- Deviation 14 (no backoff after a stop caused by Jira's header) and deviation 5 (five reconcile tries a night, read from B34).
+- Deviation 5 (five reconcile tries a night, read from B34). Deviation 14 is changed after the review (M1).
 - `lib/config/jira.ts` now imports the page sizes from `lib/sync/jira/client.ts` for `requestPoints.maxItems`. Only `lib/sync` and `scripts` import the config, so nothing of `lib/sync` reaches the static build (`npm run build` is clean), but a screen that later imports `JIRA_CONFIG` would pull the client in.
 - `budgetStopsInARow` counts budget stops after the newest success or completion, not strictly "in a row": a real failure between two budget stops does not reset it. The packet's definition in `ProjectState` reads the same way.
 - The 40P01 handling is a failed run with the code `deadlock`, retried by the schedule at 1, 2, 4 and 8 minutes like any failure, without destroying the connection. There is no retry inside the run.
 - History: the brief asked for the commit line to name Sonnet; this finish was done by Opus, so the commits after `de97993` name Opus.
+
+## After the review
+
+[review-12.2.md](review-12.2.md) found one must fix and five should fixes. All are fixed on `build/12.2`, in the commits after `a6fc582`.
+
+| Finding | What changed | Test |
+|---|---|---|
+| **M1** a stop by Jira's header was retried every minute and became a catch-up after two | `JiraLimitError` (a `JiraBudgetError`) from the meter, with `X-RateLimit-Reset` read as an ISO time (a bare number is not trusted). Code `jira-limit`, `resetAt` kept in the run's error. `ProjectState.jiraLimit` (newest such stop since the project's newest success, its reset, how many). `dueRuns` plans nothing for any project until the reset (capped at an hour) or the 1, 2, 4, 8, 10 minute steps. Not in `budgetStopsInARow` nor `failuresInARow`. README and packet 4.1 "Budget" say so | "M1 a stop by the Jira rate-limit header backs off with no request, waits for its reset, and never becomes a catch-up" (the reviewer's P-A as a case, through `runTick`: no run and no request during each back-off, three stops and still an ordinary incremental); "M1 … nothing for any project until its reset, or the 1, 2, 4, 8 and 10 minute steps" (pure); "M1 a stop by the header is its own error and carries the reset time" (meter) |
+| **S1** a confirmation on a loaded project restarted its backfill and read Jira again | Before the run row and any request, on the lock connection: a `--confirm-deletions` backfill needs every project's row to be unfinished and waiting for a person, and the id to be a paused backfill run of those projects; otherwise `refused` with `confirmation-unknown`, no record, no request. A paused backfill run whose list no longer fits still goes to the core step and pauses with `confirmation-differs` (B36 unchanged) | "B36 S1 a confirmation that is no paused backfill of the project is refused before any request" (unknown id and a non-id on a loaded project, an unknown id on a waiting one); B36 now also repeats the confirmation after it went through: refused, no request, position unchanged |
+| **S2** a history batch needing more than one grant was read again for ever | A batch starts only when its first page fits in the step (`meter.fits`); once started, its `changelogs` call runs with policy `again`, so it reserves as often as it needs. No writer lock is held during the call. A batch still needs to fit in what one run can reserve (the background share), which a single batch of 1,000 issues does unless its histories run to thousands of pages | "B12 S2 a history batch that needs more than one grant is read over several reservations and the backfill completes" (the reviewer's P-B: four pages of 600 entries, `P = 10010`) |
+| **S3** two rules of 4.3 had no test | Tests only | "S01 a catch-up that spans runs: the finished backfill's cursor is the start of the run in which the catch-up began" (run 1 stops on Jira's header right after the move to `catch-up`; run 2 two hours later completes); "S02 a catch-up page that Jira answers too late fails the run" |
+| **S4** `lib/config/jira.ts` imported the client | The page sizes are in `lib/sync/jira/page-sizes.ts`, which imports nothing; the client re-exports them | "the Jira config stays a leaf" (source test) |
+| **S5** the P2 command | `scripts/jira-p2-check.mjs`, read-only, token never on a command line, prints only id and key; the P2 section says step 1 is a manual sandbox write to undo, and why the moved issue must be an early one | "P2 the sandbox check sends only searches, prints only ids and keys, and keeps the token off the command line" (runs the script over a fake fetch) |
+| Nits | Dead `projectScope` call in `issueStep` removed; `and(eq(...))` in `closeReservation` is `eq(...)`; a comment on which line stops a try under Jira's header. Not done: the fake's default page size, and a case for the history step's `fetched_at` filter (S03) | |
+
+### Breaks after the review
+
+Each a one-line change, the named tests run on `rev_122`, a test seen to fail, the file restored with `git checkout` and the tree checked clean.
+
+| Guard | Break | Caught by |
+|---|---|---|
+| M1: back-off for the site | `if (limited > at)` to `if (limited > at && false)` | both M1 schedule tests |
+| M1: header stops are not budget stops | `budgetStopsInARow` also counts `jira-limit` | M1 database test (plans `backfill (catch-up)`) |
+| M1: header stops are not ordinary failures | `jira-limit` left in `real` | M1 database test |
+| M1: its own code | the `JiraLimitError` branch of `failure()` disabled (it becomes `budget`) | M1 database test |
+| M1: the reset time is kept | `jiraReset = reset` to `void reset` | M1 meter test, M1 database test |
+| S1: the check runs | `const key = undefined && …` | B36, B36 S1 |
+| S1: the id must be a paused backfill run | `return run ? undefined : keys[0]` to `return undefined` | B36 S1 |
+| S2: a started batch reserves again | `ctx.meter.policy = 'again'` to `void ctx.meter.policy` | B12 S2 |
+| S01: the cursor is the catch-up's start | `row.catchUpStartedAt ?? startedAt` to `startedAt` | S01 |
+| S02: the late-answer check | `> answerBy` to `> Infinity` | S02 |
 
 ## Checks
 
@@ -124,3 +155,10 @@ Run on the last code commit of `build/12.2`, after committing, with `DATABASE_UR
 - Full vitest, `--maxWorkers=3`: 140 files passed, 2948 tests passed, 2 skipped. A first full run failed only L02, which the new one-run-per-meter guard caught (see "Finished after the usage limit"); fixed, committed, and the whole suite run again for the numbers above. No 20-second timeout occurred.
 - The new suites on their own: `lib/sync/jira/schedule.db.test.ts` 31 passed; `lib/sync/schedule.test.ts`, `lib/sync/jira/budget.test.ts` and `lib/sync/locks.test.ts` passed.
 - No test calls a network: the fakes answer every request, and the command tests replace `fetch` before the script loads.
+
+After the review, on `39becc6` (the last code commit), with the same database:
+
+- `npx tsc --noEmit` and `npx eslint .`, side by side: both clean.
+- Full vitest, `--maxWorkers=3`, run after committing: 140 files passed, 2958 tests passed, 1 skipped. No 20-second timeout.
+- `npm run build`, alone: clean.
+- A second `npm run db:generate`: "No schema changes, nothing to migrate". No migration changed.
