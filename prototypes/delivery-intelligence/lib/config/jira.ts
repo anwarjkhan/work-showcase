@@ -9,7 +9,7 @@
  * `lib/config/pdlc.ts`, so the sync cannot drift from the template.
  */
 import { PDLC_STAGES } from '@/lib/config/pdlc';
-import { CHANGELOG_BATCH_SIZE, SEARCH_PAGE_SIZE, SPRINT_PAGE_SIZE, USER_BATCH_SIZE } from '@/lib/sync/jira/client';
+import { CHANGELOG_BATCH_SIZE, SEARCH_PAGE_SIZE, SPRINT_PAGE_SIZE, USER_BATCH_SIZE } from '@/lib/sync/jira/page-sizes';
 import { CUSTOM_FIELDS, ISSUE_TYPES, SYSTEM_FIELDS, WORKFLOWS, type FieldDefinition } from '@/lib/jira/template';
 import type { PdlcStageId } from '@/lib/types';
 

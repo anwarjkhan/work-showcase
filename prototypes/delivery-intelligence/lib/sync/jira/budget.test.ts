@@ -3,9 +3,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { JIRA_CONFIG } from '@/lib/config/jira';
-import { costliestTry, createRunMeter, poolFreeAt, readPointsPerHour, worstCost, type LedgerRow, type MeterSession } from './budget';
+import { costliestTry, createRunMeter, poolFreeAt, readPointsPerHour, readReset, worstCost, type LedgerRow, type MeterSession } from './budget';
 import { assertAllowedRequest, createJiraClient, JIRA_ALLOWED_REQUESTS } from './client';
-import { JiraBudgetError, JiraStepFull } from './errors';
+import { JiraBudgetError, JiraLimitError, JiraStepFull } from './errors';
 import { testMeter } from './test-meter';
 
 const points = JIRA_CONFIG.requestPoints;
@@ -87,6 +87,20 @@ describe('the meter', () => {
     expect([sent.length, reserved]).toEqual([1, 0]);
     await jira.statuses();
     expect(sent).toHaveLength(2);
+  });
+
+  it('M1 a stop by the header is its own error and carries the reset time Jira gave', async () => {
+    const reset = '2026-12-01T13:00:00.000Z';
+    const { meter } = session(5000);
+    const { client: jira } = client(meter, () => Response.json([], { headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset } }));
+    await jira.fields();
+    const stopped = await drain(jira.searchAll('x', ['id'])).catch((e: unknown) => e);
+    expect(stopped).toBeInstanceOf(JiraLimitError);
+    expect((stopped as JiraLimitError).resetAt?.toISOString()).toBe(reset);
+    // A bare number could be seconds from now or since 1970: it is not trusted.
+    expect(readReset('3600')).toBeUndefined();
+    expect(readReset('not a time')).toBeUndefined();
+    expect(readReset(null)).toBeUndefined();
   });
 
   it('B28 reserves again every time the grant runs out, and closes every step', async () => {
@@ -197,5 +211,12 @@ describe('the source', () => {
     expect(importers).toEqual([]);
     const callers = all.filter((f) => /^lib\/(sync|acceptance)\//.test(f) && !/\.test\.tsx?$/.test(f) && !/test-fake/.test(f) && /\bfetch\(/.test(readFileSync(root + f, 'utf8')));
     expect(callers.filter((f) => !/\/(client|auth)\.ts$/.test(f))).toEqual([]);
+  });
+
+  it('the Jira config stays a leaf: it imports the page sizes from a module with no imports, never the client (review 12.2, S4)', () => {
+    const config = readFileSync(root + 'lib/config/jira.ts', 'utf8');
+    expect(config).not.toMatch(/from ['"][^'"]*sync\/jira\/(client|transport)['"]/);
+    expect(config).toMatch(/from ['"]@\/lib\/sync\/jira\/page-sizes['"]/);
+    expect(readFileSync(root + 'lib/sync/jira/page-sizes.ts', 'utf8')).not.toMatch(/^\s*import\b/m);
   });
 });

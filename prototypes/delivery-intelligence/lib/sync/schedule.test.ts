@@ -20,6 +20,7 @@ const project = (over: Partial<ProjectState> = {}): ProjectState => ({
   failuresInARow: 0,
   budgetStopsInARow: 0,
   reconcileFailuresTonight: 0,
+  jiraLimit: null,
   ...over,
 });
 const state = (projects: ProjectState[], over: Partial<ScheduleState> = {}): ScheduleState => ({ projects, backgroundFreeAt: null, hourFreeAt: null, ...over });
@@ -140,6 +141,25 @@ describe('due runs', () => {
     expect(modes(T, one)).toEqual(['incremental']);
     const [run] = dueRuns(T, state([project({ budgetStopsInARow: 2, cursor: ago(30) })]), config).runs;
     expect(run).toMatchObject({ mode: 'backfill', catchUpFrom: ago(35) });
+  });
+
+  it('M1 a stop by the Jira rate-limit header: nothing for any project until its reset, or the 1, 2, 4, 8 and 10 minute steps without one', () => {
+    const other = project({ key: 'XYZ', lastIncrementalStart: ago(30), lastReconcileStart: ago(1) });
+    const limited = (jiraLimit: ProjectState['jiraLimit']) => state([project({ lastIncrementalStart: ago(30), jiraLimit }), other]);
+    // With a reset time: nothing before it, for either project, and the tick is told when to look again.
+    const reset = new Date(T.getTime() + 25 * 60000);
+    const withReset = limited({ finishedAt: T, resetAt: reset, inARow: 1 });
+    expect(dueRuns(new Date(reset.getTime() - 1), withReset, config)).toEqual({ runs: [], waitUntil: reset });
+    expect(modes(reset, withReset)).toEqual(['incremental', 'incremental']);
+    // A reset further off than Jira's hour is not waited for beyond the hour.
+    const far = limited({ finishedAt: T, resetAt: new Date(T.getTime() + 5 * 3600000), inARow: 1 });
+    expect(dueRuns(new Date(T.getTime() + 3600000), far, config).runs).toHaveLength(2);
+    // Without one: the retry steps, by the stops in a row.
+    [1, 2, 4, 8, 10, 10].forEach((minutes, i) => {
+      const s = limited({ finishedAt: T, resetAt: null, inARow: i + 1 });
+      expect(modes(new Date(T.getTime() + minutes * 60000 - 1), s)).toEqual([]);
+      expect(modes(new Date(T.getTime() + minutes * 60000), s)).toEqual(['incremental', 'incremental']);
+    });
   });
 
   it('never plans a confirmation', () => {

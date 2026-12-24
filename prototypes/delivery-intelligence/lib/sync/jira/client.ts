@@ -67,10 +67,8 @@ export interface JiraClient {
   readonly requestCount: number;
 }
 
-export const SEARCH_PAGE_SIZE = 100;
-export const CHANGELOG_BATCH_SIZE = 1000;
-export const SPRINT_PAGE_SIZE = 50;
-export const USER_BATCH_SIZE = 50;
+import { CHANGELOG_BATCH_SIZE, SEARCH_PAGE_SIZE, SPRINT_PAGE_SIZE, USER_BATCH_SIZE } from './page-sizes';
+export { CHANGELOG_BATCH_SIZE, SEARCH_PAGE_SIZE, SPRINT_PAGE_SIZE, USER_BATCH_SIZE };
 /** A token loop cannot run for ever. */
 export const MAX_PAGES = 10_000;
 

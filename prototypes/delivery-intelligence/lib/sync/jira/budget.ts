@@ -8,7 +8,7 @@ import type { JiraConfig } from '@/lib/config/jira';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { takeBudgetLock } from '../locks';
-import { JiraBudgetError, JiraError, JiraStepFull } from './errors';
+import { JiraBudgetError, JiraError, JiraLimitError, JiraStepFull } from './errors';
 import type { JiraMeter, MeterKind } from './transport';
 
 export type PointsTable = JiraConfig['requestPoints'];
@@ -110,7 +110,7 @@ export async function closeReservation(db: Database, id: string, used: number, n
   await db
     .update(t.budgetUse)
     .set({ pointsUsed: used, releasedAt: now.toISOString() })
-    .where(and(eq(t.budgetUse.id, id)));
+    .where(eq(t.budgetUse.id, id));
 }
 
 export interface Grant {
@@ -152,6 +152,8 @@ export function createRunMeter(): RunMeter {
   let nearLimit = 0;
   /** Jira's own word on what is left, from its last `X-RateLimit-Remaining`. */
   let jiraLeft: number | undefined;
+  /** When Jira says its window resets, from its last `X-RateLimit-Reset`. */
+  let jiraReset: Date | undefined;
   const charge = (cost: number) => {
     used += cost;
   };
@@ -179,6 +181,7 @@ export function createRunMeter(): RunMeter {
       used = 0;
       nearLimit = 0;
       jiraLeft = undefined;
+      jiraReset = undefined;
       meter.policy = 'again';
     },
     async nextStep() {
@@ -201,7 +204,8 @@ export function createRunMeter(): RunMeter {
       if (!session) throw new JiraError('No points are reserved for this request.');
       const worst = worstCost(session.points, label);
       // A new reservation of ours cannot give back what Jira says is gone.
-      if (jiraLeft !== undefined && worst > jiraLeft) throw new JiraBudgetError();
+      // This is the line that stops the try; the grant below follows the packet rule and is never the one that does.
+      if (jiraLeft !== undefined && worst > jiraLeft) throw new JiraLimitError(jiraReset);
       while (used + worst > grant) {
         if (meter.policy === 'stop' && step) throw new JiraStepFull();
         if (!(await meter.nextStep())) throw new JiraBudgetError();
@@ -215,6 +219,8 @@ export function createRunMeter(): RunMeter {
         jiraLeft = Number(left);
         grant = Math.min(grant, used + jiraLeft);
       }
+      const reset = readReset(headers.get('x-ratelimit-reset'));
+      if (reset) jiraReset = reset;
       for (const name of ['x-ratelimit-limit', 'x-ratelimit-reset', 'x-ratelimit-nearlimit', 'ratelimit-reason'])
         if (headers.get(name) !== null) {
           nearLimit += 1;
@@ -227,6 +233,17 @@ export function createRunMeter(): RunMeter {
     },
   };
   return meter;
+}
+
+/**
+ * `X-RateLimit-Reset` as an instant. Atlassian sends an ISO 8601 time; a bare number is not trusted, because it could
+ * be seconds from now or since 1970. Anything else is ignored, and the schedule falls back on its retry steps.
+ */
+export function readReset(value: string | null): Date | undefined {
+  const text = value?.trim() ?? '';
+  if (!text || /^\d+(\.\d+)?$/.test(text)) return undefined;
+  const at = Date.parse(text);
+  return Number.isFinite(at) ? new Date(at) : undefined;
 }
 
 export const isRunMeter = (meter: JiraMeter): meter is RunMeter => 'start' in meter && 'finish' in meter;

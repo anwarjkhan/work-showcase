@@ -46,6 +46,12 @@ export interface ProjectState {
   /** Incremental runs ended with `budget` since its newest success or completed backfill (P5). */
   budgetStopsInARow: number;
   reconcileFailuresTonight: number;
+  /**
+   * The newest stop caused by Jira's own `X-RateLimit-Remaining` (code `jira-limit`) since the project's newest
+   * success in any mode, with Jira's reset time if it gave one, and how many such stops came since that success.
+   * It is not a budget stop: it never counts towards a catch-up (review 12.2, M1).
+   */
+  jiraLimit: { finishedAt: Date; resetAt: Date | null; inARow: number } | null;
 }
 
 export interface ScheduleState {
@@ -92,6 +98,8 @@ export function nightKey(instant: Date, timeZone: string, reconcileHour = 2): st
 }
 
 const MINUTE = 60_000;
+/** Jira's window is an hour: a reset time further off than that is not waited for beyond it. */
+const JIRA_LIMIT_MAX_WAIT = 60 * MINUTE;
 /** A reconcile is retried after its first four failures of a night, then waits for the next night (B34). */
 const RECONCILE_RETRIES = 4;
 const byKey = (a: PlannedRun, b: PlannedRun) => (a.project < b.project ? -1 : a.project > b.project ? 1 : 0);
@@ -113,6 +121,23 @@ export function dueRuns(now: Date, state: ScheduleState, config: ScheduleConfig)
   );
   if (refused > at) {
     wait(refused);
+    return result([]);
+  }
+
+  // Jira said it has no room. Its limit is for the site, not a project, so nothing that calls Jira is planned for any
+  // project until its reset time, or, when it gave none, the 1, 2, 4 and 8 minute steps and then every 10 (M1).
+  const limited = Math.max(
+    0,
+    ...state.projects
+      .filter((p) => p.jiraLimit)
+      .map(({ jiraLimit: l }) => {
+        const finished = l!.finishedAt.getTime();
+        if (l!.resetAt) return Math.min(l!.resetAt.getTime(), finished + JIRA_LIMIT_MAX_WAIT);
+        return finished + (config.retryMinutes[Math.max(1, l!.inARow) - 1] ?? 10) * MINUTE;
+      }),
+  );
+  if (limited > at) {
+    wait(limited);
     return result([]);
   }
 
@@ -179,6 +204,7 @@ export async function readScheduleState(
       failuresInARow: 0,
       budgetStopsInARow: 0,
       reconcileFailuresTonight: 0,
+      jiraLimit: null,
     };
     const [position] = await db.select().from(t.backfillPosition).where(eq(t.backfillPosition.projectKey, key));
     if (position) {
@@ -208,7 +234,9 @@ export async function readScheduleState(
         }));
       if (failed.length && (!state.lastFailure || failed[0]!.finishedAt > state.lastFailure.finishedAt))
         state.lastFailure = { finishedAt: failed[0]!.finishedAt, code: failed[0]!.code, mode };
-      const real = failed.filter((f) => f.code !== 'budget');
+      // Neither kind of points stop uses the ordinary retry steps: a ledger stop waits for its pool, a stop by Jira's
+      // header for Jira (jiraLimit below).
+      const real = failed.filter((f) => f.code !== 'budget' && f.code !== 'jira-limit');
       if (mode === 'reconcile') {
         if (success) state.lastReconcileStart = new Date(success.startedAt);
         const mine = real.filter((f) => nightKey(new Date(f.startedAt), timeZone) === tonight);
@@ -228,6 +256,7 @@ export async function readScheduleState(
         state.budgetStopsInARow = failed.filter((f) => f.code === 'budget' && f.startedAt > after).length;
       }
     }
+    state.jiraLimit = await readJiraLimit(db, key);
     projects.push(state);
   }
   const ledger = await readLedger(db, now);
@@ -237,4 +266,26 @@ export async function readScheduleState(
     backgroundFreeAt: poolFreeAt(ledger, pointsPerHour, 'background', now, needed),
     hourFreeAt: poolFreeAt(ledger, pointsPerHour, 'hour', now, needed),
   };
+}
+
+/** The newest `jira-limit` stops of a project since its newest succeeded or paused run of any mode. */
+async function readJiraLimit(db: Database, key: string): Promise<ProjectState['jiraLimit']> {
+  const runs = await db
+    .select({ status: t.syncRun.status, finishedAt: t.syncRun.finishedAt, errors: t.syncRun.errors })
+    .from(t.syncRun)
+    .where(and(eq(t.syncRun.source, 'jira'), sql`${t.syncRun.projectKeys} @> array[${key}]::text[]`))
+    .orderBy(desc(t.syncRun.startedAt))
+    .limit(LOOK_BACK);
+  let found: ProjectState['jiraLimit'] = null;
+  for (const run of runs) {
+    if (run.status === 'succeeded' || run.status === 'paused') break;
+    const last = (run.errors as { code?: string; resetAt?: string }[]).at(-1);
+    if (run.status !== 'failed' || last?.code !== 'jira-limit' || !run.finishedAt) continue;
+    if (found) found.inARow += 1;
+    else {
+      const reset = last.resetAt ? Date.parse(last.resetAt) : NaN;
+      found = { finishedAt: new Date(run.finishedAt), resetAt: Number.isFinite(reset) ? new Date(reset) : null, inARow: 1 };
+    }
+  }
+  return found;
 }

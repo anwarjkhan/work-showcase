@@ -360,6 +360,52 @@ describe.skipIf(!url)('12.2: schedule, budget, backfill and reconcile', () => {
     expect(dueRuns(new Date(now), after, scheduleConfig(config, 'Europe/London')).runs).toMatchObject([{ mode: 'incremental' }]);
   }, 180000);
 
+  it('M1 a stop by the Jira rate-limit header backs off with no request, waits for its reset, and never becomes a catch-up', async () => {
+    let now = RUN_AT;
+    const jira = jiraWith(stories(2), () => now);
+    expect((await run(jira)).status).toBe('succeeded');
+    await reconciledTonight(at(0.1));
+    const minute = (m: number) => new Date(Date.parse(RUN_AT) + m * 60000).toISOString();
+    /** One tick at minute `m`: what it planned and how many requests went to Jira. */
+    const tick = async (m: number) => {
+      now = minute(m);
+      const sent = jira.client.requestCount;
+      const planned = await runTick(tickDeps(jira, () => now));
+      return { planned: planned.map((r) => r.mode + (r.catchUpFrom ? ' (catch-up)' : '')), sent: jira.client.requestCount - sent };
+    };
+    const noRun = { planned: [], sent: 0 };
+
+    // Jira says nothing is left, and gives no reset time: the retry steps of 1, 2 and 4 minutes, for the site.
+    jira.state.headers = { 'x-ratelimit-remaining': '0' };
+    expect(await tick(11)).toMatchObject({ planned: ['incremental'], sent: expect.any(Number) });
+    const [stop] = (await records()).slice(-1);
+    expect(stop).toMatchObject({ status: 'failed', errors: [{ code: 'jira-limit', message: 'Jira says its hourly limit is used up.' }] });
+    expect(await tick(11.5)).toEqual(noRun);
+    expect((await tick(12)).planned).toEqual(['incremental']);
+    expect(await tick(13)).toEqual(noRun);
+    expect(await tick(13.9)).toEqual(noRun);
+    // Two (here three) such stops are not budget stops: an ordinary incremental is planned, never a catch-up.
+    const third = new Date(Date.parse(minute(14)) + 30 * 60000);
+    jira.state.headers = { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': third.toISOString() };
+    expect((await tick(14)).planned).toEqual(['incremental']);
+    const state = await readScheduleState(db, [A], { now: new Date(minute(14)), pointsPerHour: 100_000_000, config: JIRA_CONFIG, timeZone: 'Europe/London' });
+    expect(state.projects[0]).toMatchObject({ budgetStopsInARow: 0, failuresInARow: 0, jiraLimit: { inARow: 3, resetAt: third } });
+
+    // With a reset time: nothing until it, although the retry steps would have allowed a run long before.
+    for (const m of [20, 30, 43.9]) expect(await tick(m)).toEqual(noRun);
+    jira.state.headers = undefined;
+    expect((await tick(44)).planned).toEqual(['incremental']);
+    expect((await records()).at(-1)!.status).toBe('succeeded');
+    expect((await records()).map((r) => [r.mode, r.status, r.status === 'failed' ? (r.errors as { code: string }[]).at(-1)?.code : null])).toEqual([
+      ['backfill', 'succeeded', null],
+      ['reconcile', 'succeeded', null],
+      ['incremental', 'failed', 'jira-limit'],
+      ['incremental', 'failed', 'jira-limit'],
+      ['incremental', 'failed', 'jira-limit'],
+      ['incremental', 'succeeded', null],
+    ]);
+  }, 120000);
+
   // ---- Ticks ----
 
   it('B17 L15 a refused run is planned again at the next tick, with no backoff and no record', async () => {

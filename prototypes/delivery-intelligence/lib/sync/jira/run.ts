@@ -13,7 +13,7 @@ import { backfillToCore, unfinishedBackfills, unfinishedMessage, type BackfillCo
 import { closeReservation, isRunMeter, reserve, type BudgetMode, type RunMeter } from './budget';
 import type { JiraClient } from './client';
 import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type JiraDirectory } from './directory';
-import { JiraBadRequestError, JiraBudgetError, JiraError } from './errors';
+import { JiraBadRequestError, JiraBudgetError, JiraError, JiraLimitError } from './errors';
 import { resolveFieldMap } from './fields';
 import { normaliseJira } from './normalise';
 import { clean } from './normalise/clean';
@@ -81,6 +81,8 @@ interface Options {
 interface Notice {
   code: string;
   message: string;
+  /** Only for `jira-limit`: when Jira said its window resets (`X-RateLimit-Reset`), if it said. */
+  resetAt?: string;
   project?: string;
   table?: string;
   issueKeys?: string[];
@@ -133,6 +135,9 @@ const isDeadlock = (e: unknown) => {
 };
 function failure(e: unknown): Notice {
   if (isDeadlock(e)) return { code: 'deadlock', message: 'The database ended the run because it deadlocked with another. It is tried again.' };
+  // Jira said no, not our ledger: the schedule backs off and never makes a catch-up of it (review 12.2, M1).
+  if (e instanceof JiraLimitError)
+    return { code: 'jira-limit', message: e.message, ...(e.resetAt ? { resetAt: e.resetAt.toISOString() } : {}) };
   if (e instanceof JiraBudgetError) return { code: 'budget', message: 'Jira, over the hourly limit.' };
   if (e instanceof JiraError) return { code: e.name, message: e.message };
   return { code: e instanceof Error ? e.constructor.name : 'Error', message: 'unexpected error' };
