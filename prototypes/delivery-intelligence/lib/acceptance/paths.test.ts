@@ -37,6 +37,17 @@ describe('the --json file', () => {
     expect(jsonRefusal(path.join(flipped, 'out.json'), ROOT)).toMatch(INSIDE);
   });
 
+  it.runIf(process.platform === 'win32')('A20 refuses a file inside the repository named by its 8.3 short name on Windows', (ctx) => {
+    // The short name, as cmd gives it; a volume with 8.3 names turned off gives the long name back.
+    const short = spawnSync('cmd.exe', ['/d', '/c', 'for %I in ("' + APP.replace(/[\\/]+$/, '') + '") do @echo %~sI'], { encoding: 'utf8', windowsVerbatimArguments: true }).stdout.trim();
+    if (!short || short.toLowerCase() === APP.replace(/[\\/]+$/, '').toLowerCase()) {
+      ctx.skip('This volume gives no 8.3 short names.');
+      return;
+    }
+    expect(short).toMatch(/~/);
+    expect(jsonRefusal(path.join(short, 'out.json'), ROOT)).toMatch(INSIDE);
+  });
+
   it('A20 compares letter case only on Windows, and needs the root plus a separator', () => {
     expect(isInside('C:\\Dev\\Repo\\out', 'c:\\dev\\repo', 'win32')).toBe(true);
     expect(isInside('/srv/Repo/out', '/srv/repo', 'linux')).toBe(false);

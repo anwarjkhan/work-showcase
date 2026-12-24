@@ -285,9 +285,76 @@ This is the book with no planted fault, seed `seed-one`, shortened: 3 of the 80 
   - Also look at the work item assignee and pod (N30 to N36), and at the PTS precedence for `request` and the reported status.
   - The 574 fields on the book agree with the sync. A shared misreading of a case would still pass, so the rules table is worth reading against `normaliser-cases.md`.
 - **Counting for the 10% rule.** The share is the records changed since the sync over the sampled Jira records plus those changed. PTS rows do not count, because they cannot change in Jira.
-- **Counts for issues that Jira no longer returns.** An issue Jira no longer returns is `changed since the sync` when its raw `fetched_at` is at or after the run's start. Otherwise it is extra, labelled `Jira id <n>`, because the check never shows text from the database for an issue Jira no longer returns.
+- **Counts for issues that Jira no longer returns.** An issue Jira no longer returns is `changed since the sync` when its raw `fetched_at` is at or after the run's start. Otherwise it is extra, labelled `Jira id <n>`, because the check never shows text from the database for an issue Jira no longer returns. (This was not true at `b99e780`: the label fell back to the raw row's key, and `changedSince` used the key. Review S1; fixed, see "After the review".)
 - **Held slots** are left out of both sides of the slot counts and of the field comparison, and listed once each under `deferred` as "Review slot of DEMO-3: <stage>, <role>" or "Work product slot of ...". The wording does not say why the slot is held.
 - **A22** checks the whole database: an md5 of every row of every `raw`, `core` and `sync` table except `sync.budget_use`, before and after, on success and on a failure half way. So "no `sync_run` row" is covered too. The read-only test wraps the pool and checks the first statement of the read connection. The allowed request kinds are `field`, `search` and `changelog`.
 - **A11** passes `now` to the check. The 24 hours are measured from the run's `started_at`.
 - **Not done:** no run against a real Jira or PTS, by the brief. The script's own error paths after `runAcceptance` (writing the file, printing) are covered only by reading them.
 - Scratch work is only under the orchestrator scratch folder (`b151-*`). Each database test uses its own scratch database (`openScratch`), created from `rev_151` and dropped afterwards.
+
+## After the review
+
+The review is [review-15.1.md](review-15.1.md) (four must-fixes, seven should-fixes, six nits). Every finding is fixed on `build/15.1`. The reviewer's probe cases are now tests.
+
+### Must fix
+
+| # | Finding | Fix | Tests |
+|---|---|---|---|
+| M1 | A restricted parent key or Deliverable ID reached the JSON | `Book` takes the hashes from `sync.withheld_ref`. `book.token(v)` is true for a string that `isWithheld('key', …)` or `isWithheld('ref', …)` marks. `get()`, `summary()` and the parent reference treat a token as empty. `ends()` drops a link whose other end is a token, as `reduceIssue` does. A last scrub nulls any token string in `fields` and `forReview`. | A19 "an open issue under a restricted parent…": the reviewer's DEMO-9881 (restricted Epic, open story under it) and TD-987654 (restricted Tech Deliverable, open Epic carrying its id), plus a restricted Initiative with link, status and node rows. It runs on a Jira that filters and one that ignores the filter. No key, id, ref or summary of them appears in the JSON. |
+| M2 | A row for an issue the sync rightly leaves out passed | `countIds` now compares row identities. A row for an issue that has a row-dropping error, or that the book says gives no row for that table (`gives`: written deliverable or run; outcome, RAID item, milestone resolving to a deliverable; criterion whose outcome resolves; dependency with both Needs ends written and not the same; evidence with a deliverable), is `extra`, unless changed since the sync. The issue stays in "left out on purpose" when an error names it. | A02 "a row for an issue the sync rightly leaves out…": the reviewer's DEMO-5 deliverable and DEMO-101 dependency copies are each `extra` and give `fail`, and DEMO-5 stays left out. A third part removes DEMO-5's errors from the run: the row is still extra, by the book alone. |
+| M3 | Any error explained a missing row | `rules.ts` has `ROW_DROPPING`, the explicit list per core table of the error codes (and fields) that leave a row out, and `dropsRow(table, error)`. `explain` uses only those. | A12 "an error that does not leave the row out…": DEMO-3's deleted `core.work_item` row is `missing` and `fail`. `rules.sync.test.ts` ties the list to the sync: it runs `normaliseJira` over the book plus planted issues for every listed code, and asserts for every error and every table that the row is there exactly when no listed error names it, and that every entry but `unreadable` is exercised. |
+| M4 | A21's regex scanner missed import forms | `specifiers` uses the TypeScript AST (`ts.createSourceFile`), not `ts.preProcessFile`, which misses `export * as ns from`. It reads imports (type-only when the clause or every named element is), re-exports, `import x = require()`, `import('x').T` types, `import()` and `require()`. An `import()` or `require()` whose argument is not a literal throws. | A21 `it.each` over the reviewer's evasions: `from"x"`, `import{x}from'x'`, a backtick dynamic import, `require`, an import after a string holding `/*`, one after a string holding `//`, plus `export * as` and `import = require`. Also a `.mjs` file, `import()` types, and the refusal of a non-literal. All of these fail on the old scanner (break M4 below). |
+
+### Should fix
+
+- **S1.** An issue Jira no longer returns is labelled only by the index key or `Jira id <n>`, in `changedSince` and in `extra`. The raw row's key is never used. Test: A19 "an issue restricted since the sync leaves no key" (DEMO-23 secured: `changedSince` names `Jira id 20023`; with an old `fetched_at`, `extra` does). The wrong claim in the notes above is marked.
+- **S2 (orchestrator's decision).** A reported status that the latest extract leaves out keeps its last reported value. `database.ts` reads `statusHistory`: the raw `reported_status` rows of earlier succeeded portfolio loads, without errors. `check.ts` keeps, per deliverable and period, the row with the latest `reported_at`, the stored history first, then this extract. The count is renamed "PTS status rows, this extract and those before: core.reported_status". Links follow the latest extract, because the importer soft-deletes a link the extract leaves out, so that is the app's rule for links. Recorded in packet section 8. Test: A13 "a later extract that leaves out a status row…".
+- **S3.** Evidence follows C25 and C26 as the sync does. `ends()` reads both link directions. `linked()` gives each open issue once, sorted by key. `evidence()` lets the parent decide, else work items (every work item type) then outcomes, and drops links into another deliverable. `resolve()` is the sync's ancestry (parent, its parent, the Epic's Deliverable ID). Test: A04 "evidence joins follow C25 and C26", over three planted Evidence issues (`evidenceCaseIssues()`: an inward link, an outward link, and links into two deliverables).
+- **S4 (orchestrator's decision).** The sync's present behaviour stands. `normaliser-cases.md` gains section I with N88 (an app account, no Assignee Type, an Epic: human, no assignee, no error) and N89 (a valid unregistered Agent ID with a registered agent's account: agent, no assignee, `unknown-agent`), each marked "Added 24 December 2026 at 15.1 review, by the orchestrator". `book.assignee()` now follows the sync's rule. `read.ts` `person()` also excludes registered agent accounts. Tests: `lib/sync/jira/normalise.review-15-1.test.ts` (the sync) and A04 "the assignee follows N88 and N89" (the check), both on `assigneeCaseIssues()`.
+- **S5.** `paths.ts` uses `fs.realpathSync.native` for the folder and the root. Test: A20 with the 8.3 short name `cmd` gives for the app folder. It skips with "This volume gives no 8.3 short names." where there is none. It ran, not skipped, on this machine.
+- **S6.** Packet section 4 now names the four result strings and says that `changed since the sync` alone gives `pass with exceptions`. Section 8 records it.
+- **S7.** Portfolio nodes are filtered with `isWithheld('key', …)` on both sides, as are links and status rows with target type `initiative` or `node`. Test: the restricted Initiative in the M1 test above, with a link, a status row and a node row.
+
+Also found while fixing: the index request lacked `issuelinks`, so the dependency rule for M2 could not see DEMO-100's link, and the row showed as a false extra. `jira.ts` now asks for it.
+
+### Nits
+
+Taken:
+- A22 also runs a write on the read connection, inside a savepoint, and expects SQLSTATE `25006`.
+- `resolveOwnFieldMap`: a built-in field whose name two site fields share is now `missing` (not checked), not silently absent. Test: `fields.test.ts`.
+- `dependsOn` for a deliverable names the rival Tech Deliverables that carry the same ref (N21).
+- The RAID and milestone status values are read from the template workflows (`statusValues` in `rules.ts`: the quoted value of each status's `mapsTo`), not typed out. Test: `rules.test.ts`, which also pins them to C14.
+- The A19 needles: the new M1 test fails when the token handling is broken (breaks M1a, M1b, S7), not only on counts.
+
+Not taken:
+- A per-file row count of the extract against `raw.portfolio_import`. The checksums in the manifest and the `extract_id` match stay the guard. This is left for a later packet.
+
+### Breaks after the review
+
+Run with `b151-break2.mjs` (as before, with any test name matched, and a replacement read from a file for M4). Every break was restored; the tree showed only the intended edits afterwards.
+
+| # | Guard | One-line break | Tests that failed |
+|---|---|---|---|
+| M1a | Token values read as empty | book.ts `clean()`: `return value;` | A19 (restricted parent) |
+| M1b | Token parent is no parent | book.ts `parentRef()`: `return ref;` | A19 (restricted parent) |
+| M1c | Last scrub of the output | check.ts `scrub`: strings pass through | none: a second guard, unreachable while M1a holds, because stored values are already cleaned by the sync. Kept as defence in depth |
+| M2 | Present row for a left-out issue is extra | check.ts: the extra test behind `false &&` | A02 (row the sync leaves out) |
+| M2b | The book alone makes it extra | check.ts: `why \|\| !gives(...)` to `why` | A02 (the part with no error in the run) |
+| M3 | Only row-dropping errors explain | check.ts `explain`: `&& dropsRow(table, e)` removed | A12 (error that does not drop the row) |
+| M3b | `ROW_DROPPING` tied to the sync | rules.ts: the `self-dependency` entry removed | `rules.sync.test.ts` |
+| M4 | AST scanner | imports.test.ts: the old regex scanner put back in place of the AST walk | 10 of 13: every evasion, every form, `.mjs`, the refusal |
+| M4b | `require()` read | imports.test.ts: `'require'` to `'requireX'` | A21 require, A21 refusal |
+| M4c | Re-exports read | imports.test.ts: the export branch behind `false &&` | A21 every form, A21 `export * as` |
+| S1 | No raw key in labels | check.ts `label`: falls back to the raw key | A19 (restricted since the sync) |
+| S2 | Status history | check.ts: the stored history left out of the merge | A13 (later extract) |
+| S3 | Both link directions | book.ts `ends()`: outward only | A04 (C25 and C26), A04 (N88 and N89) |
+| S5 | Native real path | paths.ts: `realpathSync.native` to `realpathSync` for the folder | A20 (8.3 short name) |
+| S7 | Initiatives and nodes withheld | check.ts `withheld`: the `key:` branch off | A19 (restricted parent and Initiative) |
+
+### Checks after the review
+
+- `npx tsc --noEmit` and `npx eslint .`: clean.
+- `npm run build`, alone: clean.
+- `lib/acceptance` with `restricted.test.ts` and `normalise.review-15-1.test.ts` on `rev_151`: 127 tests in 11 files pass.
+- The fixture book with nothing planted: still `pass with exceptions`, 68 records, 574 fields compared, 0 different, every count `match`, nothing not checked or changed since. Left out: DEMO-5, DEMO-6, DEMO-7, DEMO-83, DEMO-101. Deferred: the three owners and the held review slot. All on purpose, as before.
+- The full suite after committing: see the hand-off.

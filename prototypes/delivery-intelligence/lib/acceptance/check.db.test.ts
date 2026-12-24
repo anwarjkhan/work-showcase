@@ -15,11 +15,18 @@ import { PTS_OWNER_COLUMN } from '@/lib/config/portfolio-feed';
 import { JiraError } from '@/lib/sync/jira/errors';
 import { DEFERRED_REASONS, exitCode, RULES } from './rules';
 import { AcceptanceStop, type AcceptanceOutput } from './types';
-import { bookIssues, check, copyExtract, emptyBook, holdSlot, loadBook, PTS_FIXTURE, type Fake } from './test-book';
+import { importExtract } from '@/lib/sync/portfolio/import';
+import { CsvFolderFeed } from '@/lib/sync/portfolio/csv-folder-feed';
+import { assigneeCaseIssues, bookIssues, check, copyExtract, emptyBook, evidenceCaseIssues, holdSlot, loadBook, PTS_FIXTURE, type Fake } from './test-book';
 
 const url = process.env.DATABASE_URL;
 const jiraTime = (d: Date) => d.toISOString().replace('Z', '+0000');
 const different = (o: AcceptanceOutput) => o.counts.filter((c) => c.state === 'different');
+const STATUS_COUNT = 'PTS status rows, this extract and those before: core.reported_status';
+const secure = (i: JiraIssue) => {
+  (i.fields as { security?: unknown }).security = { id: '10100', name: 'Restricted' };
+  return i;
+};
 const fieldRows = (o: AcceptanceOutput) => o.fields.map((f) => `${f.record} ${f.key} ${f.field}`);
 
 describe.skipIf(!url)('acceptance check on isolated Postgres', () => {
@@ -351,6 +358,56 @@ describe.skipIf(!url)('acceptance check on isolated Postgres', () => {
       }
     }, 60000);
 
+    it('A02 a row for an issue the sync rightly leaves out is a difference, and the issue stays left out on purpose', async () => {
+      // DEMO-5 claims the Deliverable ID that DEMO-3 holds (N21): it gives no deliverable row (review 15.1, M2).
+      const undoDeliverable = await extraRow('core.deliverable', sql`jira_id = 20008`, { id: 'jira-20005', jira_id: 20005, ref: 'TD-77777' }, sql`jira_id = 20005`);
+      try {
+        const out = await check(scratch, fake);
+        expect(out.counts.find((c) => c.what === 'Tech Deliverable issues: core.deliverable')).toMatchObject({ state: 'different', missing: [], extra: ['DEMO-5'] });
+        expect(out.leftOut.map((l) => l.key)).toContain('DEMO-5');
+        expect(out.result).toBe('fail');
+      } finally {
+        await undoDeliverable();
+      }
+      // DEMO-101 has no Needs link (N71): it gives no dependency row.
+      const undoDependency = await extraRow('core.dependency', sql`jira_id = 20100`, { id: 'jira-20101', jira_id: 20101 }, sql`jira_id = 20101`);
+      try {
+        const out = await check(scratch, fake);
+        expect(out.counts.find((c) => c.what === 'Dependency issues: core.dependency')).toMatchObject({ state: 'different', missing: [], extra: ['DEMO-101'] });
+        expect(out.leftOut.map((l) => l.key)).toContain('DEMO-101');
+        expect(out.result).toBe('fail');
+      } finally {
+        await undoDependency();
+      }
+      // With no error naming DEMO-5 in the run, the book alone says it gives no row: the row is still extra.
+      const [saved] = (await db().execute<{ errors: unknown }>(sql`select errors from sync.sync_run where source = 'jira' order by started_at desc limit 1`)).rows;
+      const undoQuiet = await extraRow('core.deliverable', sql`jira_id = 20008`, { id: 'jira-20005', jira_id: 20005, ref: 'TD-77777' }, sql`jira_id = 20005`);
+      try {
+        await db().execute(sql`update sync.sync_run set errors = (select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements(errors) e where e->>'issueKey' <> 'DEMO-5') where source = 'jira'`);
+        const out = await check(scratch, fake);
+        expect(out.counts.find((c) => c.what === 'Tech Deliverable issues: core.deliverable')).toMatchObject({ state: 'different', missing: [], extra: ['DEMO-5'] });
+        expect(out.leftOut.map((l) => l.key)).not.toContain('DEMO-5');
+        expect(out.result).toBe('fail');
+      } finally {
+        await db().execute(sql`update sync.sync_run set errors = ${JSON.stringify(saved!.errors)}::jsonb where source = 'jira'`);
+        await undoQuiet();
+      }
+    }, 60000);
+
+    it('A12 an error that does not leave the row out does not explain a missing row', async () => {
+      // DEMO-3 has errors in the run (missing-required on governanceModeAdvice and returnReason), none of which leaves
+      // its work item out (review 15.1, M3).
+      const undo = await plant('core.work_item', sql`jira_id = 20003`, { deleted_at: '2026-12-01T00:00:00Z' });
+      try {
+        const out = await check(scratch, fake);
+        expect(out.counts.find((c) => c.what === 'Tech Deliverable issues: core.work_item')).toMatchObject({ state: 'different', missing: ['DEMO-3'] });
+        expect(out.leftOut.map((l) => l.key)).not.toContain('DEMO-3');
+        expect(out.result).toBe('fail');
+      } finally {
+        await undo();
+      }
+    }, 60000);
+
     it('A24 sync.field_map that maps a field to another id than the check is a different row for the field map', async () => {
       const undo = await plant('sync.field_map', sql`site = ${CLOUD_ID} and logical_name = 'weight'`, { field_id: 'customfield_99999' });
       try {
@@ -540,6 +597,30 @@ describe.skipIf(!url)('acceptance check on isolated Postgres', () => {
       }
     }, 60000);
 
+    it('A19 an issue restricted since the sync leaves no key: Jira no longer returns it, and it is named by its Jira id only', async () => {
+      const issue = fake.state.issues!.find((i) => i.key === 'DEMO-23')!;
+      secure(issue);
+      try {
+        const out = await check(scratch, fake);
+        expect(JSON.stringify(out)).not.toContain('DEMO-23');
+        expect(out.changedSince).toEqual([{ key: 'Jira id 20023', because: 'Jira no longer returns it, and the last sync read it.' }]);
+        expect(out.result).toBe('pass with exceptions');
+      } finally {
+        delete (issue.fields as { security?: unknown }).security;
+      }
+      // With a raw row older than the run, the row is extra, still by its Jira id only.
+      const undo = await plant('raw.jira_issue', sql`jira_id = 20023`, { fetched_at: '2020-01-01T00:00:00Z' });
+      secure(issue);
+      try {
+        const out = await check(scratch, fake);
+        expect(JSON.stringify(out)).not.toContain('DEMO-23');
+        expect(out.counts.find((c) => c.what === 'Story issues: core.work_item')).toMatchObject({ state: 'different', extra: ['Jira id 20023'] });
+      } finally {
+        delete (issue.fields as { security?: unknown }).security;
+        await undo();
+      }
+    }, 60000);
+
     it('A27 without JIRA_POINTS_PER_HOUR it refuses, and sends no request', async () => {
       const client = fake.another();
       const before = (await db().execute<{ n: number }>(sql`select count(*)::int n from sync.budget_use`)).rows[0]!.n;
@@ -624,21 +705,30 @@ describe.skipIf(!url)('acceptance check on isolated Postgres', () => {
 
     it('A22 the database is read in a read-only transaction', async () => {
       const seen: string[] = [];
+      const codes: string[] = [];
       const pool = scratch.handle.pool;
       const connect = pool.connect.bind(pool);
       const spy = Object.assign(Object.create(Object.getPrototypeOf(pool)), pool, {
         connect: async () => {
           const client = await connect();
-          const query = client.query.bind(client);
-          (client as { query: unknown }).query = (text: unknown, ...rest: unknown[]) => {
+          const query = client.query.bind(client) as (...a: unknown[]) => Promise<unknown>;
+          (client as { query: unknown }).query = async (text: unknown, ...rest: unknown[]) => {
             if (typeof text === 'string') seen.push(text);
-            return (query as (...a: unknown[]) => unknown)(text, ...rest);
+            const result = await query(text, ...rest);
+            if (typeof text === 'string' && text.startsWith('begin')) {
+              // A write inside the read connection's transaction must be refused by Postgres itself (SQLSTATE 25006).
+              await query('savepoint probe');
+              await query('update sync.field_map set site = site where false').catch((e: { code?: string }) => codes.push(e.code ?? ''));
+              await query('rollback to savepoint probe');
+            }
+            return result;
           };
           return client;
         },
       });
       await check(scratch, fake, { pool: spy });
       expect(seen[0]).toBe('begin isolation level repeatable read read only');
+      expect(codes).toEqual(['25006']);
     }, 60000);
   });
 
@@ -715,7 +805,7 @@ describe.skipIf(!url)('acceptance check on isolated Postgres', () => {
         const json = JSON.stringify(out);
         for (const needle of [MARK, REF, 'DEMO-9871', 'DEMO-9872', '98701', '98702']) expect(json).not.toContain(needle);
         expect(out.counts.find((c) => c.what === 'PTS links: core.investment_request_link')).toMatchObject({ source: 3, database: 3, state: 'match' });
-        expect(out.counts.find((c) => c.what === 'PTS status rows of this extract: core.reported_status')).toMatchObject({ source: 3, database: 3, state: 'match' });
+        expect(out.counts.find((c) => c.what === STATUS_COUNT)).toMatchObject({ source: 3, database: 3, state: 'match' });
         expect(out.counts.find((c) => c.what === 'Tech Deliverable issues: core.deliverable')).toMatchObject({ source: 6, database: 3 });
         expect(out.counts.find((c) => c.what === 'Story issues: core.work_item')).toMatchObject({ source: 24, database: 24 });
         expect(out.result).toBe('pass with exceptions');
@@ -724,6 +814,98 @@ describe.skipIf(!url)('acceptance check on isolated Postgres', () => {
       } finally {
         fake.state.ignoreLevel = false;
       }
+    }, 120000);
+
+    it('A19 an open issue under a restricted parent, an Epic with a restricted Deliverable ID, and PTS rows naming a restricted Initiative leave no trace', async () => {
+      // Review 15.1, M1 and S7: the sync clears what names a restricted issue; so does the check, before comparing.
+      const rEpic = secure(edit(fixtureIssue('DEMO-11'), { id: '98801', key: 'DEMO-9881', noLinks: true, fields: { summary: 'ZQX epic', deliverableId: 'TD-555551' } }));
+      const child = edit(fixtureIssue('DEMO-23'), { id: '98802', key: 'DEMO-9882', parent: rEpic, noLinks: true, fields: { summary: 'open child' } });
+      const rTd = secure(edit(fixtureIssue('DEMO-4'), { id: '98803', key: 'DEMO-9883', noLinks: true, parent: null, fields: { summary: 'ZQX td', deliverableId: 'TD-987654' } }));
+      const openEpic = edit(fixtureIssue('DEMO-11'), { id: '98804', key: 'DEMO-9884', noLinks: true, fields: { summary: 'open epic', deliverableId: 'TD-987654' } });
+      const rInitiative = secure(edit(fixtureIssue('DEMO-2'), { id: '98805', key: 'DEMO-9885', noLinks: true, fields: { summary: 'ZQX initiative' } }));
+      const extract = copyExtract(PTS_FIXTURE, 'pts-20261127-0905', (files) => {
+        files['investment_request_links.csv'] += 'IR-1101,initiative,DEMO-9885\n';
+        files['reported_status.csv'] += 'initiative,DEMO-9885,2026-11-30,amber,,,j.smith@example.com,2026-11-27T08:15:00Z\n';
+        files['portfolio_nodes.csv'] += 'DEMO-9885,project,ZQX node,NODE-1,j.smith@example.com,2026-01-12,2027-04-14\n';
+      });
+      await fresh([...bookIssues(), rEpic, child, rTd, openEpic, rInitiative], extract);
+      const stored = await db().execute<{ key: string; parent_key: string | null; deliverable_id: string | null }>(
+        sql`select key, parent_key, deliverable_id from core.work_item where jira_id in (98802, 98804) order by key`,
+      );
+      expect(stored.rows).toEqual([
+        { key: 'DEMO-9882', parent_key: null, deliverable_id: null },
+        { key: 'DEMO-9884', parent_key: 'DEMO-2', deliverable_id: null },
+      ]);
+      for (const ignoreLevel of [false, true]) {
+        fake.state.ignoreLevel = ignoreLevel;
+        try {
+          const out = await check(scratch, fake, { extractFolder: extract, all: true });
+          const json = JSON.stringify(out);
+          for (const needle of ['DEMO-9881', 'DEMO-9883', 'DEMO-9885', 'TD-987654', 'TD-555551', 'ZQX', '98801', '98803', '98805']) expect(json, needle).not.toContain(needle);
+          expect(out.fields).toEqual([]);
+          expect(different(out)).toEqual([]);
+          expect(out.counts.find((c) => c.what === 'PTS links: core.investment_request_link')).toMatchObject({ source: 3, database: 3 });
+          expect(out.counts.find((c) => c.what === STATUS_COUNT)).toMatchObject({ source: 3, database: 3 });
+          expect(out.counts.find((c) => c.what === 'PTS portfolio nodes: core.pm_node')).toMatchObject({ source: 2, database: 2 });
+          expect(out.result).toBe('pass with exceptions');
+        } finally {
+          fake.state.ignoreLevel = false;
+        }
+      }
+    }, 180000);
+
+    it('A13 a later extract that leaves out a status row keeps the last reported value, from the stored history (answer S2)', async () => {
+      await fresh();
+      // The app keeps TD-1001's status of 30 November from the first extract (applyPortfolioAssignments reads the
+      // stored history), so the check does too.
+      const second = copyExtract(PTS_FIXTURE, 'pts-20261204-0900', (files) => {
+        files['reported_status.csv'] = files['reported_status.csv']!.split('\n').filter((l) => !l.includes('TD-1001')).join('\n');
+      });
+      const imported = await importExtract(db(), new CsvFolderFeed(second), { now: () => new Date(Date.now() - 20_000) });
+      expect(imported.status).toBe('succeeded');
+      const out = await check(scratch, fake, { extractFolder: second });
+      expect(out.fields).toEqual([]);
+      expect(different(out)).toEqual([]);
+      expect(out.counts.find((c) => c.what === STATUS_COUNT)).toMatchObject({ source: 3, database: 3, state: 'match' });
+      expect(out.result).toBe('pass with exceptions');
+      // The history decides: a stored value unlike it is a difference.
+      await db().execute(sql`update core.deliverable set reported_rag = 'green' where jira_id = 20003`);
+      expect(fieldRows(await check(scratch, fake, { extractFolder: second }))).toEqual(['deliverable DEMO-3 reportedRag']);
+    }, 120000);
+
+    it('A04 evidence joins follow C25 and C26: both link directions, any work item type, links into another deliverable dropped', async () => {
+      await fresh([...bookIssues(), ...evidenceCaseIssues()]);
+      const rows = await db().execute<{ key: string; deliverable_id: string | null; work_item_key: string | null; outcome_id: string | null }>(
+        sql`select 'DEMO-' || (jira_id - 98900 + 9900) as key, deliverable_id, work_item_key, outcome_id from core.evidence where jira_id between 98901 and 98903 order by jira_id`,
+      );
+      // What the sync stored, as the cases say.
+      expect(rows.rows).toEqual([
+        { key: 'DEMO-9901', deliverable_id: 'jira-20003', work_item_key: 'DEMO-30', outcome_id: null },
+        { key: 'DEMO-9902', deliverable_id: 'jira-20004', work_item_key: 'DEMO-4', outcome_id: null },
+        { key: 'DEMO-9903', deliverable_id: 'jira-20004', work_item_key: 'DEMO-12', outcome_id: null },
+      ]);
+      const out = await check(scratch, fake, { all: true });
+      expect(out.fields).toEqual([]);
+      expect(different(out)).toEqual([]);
+      // And the check sees a stored join unlike the cases.
+      await db().execute(sql`update core.evidence set outcome_id = 'jira-20040' where jira_id = 98903`);
+      expect(fieldRows(await check(scratch, fake, { all: true }))).toEqual(['evidence DEMO-9903 outcome']);
+    }, 120000);
+
+    it('A04 the assignee follows N88 and N89, as the sync does', async () => {
+      await fresh([...bookIssues(), ...assigneeCaseIssues()]);
+      const rows = await db().execute<{ key: string; assignee: string }>(
+        sql`select key, assignee_type || ':' || coalesce(assignee_id, 'none') as assignee from core.work_item where jira_id in (98988, 98989) order by key`,
+      );
+      expect(rows.rows).toEqual([
+        { key: 'DEMO-9888', assignee: 'human:none' },
+        { key: 'DEMO-9889', assignee: 'agent:none' },
+      ]);
+      const out = await check(scratch, fake, { all: true });
+      expect(out.fields).toEqual([]);
+      expect(different(out)).toEqual([]);
+      await db().execute(sql`update core.work_item set assignee_type = 'agent', assignee_id = 'agent-code-assist-01' where jira_id in (98988, 98989)`);
+      expect(fieldRows(await check(scratch, fake, { all: true })).sort()).toEqual(['workItem DEMO-9888 assignee', 'workItem DEMO-9889 assignee']);
     }, 120000);
 
     it('A28 a book with nothing deferred and nothing left out passes, exit code 0', async () => {

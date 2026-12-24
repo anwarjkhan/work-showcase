@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const APP = fileURLToPath(new URL('../../', import.meta.url));
@@ -38,13 +39,37 @@ interface Edge {
   typeOnly: boolean;
 }
 
-/** Every module specifier of a file, static, re-exported or dynamic, with whether it is a type-only import. */
-function specifiers(source: string): Array<{ spec: string; typeOnly: boolean }> {
+/**
+ * Every module specifier of a file, read with TypeScript's own parser (not with regular expressions): static imports,
+ * `import x = require()`, re-exports (`export * as ns from` too), dynamic `import()`, `require()` and `import('x').T`
+ * types, each with whether it is for types only. A dynamic import or a require whose argument is not a literal is
+ * refused, because the walk could not follow it.
+ */
+function specifiers(source: string, fileName = 'file.ts'): Array<{ spec: string; typeOnly: boolean }> {
+  const kind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(fileName) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind);
   const out: Array<{ spec: string; typeOnly: boolean }> = [];
-  const text = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-  for (const m of text.matchAll(/(?:^|[;\s])(import|export)\s+(type\s+)?(?:[^'"`;]*?\s+from\s+)?['"]([^'"]+)['"]/g))
-    out.push({ spec: m[3]!, typeOnly: Boolean(m[2]) });
-  for (const m of text.matchAll(/import\(\s*['"]([^'"]+)['"]\s*\)/g)) out.push({ spec: m[1]!, typeOnly: false });
+  const literal = (node: ts.Node | undefined) => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null);
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node)) {
+      const clause = node.importClause;
+      const typeOnly = Boolean(clause?.isTypeOnly) || Boolean(clause && !clause.name && clause.namedBindings && ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.length > 0 && clause.namedBindings.elements.every((e) => e.isTypeOnly));
+      out.push({ spec: literal(node.moduleSpecifier)!, typeOnly });
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+      out.push({ spec: literal(node.moduleSpecifier)!, typeOnly: node.isTypeOnly });
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+      out.push({ spec: literal(node.moduleReference.expression)!, typeOnly: node.isTypeOnly });
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      const spec = literal(node.argument.literal);
+      if (spec) out.push({ spec, typeOnly: true });
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
+      const spec = literal(node.arguments[0]);
+      if (spec === null) throw new Error(`${fileName}: an import or require whose argument is not a literal: ${node.getText(file)}`);
+      out.push({ spec, typeOnly: false });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
   return out;
 }
 
@@ -76,7 +101,7 @@ function walk(roots: string[]): { files: Set<string>; edges: Edge[] } {
     const file = queue.pop()!;
     if (files.has(file)) continue;
     files.add(file);
-    for (const { spec, typeOnly } of specifiers(readFileSync(file, 'utf8'))) {
+    for (const { spec, typeOnly } of specifiers(readFileSync(file, 'utf8'), file)) {
       const to = resolveSpec(spec, file);
       if (!to) continue;
       edges.push({ from: rel(file), to: rel(to), typeOnly });
@@ -149,8 +174,35 @@ describe('the check imports only what rule 2 allows', () => {
       { spec: '../c', typeOnly: false },
       { spec: './d', typeOnly: false },
       { spec: './e', typeOnly: false },
-      { spec: './g', typeOnly: false },
       { spec: '@/lib/f', typeOnly: false },
+      { spec: './g', typeOnly: false },
     ]);
+  });
+
+  // The forms the review found the first, regular-expression scanner missed (review 15.1, M4).
+  it.each([
+    ['no space before the quote', 'import x from"@/lib/db/upsert";'],
+    ['braces with no spaces', "import{x}from'@/lib/db/upsert';"],
+    ['a template literal in a dynamic import', 'const m = await import(`@/lib/db/upsert`);'],
+    ['require', "const m = require('@/lib/db/upsert');"],
+    ['an import after a string holding /*', "const glob = 'lib/*';\nimport { a } from '@/lib/db/upsert';\nconst b = '*/';"],
+    ['an import after a string holding // on the same line', 'const u = "a//b"; import { a } from \'@/lib/db/upsert\';'],
+    ['export * as', "export * as ns from '@/lib/db/upsert';"],
+    ['import = require', "import u = require('@/lib/db/upsert');"],
+  ])('A21 finds an import written as %s', (_name, text) => {
+    expect(specifiers(text).map((s) => s.spec)).toEqual(['@/lib/db/upsert']);
+  });
+
+  it('A21 finds an import in a .mjs file, and a type in import() types', () => {
+    expect(specifiers("const { a } = await import('@/lib/db/upsert');", 'x.mjs')).toEqual([{ spec: '@/lib/db/upsert', typeOnly: false }]);
+    expect(specifiers("let t: import('@/lib/sync/jira/types').JiraIssue;")).toEqual([{ spec: '@/lib/sync/jira/types', typeOnly: true }]);
+    expect(specifiers("import { type A, b } from '@/lib/sync/jira/types';")).toEqual([{ spec: '@/lib/sync/jira/types', typeOnly: false }]);
+    expect(specifiers("import { type A } from '@/lib/sync/jira/types';")).toEqual([{ spec: '@/lib/sync/jira/types', typeOnly: true }]);
+  });
+
+  it('A21 refuses an import or require it cannot follow', () => {
+    expect(() => specifiers('const name = "@/lib/db/upsert"; await import(name);')).toThrow(/not a literal/);
+    expect(() => specifiers('require("@/lib/db/" + "upsert");')).toThrow(/not a literal/);
+    expect(() => specifiers('await import(`@/lib/db/${"upsert"}`);')).toThrow(/not a literal/);
   });
 });

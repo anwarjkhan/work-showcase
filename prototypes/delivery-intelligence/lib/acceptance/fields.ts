@@ -14,7 +14,7 @@ import type { JiraFieldDefinition } from '@/lib/sync/jira/types';
 export interface OwnFieldMap {
   /** Logical key to field id. */
   map: Record<string, string>;
-  /** Logical keys of required custom fields the site does not have, or has twice. */
+  /** Logical keys of required custom fields the site does not have, or has twice, and of built-in fields whose name two site fields share. */
   missing: string[];
   /** Logical keys of read-when-present built-in fields the site does not have. */
   absent: string[];
@@ -47,7 +47,8 @@ export function resolveOwnFieldMap(config: FieldNames, fields: readonly JiraFiel
     }
     const id = one(name);
     if (id) map[key] = id;
-    else if (!byName.has(name)) absent.push(key);
+    else if (byName.has(name)) missing.push(key); // two site fields share the name: it cannot be read
+    else absent.push(key);
   }
   const { key, preferred, fallback } = config.points;
   const points = byName.has(preferred) ? one(preferred) : one(fallback);

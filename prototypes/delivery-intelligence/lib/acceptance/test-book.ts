@@ -13,7 +13,7 @@ import { JIRA_CONFIG } from '@/lib/config/jira';
 import type { Database } from '@/lib/db/client';
 import { CsvFolderFeed } from '@/lib/sync/portfolio/csv-folder-feed';
 import { importExtract } from '@/lib/sync/portfolio/import';
-import { ACCT, edit, productIssue } from '@/lib/sync/jira/normalise/test-input';
+import { ACCT, edit, fixtureIssue, inwardLink, option, outwardLink, productIssue } from '@/lib/sync/jira/normalise/test-input';
 import { runJiraSync } from '@/lib/sync/jira/run';
 import { sandboxDirectory, sandboxIssues } from '@/lib/sync/jira/sandbox-book';
 import { CLOUD_ID, fakeJira } from '@/lib/sync/jira/test-fake';
@@ -31,6 +31,32 @@ export function bookIssues(): JiraIssue[] {
     productIssue('Test results', 'Complete', 'DEMO-501'),
     edit(productIssue('Problem statement', 'Drafted', 'DEMO-502'), { assignee: ACCT.ben }),
   ];
+}
+
+/**
+ * Evidence joins the book does not have (C25, C26, review 15.1 S3): an Evidences link from the other direction (DEMO-30
+ * links to it), a link to a Tech Deliverable as the work item, and links to an Epic of TD-1002 and an Outcome of
+ * TD-1001, whose Outcome link is into another deliverable and is dropped.
+ */
+export function evidenceCaseIssues(): JiraIssue[] {
+  const base = (n: number) => edit(fixtureIssue('DEMO-82'), { id: String(98900 + n), key: 'DEMO-990' + n, parent: null, noLinks: true });
+  const inward = base(1);
+  inward.fields.issuelinks = [inwardLink('Evidences', '99001', { id: '20030', key: 'DEMO-30' })];
+  const toDeliverable = base(2);
+  toDeliverable.fields.issuelinks = [outwardLink('Evidences', '99002', { id: '20004', key: 'DEMO-4' })];
+  const conflicting = base(3);
+  conflicting.fields.issuelinks = [outwardLink('Evidences', '99003', { id: '20012', key: 'DEMO-12' }), outwardLink('Evidences', '99004', { id: '20040', key: 'DEMO-40' })];
+  return [inward, toDeliverable, conflicting];
+}
+
+/**
+ * The two assignee cases added at the 15.1 review (N88, N89): an Epic assigned to a registered app account with no
+ * Assignee Type, and a story with Assignee Type agent, a valid Agent ID nobody registered and a registered app assignee.
+ */
+export function assigneeCaseIssues(): JiraIssue[] {
+  const epic = edit(fixtureIssue('DEMO-13'), { id: '98988', key: 'DEMO-9888', assignee: ACCT.codeAssist, fields: { deliverableId: null, assigneeType: null, agentId: null } });
+  const story = edit(fixtureIssue('DEMO-30'), { id: '98989', key: 'DEMO-9889', assignee: ACCT.codeAssist, fields: { assigneeType: option('agent'), agentId: 'unregistered-bot' } });
+  return [epic, story];
 }
 
 /** Empties every table the sync, the importer and the check touch, for the next load. */

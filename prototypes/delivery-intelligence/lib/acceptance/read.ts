@@ -152,7 +152,8 @@ export interface Directory {
  */
 export function person(value: unknown, directory: Directory): string | null {
   const account = accountOf(value);
-  if (!account || account.accountType === 'app') return null;
+  // An app account, or the account of a registered agent, is no person.
+  if (!account || account.accountType === 'app' || directory.agentByAccount.has(account.accountId!)) return null;
   return directory.personByAccount.get(account.accountId!) ?? 'acct-' + account.accountId;
 }
 

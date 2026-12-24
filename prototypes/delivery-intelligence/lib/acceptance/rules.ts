@@ -7,8 +7,9 @@
  * Also here: the states, the reasons a check may be deferred, and how the overall result is decided (rule 3).
  */
 import { CORE_ROLES, PDLC_STAGES } from '@/lib/config/pdlc';
+import { WORKFLOWS, type IssueTypeId } from '@/lib/jira/template';
 import type { JiraIssue } from '@/lib/sync/jira/types';
-import { byKey, STORY_TYPES, WORK_ITEM_TYPES, type Book } from './book';
+import type { Book } from './book';
 import { amount, date, instant, labels, option, person, text } from './read';
 import type { AcceptanceOutput, Result, Value } from './types';
 
@@ -70,17 +71,16 @@ export interface Rule {
 }
 
 export const NO_SUMMARY = '(no summary recorded in Jira)';
-const summary = (s: Subject) => text(s.issue!.fields.summary) ?? NO_SUMMARY;
+const summary = (s: Subject, b: Book) => text(b.summary(s.issue!)) ?? NO_SUMMARY;
 const oneOf = (value: unknown, allowed: readonly string[]) => {
   const v = option(value);
   return v && allowed.includes(v) ? v : null;
 };
-/** The written deliverable a record's parent is, as its row id (C2, C7). */
+/** The written deliverable a record stands under, as its row id (C2, C7). */
 const parentDeliverable = (s: Subject, book: Book) => {
-  const p = book.parent(s.issue!);
-  return p && book.written(p) ? 'jira-' + p.id : null;
+  const d = book.resolve(s.issue!);
+  return d ? 'jira-' + d.id : null;
 };
-const firstByKey = (list: JiraIssue[]) => [...list].sort((a, b) => byKey(a.key, b.key))[0];
 const WORK_PRODUCTS = PDLC_STAGES.flatMap((stage) => stage.workProducts.map((wp) => ({ stageId: stage.id, id: wp.id, label: wp.label })));
 /** The slot a Work Product issue names: its type label among its deliverable's stages. */
 export function workProductSlot(issue: JiraIssue, book: Book): { runId: string; stageId: string; id: string } | null {
@@ -101,6 +101,24 @@ export function documentLink(value: unknown): string | null {
     return null;
   }
 }
+
+/**
+ * A status name to its stored value, read from the template's workflow for the issue type: the quoted value in each
+ * status's `mapsTo` (review 15.1 nit), so the check stays in step with the template.
+ */
+export function statusValues(type: IssueTypeId): Readonly<Record<string, string>> {
+  const flow = WORKFLOWS.find((w) => w.issueTypes.includes(type));
+  if (!flow) throw new Error(`The template has no workflow for ${type}.`);
+  return Object.fromEntries(
+    flow.statuses.map((st) => {
+      const value = /'([^']+)'/.exec(st.mapsTo ?? '')?.[1];
+      if (!value) throw new Error(`The template gives no stored value for the ${type} status ${st.name}.`);
+      return [st.name, value];
+    }),
+  );
+}
+const RAID_STATUS = statusValues('raid');
+const MILESTONE_STATUS = statusValues('milestone');
 
 export const RULES: readonly Rule[] = [
   // Deliverable: a Tech Deliverable issue the app writes.
@@ -215,42 +233,35 @@ export const RULES: readonly Rule[] = [
   {
     record: 'evidence',
     field: 'deliverable',
-    source: 'Jira: Parent, else the Evidences links',
-    rule: 'The parent decides; without one, the first linked work item by key, then the first linked Outcome',
-    from: 'C25, N67, N68',
+    source: 'Jira: Parent, else the Evidences links (both directions)',
+    rule: 'The parent decides (not written: none); without one, the first linked work item of any work type by key, then the first linked written Outcome',
+    from: 'C25, C7, N67, N68',
     dependsOn: 'the issue, its parent, the issues it links to and their parent chains',
     expected: (s, b) => {
-      const issue = s.issue!;
-      if (issue.fields.parent) return parentDeliverable(s, b);
-      const linked = b.linked(issue, 'Evidences');
-      const work = firstByKey(linked.filter((i) => STORY_TYPES.has(b.type(i) ?? '') || b.type(i) === 'epic'));
-      const viaWork = work ? b.deliverableOfWork(work) : undefined;
-      if (viaWork) return 'jira-' + viaWork.id;
-      const outcome = firstByKey(linked.filter((i) => b.type(i) === 'outcome'));
-      const p = outcome ? b.parent(outcome) : undefined;
-      return p && b.written(p) ? 'jira-' + p.id : null;
+      const d = b.evidence(s.issue!).deliverable;
+      return d ? 'jira-' + d.id : null;
     },
   },
   {
     record: 'evidence',
     field: 'outcome',
-    source: 'Jira: Evidences links',
-    rule: 'The first linked Outcome by key, as its row id',
-    from: 'N67, C26',
+    source: 'Jira: Evidences links (both directions)',
+    rule: 'The first linked written Outcome by key that is not in another deliverable, as its row id',
+    from: 'N67, C25, C26',
     dependsOn: 'the issue and the issues it links to',
     expected: (s, b) => {
-      const o = firstByKey(b.linked(s.issue!, 'Evidences').filter((i) => b.type(i) === 'outcome'));
+      const o = b.evidence(s.issue!).outcome;
       return o ? 'jira-' + o.id : null;
     },
   },
   {
     record: 'evidence',
     field: 'workItem',
-    source: 'Jira: Evidences links',
-    rule: 'The first linked work item by key',
-    from: 'N67, C26',
+    source: 'Jira: Evidences links (both directions)',
+    rule: 'The first linked work item by key that is not in another deliverable',
+    from: 'N67, C25, C26',
     dependsOn: 'the issue and the issues it links to',
-    expected: (s, b) => firstByKey(b.linked(s.issue!, 'Evidences').filter((i) => WORK_ITEM_TYPES.has(b.type(i) ?? '')))?.key ?? null,
+    expected: (s, b) => b.evidence(s.issue!).workItem?.key ?? null,
   },
   {
     record: 'evidence',
@@ -280,7 +291,7 @@ export const RULES: readonly Rule[] = [
     rule: 'Identified and Assessed are open, Mitigating mitigating, Closed closed; any other status is open',
     from: 'C14',
     dependsOn: 'the issue',
-    expected: (s) => ({ Identified: 'open', Assessed: 'open', Mitigating: 'mitigating', Closed: 'closed' } as Record<string, string>)[s.issue!.fields.status?.name ?? ''] ?? 'open',
+    expected: (s) => RAID_STATUS[s.issue!.fields.status?.name ?? ''] ?? 'open',
   },
   { record: 'raid', field: 'mitigationDue', source: 'Jira: Due date', rule: 'The date, when it is a calendar date', from: 'N10', dependsOn: 'the issue', needs: ['dueDate'], expected: (s, b) => date(b.get(s.issue!, 'dueDate')) },
 
@@ -295,7 +306,7 @@ export const RULES: readonly Rule[] = [
     rule: 'Planned, Met and Missed in lower case; any other status is planned',
     from: 'C14',
     dependsOn: 'the issue',
-    expected: (s) => ({ Planned: 'planned', Met: 'met', Missed: 'missed' } as Record<string, string>)[s.issue!.fields.status?.name ?? ''] ?? 'planned',
+    expected: (s) => MILESTONE_STATUS[s.issue!.fields.status?.name ?? ''] ?? 'planned',
   },
 
   // Work Product: the slot a Work Product issue fills.
@@ -343,6 +354,75 @@ export const RULES: readonly Rule[] = [
   { record: 'reportedStatus', field: 'commentary', source: 'PTS: commentary', rule: 'The text; empty and none are the same', from: 'packet 2.4', dependsOn: 'the extract', expected: (s) => s.row!.commentary ?? null },
   { record: 'reportedStatus', field: 'forecastEnd', source: 'PTS: forecast_end', rule: 'The date', from: 'packet 2.4', dependsOn: 'the extract', expected: (s) => date(s.row!.forecast_end) },
 ];
+
+/** The core tables of section 3.1 that hold one row for an issue. */
+export const CORE_TABLES = [
+  'core.pm_node',
+  'core.work_item',
+  'core.deliverable',
+  'core.pdlc_run',
+  'core.outcome',
+  'core.raid_item',
+  'core.milestone',
+  'core.acceptance_criterion',
+  'core.dependency',
+  'core.evidence',
+  'core.pdlc_work_product',
+] as const;
+export type CoreTable = (typeof CORE_TABLES)[number];
+
+/** An error of a sync run, as `sync.sync_run.errors` holds it. */
+export interface RunError {
+  issueKey?: string;
+  code?: string;
+  field?: string;
+}
+
+const UNREADABLE = { code: 'unreadable', field: 'issue' };
+const UNRESOLVED = { code: 'unresolved-deliverable', field: 'deliverableId' };
+const BAD_REF = [
+  { code: 'invalid-pattern', field: 'deliverableId' },
+  { code: 'missing-required', field: 'deliverableId' },
+  { code: 'duplicate-ref', field: 'deliverableId' },
+  { code: 'missing-required', field: 'pdlcStage' },
+];
+const EVIDENCE_NEEDS = ['evidenceKind', 'evidenceResult', 'sourceSystem'].flatMap((field) => [
+  { code: 'missing-required', field },
+  { code: 'unknown-option', field },
+]);
+
+/**
+ * The errors that leave an issue's row of a table out (rule 4, review 15.1 M3), from the cases: a bad, missing or
+ * duplicate Deliverable ID, or no stage (N01 to N03, N21, N55); a child of a deliverable that is not written (C7, N68);
+ * a dependency without both links, or on itself (N71, C26); evidence without its kind, result, source or source ref
+ * (C6); a Work Product with no slot, or one of two for a slot (packet 11.5); and an issue that could not be read. Only
+ * these explain a missing row; any other error names a problem in a row that is still written. A row that is there
+ * although one of these names its issue is a difference. `rules.sync.test.ts` ties the list to what the sync leaves out.
+ */
+export const ROW_DROPPING: Readonly<Record<CoreTable, ReadonlyArray<{ code: string; field?: string }>>> = {
+  'core.pm_node': [UNREADABLE],
+  'core.work_item': [UNREADABLE],
+  'core.deliverable': [UNREADABLE, ...BAD_REF],
+  'core.pdlc_run': [UNREADABLE, ...BAD_REF],
+  'core.outcome': [UNREADABLE, UNRESOLVED],
+  'core.raid_item': [UNREADABLE, UNRESOLVED],
+  'core.milestone': [UNREADABLE, UNRESOLVED],
+  'core.acceptance_criterion': [UNREADABLE, UNRESOLVED],
+  'core.dependency': [UNREADABLE, UNRESOLVED, { code: 'missing-link' }, { code: 'self-dependency', field: 'Needs' }],
+  'core.evidence': [UNREADABLE, UNRESOLVED, ...EVIDENCE_NEEDS, { code: 'missing-required', field: 'sourceRef' }],
+  'core.pdlc_work_product': [
+    UNREADABLE,
+    UNRESOLVED,
+    { code: 'missing-required', field: 'workProductType' },
+    { code: 'unknown-option', field: 'workProductType' },
+    { code: 'duplicate-ref', field: 'workProductType' },
+  ],
+};
+
+/** Whether an error leaves the issue's row of the table out. */
+export function dropsRow(table: CoreTable, error: RunError): boolean {
+  return ROW_DROPPING[table].some((d) => d.code === error.code && (d.field === undefined || d.field === error.field));
+}
 
 /** Records whose fields this table does not cover, with the reason. */
 export const NOT_CHECKED_FIELDS: ReadonlyArray<{ what: string; reason: string }> = [];

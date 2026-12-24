@@ -195,6 +195,15 @@ A held slot (`heldSlots` on the input, from `sync.held_slot`) has a ceiling: the
 | N86 | A deliverable whose parent (an Initiative or programme node) was removed as restricted, so the payload has no `parent` | `pm_node_id` null and no error about the parent |
 | N87 | A held slot whose computed state is not above its ceiling (ceiling `pending`, computed `returned`; ceiling `drafted`, computed `drafted`) | The computed state, with its reviewer, owner, link and decision rows unchanged |
 
+### I. Assignee cases the list did not cover (added 24 December 2026 at 15.1 review, by the orchestrator)
+
+Where the cases were silent, the sync's behaviour at the time stands (review 15.1, S4). The acceptance check (packet 15) follows the same rule.
+
+| Id | Given | Expect |
+|---|---|---|
+| N88 | Added 24 December 2026 at 15.1 review, by the orchestrator. Assignee Type empty, assignee account with `accountType: 'app'`, on an issue that is not story-level or a sub-task (an Epic, say) | `assignee_type = 'human'`, `assignee_id = null`: N31's fallback applies to story-level items and sub-tasks only. No error |
+| N89 | Added 24 December 2026 at 15.1 review, by the orchestrator. Assignee Type `agent`, a valid Agent ID that matches no agent identity, and an assignee account that is a registered agent | `assignee_type = 'agent'`, `assignee_id = null`: a valid Agent ID decides, and the account is not used. Error `unknown-agent` on `agentId` |
+
 ## What the review checks
 
 - There is one test per case and per convention, and the test name starts with its id (`N53 …`, `C4 …`).

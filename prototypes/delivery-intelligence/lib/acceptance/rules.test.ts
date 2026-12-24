@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFERRED_REASONS, deferral, exitCode, overallResult, RULES, STATES, type DeferredReasonId } from './rules';
+import { DEFERRED_REASONS, deferral, exitCode, overallResult, RULES, STATES, statusValues, type DeferredReasonId } from './rules';
 import type { AcceptanceOutput } from './types';
 
 type Lists = Parameters<typeof overallResult>[0];
@@ -72,5 +72,12 @@ describe('the overall result', () => {
     expect(overallResult({ ...empty, counts: [match] }, 6 / 56)).toBe('run the sync and try again');
     expect(overallResult({ ...empty, counts: [match] }, 0.1)).toBe('pass');
     expect(overallResult({ ...empty, counts: [match], changedSince: [{ key: 'k', because: 'b' }] }, 5 / 56)).toBe('pass with exceptions');
+  });
+});
+
+describe('status values from the template', () => {
+  it('A04 RAID and milestone statuses are read from the template workflows, as C14 says (review 15.1 nit)', () => {
+    expect(statusValues('raid')).toEqual({ Identified: 'open', Assessed: 'open', Mitigating: 'mitigating', Closed: 'closed' });
+    expect(statusValues('milestone')).toEqual({ Planned: 'planned', Met: 'met', Missed: 'missed' });
   });
 });

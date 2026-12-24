@@ -23,7 +23,7 @@ import { readExtract, type Extract } from './extract';
 import { fieldMapDifferences, resolveOwnFieldMap } from './fields';
 import { readFull, readHistories, readIndex } from './jira';
 import { instant, option, same, type Directory } from './read';
-import { deferral, overallResult, RULES, workProductSlot, type PtsRow, type RecordKind, type Rule, type Subject } from './rules';
+import { deferral, dropsRow, overallResult, RULES, workProductSlot, type CoreTable, type PtsRow, type RecordKind, type Rule, type Subject } from './rules';
 import { digestOf, newSeed, pick } from './sample';
 import { AcceptanceStop, type AcceptanceOutput, type CountRow, type FieldRow, type Value } from './types';
 
@@ -113,12 +113,12 @@ export async function runAcceptance(options: AcceptanceOptions): Promise<Accepta
     const own = resolveOwnFieldMap(config, siteFields);
     const index = await readIndex(options.client, config, projects, own.map);
     const directory = directoryOf(stored);
-    const pre = new Book({ index, full: new Map(), histories: new Map(), map: own.map, directory });
+    const pre = new Book({ index, full: new Map(), histories: new Map(), map: own.map, directory, withheld: stored.withheld });
     const sampleIds = chooseSample(pre, projects, seed, options.all ? undefined : (options.sampleSize ?? 50));
     const full = await readFull(options.client, sampleIds, own.map);
     const deliverableIds = [...full.values()].filter((i) => pre.type(i) === 'tech-deliverable').map((i) => i.id);
     const histories = await readHistories(options.client, deliverableIds);
-    const book = new Book({ index, full, histories, map: own.map, directory });
+    const book = new Book({ index, full, histories, map: own.map, directory, withheld: stored.withheld });
     await meter.finish();
     started = false;
 
@@ -183,7 +183,8 @@ function compare(x: Inputs): AcceptanceOutput {
   const deferred: AcceptanceOutput['deferred'] = [];
   const startOf = new Map(x.runs.map((r) => [r.project, Date.parse(r.run.startedAt)]));
   const errorsOf = new Map(x.runs.map((r) => [r.project, r.run.errors ?? []]));
-  const label = (id: string) => book.index.get(id)?.key ?? stored.raw.get(id)?.key ?? 'Jira id ' + id;
+  // An issue Jira does not return is named by its Jira id only: it may be restricted since the sync (rule 6, S1).
+  const label = (id: string) => book.index.get(id)?.key ?? 'Jira id ' + id;
   const inScope = (id: string) => {
     const p = stored.raw.get(id)?.project;
     return p === undefined || x.projects.includes(p);
@@ -194,33 +195,67 @@ function compare(x: Inputs): AcceptanceOutput {
     return start !== undefined && updated !== null && Date.parse(updated) > start;
   };
 
-  /** Explained by the latest successful run that covered the project: an error naming that exact issue (rule 4). */
-  const explain = (issue: JiraIssue): string | null => {
-    const error = (errorsOf.get(issue.fields.project?.key ?? '') ?? []).find((e) => e.issueKey === issue.key);
+  /**
+   * Explained by the latest successful run that covered the project: an error naming that exact issue whose code leaves
+   * the issue's row of this table out (rule 4, `ROW_DROPPING`). Any other error does not explain a missing row.
+   */
+  const explain = (issue: JiraIssue, table: CoreTable): string | null => {
+    const error = (errorsOf.get(issue.fields.project?.key ?? '') ?? []).find((e) => e.issueKey === issue.key && dropsRow(table, e));
     return error ? `the sync left it out: ${error.code ?? 'error'}${error.field ? ' on ' + error.field : ''}` : null;
   };
 
-  /** One count of sets: Jira ids against database ids, both by Jira id. */
-  const countIds = (what: string, source: Iterable<string>, database: Iterable<string>) => {
+  /**
+   * Whether the cases say an issue gives a row of the table (review 15.1, M2): a deliverable and its run only when it is
+   * written (N01 to N03, N21, N55); an Outcome, RAID item or Milestone only under a written deliverable (C7); a
+   * criterion only under a written Outcome; a dependency only with both links to written deliverables, not the same one
+   * (N71, C26); evidence only with a deliverable (C25, N68).
+   */
+  const gives = (issue: JiraIssue, table: CoreTable): boolean => {
+    if (table === 'core.deliverable' || table === 'core.pdlc_run') return book.written(issue);
+    if (table === 'core.outcome' || table === 'core.raid_item' || table === 'core.milestone') return Boolean(book.resolve(issue));
+    if (table === 'core.acceptance_criterion') {
+      const outcome = book.parent(issue);
+      return Boolean(outcome && book.type(outcome) === 'outcome' && book.resolve(outcome));
+    }
+    if (table === 'core.dependency') {
+      if (!book.ends(issue, 'Provides').length || !book.ends(issue, 'Needs').length) return false;
+      const end = (name: string) => book.linked(issue, name).find((t) => book.type(t) === 'tech-deliverable');
+      const from = end('Provides');
+      const to = end('Needs');
+      return Boolean(from && to && book.written(from) && book.written(to) && from.id !== to.id);
+    }
+    if (table === 'core.evidence') return Boolean(book.evidence(issue).deliverable);
+    return true;
+  };
+
+  /**
+   * One count of sets: Jira ids against database ids, both by Jira id, for a table. A row for an issue that the cases,
+   * or a row-dropping error of the run, say gives none is extra, and the issue stays under "left out on purpose".
+   */
+  const countIds = (what: string, source: Iterable<string>, database: Iterable<string>, table?: CoreTable) => {
     const s = new Set(source);
     const d = new Set([...database].filter(inScope));
     const missing: string[] = [];
     const extra: string[] = [];
     for (const id of s) {
-      if (d.has(id)) continue;
       const issue = book.index.get(id)!;
-      if (changed(issue)) changedSince.set(issue.key, 'It changed in Jira after the sync started.');
-      else {
-        const why = explain(issue);
-        if (why) leftOut.set(issue.key, why);
-        else missing.push(issue.key);
+      const why = table ? explain(issue, table) : null;
+      if (d.has(id)) {
+        if (table && (why || !gives(issue, table)) && !changed(issue)) {
+          extra.push(issue.key);
+          if (why) leftOut.set(issue.key, why);
+        }
+        continue;
       }
+      if (changed(issue)) changedSince.set(issue.key, 'It changed in Jira after the sync started.');
+      else if (why) leftOut.set(issue.key, why);
+      else missing.push(issue.key);
     }
     for (const id of d) {
       if (s.has(id)) continue;
       const raw = stored.raw.get(id);
       const start = raw ? startOf.get(raw.project) : undefined;
-      if (raw && start !== undefined && Date.parse(raw.fetchedAt) >= start) changedSince.set(raw.key, 'Jira no longer returns it, and the last sync read it.');
+      if (raw && start !== undefined && Date.parse(raw.fetchedAt) >= start) changedSince.set(label(id), 'Jira no longer returns it, and the last sync read it.');
       else extra.push(label(id));
     }
     push(counts, what, s.size, d.size, missing, extra);
@@ -253,24 +288,24 @@ function compare(x: Inputs): AcceptanceOutput {
     const ids = ofType(type);
     const name = typeName(type);
     if (type === 'theme') {
-      countIds(`${name} issues: core.pm_node`, ids, stored.sets.pmNode.filter((n) => n.level === config.themeLevel).map((n) => n.id));
-      countIds(`${name} issues: core.work_item`, ids, wi(type));
+      countIds(`${name} issues: core.pm_node`, ids, stored.sets.pmNode.filter((n) => n.level === config.themeLevel).map((n) => n.id), 'core.pm_node');
+      countIds(`${name} issues: core.work_item`, ids, wi(type), 'core.work_item');
     } else if (type === 'initiative') {
-      countIds(`${name} issues: core.pm_node`, ids, stored.sets.pmNode.filter((n) => n.level === 'initiative').map((n) => n.id));
-      countIds(`${name} issues: core.work_item`, ids, wi(type));
+      countIds(`${name} issues: core.pm_node`, ids, stored.sets.pmNode.filter((n) => n.level === 'initiative').map((n) => n.id), 'core.pm_node');
+      countIds(`${name} issues: core.work_item`, ids, wi(type), 'core.work_item');
     } else if (type === 'tech-deliverable') {
-      countIds(`${name} issues: core.deliverable`, ids, stored.sets.deliverable);
-      countIds(`${name} issues: core.pdlc_run`, ids, stored.sets.pdlcRun.filter((r) => r.startsWith('jira-')).map((r) => r.slice(5)));
-      countIds(`${name} issues: core.work_item`, ids, wi(type));
+      countIds(`${name} issues: core.deliverable`, ids, stored.sets.deliverable, 'core.deliverable');
+      countIds(`${name} issues: core.pdlc_run`, ids, stored.sets.pdlcRun.filter((r) => r.startsWith('jira-')).map((r) => r.slice(5)), 'core.pdlc_run');
+      countIds(`${name} issues: core.work_item`, ids, wi(type), 'core.work_item');
     } else if (type === 'raid') {
-      countIds(`${name} issues: core.raid_item`, ids, stored.sets.raidItem);
-      countIds(`${name} issues: core.work_item`, ids, wi(type));
-    } else if (type === 'epic' || STORY_TYPES.has(type)) countIds(`${name} issues: core.work_item`, ids, wi(type));
-    else if (type === 'outcome') countIds(`${name} issues: core.outcome`, ids, stored.sets.outcome);
-    else if (type === 'acceptance-criterion') countIds(`${name} issues: core.acceptance_criterion`, ids, stored.sets.acceptanceCriterion);
-    else if (type === 'dependency') countIds(`${name} issues: core.dependency`, ids, stored.sets.dependency);
-    else if (type === 'milestone') countIds(`${name} issues: core.milestone`, ids, stored.sets.milestone);
-    else if (type === 'evidence') countIds(`${name} issues: core.evidence`, ids, stored.sets.evidence);
+      countIds(`${name} issues: core.raid_item`, ids, stored.sets.raidItem, 'core.raid_item');
+      countIds(`${name} issues: core.work_item`, ids, wi(type), 'core.work_item');
+    } else if (type === 'epic' || STORY_TYPES.has(type)) countIds(`${name} issues: core.work_item`, ids, wi(type), 'core.work_item');
+    else if (type === 'outcome') countIds(`${name} issues: core.outcome`, ids, stored.sets.outcome, 'core.outcome');
+    else if (type === 'acceptance-criterion') countIds(`${name} issues: core.acceptance_criterion`, ids, stored.sets.acceptanceCriterion, 'core.acceptance_criterion');
+    else if (type === 'dependency') countIds(`${name} issues: core.dependency`, ids, stored.sets.dependency, 'core.dependency');
+    else if (type === 'milestone') countIds(`${name} issues: core.milestone`, ids, stored.sets.milestone, 'core.milestone');
+    else if (type === 'evidence') countIds(`${name} issues: core.evidence`, ids, stored.sets.evidence, 'core.evidence');
   }
 
   // Held slots (rule 7): left out of both sides, deferred.
@@ -291,7 +326,7 @@ function compare(x: Inputs): AcceptanceOutput {
     const issue = book.index.get(id)!;
     const slot = workProductSlot(issue, book);
     if (!slot) {
-      const why = explain(issue);
+      const why = explain(issue, 'core.pdlc_work_product');
       if (why) leftOut.set(issue.key, why);
       continue;
     }
@@ -404,12 +439,26 @@ function compare(x: Inputs): AcceptanceOutput {
   });
   ptsCount('PTS links: core.investment_request_link', 'investment_request_links', links, storedLinks, linkKey);
   if (extract.files.portfolio_nodes)
-    ptsCount('PTS portfolio nodes: core.pm_node', 'portfolio_nodes', rowsOf('portfolio_nodes'), stored.nodes, (r) => t(r.node_ref));
+    ptsCount(
+      'PTS portfolio nodes: core.pm_node',
+      'portfolio_nodes',
+      rowsOf('portfolio_nodes').filter((r) => !withheld('node', t(r.node_ref))),
+      stored.nodes.filter((ref) => !withheld('node', ref)),
+      (r) => t(r.node_ref),
+    );
   const statusKey = (r: PtsRow) => `${t(r.target_type)}|${t(r.target_ref)}|${t(r.period_end)}`;
-  const statusRows = rowsOf('reported_status').filter((r) => !withheld(t(r.target_type), t(r.target_ref)));
-  const periods = new Set(statusRows.map((r) => t(r.period_end)));
-  const storedStatus = [...stored.reportedStatus.entries()].filter(([, r]) => periods.has(String(r.period)) && !withheld(String(r.targetType), String(r.targetRef)));
-  ptsCount('PTS status rows of this extract: core.reported_status', 'reported_status', statusRows, storedStatus.map(([k]) => k), statusKey);
+  // The status rows the app keeps (packet 15, section 8, answer S2): those of every extract loaded before, from the raw
+  // rows the importer kept, then this extract's; for one target and period the row reported last stands, as the
+  // importer keeps it. A later extract that leaves a row out does not take it away.
+  const statusByKey = new Map<string, PtsRow>();
+  const reportedAt = (r: PtsRow) => Date.parse(instant(r.reported_at ?? null) ?? '') || 0;
+  for (const r of [...stored.statusHistory.map((h) => h.row), ...rowsOf('reported_status')]) {
+    const before = statusByKey.get(statusKey(r));
+    if (!before || reportedAt(r) > reportedAt(before)) statusByKey.set(statusKey(r), r);
+  }
+  const statusRows = [...statusByKey.values()].filter((r) => !withheld(t(r.target_type), t(r.target_ref)));
+  const storedStatus = [...stored.reportedStatus.entries()].filter(([, r]) => !withheld(String(r.targetType), String(r.targetRef)));
+  ptsCount('PTS status rows, this extract and those before: core.reported_status', 'reported_status', statusRows, storedStatus.map(([k]) => k), statusKey);
   for (const rag of [...new Set([...statusRows.map((r) => t(r.rag).toLowerCase()), ...storedStatus.map(([, r]) => String(r.rag))])].sort())
     ptsCount(
       `PTS status rows with RAG ${rag}: core.reported_status`,
@@ -505,11 +554,19 @@ function compare(x: Inputs): AcceptanceOutput {
     if (row) compareRecord('reportedStatus', statusKey(r), digestOf(x.seed, statusKey(r)), { row: r }, row);
   }
 
+  // Nothing that names a restricted issue goes into the JSON (rule 6): a value equal to a withheld key or Deliverable
+  // ID is written as empty, after the comparison, so a difference stays a difference.
+  const scrub = (v: Value): Value => (typeof v === 'string' ? (book.token(v) ? null : v) : Array.isArray(v) ? (v.map((e) => scrub(e as Value)) as Value) : v);
+  for (const f of fields) {
+    f.source = scrub(f.source);
+    f.database = scrub(f.database);
+  }
+
   // For you to check (section 6): 20 records chosen by the same seed, deliverables first, with the app's values.
   const forReview = [...compared]
     .sort((a, b) => Number(b.kind === 'deliverable') - Number(a.kind === 'deliverable') || (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
     .slice(0, 20)
-    .map((c) => ({ record: c.kind, key: c.key, values: c.rules.map((r) => ({ field: r.field, value: (c.row[r.field] ?? null) as Value })) }));
+    .map((c) => ({ record: c.kind, key: c.key, values: c.rules.map((r) => ({ field: r.field, value: scrub((c.row[r.field] ?? null) as Value) })) }));
 
   const sampleSize = compared.filter((c) => c.kind !== 'ptsRequest' && c.kind !== 'reportedStatus').length + changedRecords;
   const out = {
@@ -548,7 +605,7 @@ function countKeys(
   database: string[],
   book: Book,
   changed: (i: JiraIssue) => boolean,
-  explain: (i: JiraIssue) => string | null,
+  explain: (i: JiraIssue, table: CoreTable) => string | null,
   changedSince: Map<string, string>,
   leftOut: Map<string, string>,
 ) {
@@ -561,7 +618,7 @@ function countKeys(
     const issue = byKey.get(k)!;
     if (changed(issue)) changedSince.set(k, 'It changed in Jira after the sync started.');
     else {
-      const why = explain(issue);
+      const why = explain(issue, 'core.pdlc_work_product');
       if (why) leftOut.set(k, why);
       else missing.push(k);
     }
@@ -575,8 +632,10 @@ function dependsOn(kind: RecordKind, issue: JiraIssue, book: Book): JiraIssue[] 
   const parent = book.parent(issue);
   const list = [self, ...(parent ? [parent] : [])];
   if (kind === 'deliverable') {
+    // The Epics that carry its Deliverable ID, and every Tech Deliverable with the same ID, which decide who holds it (N21).
     const ref = book.ref(issue);
-    return [...list, ...(ref ? book.epics(ref) : [])];
+    const rivals = ref ? [...book.index.values()].filter((i) => i.id !== issue.id && book.type(i) === 'tech-deliverable' && book.ref(i) === ref) : [];
+    return [...list, ...(ref ? book.epics(ref) : []), ...rivals];
   }
   if (kind === 'workItem') return [self, ...book.ancestors(issue)];
   if (kind === 'evidence') {

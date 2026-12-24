@@ -1,6 +1,6 @@
 /**
  * Where `--json` may be written (packet 15, section 4, S20): never inside the repository, and never over a file that
- * exists. "Inside" is decided on real paths: the real path of the file's folder (`fs.realpathSync`, which follows
+ * exists. "Inside" is decided on real paths: the real path of the file's folder (`fs.realpathSync.native`, which follows
  * links) against the real path of the git root, or of the app folder when there is no git. On Windows the letter case
  * is ignored. A path that equals the root, or starts with the root and a separator, is inside.
  */
@@ -48,12 +48,12 @@ export function jsonRefusal(file: string, root: string, platform: NodeJS.Platfor
   let folder: string;
   let realRoot: string;
   try {
-    folder = realpathSync(path.dirname(target));
+    folder = realpathSync.native(path.dirname(target));
   } catch {
     return 'The folder of the --json file does not exist.';
   }
   try {
-    realRoot = realpathSync(root);
+    realRoot = realpathSync.native(root);
   } catch {
     realRoot = path.resolve(root);
   }

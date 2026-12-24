@@ -21,7 +21,7 @@ const open = (issues: JiraIssue[]) => issues.filter((i) => i && typeof i.id === 
  * the one asked for is not kept, so a Jira that ignores part of the query cannot add to a count.
  */
 export async function readIndex(client: JiraClient, config: JiraConfig, projects: string[], map: Readonly<Record<string, string>>): Promise<Map<string, JiraIssue>> {
-  const fields = [...new Set(['id', 'key', 'issuetype', 'status', 'updated', 'project', 'parent', SECURITY_FIELD, ...INDEX_LOGICAL.flatMap((k) => (map[k] ? [map[k]!] : []))])];
+  const fields = [...new Set(['id', 'key', 'issuetype', 'status', 'updated', 'project', 'parent', 'issuelinks', SECURITY_FIELD, ...INDEX_LOGICAL.flatMap((k) => (map[k] ? [map[k]!] : []))])];
   const index = new Map<string, JiraIssue>();
   for (const project of projects) {
     if (!PROJECT_KEY.test(project)) throw new Error('Invalid project key.');

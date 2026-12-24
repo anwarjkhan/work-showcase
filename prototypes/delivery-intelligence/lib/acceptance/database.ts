@@ -44,6 +44,12 @@ export interface Stored {
   runs: Array<{ id: string; startedAt: string; projectKeys: string[]; errors: Array<{ issueKey?: string; code?: string; field?: string }> }>;
   lastExtractId: string | null;
   rejected: Array<{ file: string; row: Record<string, string | null> }>;
+  /**
+   * The status rows of every extract the importer loaded before the one checked, oldest load first, as the raw rows it
+   * kept (`raw.portfolio_import`, rejected rows aside): the history the app keeps a status from when a later extract
+   * leaves it out (review 15.1 S2).
+   */
+  statusHistory: Array<{ extractId: string; row: Record<string, string | null> }>;
   fieldMap: Array<{ logicalName: string; fieldId: string }>;
   heldSlots: Array<{ runId: string; stageId: string; kind: string; slot: string }>;
   withheld: Set<string>;
@@ -119,6 +125,14 @@ export async function readStored(c: PoolClient, cloudId: string): Promise<Stored
   const rejected = last?.extractId
     ? await q<{ file: string; row: Record<string, string | null> }>(`select file, row from raw.portfolio_import where extract_id = $1 and error is not null`, [last.extractId])
     : [];
+  const statusHistory = await q<{ extractId: string; row: Record<string, string | null> }>(
+    `select i.extract_id as "extractId", i.row from raw.portfolio_import i
+      join (select extract_id, max(finished_at) as at from sync.sync_run where source = 'portfolio-csv' and status = 'succeeded' group by extract_id) r
+        on r.extract_id = i.extract_id
+      where i.error is null and regexp_replace(i.file, '\\.csv$', '') = 'reported_status' and i.extract_id is distinct from $1
+      order by r.at, i.row_number`,
+    [last?.extractId ?? null],
+  );
   const fieldMap = await q<{ logicalName: string; fieldId: string }>(`select logical_name as "logicalName", field_id as "fieldId" from sync.field_map where site = $1`, [cloudId]);
   const heldSlots = await q<{ runId: string; stageId: string; kind: string; slot: string }>(`select pdlc_run_id as "runId", stage_id as "stageId", slot_kind as kind, slot from sync.held_slot`);
   const withheld = new Set((await q<{ h: string }>(`select ref_hash as h from sync.withheld_ref`)).map((r) => r.h));
@@ -144,6 +158,7 @@ export async function readStored(c: PoolClient, cloudId: string): Promise<Stored
     runs,
     lastExtractId: last?.extractId ?? null,
     rejected,
+    statusHistory,
     fieldMap,
     heldSlots,
     withheld,
