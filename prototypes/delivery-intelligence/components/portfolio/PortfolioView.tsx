@@ -86,7 +86,8 @@ export function PortfolioView({ view }: { view: View }) {
       <Reveal i={4}>
         <footer data-testid="data-freshness" aria-label="Data freshness and provenance" className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-4 text-xs text-fg-muted">
           <span>As of {formatDate(view.today)}</span>
-          {view.freshness.map((f) => (
+          {/* A source that has not loaded yet has no sync to report here; the top bar's label says "not loaded". */}
+          {view.freshness.flatMap((f) => (f.lastSyncedAt === null ? [] : [{ ...f, lastSyncedAt: f.lastSyncedAt }])).map((f) => (
             <span key={f.system} className="tabular-nums">
               {systemLabel(f.system)}: {f.recordCount.toLocaleString('en-GB')} records, {syncedText(f.lastSyncedAt, view.today)}
             </span>

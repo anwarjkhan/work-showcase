@@ -109,9 +109,10 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
   describe('no sync.snapshot row', () => {
     const insertRun = (opts: { source: 'jira' | 'portfolio-csv'; system: string; status: string; finishedAt: string | null; records: number; asOf: string | null; position: number }) =>
       handle.db.execute(sql`
-        insert into sync.sync_run (snapshot_id, system, finished_at, record_count, status, position, source, mode, as_of)
+        insert into sync.sync_run (snapshot_id, system, finished_at, record_count, status, position, source, mode, as_of, started_at)
         values (null, ${opts.system}::core.source_system_id, ${opts.finishedAt}::timestamptz, ${opts.records}, ${opts.status}::core.sync_status, ${opts.position},
-          ${opts.source}::core.row_source, ${opts.source === 'jira' ? 'incremental' : 'import'}::core.sync_mode, ${opts.asOf}::timestamptz)`);
+          ${opts.source}::core.row_source, ${opts.source === 'jira' ? 'incremental' : 'import'}::core.sync_mode, ${opts.asOf}::timestamptz,
+          coalesce(${opts.asOf}::timestamptz, ${opts.finishedAt}::timestamptz, now()))`);
 
     async function withoutSnapshot() {
       await reset();
@@ -137,8 +138,20 @@ describe.skipIf(!url)('DbSource: nulls, no snapshot row, soft-deleted references
         generatedAt: '2026-12-02T08:00:00.000Z',
         asOf: '2026-12-02',
         freshness: [
-          { system: 'work-tracker', lastSyncedAt: '2026-12-02T08:00:00.000Z', recordCount: 64 },
-          { system: 'portfolio-system', lastSyncedAt: '2026-12-02T09:00:00.000Z', recordCount: 12 },
+          // These runs name no project (as before 12.1): Jira is as of the newest good run's start.
+          { system: 'work-tracker', asOf: '2026-12-02T07:55:00.000Z', lastSyncedAt: '2026-12-02T08:00:00.000Z', recordCount: 64, projects: [], lastFailure: null, unreadable: [], waitingForPerson: [], limitMinutes: 15 },
+          // The extract's as-of, and the rejected import after it.
+          {
+            system: 'portfolio-system',
+            asOf: '2026-11-27T09:00:00.000Z',
+            lastSyncedAt: '2026-12-02T09:00:00.000Z',
+            recordCount: 12,
+            projects: [],
+            lastFailure: { at: '2026-12-04T09:00:00.000Z', kind: 'failed' },
+            unreadable: [],
+            waitingForPerson: [],
+            limitMinutes: 1560,
+          },
         ],
         // The type needs an id: the first deliverable by ref.
         heroDeliverableId: [...source.deliverables].sort((a, b) => a.ref.localeCompare(b.ref, 'en', { numeric: true }))[0]!.id,

@@ -7,13 +7,14 @@ import { useScreenViews } from '@/lib/sections/hooks';
 import { useScope } from '@/lib/store';
 import { BasketControl } from '@/components/slides/BasketControl';
 import { DemoControlSlot } from './DemoSlot';
+import { FreshnessLabel } from './FreshnessLabel';
 import { useCurrentPageMeta } from './page-meta';
 import { ProvenanceBadges } from './ProvenanceBadge';
 import { ResetDemoButton } from './ResetDemoButton';
 import { LabelsToggle } from './LabelsToggle';
 import { ThemeSwitch } from './ThemeSwitch';
 
-/** Page title, provenance, guided-demo control, theme switch and reset. */
+/** Page title, data freshness, provenance, guided-demo control, theme switch and reset. */
 export function TopBar() {
   const pathname = usePathname() ?? '/';
   const route = routeForPath(pathname);
@@ -25,7 +26,7 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--di-topbar-height)] shrink-0 items-center gap-6 border-b border-topbar-line bg-topbar px-[var(--di-gutter)] backdrop-blur-md backdrop-saturate-150">
-      <div className="flex min-w-0 flex-1 flex-col justify-center">
+      <div className="flex min-w-[11rem] flex-1 flex-col justify-center">
         <div className="flex min-w-0 items-center gap-2 text-[11px] font-medium uppercase tracking-[0.09em] text-fg-subtle">
           {route && (
             <span className="min-w-0 truncate" data-testid="topbar-eyebrow">
@@ -47,6 +48,8 @@ export function TopBar() {
         </div>
       </div>
 
+      {/* Always on: neither the labels switch nor a section switch hides it (packet 12, section 5). */}
+      <FreshnessLabel />
       <span className="hidden shrink-0 min-[1536px]:block">
         <ProvenanceBadges kinds={provenance} className="justify-end" />
       </span>
