@@ -80,32 +80,26 @@ Each guard was broken with a one-line change, the named tests were run against t
 
 One break passed and shows a redundant line, not a gap: `grant = min(grant, usedInStep + r)` removed still passes B22, because the session-wide check `worst > jiraLeft` stops the try first. The line is the packet's rule and is kept.
 
-## P2: the sandbox command (the user runs it)
+## P2: the sandbox check (the user runs it)
 
 Question: on a real Jira, do `ORDER BY id` and `id > N` use the numeric issue id, or the key?
 
-1. In the sandbox, move an old issue from another project into the test project. It keeps its low id and gets the highest key number.
-2. From `prototypes/delivery-intelligence`, in Git Bash, with `.env` filled for the sandbox (API token sign-in):
+1. **A manual write to the sandbox, by hand in Jira.** Pick an issue in another sandbox project that was **created before every issue of the test project**, note its id, and move it into the test project. It keeps its low id and gets the highest key number there. This changes the seeded sandbox book (`npm run jira:sandbox-seed`): move the issue back when the check is done.
+2. From `prototypes/delivery-intelligence`, with `.env` filled for the sandbox (API token sign-in: `JIRA_CLOUD_ID`, `JIRA_EMAIL`, `JIRA_API_TOKEN`):
 
 ```bash
-set -a; . ./.env; set +a
-search() {
-  curl -s -u "$JIRA_EMAIL:$JIRA_API_TOKEN" -H 'Content-Type: application/json' \
-    "https://api.atlassian.com/ex/jira/$JIRA_CLOUD_ID/rest/api/3/search/jql" \
-    -d "{\"jql\":\"$1\",\"fields\":[\"created\"],\"maxResults\":100}" |
-    node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);console.log(r.issues?r.issues.map(i=>i.id+" "+i.key).join("\n"):s)})'
-}
-search 'project = <KEY> ORDER BY id ASC'
-search 'project = <KEY> AND id > <N> ORDER BY id ASC'   # N: an id in the middle of the first list
-search 'project = <KEY> AND id > 9 ORDER BY id ASC'
+node scripts/jira-p2-check.mjs --project <KEY>            --after 0    # first run: only to read the ids
+node scripts/jira-p2-check.mjs --project <KEY> --after <N>             # N: an id from the middle of the first list
 ```
+
+The script (`scripts/jira-p2-check.mjs`) reads `.env` with `process.loadEnvFile`, so the token is never on a command line or run as shell code. It sends only `POST /rest/api/3/search/jql`, three times, 100 issues at most each, and prints only each issue's id and key. It writes nothing, to Jira or to disk. A test runs it over a fake fetch and checks exactly that.
 
 What to look for:
 
-- First list: the ids (left) go up and **the moved issue is at or near the top**. If instead the key numbers (right) go up and the moved issue is last, the order is by key.
-- Second list: every issue has an id above `<N>`, the moved one included only if its id is above `<N>`.
-- Third list: it starts with the same issues as the first. An empty or short list means ids are compared as text.
-- With more than 100 issues only the first page shows; use a small project.
+- First list ("Ordered by id"): if the ids (left) go up and the moved issue, with its low id, comes **first**, the order is by numeric id. If the key numbers (right) go up and the moved issue comes **last**, the order is by key. (This reading holds because the moved issue was created before the project's own issues; with a later one, both orders could put it in the same place.)
+- Second list: every issue has an id above `<N>`; the moved one appears only if its id is above `<N>`.
+- Third list ("Ids above 9"): it holds the same issues as the first. An empty or short list means ids are compared as text.
+- With more than 100 issues only the first page shows, and the script says so; use a small project.
 
 If the order is by key, set `backfillPosition: 'key-number'` in `lib/config/jira.ts` (B37 passes with either). Record the result here.
 

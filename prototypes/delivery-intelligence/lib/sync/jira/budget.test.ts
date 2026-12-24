@@ -1,4 +1,5 @@
 /** Task 12.2: the meter, the ledger arithmetic and the source rules (packet 12-13, 4.2 and 4.5). No database. */
+import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -212,6 +213,26 @@ describe('the source', () => {
     const callers = all.filter((f) => /^lib\/(sync|acceptance)\//.test(f) && !/\.test\.tsx?$/.test(f) && !/test-fake/.test(f) && /\bfetch\(/.test(readFileSync(root + f, 'utf8')));
     expect(callers.filter((f) => !/\/(client|auth)\.ts$/.test(f))).toEqual([]);
   });
+
+  it('P2 the sandbox check sends only searches, prints only ids and keys, and keeps the token off the command line', () => {
+    // A fake fetch replaces the network before the script loads, and prints what was asked.
+    const preload = `globalThis.fetch = async (url, init) => {
+      console.log('REQ ' + init.method + ' ' + new URL(url).pathname.replace(/\\/ex\\/jira\\/[^/]+/, '') + ' ' + (init.headers.Authorization.startsWith('Basic ') ? 'basic' : 'none'));
+      return Response.json({ issues: [{ id: '10001', key: 'DEMO-1', fields: { summary: 'SECRET-TITLE' } }] });
+    };`;
+    const done = spawnSync(process.execPath, ['--import', 'data:text/javascript;base64,' + Buffer.from(preload).toString('base64'), 'scripts/jira-p2-check.mjs', '--project', 'DEMO', '--after', '10'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, JIRA_CLOUD_ID: '00000000-0000-0000-0000-000000000001', JIRA_EMAIL: 'test@example.com', JIRA_API_TOKEN: 'example-only' },
+    });
+    expect(done.status, done.stderr).toBe(0);
+    expect(done.stdout.split('\n').filter((l) => l.startsWith('REQ '))).toEqual(Array(3).fill('REQ POST /rest/api/3/search/jql basic'));
+    expect(done.stdout).toContain('10001 DEMO-1');
+    expect(done.stdout).not.toContain('SECRET-TITLE');
+    expect(done.stdout + done.stderr).not.toContain('example-only');
+    const source = readFileSync(root + 'scripts/jira-p2-check.mjs', 'utf8');
+    expect(source).not.toMatch(/writeFile|appendFile|createWriteStream|\bPUT\b|\bDELETE\b|\bPATCH\b/);
+  }, 60000);
 
   it('the Jira config stays a leaf: it imports the page sizes from a module with no imports, never the client (review 12.2, S4)', () => {
     const config = readFileSync(root + 'lib/config/jira.ts', 'utf8');
