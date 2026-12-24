@@ -18,7 +18,7 @@ import {
   useProposals,
 } from '@/lib/store';
 import type { ActionResult } from '@/lib/types';
-import { subscribeHash } from '@/lib/nav/hash';
+import { subscribeHash, takeMissedHash } from '@/lib/nav/hash';
 import { UnloadedDeliverable } from '@/components/shell/UnloadedDeliverable';
 import { SectionScopeProvider } from '@/lib/sections/context';
 import { NotAvailable } from '@/components/sections/NotAvailable';
@@ -62,12 +62,15 @@ function useActAsHash(): void {
   const store = useDemoStore();
   useEffect(() => {
     // On arrival and on a hash change only, so a persona chosen by hand afterwards is not overridden.
-    const apply = () => {
-      const pid = parseActAsHash(window.location.hash);
+    const apply = (hash: string = window.location.hash) => {
+      const pid = parseActAsHash(hash);
       if (pid && store.getState().data.people.some((p) => p.id === pid)) actions.setActingAs(pid);
     };
+    // A link that came while the page hydrated, which the router's first URL write has erased from the address (B12).
+    const missed = takeMissedHash((h) => parseActAsHash(h) !== null);
+    if (missed) apply(missed);
     apply();
-    return subscribeHash(apply);
+    return subscribeHash(() => apply());
   }, [actions, store]);
 }
 
