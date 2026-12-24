@@ -9,7 +9,8 @@ const CLOUD_ID = '11111111-2222-4333-8444-555555555555';
 const base = { JIRA_CLOUD_ID: CLOUD_ID, JIRA_PROJECT_KEYS: 'DEMO' };
 const apiToken = { JIRA_EMAIL: 'EMAILMARKER@example.com', JIRA_API_TOKEN: 'APITOKENMARKER' };
 const clientCredentials = { JIRA_CLIENT_ID: 'CLIENTIDMARKER', JIRA_CLIENT_SECRET: 'CLIENTSECRETMARKER' };
-const ALL = ['JIRA_CLOUD_ID', 'JIRA_PROJECT_KEYS', 'JIRA_BOARD_IDS', 'JIRA_AUTH', 'JIRA_EMAIL', 'JIRA_API_TOKEN', 'JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET'];
+// Every variable readJiraEnv reads (review 2.2b, S3: JIRA_BOARD_PROJECTS was missing).
+const ALL = ['JIRA_CLOUD_ID', 'JIRA_PROJECT_KEYS', 'JIRA_BOARD_IDS', 'JIRA_BOARD_PROJECTS', 'JIRA_AUTH', 'JIRA_EMAIL', 'JIRA_API_TOKEN', 'JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET'];
 
 type Env = Record<string, string | undefined>;
 
@@ -185,6 +186,9 @@ describe('readJiraEnv: values are never shown', () => {
       ...ALL.map((name) => ({ ...base, ...clientCredentials, JIRA_AUTH: 'client-credentials', ...marked(name) })),
       { ...base, ...apiToken, ...clientCredentials },
       { ...apiToken, ...clientCredentials, JIRA_AUTH: 'api-token' },
+      // Board pairs well formed but naming a board, or a project, that is not configured.
+      { ...base, ...apiToken, JIRA_BOARD_IDS: '12', JIRA_BOARD_PROJECTS: '12:DEMO,99:VALUEMARK' },
+      { ...base, ...apiToken, JIRA_BOARD_IDS: '12', JIRA_BOARD_PROJECTS: '12:VALUEMARK' },
     ];
     let failures = 0;
     for (const env of environments) {
@@ -196,7 +200,7 @@ describe('readJiraEnv: values are never shown', () => {
         err = e;
       }
       failures += 1;
-      for (const value of [...SECRETS, 'VALUEMARKER']) expect(show(err)).not.toContain(value);
+      for (const value of [...SECRETS, 'VALUEMARK']) expect(show(err)).not.toContain(value);
     }
     // With JIRA_AUTH set, a bad JIRA_EMAIL or JIRA_API_TOKEN is ignored, so those two pass.
     expect(failures).toBe(environments.length - 2);

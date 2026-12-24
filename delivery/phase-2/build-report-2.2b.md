@@ -8,7 +8,7 @@ Under `prototypes/delivery-intelligence/`:
 
 - `lib/sync/jira/auth.ts`: `apiTokenAuth` and `clientCredentialsAuth`. Secrets, headers and tokens live only in closures.
 - `lib/sync/jira/env.ts`: `readJiraEnv`.
-- `lib/sync/jira/auth.test.ts` and `env.test.ts`: 141 tests.
+- `lib/sync/jira/auth.test.ts` and `env.test.ts`: 141 tests at the build. After the review they hold 161 (96 and 65).
 - `.env.example`: the section 6 variables, empty, marked as sandbox only.
 
 The tests were written first and run against stubs that returned fixed wrong values: 137 of 141 failed, on the stub's wrong value or on a missing failure. The other 4 could pass against a stub; the deliberate breaks below cover the leak checks.
@@ -32,7 +32,7 @@ The tests were written first and run against stubs that returned fixed wrong val
 
 - **2.3, JQL.** A valid project key can also be a JQL reserved word (`AND`, `IN`, `ORDER`). Put quotes round the keys in JQL.
 - **`.env`.** `readJiraEnv` reads `process.env` only. The command line in packet 2.3 must load `.env` itself.
-- **Duplicate pattern.** The UUID pattern is written in both `env.ts` and `client.ts`, because the client does not export its own.
+- **Duplicate pattern.** The UUID pattern is written in both `env.ts` and `transport.ts` (once `client.ts`), because the transport does not export its own.
 
 ## Deliberate breaks
 
@@ -74,3 +74,33 @@ Run from `/C/dev/work-showcase/_build/2.2a/prototypes/delivery-intelligence`, wi
 | `out/` and `.next/static` | No match for 13 terms: both hosts, the function names, the variable names and error texts |
 
 No test failed in these runs.
+
+## After the review
+
+Review `review-2.2b.md` (task 09.4) passed with no must-fix and three should-fix items. All three are fixed, with the estate test-harness fault the review found and four of its six nits. Branch `review/09.4`, worktree `_build/rev094`. No call went to Jira, Atlassian or any other host: every fetch in the new tests is a fake, and the markers are `SECRET-MARKER-1` to `-5`.
+
+### Should fix
+
+- **S1. Each sign-in failure now has its own fixed sentence.** F3 still holds: the transport never passes on what sign-in threw. `JiraAuthError` now carries a `reason` from a closed list (`SIGN_IN_REASONS` in `errors.ts`): `input`, `refused-400`, `refused-401`, `refused-403`, `refused` (any other status), `redirect`, `json`, `access-token`, `token-type`, `expiry`. `JiraUnavailableError` from sign-in carries `network`, `timeout` or `unavailable`. `auth.ts` sets the reason. `transport.ts` reads only the reason, plus the status, which it prints only when it is a whole number from 100 to 599, and maps each to its own sentence (`SIGN_IN_SENTENCES`). A missing reason, a reason that is not on the list, or a getter that throws gets the old general sentence. The new tests are in `signin-reasons.test.ts`, which checks all 12 cases three ways: in the dry-run result, in the `sync_run` row (database), and in the output of `sync:jira:dry` run as a process. Each case must show its own sentence and no other case's. Each case also puts the markers in the body, the response headers, the error's message, its cause and its properties, and no marker may show. More tests are in `auth.test.ts` (the reason auth sets) and `transport.test.ts` (each reason's text, and the general sentence).
+- **S2. `scripts/jira-p2-check.mjs` now uses the app's own code.** It reads `JIRA_CLOUD_ID` and the sign-in with `envReader` and `readSignIn` from `env.ts`, so values are trimmed and checked, the strict `UUID` is used, `JIRA_AUTH` is respected, and messages name variables only. The header comes from `auth.ts`. The requests go through `createJiraTransport`, with only `POST /rest/api/3/search/jql` allowed, one try, a 30-second limit and no redirects followed. For client credentials it says it supports API token sign-in only, because that method would first need a request to the token endpoint. Every failure prints a plain sentence, never a stack or a value. It still sends only the three searches and prints only id and key. The P2 test in `budget.test.ts` was rewritten into three tests. They cover the requests, the time limit, `redirect: 'error'`, values with Windows line ends, the strict cloud id, an email with a colon, a token with a space, all three `JIRA_AUTH` cases, and a network error, bad JSON, a 500 and a timeout. They also check that the source has no `fetch(` and no hand-built `Basic` header.
+- **S3.** `JIRA_BOARD_PROJECTS` was added to `ALL` in `env.test.ts`, so both the value-leak walk and `named()` cover it. Two board-pair cases that are well formed but name an unknown board or project were added. It is the only variable `readJiraEnv` reads that the list lacked. The other `JIRA_*` variables are read by other functions, not by `readJiraEnv`.
+
+### Estate test harness
+
+`lib/estate/sample/scan-harness.ts` now runs an `afterEach` that ends any backend holding the scan lock and waits until the lock is free (the old `killLock`). It also advances a counter, so a scan left running by a test that timed out gets no more answers from its fake Jira and ends instead of slowing the next test. The global test timeout is unchanged. The proof, with the first test in `scan.test.ts` made to hang for 30 seconds on its first request: with the cleanup, that test timed out and the other 20 passed. With the cleanup taken out, all 21 failed, 20 of them with `Another estate scan is running.` Afterwards the test file was restored.
+
+### Nits
+
+- **Taken:** N2 (`expires_in` over a day is refused as `expiry`), N3 (a redirect from the token URL is a `JiraAuthError` with reason `redirect`, found from fetch's fixed cause text, so it is no longer retried as a network error; a test checks 1 sign-in request and 0 Jira requests), N4 (`JiraAuth.authorization()` takes the client's `timeoutMs`; anything that is not a finite number above 0 gives the default), and N6 (this report's count and file names).
+- **Not taken:** N1 (a token that is stale when it arrives; the client's one retry after a 401 already recovers) and N5 (`jira-sandbox-seed.mjs` and a 401; it is a manual command and fails with a fixed message).
+
+### Breaks, each seen to fail and then restored
+
+| Fix | Break | Result |
+|---|---|---|
+| S1 | The transport gives `SIGN_IN_FAILED` whatever the reason | 21 tests failed in `signin-reasons` and `transport` |
+| S2 | The p2 check goes back to the loose `/^[0-9a-f-]{36}$/i` cloud id | `P2 … a strict cloud id` failed |
+| S3 | `env.ts` adds `+ pair` to the `JIRA_BOARD_PROJECTS` message, the review's break 21 | `not in an error, for any variable` failed |
+| Lock cleanup | `afterEach` without `killLock()`, with the hanging test | 21 of 21 failed, against 1 of 21 with it |
+
+The results of the checks are in the commit message for this change.

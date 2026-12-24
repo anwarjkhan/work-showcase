@@ -1,5 +1,5 @@
 /** Task 12.2: the meter, the ledger arithmetic and the source rules (packet 12-13, 4.2 and 4.5). No database. */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -187,6 +187,46 @@ describe('JIRA_POINTS_PER_HOUR', () => {
 
 describe('the source', () => {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
+
+  /**
+   * Runs scripts/jira-p2-check.mjs with a fake fetch put in before it loads: it prints what was asked, and answers as
+   * P2_REPLY says. A time limit that runs out ('hang') is acted out by a signal that is already aborted.
+   */
+  function p2Check(over: Record<string, string> = {}): Promise<{ status: number | null; stdout: string; stderr: string }> {
+    const preload = `const reply = process.env.P2_REPLY ?? '';
+      if (reply === 'hang') AbortSignal.timeout = () => AbortSignal.abort();
+      globalThis.fetch = async (url, init) => {
+        const auth = init.headers.Authorization;
+        console.log('REQ ' + init.method + ' ' + new URL(url).pathname.replace(/\\/ex\\/jira\\/[^/]+/, '') + ' ' + (auth.startsWith('Basic ') ? 'basic' : 'none') + ' ' + (init.signal instanceof AbortSignal ? 'signal' : 'none') + ' ' + init.redirect);
+        console.log('AUTH ' + auth.slice(6));
+        if (reply === 'hang' && init.signal.aborted) throw Object.assign(new Error('aborted SECRET-MARKER-5'), { cause: new Error('SECRET-MARKER-5') });
+        if (reply === 'network') throw new TypeError('fetch failed SECRET-MARKER-5', { cause: new Error('SECRET-MARKER-5') });
+        if (reply === 'json') return new Response('<html>SECRET-MARKER-5</html>');
+        if (reply === 'status') return new Response('{"errorMessages":["SECRET-MARKER-5"]}', { status: 500, headers: { 'x-echo': 'SECRET-MARKER-5' } });
+        return Response.json({ issues: [{ id: '10001', key: 'DEMO-1', fields: { summary: 'SECRET-TITLE' } }] });
+      };`;
+    const proc = spawn(process.execPath, ['--import', 'data:text/javascript;base64,' + Buffer.from(preload).toString('base64'), 'scripts/jira-p2-check.mjs', '--project', 'DEMO', '--after', '10'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        JIRA_CLOUD_ID: CLOUD,
+        JIRA_AUTH: '',
+        JIRA_EMAIL: 'test@example.com',
+        JIRA_API_TOKEN: 'SECRET-MARKER-1',
+        JIRA_CLIENT_ID: '',
+        JIRA_CLIENT_SECRET: '',
+        ...over,
+      },
+    });
+    let stdout = '';
+    let stderr = '';
+    proc.stdout.on('data', (d) => (stdout += String(d)));
+    proc.stderr.on('data', (d) => (stderr += String(d)));
+    return new Promise((resolve, reject) => {
+      proc.on('error', reject);
+      proc.on('close', (status) => resolve({ status, stdout, stderr }));
+    });
+  }
   const files = (dir: string): string[] =>
     readdirSync(root + dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? (['node_modules', '.next'].includes(e.name) ? [] : files(dir + e.name + '/')) : /\.(ts|tsx|mjs)$/.test(e.name) ? [dir + e.name] : [],
@@ -214,25 +254,59 @@ describe('the source', () => {
     expect(callers.filter((f) => !/\/(client|auth)\.ts$/.test(f))).toEqual([]);
   });
 
-  it('P2 the sandbox check sends only searches, prints only ids and keys, and keeps the token off the command line', () => {
-    // A fake fetch replaces the network before the script loads, and prints what was asked.
-    const preload = `globalThis.fetch = async (url, init) => {
-      console.log('REQ ' + init.method + ' ' + new URL(url).pathname.replace(/\\/ex\\/jira\\/[^/]+/, '') + ' ' + (init.headers.Authorization.startsWith('Basic ') ? 'basic' : 'none'));
-      return Response.json({ issues: [{ id: '10001', key: 'DEMO-1', fields: { summary: 'SECRET-TITLE' } }] });
-    };`;
-    const done = spawnSync(process.execPath, ['--import', 'data:text/javascript;base64,' + Buffer.from(preload).toString('base64'), 'scripts/jira-p2-check.mjs', '--project', 'DEMO', '--after', '10'], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, JIRA_CLOUD_ID: '00000000-0000-0000-0000-000000000001', JIRA_EMAIL: 'test@example.com', JIRA_API_TOKEN: 'example-only' },
-    });
+  it('P2 the sandbox check sends only searches, prints only ids and keys, and keeps the token off the command line', async () => {
+    const done = await p2Check();
     expect(done.status, done.stderr).toBe(0);
-    expect(done.stdout.split('\n').filter((l) => l.startsWith('REQ '))).toEqual(Array(3).fill('REQ POST /rest/api/3/search/jql basic'));
+    // The app's own sign-in and transport: Basic from env.ts and auth.ts, a time limit, and no redirect followed (review 2.2b, S2).
+    expect(done.stdout.split('\n').filter((l) => l.startsWith('REQ '))).toEqual(Array(3).fill('REQ POST /rest/api/3/search/jql basic signal error'));
+    expect(done.stdout).toContain('AUTH ' + Buffer.from('test@example.com:SECRET-MARKER-1').toString('base64'));
     expect(done.stdout).toContain('10001 DEMO-1');
     expect(done.stdout).not.toContain('SECRET-TITLE');
-    expect(done.stdout + done.stderr).not.toContain('example-only');
+    expect(done.stdout.replace(/^AUTH .*$/gm, '') + done.stderr).not.toContain('SECRET-MARKER');
     const source = readFileSync(root + 'scripts/jira-p2-check.mjs', 'utf8');
     expect(source).not.toMatch(/writeFile|appendFile|createWriteStream|\bPUT\b|\bDELETE\b|\bPATCH\b/);
+    // No sign-in or request of its own: no fetch, no header built by hand.
+    expect(source).not.toMatch(/\bfetch\(|Buffer\.from|['"]Basic /);
   }, 60000);
+
+  it('P2 the sandbox check reads the variables as the sync does: trimmed, checked, JIRA_AUTH respected, and a strict cloud id (review 2.2b, S2)', async () => {
+    // Windows line ends are trimmed.
+    const trimmed = await p2Check({ JIRA_CLOUD_ID: CLOUD + '\r', JIRA_EMAIL: ' test@example.com\r', JIRA_API_TOKEN: 'SECRET-MARKER-1\r' });
+    expect(trimmed.status, trimmed.stderr).toBe(0);
+    expect(trimmed.stdout).toContain('AUTH ' + Buffer.from('test@example.com:SECRET-MARKER-1').toString('base64'));
+    const refusals: Array<[Record<string, string>, string]> = [
+      // 36 characters of hex and dashes, which the old check let through.
+      [{ JIRA_CLOUD_ID: '0000000000000000000000000000000000-0' }, 'JIRA_CLOUD_ID is not valid'],
+      [{ JIRA_EMAIL: 'te:st@example.com' }, 'JIRA_EMAIL is not valid'],
+      [{ JIRA_API_TOKEN: 'SECRET-MARKER-1 x' }, 'JIRA_API_TOKEN is not valid'],
+      [{ JIRA_API_TOKEN: '' }, 'JIRA_API_TOKEN is missing'],
+      [{ JIRA_AUTH: 'client-credentials', JIRA_CLIENT_ID: 'SECRET-MARKER-2', JIRA_CLIENT_SECRET: 'SECRET-MARKER-3' }, 'API token sign-in only'],
+      [{ JIRA_AUTH: 'client-credentials' }, 'JIRA_CLIENT_ID is missing'],
+      [{ JIRA_AUTH: 'SECRET-MARKER-4' }, 'JIRA_AUTH is not valid'],
+      [{ JIRA_CLIENT_ID: 'SECRET-MARKER-2', JIRA_CLIENT_SECRET: 'SECRET-MARKER-3' }, 'set JIRA_AUTH'],
+    ];
+    const runs = await Promise.all(refusals.map(([over]) => p2Check(over)));
+    for (const [i, [, says]] of refusals.entries()) {
+      const done = runs[i]!;
+      expect([done.status, done.stderr], says).toEqual([1, expect.stringContaining(says)]);
+      expect(done.stdout, says).not.toContain('REQ ');
+      expect(done.stdout + done.stderr, says).not.toMatch(/SECRET-MARKER|\n\s+at /);
+    }
+  }, 120000);
+
+  it('P2 the sandbox check gives a plain sentence when Jira fails, never a stack or a value (review 2.2b, S2)', async () => {
+    const replies = ['network', 'json', 'status', 'hang'];
+    const runs = await Promise.all(replies.map((reply) => p2Check({ P2_REPLY: reply })));
+    for (const [i, reply] of replies.entries()) {
+      const done = runs[i]!;
+      expect(done.stdout + done.stderr, reply).not.toMatch(/SECRET-MARKER|\n\s+at |Unhandled|TypeError|SyntaxError/);
+      if (reply === 'status') expect(done.stdout, reply).toContain('POST /rest/api/3/search/jql: unexpected status 500');
+      else if (reply === 'json') expect(done.stdout, reply).toContain('the response was not valid JSON');
+      else expect(done.stdout, reply).toContain('POST /rest/api/3/search/jql: network error after 1 try');
+      // Each search is tried once, and the check carries on to the next.
+      expect(done.stdout.split('\n').filter((l) => l.startsWith('REQ ')), reply).toHaveLength(3);
+    }
+  }, 120000);
 
   it('the Jira config stays a leaf: it imports the page sizes from a module with no imports, never the client (review 12.2, S4)', () => {
     const config = readFileSync(root + 'lib/config/jira.ts', 'utf8');

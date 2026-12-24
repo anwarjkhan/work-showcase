@@ -8,7 +8,7 @@
  * are reported, not retried: waiting and retrying belong to the client.
  */
 import { DEFAULT_TIMEOUT_MS, parseRetryAfter, type JiraAuth } from './client';
-import { JiraAuthError, JiraRateLimitError, JiraUnavailableError } from './errors';
+import { JiraAuthError, JiraRateLimitError, JiraUnavailableError, type SignInReason } from './errors';
 
 export interface ApiTokenAuthOptions {
   email: string;
@@ -30,18 +30,33 @@ export interface ClientCredentialsAuthOptions {
 export const TOKEN_URL = 'https://auth.atlassian.com/oauth/token';
 const LABEL = `POST ${TOKEN_URL}`;
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
+/** A token said to last longer than a day is refused (review 2.2b, N2): nothing would ask for a new one for years. */
+const MAX_EXPIRES_IN_S = 24 * 60 * 60;
 /** Printable ASCII with no spaces: it goes into a header as it is. */
 const ACCESS_TOKEN = /^[\x21-\x7e]+$/;
 
+/** Every sign-in failure carries its reason, so the client can say which it was without passing on this error. */
+const refuse = (message: string, reason: SignInReason, status?: number) => new JiraAuthError(message, undefined, { reason, ...(status === undefined ? {} : { status }) });
+
 function requireText(value: unknown, name: string): void {
-  if (typeof value !== 'string' || value.trim() === '') throw new JiraAuthError(`Sign-in needs a non-empty ${name}.`);
+  if (typeof value !== 'string' || value.trim() === '') throw refuse(`Sign-in needs a non-empty ${name}.`, 'input');
+}
+
+/** `redirect: 'error'` makes fetch reject with a TypeError whose cause says so. Only that fixed text is compared; nothing of it is kept. */
+function isRefusedRedirect(e: unknown): boolean {
+  try {
+    const cause = (e as { cause?: unknown }).cause;
+    return e instanceof TypeError && cause instanceof Error && cause.message === 'unexpected redirect';
+  } catch {
+    return false;
+  }
 }
 
 export function apiTokenAuth({ email, apiToken }: ApiTokenAuthOptions): JiraAuth {
   requireText(email, 'email');
   requireText(apiToken, 'apiToken');
   // Basic splits at the first colon, so a colon here would move part of the email into the password.
-  if (email.includes(':')) throw new JiraAuthError('The sign-in email must not hold a colon.');
+  if (email.includes(':')) throw refuse('The sign-in email must not hold a colon.', 'input');
   const header = `Basic ${Buffer.from(`${email}:${apiToken}`, 'utf8').toString('base64')}`;
   return Object.freeze<JiraAuth>({
     kind: 'api-token',
@@ -64,19 +79,17 @@ function readToken(text: string, requestedAt: number): Token {
     body = JSON.parse(text);
   } catch {
     // The parser's own message quotes the text.
-    throw new JiraAuthError(`${LABEL}: the response was not valid JSON (status 200)`);
+    throw refuse(`${LABEL}: the response was not valid JSON (status 200)`, 'json');
   }
-  const { access_token, expires_in, token_type } = (body ?? {}) as Record<string, unknown>;
-  if (
-    typeof access_token !== 'string' ||
-    !ACCESS_TOKEN.test(access_token) ||
-    typeof expires_in !== 'number' ||
-    !Number.isFinite(expires_in) ||
-    expires_in <= 0 ||
-    typeof token_type !== 'string' ||
-    token_type.toLowerCase() !== 'bearer'
-  ) {
-    throw new JiraAuthError(`${LABEL}: the response was not in the expected shape, so it was not used (status 200)`);
+  const { access_token, expires_in, token_type } = (body !== null && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
+  if (typeof access_token !== 'string' || !ACCESS_TOKEN.test(access_token)) {
+    throw refuse(`${LABEL}: the response had no usable access_token, so it was not used (status 200)`, 'access-token');
+  }
+  if (typeof token_type !== 'string' || token_type.toLowerCase() !== 'bearer') {
+    throw refuse(`${LABEL}: the response had no token_type of Bearer, so it was not used (status 200)`, 'token-type');
+  }
+  if (typeof expires_in !== 'number' || !Number.isFinite(expires_in) || expires_in <= 0 || expires_in > MAX_EXPIRES_IN_S) {
+    throw refuse(`${LABEL}: the response had an expires_in that is missing or out of range, so it was not used (status 200)`, 'expiry');
   }
   const lifeMs = expires_in * 1000;
   // 5 minutes early, or half-way for a token that lasts under 10 minutes.
@@ -94,11 +107,12 @@ export function clientCredentialsAuth(options: ClientCredentialsAuthOptions): Ji
   let cached: Token | null = null;
   let inFlight: Promise<Token> | null = null;
 
-  async function fetchToken(): Promise<Token> {
+  async function fetchToken(timeoutMs: number): Promise<Token> {
     const requestedAt = now();
     let status: number;
     let retryAfter: string | null;
     let text = '';
+    const signal = timeoutSignal(timeoutMs);
     try {
       const res = await (options.fetch ?? globalThis.fetch)(TOKEN_URL, {
         method: 'POST',
@@ -106,27 +120,31 @@ export function clientCredentialsAuth(options: ClientCredentialsAuthOptions): Ji
         body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret }).toString(),
         // Never carry the secret on to another host.
         redirect: 'error',
-        signal: timeoutSignal(DEFAULT_TIMEOUT_MS),
+        signal,
       });
       status = res.status;
       retryAfter = res.headers.get('retry-after');
       // Read inside the guard, so a connection cut part-way through counts as unavailable. An error body is never read.
       if (status === 200) text = await res.text();
       else void res.body?.cancel().catch(() => undefined);
-    } catch {
-      // The cause is dropped on purpose: it could quote the request.
-      throw new JiraUnavailableError(`${LABEL}: network error`);
+    } catch (e) {
+      // The cause is dropped on purpose: it could quote the request. Only which kind of failure it was is kept.
+      if (signal.aborted) throw new JiraUnavailableError(`${LABEL}: timed out`, { reason: 'timeout' });
+      // Not retried: the same fixed URL would answer the same way, and the redirect is never followed (review 2.2b, N3).
+      if (isRefusedRedirect(e)) throw refuse(`${LABEL}: the answer was a redirect, which is not followed`, 'redirect');
+      throw new JiraUnavailableError(`${LABEL}: network error`, { reason: 'network' });
     }
     if (status === 200) return readToken(text, requestedAt);
     const retryAfterMs = parseRetryAfter(retryAfter, now());
     if (status === 429) throw new JiraRateLimitError(`${LABEL}: rate limited (429)`, { retryAfterMs });
-    if (status >= 500) throw new JiraUnavailableError(`${LABEL}: unavailable (${status})`, { retryAfterMs });
-    throw new JiraAuthError(`${LABEL}: sign-in was refused (${status}). Check the client id and secret.`);
+    if (status >= 500) throw new JiraUnavailableError(`${LABEL}: unavailable (${status})`, { retryAfterMs, reason: 'unavailable', signInStatus: status });
+    const reason = status === 400 ? 'refused-400' : status === 401 ? 'refused-401' : status === 403 ? 'refused-403' : 'refused';
+    throw refuse(`${LABEL}: sign-in was refused (${status}). Check the client id and secret.`, reason, status);
   }
 
   /** Starts the one shared fetch. It may touch the cache only while it is still the current one: `invalidate()` disowns it. */
-  function startFetch(): Promise<Token> {
-    const mine: Promise<Token> = fetchToken().then(
+  function startFetch(timeoutMs: number): Promise<Token> {
+    const mine: Promise<Token> = fetchToken(timeoutMs).then(
       (token) => {
         if (inFlight === mine) {
           cached = token;
@@ -145,9 +163,12 @@ export function clientCredentialsAuth(options: ClientCredentialsAuthOptions): Ji
 
   return Object.freeze<JiraAuth>({
     kind: 'client-credentials',
-    async authorization() {
+    async authorization(request) {
       if (cached && now() < cached.refreshAt) return cached.header;
-      return (await (inFlight ?? startFetch())).header;
+      // The client's own time limit, when it gives one (review 2.2b, N4).
+      const limit = request?.timeoutMs;
+      const timeoutMs = typeof limit === 'number' && Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_TIMEOUT_MS;
+      return (await (inFlight ?? startFetch(timeoutMs))).header;
     },
     invalidate() {
       cached = null;
