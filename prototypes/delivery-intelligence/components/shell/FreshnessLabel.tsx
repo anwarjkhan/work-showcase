@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleCheck, CircleOff, ClockAlert, Database, Hand, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleOff, ClockAlert, Hand, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { describeMeta, isSample, nextChange, type FreshnessItem } from '@/lib/data/freshness';
 import { useDemoState } from '@/lib/store';
@@ -19,22 +19,20 @@ export function FreshnessLabel() {
   return <FreshnessLabelView meta={meta} />;
 }
 
-const ICON: Record<FreshnessItem['state'] | 'sample', LucideIcon> = {
+const ICON: Record<FreshnessItem['state'], LucideIcon> = {
   fresh: CircleCheck,
   stale: TriangleAlert,
   'clock-problem': ClockAlert,
   'not-loaded': CircleOff,
   waiting: Hand,
-  sample: Database,
 };
 
-const TONE: Record<FreshnessItem['state'] | 'sample', string> = {
+const TONE: Record<FreshnessItem['state'], string> = {
   fresh: 'text-fg-muted border-line',
   stale: 'text-status-amber-fg bg-status-amber-soft border-status-amber-line',
   'clock-problem': 'text-status-red-fg bg-status-red-soft border-status-red-line',
   'not-loaded': 'text-status-unknown-fg bg-status-unknown-soft border-status-unknown-line',
   waiting: 'text-status-amber-fg bg-status-amber-soft border-status-amber-line',
-  sample: 'text-prov-sample bg-prov-sample-soft border-prov-sample/25',
 };
 
 const ORDER: Array<FreshnessItem['state']> = ['fresh', 'waiting', 'not-loaded', 'stale', 'clock-problem'];
@@ -74,16 +72,16 @@ export function FreshnessLabelView({ meta }: { meta: Pick<PortfolioMeta, 'source
   const state = sample ? 'sample' : now === null ? 'pending' : worst(items);
   return (
     <div data-testid="freshness-label" data-state={state} className="flex min-w-0 shrink items-center gap-1.5">
-      {sample ? (
-        <Pill state="sample" text="Sample data" title="Sample data: never stale, because nothing syncs it." />
-      ) : (
-        items.map((item) => (
+      {sample
+        ? // Sample data keeps its own Sample data marks (sidebar, provenance, footer) and is never called stale (rule 7).
+          // The label adds no words to it, so every sample screen stays as it was (F08).
+          null
+        : items.map((item) => (
           <span key={item.system} data-testid="freshness-item" data-system={item.system} data-state={item.state} className="flex min-w-0 items-center gap-1">
             <Pill state={item.state} text={item.lead} title={item.text} />
             {item.unreadableText ? <Unreadable item={item} /> : null}
           </span>
-        ))
-      )}
+        ))}
       <span data-testid="freshness-announcement" aria-live="polite" className="sr-only">
         {announcement}
       </span>
@@ -91,7 +89,7 @@ export function FreshnessLabelView({ meta }: { meta: Pick<PortfolioMeta, 'source
   );
 }
 
-function Pill({ state, text, title }: { state: FreshnessItem['state'] | 'sample'; text: string; title: string }) {
+function Pill({ state, text, title }: { state: FreshnessItem['state']; text: string; title: string }) {
   const Icon = ICON[state];
   return (
     <span

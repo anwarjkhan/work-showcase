@@ -28,7 +28,7 @@ Branch `build/12.3`, built on `7a11ed1` (12.2 merged). Packet: [packet-12-13-liv
   - A snapshot build (and any `synthetic` run) keeps today's behaviour, with `asOf = lastSyncedAt` (`finishedOnly`).
 - **`components/shell/FreshnessLabel.tsx`** (`data-testid="freshness-label"`) is placed in `TopBar`, so it is on every screen.
   - Each source is shown as words with an icon, never colour alone: check, triangle, clock, crossed circle or hand.
-  - Sample data shows the "Sample data" mark with a database icon, sets no timer, and is never stale.
+  - Sample data: the label element is there (`data-state="sample"`), but it adds no words, sets no timer and is never stale. The sample keeps its own "Sample data" marks (sidebar, provenance pills, Home footer). See deviation 9.
   - The age is worked out in the browser from the built `asOf`. The static HTML has no age. The clock is read at mount (`useSyncExternalStore`, server snapshot `null`), and again only when the one `setTimeout` fires. That timeout is set for the exact moment the next source reaches its limit.
   - When a source goes from fresh to stale while the page is open, one `aria-live="polite"` region (`freshness-announcement`) gets one sentence. A page that opens already stale announces nothing, because the label says it.
   - "N records could not be read" is a `<details>` that opens a list of issue key and error code, and nothing else.
@@ -41,7 +41,8 @@ Branch `build/12.3`, built on `7a11ed1` (12.2 merged). Packet: [packet-12-13-liv
   - `components/shell/FreshnessLabel.test.tsx` (7, jsdom): F03, F08, F10 and F11.
   - `lib/db/freshness.db.test.ts` (12, Postgres, in `lib/db`, so `npm run test:db` runs it): F04, F05, F06, F07, F10, F12, P1 and F14 through `DbSource`, and the snapshot path.
   - `lib/sync/jira/fields.test.ts`: F13.
-  - `e2e-sections/sections.spec.ts`: one browser test that the label is on six screens of the `test` profile, a hidden one included, and says "Sample data".
+  - `e2e-sections/sections.spec.ts`: one browser test that the label is in the top bar on six screens of the `test` profile, a hidden one included, and adds no words to sample data.
+  - `components/sections/merge-base.test.tsx` (unchanged) keeps checking that every sample screen and the top bar read as they did at the merge base (F08).
 
 ## Deviations from the packet, with reasons
 
@@ -53,6 +54,7 @@ Branch `build/12.3`, built on `7a11ed1` (12.2 merged). Packet: [packet-12-13-liv
 6. **Sources other than Jira and the portfolio feed** exist only in sample data. They get the feed's daily limit so that the shape is complete, and the label never shows them. The sample book writes Jira's 15 as a literal, so that the static build does not bundle `lib/config/jira.ts` and the template. A test (F13, in `freshness.test.ts`) checks that it equals `JIRA_CONFIG.staleAfterMinutes`.
 7. **Restricted keys are filtered a second time.** Purge step 6 (13.1) already scrubs past runs' errors. `DbSource` also drops any unreadable key whose hash is in `sync.withheld_ref`, so the list cannot name a restricted issue, even from a row the purge has not reached. The F10 database test checks it.
 8. **The age text does not tick every minute.** The packet asks for one `setTimeout` for the moment the limit is reached, and not polling. So "Jira, 4 min ago" stays as it was rendered until the label turns stale, or until the page is reopened. The store's real clock (5-minute interval) is separate and was not used for the label.
+9. **Sample data adds no words to the top bar.** My first build showed a "Sample data" pill in the label. The full suite then failed `merge-base.test.tsx`, because the top bar's text had changed on every scope. F08 says "every existing screen unchanged", and rule 7 says sample data *keeps* its "Sample data" mark, which the sidebar, the provenance pills and the Home footer already carry. So for sample data the label renders as an empty, always-present element, and `merge-base.json` was not re-recorded. F11 is tested with a Jira store and every switch off, and there the label shows its words.
 
 ## The break list
 
@@ -76,25 +78,24 @@ Each break was one line, applied by a script (`b123-break.mjs` in the orchestrat
 | Unreadable: keys and codes only (database) | pushed `message` with the key and code | F10 (database) |
 | Unreadable: never a restricted key | dropped the `withheld_ref` check | F10 (database) |
 | Always-on label (switch list) | removed `freshness-label` from `NOT_SWITCHABLE` | F11 |
-| Always-on label (top bar) | removed `<FreshnessLabel />` from `TopBar` | F11 (every switch off), F08 (top bar) |
+| Always-on label (top bar) | removed `<FreshnessLabel />` from `TopBar` | F11 (every switch off, Jira store), F08 (top bar) |
 | Sample never stale (rules) | removed `if (isSample(meta)) return []` | F08 (pure) |
-| Sample never stale (label) | `const sample = false && isSample(meta)` | F08 (both jsdom tests) |
+| Sample never stale (label) | `const sample = false && isSample(meta)` | F08 (jsdom, "adds no words to a sample screen") |
 | The single setTimeout | `setTimeout` became `setInterval` | F03 |
 
-The jsdom F08 test did not fail when only the pure guard was broken, because the label checks for sample data itself. The pure F08 test caught that break, so each of the two guards has a test that fails when it alone is broken.
+The jsdom F08 tests did not fail when only the pure guard was broken, because the label checks for sample data itself. In the same way, `merge-base.test.tsx` did not fail when only the label's own check was broken, because `describeMeta` already gives nothing for sample data. Each of the two guards has a test that fails when it alone is broken. The sample and top-bar breaks were run again after the change in deviation 9.
 
 ## Checks
 
 - `npx tsc --noEmit`: clean. `npx eslint .`: clean. `npm run build`: clean.
 - The built chunks (`out/_next`) hold no `pg-protocol`, `drizzle-orm`, `api.atlassian.com`, `changelog/bulkfetch`, `requestPoints`, `SEARCH_PAGE_SIZE`, `budget_use`, `withheld_ref` or `node:crypto`. `lib/data/bundle.test.ts` passed against them.
 - `npm run e2e:sections` (port 4275): 7 passed, including the new freshness test. `npm run e2e:previews-off` (port 4276): 2 passed.
-- Full vitest suite, after committing, with `DATABASE_URL=…/rev_123` and `--maxWorkers=3`: see the commit's final check, reported to the orchestrator.
+- Full vitest suite with `DATABASE_URL=…/rev_123` and `--maxWorkers=3`: the first run, after the first commit, failed `merge-base.test.tsx` (deviation 9). It was fixed in the second commit, and the suite was run again after that commit (result reported to the orchestrator).
 
 ## For the reviewer
 
 - **The main `e2e/` suite with the system Chrome** (`PW_CHROMIUM_PATH`) fails on every page with one console error, a 404 for `/favicon.ico`. The app has no favicon, and the system Chrome asks for one. I confirmed with a probe that it is the favicon, not anything this change loads. That suite is not in this task's checks. In the same run, the 1366 px horizontal-overflow assertions, which come before the console check, did not fail.
-- **At 1920 px a sample build shows "Sample data" twice in the top bar:** the freshness label and the page's provenance pill. Rule 7 says to keep that mark, so I kept the exact words. At 1366 px the provenance pills are hidden, so it shows once.
 - `lastSyncedAt` and `recordCount` of the Jira entry are still the newest succeeded run's finish and count, as the footer showed before. For an incremental run, that count is only the issues that run touched. This is unchanged from before, but it is now beside per-project data.
 - A project that has runs but has never succeeded does not appear in `projects`, as the packet's query defines. So if PAY is loaded and CARD has only failed, the label shows PAY's age. That follows the packet, but it may deserve a rule of its own.
 - The label reads `seed.meta` from the store (the built data), and `Date.now()` for the age, by design. The store's clock is not used.
-- Screenshots of the sample top bar at 1366 and 1920 px are in the orchestrator's scratch folder (`b123-topbar-1366.png`, `b123-topbar-1920.png`). No database build was screenshotted.
+- No screenshots: the two in the scratch folder (`b123-topbar-*.png`) show the first version's sample pill, which was removed (deviation 9). No database build was screenshotted, so the label's look with real data has been checked only in jsdom.

@@ -5,7 +5,11 @@
  */
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ALL_ON, mountStore, renderPage } from '@/components/sections/harness';
+import { ALL_ON, mountStore, ORDINARY, renderPage } from '@/components/sections/harness';
+import { PageMetaProvider } from '@/components/shell/page-meta';
+import { SectionsProvider } from '@/lib/sections/context';
+import { createDemoStore } from '@/lib/store/store';
+import { DemoStoreProvider } from '@/lib/store/provider';
 import { NOT_SWITCHABLE } from '@/lib/config/sections';
 import { SECTION_SWITCHES, SWITCHABLE_IDS, type SwitchTable } from '@/lib/config/section-switches';
 import { createSyntheticPortfolio, DEFAULT_SEED } from '@/lib/data/synthetic';
@@ -94,23 +98,27 @@ describe('F03 an open page whose clock moves from 14:59 to 15:00', () => {
 });
 
 describe('F08 the sample book', () => {
-  it('F08 shows its Sample data mark, is never stale and sets no timer', () => {
+  it('F08 adds no words to a sample screen, is never stale and sets no timer', () => {
     const meta = createSyntheticPortfolio(DEFAULT_SEED).meta;
     for (const now of ['2030-01-01T00:00:00Z', '2020-01-01T00:00:00Z']) {
       vi.useFakeTimers({ now: Date.parse(now) });
       render(<FreshnessLabelView meta={meta} />);
       expect(label()).toHaveProperty('dataset.state', 'sample');
-      expect(label().textContent).toBe('Sample data');
-      expect(label().textContent).not.toMatch(/stale|clock|not loaded/i);
+      // The sample keeps its own Sample data marks; the label adds nothing to them.
+      expect(label().textContent).toBe('');
+      expect(screen.queryByTestId('freshness-text')).toBeNull();
       expect(vi.getTimerCount()).toBe(0);
       cleanup();
       vi.useRealTimers();
     }
   });
 
-  it('F08 the top bar shows only the Sample data mark, and the Home footer shows each source as before', () => {
+  it('F08 the top bar keeps its Sample data mark and no stale label, and the Home footer shows each source as before', () => {
+    // components/sections/merge-base.test.tsx checks every screen and the top bar against the recorded merge base.
     const m = mountStore(ALL_ON);
-    expect(renderPage(<TopBar />, m, ALL_ON).querySelector('[data-testid="freshness-label"]')?.textContent).toBe('Sample data');
+    const top = renderPage(<TopBar />, m, ALL_ON);
+    expect(top.querySelector('[data-testid="freshness-label"]')?.textContent).toBe('');
+    expect(top.querySelector('[data-provenance="sample"]')?.textContent).toBe('Sample data');
     const footer = renderPage(<PortfolioScreen />, m, ALL_ON).querySelector('[data-testid="data-freshness"]')!.textContent;
     expect(footer).toContain('As of 8 Mar 2027');
     expect(footer).toContain('Portfolio system: ');
@@ -150,12 +158,25 @@ describe('F11 the label is always on', () => {
     expect(NOT_SWITCHABLE['freshness-label']).toMatch(/top bar/);
   });
 
-  it('F11 profile production with every switch off: the label still shows', () => {
+  it('F11 profile production with every switch off: the label still shows, with its words', () => {
+    vi.useFakeTimers({ now: START + 20 * 60_000 });
     const off: SwitchTable = Object.fromEntries(SWITCHABLE_IDS.map((id) => [id, { state: 'off' }]));
+    const book = createSyntheticPortfolio(DEFAULT_SEED);
+    const data = { ...book, meta: { ...book.meta, sourceKind: 'jira' as const, freshness: jiraMeta().freshness } };
     for (const switches of [off, { ...SECTION_SWITCHES.production, ...off }]) {
-      const m = mountStore(switches);
-      const doc = renderPage(<TopBar />, m, switches);
-      expect(doc.querySelector('[data-testid="freshness-label"]')).not.toBeNull();
+      const store = createDemoStore({ sourceId: 'db', label: 'Postgres', data, loadable: [] }, undefined, { switches, viewer: ORDINARY });
+      render(
+        <SectionsProvider switches={switches} viewer={ORDINARY}>
+          <DemoStoreProvider store={store}>
+            <PageMetaProvider>
+              <TopBar />
+            </PageMetaProvider>
+          </DemoStoreProvider>
+        </SectionsProvider>,
+      );
+      expect(label()).toHaveProperty('dataset.state', 'stale');
+      expect(label().textContent).toBe('Jira, stale: 20 min old (PAY)');
+      cleanup();
     }
   });
 });

@@ -67,12 +67,13 @@ test('estate discovery: a configuration opens its detail, Rescan and Approve are
 });
 
 // Freshness label (packet 12, section 5, F08 and F11): in the top bar of every screen, whatever the switches; sample data is never stale.
-test('the freshness label is in the top bar of every screen, even of a hidden one, and sample data is never stale', async ({ page }) => {
+test('the freshness label is in the top bar of every screen, even of a hidden one, and adds no stale words to sample data', async ({ page }) => {
   for (const path of ['/', '/plan/', '/global/', '/evidence/', '/approvals/', '/about/']) {
     await page.goto(path);
     const label = page.getByRole('banner').getByTestId('freshness-label');
-    await expect(label, path).toBeVisible();
+    await expect(label, path).toBeAttached();
     await expect(label, path).toHaveAttribute('data-state', 'sample');
-    await expect(label, path).toHaveText('Sample data');
+    await expect(label, path).toHaveText('');
+    await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByText('Synthetic data for demonstration only'), path).toBeVisible();
   }
 });
