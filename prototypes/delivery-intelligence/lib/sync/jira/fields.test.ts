@@ -129,7 +129,7 @@ describe('JIRA_CONFIG', () => {
 
   it('holds the sync settings', () => {
     expect(JIRA_CONFIG.boards).toEqual([]);
-    expect(JIRA_CONFIG.pollMinutes).toBe(15);
+    expect(JIRA_CONFIG.pollMinutes).toBe(10);
     expect(JIRA_CONFIG.overlapMinutes).toBe(5);
     expect(JIRA_CONFIG.themeLevel).toBe('programme');
     expect(JIRA_CONFIG.defaultHubId).toBe('hub-ldn');

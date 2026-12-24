@@ -16,6 +16,7 @@ const env = {
   JIRA_AUTH: 'api-token',
   JIRA_API_TOKEN: 'example-only',
   JIRA_EMAIL: 'test@example.com',
+  JIRA_POINTS_PER_HOUR: '100000',
 };
 const SITE = 'sandbox.example.com';
 const BASE = 'https://api.atlassian.com/ex/jira/' + env.JIRA_CLOUD_ID + '/rest/api/3';

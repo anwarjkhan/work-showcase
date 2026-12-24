@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiTokenAuth, clientCredentialsAuth, TOKEN_URL } from './auth';
 import { createJiraClient, DEFAULT_TIMEOUT_MS, type JiraAuth } from './client';
 import { JiraAuthError, JiraError, JiraRateLimitError, JiraUnavailableError } from './errors';
+import { testMeter } from './test-meter';
 
 // No test here touches the network: every auth object and client gets a fake fetch, and the global one fails.
 
@@ -471,6 +472,7 @@ describe('a client built with the auth object', () => {
     const f = fakeFetch(steps);
     const sleeps: number[] = [];
     const client = createJiraClient({
+      meter: testMeter(),
       cloudId: CLOUD_ID,
       auth,
       fetch: f.fn,

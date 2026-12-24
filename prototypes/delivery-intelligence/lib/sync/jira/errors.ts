@@ -50,6 +50,29 @@ export class JiraUnavailableError extends JiraError {
   }
 }
 
+/** The hourly points limit: ours, or Jira's own header. The request was not sent. Never retried. */
+export class JiraBudgetError extends JiraError {
+  constructor(message = 'Jira, over the hourly limit.') {
+    super(message);
+  }
+}
+
+/**
+ * Jira's own `X-RateLimit-Remaining` says there is no room for the next try (review 12.2, M1). Not a ledger stop:
+ * the schedule waits until `resetAt` (Jira's `X-RateLimit-Reset`), or the retry ladder when Jira gave none, and it
+ * never counts towards a catch-up.
+ */
+export class JiraLimitError extends JiraBudgetError {
+  readonly resetAt: Date | undefined;
+  constructor(resetAt?: Date) {
+    super('Jira says its hourly limit is used up.');
+    this.resetAt = resetAt;
+  }
+}
+
+/** A backfill step's grant is used up: commit the step, then ask for another reservation. */
+export class JiraStepFull extends JiraBudgetError {}
+
 /** 404. Names the board id when the path was a board. */
 export class JiraNotFoundError extends JiraError {
   readonly boardId: number | undefined;

@@ -220,7 +220,7 @@ describe('R30: reference fields', () => {
 });
 
 describe('the dry run', () => {
-  const options = { cloudId: '00000000-0000-0000-0000-000000000001', config: JIRA_CONFIG, projectKeys: ['DEMO'], boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
+  const options = { pointsPerHour: 100_000_000, cloudId: '00000000-0000-0000-0000-000000000001', config: JIRA_CONFIG, projectKeys: ['DEMO'], boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
   const MARKERS = ['DEMO-987001', 'Marker-title-987001', 'Marker-text-987001', 'TD-987654321'];
   /** The book, a restricted deliverable with a marker in its key, title, description and Deliverable ID, and an open story that links to it. */
   function book() {

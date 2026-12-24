@@ -6,6 +6,7 @@
 import { createJiraClient } from './client';
 import * as fx from './fixtures';
 import type { JiraChangelogHistory, JiraIssue, JiraSprint } from './types';
+import { createRunMeter } from './budget';
 
 export const CLOUD_ID = '00000000-0000-0000-0000-000000000001';
 
@@ -32,8 +33,20 @@ export function fakeJira(hooks: FakeHooks = {}, clientOptions: { timeoutMs?: num
     rejectLevel: false,
     /** A Jira that refuses the search for another reason, as for a project key it does not know (400, not about level). */
     rejectProject: false,
+    /** Issues per search page of `issues`; unset gives them all in one. */
+    pageSize: undefined as number | undefined,
+    /** When set, `updated >= "-<m>m"` is honoured, counted back from this instant. */
+    clock: undefined as (() => number) | undefined,
+    /** A search whose page says more follows and gives no token: a list cut short. */
+    cutShort: false,
+    /** The boards whose sprints were asked for, in order. */
+    sprintBoards: [] as number[],
+    /** Extra response headers, such as the rate-limit ones. */
+    headers: undefined as Record<string, string> | undefined,
   };
-  const client = createJiraClient({
+  // Each client has its own meter, which serves one run at a time: runs at once over one fake take one client each.
+  const makeClient = () => createJiraClient({
+    meter: createRunMeter(),
     cloudId: CLOUD_ID,
     ...clientOptions,
     auth: { kind: 'api-token', authorization: async () => 'Basic fake', invalidate: () => false },
@@ -73,8 +86,29 @@ export function fakeJira(hooks: FakeHooks = {}, clientOptions: { timeoutMs?: num
           asked.includes('*all') || !asked.length
             ? i
             : ({ ...i, fields: Object.fromEntries(Object.entries(i.fields).filter(([name]) => asked.includes(name))) } as JiraIssue);
-        const only = (list: JiraIssue[]) => (projects.length ? list.filter((i) => projects.includes(i.fields.project.key)) : list).filter(level).map(pick);
-        if (state.issues) return Response.json({ issues: only(state.issues), isLast: true });
+        const number = (i: JiraIssue) => Number(i.key.slice(i.key.lastIndexOf('-') + 1));
+        const afterId = /\bid > (\d+)/.exec(jql);
+        const afterKey = /\bkey > "[A-Z0-9]+-(\d+)"/.exec(jql);
+        const since = /updated >= "-(\d+)m"/.exec(jql);
+        const wanted = (i: JiraIssue) =>
+          (!afterId || Number(i.id) > Number(afterId[1])) &&
+          (!afterKey || number(i) > Number(afterKey[1])) &&
+          (!since || !state.clock || Date.parse(i.fields.updated) >= state.clock() - Number(since[1]) * 60000);
+        const order = /ORDER BY id/.test(jql) ? (i: JiraIssue) => Number(i.id) : /ORDER BY key/.test(jql) ? number : undefined;
+        const only = (list: JiraIssue[]) => {
+          const found = (projects.length ? list.filter((i) => projects.includes(i.fields.project.key)) : list).filter((i) => level(i) && wanted(i));
+          return (order ? [...found].sort((a, b) => order(a) - order(b)) : found).map(pick);
+        };
+        const answer = (body: unknown) => Response.json(body, { headers: state.headers });
+        // Only the id list of a reconcile is cut.
+        if (state.cutShort && asked.length === 2 && asked.includes('security')) return answer({ issues: [], isLast: false });
+        if (state.issues) {
+          const all = only(state.issues);
+          const start = Number(body.nextPageToken ?? 0);
+          const size = state.pageSize ?? all.length;
+          const more = start + size < all.length;
+          return answer({ issues: all.slice(start, start + size), isLast: !more, ...(more ? { nextPageToken: String(start + size) } : {}) });
+        }
         const page = body.nextPageToken ? fx.searchPage2 : fx.searchPage1;
         return Response.json({ ...page, issues: only(page.issues) });
       }
@@ -83,10 +117,12 @@ export function fakeJira(hooks: FakeHooks = {}, clientOptions: { timeoutMs?: num
         const logs = body.nextPageToken ? page.issueChangeLogs : [...page.issueChangeLogs, ...state.histories];
         return Response.json({ ...page, issueChangeLogs: logs.filter((row) => body.issueIdsOrKeys.includes(row.issueId)) });
       }
+      if (kind === 'sprint') state.sprintBoards.push(Number(path.split('/').at(-2)));
       if (kind === 'sprint')
         return Response.json(state.boards ? { ...state.sprints, values: state.boards[path.split('/').at(-2)!] ?? [] } : state.sprints);
       return Response.json(state.users);
     },
   });
-  return { state, client };
+  const client = makeClient();
+  return { state, client, another: makeClient };
 }

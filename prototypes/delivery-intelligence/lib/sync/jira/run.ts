@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import type { JiraConfig } from '@/lib/config/jira';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
 import { plannedRetirements, upsertJiraRows } from '@/lib/db/upsert';
 import { openRunConnections, readDbConnection } from '../connections';
+import type { TickCache } from '../tick-cache';
 import { assertProjectLocks, takeWriterLock, tryProjectLock, unlockAll } from '../locks';
+import { backfillToCore, confirmationMessage, notPausedBy, unfinishedBackfills, unfinishedMessage, type BackfillContext } from './backfill';
+import { closeReservation, isRunMeter, reserve, type BudgetMode, type RunMeter } from './budget';
 import type { JiraClient } from './client';
 import { defaultDirectory, ensureDirectory, readDirectory, refreshPeople, type JiraDirectory } from './directory';
-import { JiraBadRequestError, JiraError } from './errors';
+import { JiraBadRequestError, JiraBudgetError, JiraError, JiraLimitError } from './errors';
 import { resolveFieldMap } from './fields';
 import { normaliseJira } from './normalise';
 import { clean } from './normalise/clean';
@@ -50,7 +54,7 @@ import {
   writeLinks,
   writePage,
 } from './raw';
-import type { JiraIssue, JiraSprint } from './types';
+import type { JiraChangelogHistory, JiraIssue, JiraSprint } from './types';
 
 interface Options {
   client: JiraClient;
@@ -65,10 +69,20 @@ interface Options {
   now: string | Date | (() => string | number | Date);
   /** The id of a paused run of the same mode. Exactly the records it lists may go. */
   confirmDeletions?: string;
+  /** `JIRA_POINTS_PER_HOUR`, checked by the command (`readPointsPerHour`). */
+  pointsPerHour: number;
+  /** `JIRA_BOARD_PROJECTS`. A run reads only the sprints of its projects' boards. Unset: every board. */
+  boardProjects?: ReadonlyMap<number, string[]>;
+  /** Shared by the runs of one tick. */
+  tick?: TickCache;
+  /** Only for `backfill`: a catch-up from this instant instead of a full backfill (P5). */
+  catchUpFrom?: Date;
 }
 interface Notice {
   code: string;
   message: string;
+  /** Only for `jira-limit`: when Jira said its window resets (`X-RateLimit-Reset`), if it said. */
+  resetAt?: string;
   project?: string;
   table?: string;
   issueKeys?: string[];
@@ -81,9 +95,11 @@ export interface JiraResult {
   /** `refused` is returned, never stored: another run holds a project of this one, so nothing ran and nothing was written. */
   status: 'succeeded' | 'failed' | 'paused' | 'refused';
   /** Only for `refused`. */
-  reason?: 'locked' | 'backfill-unfinished';
-  /** Only for `refused`: the project whose lock another run holds. */
+  reason?: 'locked' | 'backfill-unfinished' | 'confirmation-unknown';
+  /** Only for `refused`: the project whose lock another run holds, whose backfill is unfinished, or that the confirmation is not for. */
   project?: string;
+  /** Only for a `backfill-unfinished` or `confirmation-unknown` refusal: what a person does next. */
+  message?: string;
   counts: Record<string, number>;
   /** Jira issues that gave at least one record. */
   recordCount: number;
@@ -109,7 +125,20 @@ const systemFields = [
 ];
 const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 const clock = (now: Options['now']) => new Date(typeof now === 'function' ? now() : now).toISOString();
+/**
+ * SQLSTATE 40P01: two runs each waited for rows the other holds (review 12.1, m3). It is an ordinary failed run,
+ * retried by the schedule like any other, not an unexpected error.
+ */
+const isDeadlock = (e: unknown) => {
+  const found = e as { code?: unknown; cause?: { code?: unknown } } | null;
+  return found?.code === '40P01' || found?.cause?.code === '40P01';
+};
 function failure(e: unknown): Notice {
+  if (isDeadlock(e)) return { code: 'deadlock', message: 'The database ended the run because it deadlocked with another. It is tried again.' };
+  // Jira said no, not our ledger: the schedule backs off and never makes a catch-up of it (review 12.2, M1).
+  if (e instanceof JiraLimitError)
+    return { code: 'jira-limit', message: e.message, ...(e.resetAt ? { resetAt: e.resetAt.toISOString() } : {}) };
+  if (e instanceof JiraBudgetError) return { code: 'budget', message: 'Jira, over the hourly limit.' };
   if (e instanceof JiraError) return { code: e.name, message: e.message };
   return { code: e instanceof Error ? e.constructor.name : 'Error', message: 'unexpected error' };
 }
@@ -170,7 +199,8 @@ async function prepare(db: Database | undefined, options: Options, result: JiraR
       .limit(1);
     if (other) throw new JiraError('This database already contains another Jira site. Use a separate database per site.');
   }
-  const fields = await client.fields();
+  const fields = options.tick?.fields ?? (await client.fields());
+  if (options.tick) options.tick.fields = fields;
   const { map, missing, ambiguous, absent } = resolveFieldMap(config, fields);
   for (const name of absent) result.findings.push({ code: 'field-absent', message: `Built-in field ${name} is absent.` });
   for (const name of missing) result.errors.push({ code: 'field-missing', message: `Required field ${name} is missing.` });
@@ -181,7 +211,8 @@ async function prepare(db: Database | undefined, options: Options, result: JiraR
   }
   // Without the field, nothing can tell an issue with a security level from one without.
   if (!fields.some((f) => f.id === SECURITY_FIELD)) throw new JiraError('This Jira site does not report security levels. The sync does not run without them.');
-  const siteStatuses = await client.statuses();
+  const siteStatuses = options.tick?.statuses ?? (await client.statuses());
+  if (options.tick) options.tick.statuses = siteStatuses;
   for (const name of missingStatuses(siteStatuses))
     result.errors.push({ code: 'status-missing', message: `Required status ${name} is not on the Jira site.` });
   if (result.errors.length) {
@@ -191,15 +222,20 @@ async function prepare(db: Database | undefined, options: Options, result: JiraR
   const tokens: Tokens = { ids: new Set(), keys: new Set(), refs: new Set() };
   const refField = map.deliverableId ?? 'deliverableId';
   const all = [...new Set(options.allProjectKeys ?? options.projectKeys)].sort();
-  for await (const page of searchOpen(client, restrictedQuery(all), ['id', 'key', SECURITY_FIELD, refField]))
-    for (const issue of clean(page) as JiraIssue[]) {
+  let answer = options.tick?.restricted;
+  if (!answer) {
+    answer = [];
+    for await (const page of searchOpen(client, restrictedQuery(all), ['id', 'key', SECURITY_FIELD, refField])) answer.push(...(clean(page) as JiraIssue[]));
+    if (options.tick) options.tick.restricted = answer;
+  }
+  for (const issue of answer) {
       // Only an issue that carries a level counts. A Jira that ignored this filter must not empty the book.
       if (!isRestricted(issue) || !/^[1-9]\d*$/.test(String(issue?.id)) || !Number.isSafeInteger(Number(issue.id))) continue;
       tokens.ids.add(Number(issue.id));
       if (typeof issue.key === 'string' && issue.key) tokens.keys.add(issue.key);
       const ref = text(issue.fields?.[refField]);
       if (ref) tokens.refs.add(ref.trim());
-    }
+  }
   if (db && tokens.ids.size) {
     // The keys these issues had before, and the one raw holds now, so that no old key is left either (R15).
     const ids = JSON.stringify([...tokens.ids]);
@@ -426,7 +462,7 @@ async function checkRetirements(
  * also lists sprints that belong to another one, and raw does not say which board listed a sprint. So when any
  * board comes back empty, every stored sprint that the others did not return is kept.
  */
-async function readSprints(db: Database | undefined, { client, boardIds }: Options, findings: Notice[]) {
+async function readSprints(db: Database | undefined, { client, boardIds, boardProjects }: Options, findings: Notice[]) {
   const found = new Map<number, JiraSprint>();
   const empty: number[] = [];
   for (const boardId of boardIds) {
@@ -434,7 +470,9 @@ async function readSprints(db: Database | undefined, { client, boardIds }: Optio
     if (!sprints.length) empty.push(boardId);
     for (const sprint of sprints) found.set(sprint.id, { ...sprint, originBoardId: sprint.originBoardId ?? boardId });
   }
-  const kept = db && empty.length ? (await storedSprints(db)).filter((sprint) => !found.has(sprint.id)) : [];
+  // With the board map, what an empty board keeps is kept within the project's boards.
+  const mine = (sprint: JiraSprint) => !boardProjects || boardIds.includes(sprint.originBoardId!);
+  const kept = db && empty.length ? (await storedSprints(db)).filter((sprint) => !found.has(sprint.id) && mine(sprint)) : [];
   if (kept.length)
     findings.push({
       code: 'sprints-empty',
@@ -509,7 +547,15 @@ function accountIds(values: unknown[]) {
  * `raw.jira_issue` rows of the run's own projects. The write phase starts with the writer lock, and every write to a
  * table that projects share comes after it, with its values worked out in memory first.
  */
-async function execute(db: Database | undefined, options: Options, startedAt: string, result: JiraResult, prepared: Prepared) {
+async function execute(
+  db: Database | undefined,
+  options: Options,
+  startedAt: string,
+  result: JiraResult,
+  prepared: Prepared,
+  /** The core step of a stepped backfill: the issues and histories are in raw already, and no Jira search is made. */
+  saved?: { fetched: Map<string, JiraIssue>; changed: Set<number>; histories: Map<string, JiraChangelogHistory[]> },
+) {
   const { config, mode, projectKeys, client, cloudId } = options;
   const { fields, map, siteStatuses, tokens } = prepared;
   const approved = db && (await readApproval(db, options));
@@ -532,7 +578,7 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     removedIds = checked.removed;
     for (let i = 0; i < checked.added.length; i += MAX_IDS)
       queries.push({ jql: openOnly(scope + ' AND ' + idScope(checked.added.slice(i, i + MAX_IDS))), answerBy: Infinity });
-  } else queries.push(await searchQuery(db, options, scope, startedAt));
+  } else if (!saved) queries.push(await searchQuery(db, options, scope, startedAt));
 
   const previousKeys = new Map<number, string>();
   if (db) {
@@ -543,8 +589,8 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
     const taken = new Set(known.filter((row) => !row.deleted).map((row) => row.key));
     for (const row of known) if (!row.deleted || !taken.has(row.key)) previousKeys.set(row.id, row.key);
   }
-  const changed = new Set<number>();
-  const fetched = new Map<string, JiraIssue>();
+  const changed = saved?.changed ?? new Set<number>();
+  const fetched = saved?.fetched ?? new Map<string, JiraIssue>();
   for (const { jql, answerBy } of queries) {
     let first = true;
     for await (const items of searchOpen(client, jql, requested)) {
@@ -576,11 +622,11 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   }
   const historyTypes = new Set<string | undefined>(['tech-deliverable', 'outcome', 'acceptance-criterion', 'pdlc-review']);
   const typeId = issueTypeIds(config.issueTypes);
-  const wanted = [...fetched.values()].filter((issue) => historyTypes.has(typeId(issue.fields.issuetype.name))).map((i) => i.id);
+  const wanted = (saved ? [] : [...fetched.values()]).filter((issue) => historyTypes.has(typeId(issue.fields.issuetype.name))).map((i) => i.id);
   // Only the history the normaliser reads is kept, and none of it names a restricted issue (6.2 item 5).
-  const histories = new Map(
-    [...(await client.changelogs(wanted))].map(([id, list]) => [id, (clean(list) as typeof list).map((h) => keepHistory(h, tokens, map))]),
-  );
+  const histories =
+    saved?.histories ??
+    new Map([...(await client.changelogs(wanted))].map(([id, list]) => [id, (clean(list) as typeof list).map((h) => keepHistory(h, tokens, map))]));
   // A missing entry can mean hidden history. Preserve the raw history and flag any regression.
   if (db && wanted.some((id) => !histories.has(id))) {
     const missing = new Set(wanted.filter((id) => !histories.has(id)));
@@ -663,15 +709,115 @@ async function execute(db: Database | undefined, options: Options, startedAt: st
   result.counts['raw.changed'] = changed.size;
   result.findings.push(...(await upsertJiraRows(db, output, { now: startedAt, mode, projectKeys, runId: result.runId })));
   await refreshPeople(db, startedAt);
-  if (mode !== 'reconcile') await moveCursors(db, projectKeys, fetched.values(), startedAt);
+  // A backfill's core step sets the cursor to the start of its catch-up instead.
+  if (mode !== 'reconcile' && !saved) await moveCursors(db, projectKeys, fetched.values(), startedAt);
+}
+
+/**
+ * A backfill (4.3): the issues, the catch-up and the histories in steps that each commit, then one core step for the
+ * run's projects, which writes what screens read and the cursor. A pause there leaves the position at `core`.
+ */
+async function backfill(
+  dataDb: Database,
+  options: Options,
+  startedAt: string,
+  result: JiraResult,
+  prepared: Prepared,
+  meter: RunMeter,
+  lockPid: number,
+  finish: (body: (inner: Database) => Promise<void>, whenPaused?: (tx: Database) => Promise<void>) => Promise<void>,
+) {
+  const { config, projectKeys } = options;
+  const { map, tokens } = prepared;
+  const changed = new Set<number>();
+  const context: BackfillContext = {
+    dataDb,
+    client: options.client,
+    meter,
+    config,
+    projectKeys,
+    lockPid,
+    runId: result.runId,
+    startedAt,
+    now: () => clock(options.now),
+    catchUpFrom: options.catchUpFrom,
+    confirmed: Boolean(options.confirmDeletions),
+    map,
+    tokens,
+    requested: [...new Set([...systemFields, ...Object.values(map)])],
+    search: (jql, fields) => searchOpen(options.client, jql, fields),
+    open: (items) =>
+      (clean(items) as JiraIssue[]).filter((i) => !isRestricted(i) && !tokens.ids.has(Number(i?.id))).map((i) => reduceIssue(i, tokens, map)),
+    changed,
+    histories: new Map(),
+  };
+  await backfillToCore(context);
+  const mine = inArray(t.backfillPosition.projectKey, projectKeys);
+  await finish(
+    async (inner) => {
+      const rows = await inner.select().from(t.backfillPosition).where(mine);
+      const fetched = new Map<string, JiraIssue>();
+      for (const row of rows) {
+        const found = await inner
+          .select({ payload: t.jiraIssue.payload })
+          .from(t.jiraIssue)
+          .where(and(eq(t.jiraIssue.projectKey, row.projectKey), isNull(t.jiraIssue.deletedAt), gte(t.jiraIssue.fetchedAt, row.startedAt)));
+        for (const { payload } of found) fetched.set((payload as JiraIssue).id, payload as JiraIssue);
+      }
+      await execute(inner, options, startedAt, result, prepared, { fetched, changed, histories: context.histories });
+      if (result.status === 'failed') return;
+      for (const row of rows) {
+        // The start of the run in which the catch-up began, so the next incremental reads what was edited during it.
+        const lastUpdated = row.catchUpStartedAt ?? startedAt;
+        await inner
+          .insert(t.syncCursor)
+          .values({ projectKey: row.projectKey, lastUpdated })
+          .onConflictDoUpdate({ target: t.syncCursor.projectKey, set: { lastUpdated } });
+      }
+      // A finished row needs no position, and keeps no issue id.
+      await inner
+        .update(t.backfillPosition)
+        .set({ completedAt: clock(options.now), pausedRunId: null, afterIssueId: 0, afterHistoryId: 0 })
+        .where(mine);
+      await assertProjectLocks(inner, lockPid, projectKeys);
+    },
+    async (tx) => {
+      await tx.update(t.backfillPosition).set({ pausedRunId: result.runId }).where(mine);
+    },
+  );
 }
 
 const fresh = (): JiraResult => ({ runId: randomUUID(), status: 'succeeded', counts: {}, recordCount: 0, errors: [], findings: [] });
 
-export async function dryRunJira(options: Omit<Options, 'mode' | 'confirmDeletions'>) {
+/** Without a database the dry run allows itself one step, in memory, and records nothing. */
+export async function dryRunJira(options: Omit<Options, 'mode' | 'confirmDeletions'> & { pool?: Pool }) {
   const result = fresh();
   let tokens: Tokens | undefined;
+  const meter = meterOf(options.client);
+  const conn = await options.pool?.connect();
+  const db = conn && drizzle(conn, { schema: t });
   try {
+    const { requestPoints: points } = options.config;
+    if (db) {
+      const open = () => reserve(db, { runId: result.runId, mode: 'dry-run', now: new Date(clock(options.now)), pointsPerHour: options.pointsPerHour, points });
+      const first = await open();
+      if (!first.granted) throw new JiraBudgetError();
+      meter.start({
+        points,
+        first: { id: 'id' in first ? first.id : '', grant: first.granted },
+        reserveAgain: async () => {
+          const next = await open();
+          return 'id' in next ? { id: next.id, grant: next.granted } : null;
+        },
+        close: (step, used) => closeReservation(db, step.id, used, new Date(clock(options.now))),
+      });
+    } else
+      meter.start({
+        points,
+        first: { id: '', grant: Math.ceil(0.25 * options.pointsPerHour) },
+        reserveAgain: async () => null,
+        close: async () => {},
+      });
     // The dry run has no database, so it purges nothing, but it filters and reduces the same way (6.2 item 9).
     const prepared = await prepare(undefined, options as Options, result);
     tokens = prepared?.tokens;
@@ -680,9 +826,18 @@ export async function dryRunJira(options: Omit<Options, 'mode' | 'confirmDeletio
     if (!(e instanceof JiraError)) throw e;
     result.status = 'failed';
     result.errors.push(failure(e));
+  } finally {
+    await meter.finish().catch(() => {});
+    conn?.release();
   }
   scrubResult(result, tokens);
   return result;
+}
+
+/** A run must be held to its reservation, so its client needs a meter that a run can start. */
+function meterOf(client: JiraClient): RunMeter {
+  if (!isRunMeter(client.meter)) throw new JiraError('This Jira client has no meter a run can hold to a budget.');
+  return client.meter;
 }
 
 /** Ends the data transaction without a status: the run failed and the lock connection says so. It carries the errors already in the result. */
@@ -710,6 +865,10 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
     return result;
   }
   readDbConnection();
+  const meter = meterOf(options.client);
+  const boardProjects = options.boardProjects;
+  if (boardProjects)
+    options = { ...options, boardIds: options.boardIds.filter((id) => boardProjects.get(id)?.some((p) => projectKeys.includes(p))) };
   const conns = await openRunConnections(options.pool, result.runId);
   let destroy: unknown;
   try {
@@ -719,7 +878,25 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
       await unlockAll(lockDb);
       return { ...result, status: 'refused', reason: 'locked', project: key };
     }
-    // Seam, step 3 (12.2): a project with an unfinished backfill refuses every mode but `backfill`, `reason: 'backfill-unfinished'`.
+    // Step 3: an unfinished backfill refuses every other mode, and writes no record (B21).
+    if (options.mode !== 'backfill') {
+      const [open] = await unfinishedBackfills(lockDb, projectKeys);
+      if (open) {
+        await unlockAll(lockDb);
+        return { ...result, status: 'refused', reason: 'backfill-unfinished', project: open.projectKey, message: unfinishedMessage(open) };
+      }
+    }
+    // A confirmation of a backfill is for the run whose core step paused, and for nothing else: checked before any
+    // request, so an unknown id, or the same confirmation again after it went through, reads nothing from Jira and
+    // restarts no backfill (review 12.2, S1). A matching id whose list no longer fits still pauses with
+    // `confirmation-differs`, in the core step.
+    if (options.mode === 'backfill' && options.confirmDeletions) {
+      const key = await notPausedBy(lockDb, projectKeys, options.confirmDeletions);
+      if (key) {
+        await unlockAll(lockDb);
+        return { ...result, status: 'refused', reason: 'confirmation-unknown', project: key, message: confirmationMessage(key) };
+      }
+    }
     // Any live run that shares a project would hold its lock, which this run now holds. Their reservations keep counting.
     await lockDb
       .update(t.syncRun)
@@ -735,10 +912,34 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
       status: 'running',
       projectKeys,
     });
-    // Seam: step 6, the budget reservation (12.2), comes here.
     let finishing = false;
     let tokens: Tokens | undefined;
+    const points = options.config.requestPoints;
+    const open = () =>
+      reserve(lockDb, {
+        runId: result.runId,
+        mode: options.mode as BudgetMode,
+        now: new Date(clock(options.now)),
+        pointsPerHour: options.pointsPerHour,
+        points,
+      });
+    const counted = () => ({
+      'jira.requests': options.client.requestCount - initialRequests,
+      ...(meter.nearLimit ? { 'jira.nearLimit': meter.nearLimit } : {}),
+    });
     try {
+      // Step 6: the first reservation. Refused, the run makes no request at all (B29).
+      const first = await open();
+      if (!first.granted) throw new JiraBudgetError();
+      meter.start({
+        points,
+        first: { id: 'id' in first ? first.id : '', grant: first.granted },
+        reserveAgain: async () => {
+          const next = await open();
+          return 'id' in next ? { id: next.id, grant: next.granted } : null;
+        },
+        close: (step, used) => closeReservation(lockDb, step.id, used, new Date(clock(options.now))),
+      });
       // Step 7: the restricted query, then the purge in its own transaction, committed before the main data transaction
       // starts, so that a later failure or pause cannot undo it. It runs on every run (packet 13, 6.2 item 7 and 6.3).
       const prepared = await prepare(dataDb, options, result);
@@ -756,37 +957,42 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
         // Still the holder of every project lock? If not, nothing may commit.
         await assertProjectLocks(tx, conns.lockPid, projectKeys);
       });
-      await dataDb.transaction(async (tx) => {
-        // A savepoint lets a pause keep its findings while everything it wrote is rolled back.
-        try {
-          await tx.transaction((inner) => execute(inner, options, startedAt, result, prepared));
-        } catch (e) {
-          if (!(e instanceof Paused)) throw e;
-          // Everything was rolled back, so nothing was counted. A pause keeps its findings, because they are the list to review.
-          result.counts = {};
-        }
-        if (result.status === 'failed') throw new Stopped();
-        scrubResult(result, tokens);
-        result.counts['jira.requests'] = options.client.requestCount - initialRequests;
-        const { counts, errors, findings } = result;
-        const status = result.status as 'succeeded' | 'paused';
-        const recordCount = status === 'succeeded' ? result.recordCount : 0;
-        // Still the holder of every project lock? If not, nothing may commit: another run for a project may be going.
-        await assertProjectLocks(tx, conns.lockPid, projectKeys);
-        // The last statement before COMMIT, so the data and the status land together.
-        await tx
-          .update(t.syncRun)
-          .set({ status, counts, errors, findings, recordCount, finishedAt: clock(options.now) })
-          .where(eq(t.syncRun.id, result.runId));
-        finishing = true;
-      });
+      /** The transaction that ends the run: its data, then, as its last statement before COMMIT, the final status. */
+      const finish = (body: (inner: Database) => Promise<void>, whenPaused?: (tx: Database) => Promise<void>) =>
+        dataDb.transaction(async (tx) => {
+          // A savepoint lets a pause keep its findings while everything it wrote is rolled back.
+          try {
+            await tx.transaction(body);
+          } catch (e) {
+            if (!(e instanceof Paused)) throw e;
+            // Everything was rolled back, so nothing was counted. A pause keeps its findings, because they are the list to review.
+            result.counts = {};
+          }
+          if (result.status === 'failed') throw new Stopped();
+          if (result.status === 'paused') await whenPaused?.(tx);
+          scrubResult(result, tokens);
+          Object.assign(result.counts, counted());
+          const { counts, errors, findings } = result;
+          const status = result.status as 'succeeded' | 'paused';
+          const recordCount = status === 'succeeded' ? result.recordCount : 0;
+          // Still the holder of every project lock? If not, nothing may commit: another run for a project may be going.
+          await assertProjectLocks(tx, conns.lockPid, projectKeys);
+          // The last statement before COMMIT, so the data and the status land together.
+          await tx
+            .update(t.syncRun)
+            .set({ status, counts, errors, findings, recordCount, finishedAt: clock(options.now) })
+            .where(eq(t.syncRun.id, result.runId));
+          finishing = true;
+        });
+      if (options.mode === 'backfill') await backfill(dataDb, options, startedAt, result, prepared, meter, conns.lockPid, finish);
+      else await finish((inner) => execute(inner, options, startedAt, result, prepared));
     } catch (e) {
       const stopped = e instanceof Stopped;
       scrubResult(result, tokens);
       // The run's own failure passes the last net too (it is added after the scrub above).
       const errors = stopped ? result.errors : tokens ? scrubNotices([...result.errors, failure(e)], tokens) : [...result.errors, failure(e)];
       const findings = stopped ? result.findings : [];
-      const counts = { 'jira.requests': options.client.requestCount - initialRequests };
+      const counts = counted();
       // Only a run still marked running: a commit that landed before the connection was lost is not overwritten.
       let wrote: { id: string }[] | undefined;
       try {
@@ -802,12 +1008,14 @@ export async function runJiraSync(options: Options & { pool: Pool }): Promise<Ji
       }
       if (wrote.length || !finishing) {
         Object.assign(result, { status: 'failed', counts, errors, findings, recordCount: 0 });
-        if (!stopped && !(e instanceof JiraError)) destroy = e;
+        if (!stopped && !(e instanceof JiraError) && !isDeadlock(e)) destroy = e;
         if (destroy) throw destroy;
       }
     }
     return result;
   } finally {
+    // The open reservation is closed; if the lock connection is gone it stays open and counts in full.
+    await meter.finish().catch(() => {});
     await conns.release(destroy);
   }
 }

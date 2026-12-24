@@ -3,7 +3,7 @@
  * `raw` is in raw.ts; `app` arrives with persistence (phase 5).
  */
 import { sql } from 'drizzle-orm';
-import { check, date as pgDate, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, date as pgDate, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { metaSourceKind, rowSource, sourceSystemId, syncMode, syncStatus } from './enums';
 
 export const syncSchema = pgSchema('sync');
@@ -162,6 +162,54 @@ export const withheldRef = syncSchema.table('withheld_ref', {
   refHash: text('ref_hash').primaryKey(),
   since: timestamptz('since').notNull(),
 });
+
+/**
+ * The points ledger (packet 12, 4.2): one row for each reservation. The points of a reservation belong to its
+ * `reserved_at`. One that never finished has `points_used` null and counts in full, so a crash hides no spending.
+ */
+export const budgetUse = syncSchema.table(
+  'budget_use',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    /** Null for accept:check, which writes no run record. */
+    runId: uuid('run_id'),
+    mode: text('mode').notNull(),
+    reservedAt: timestamptz('reserved_at').notNull(),
+    pointsReserved: integer('points_reserved').notNull(),
+    pointsUsed: integer('points_used'),
+    releasedAt: timestamptz('released_at'),
+  },
+  (t) => [
+    check('budget_use_mode_ck', sql`${t.mode} in ('backfill','incremental','reconcile','accept','dry-run')`),
+    check('budget_use_reserved_ck', sql`${t.pointsReserved} > 0`),
+    check('budget_use_used_ck', sql`${t.pointsUsed} >= 0`),
+    index('budget_use_reserved_idx').on(t.reservedAt),
+  ],
+);
+
+/** Where a stepped backfill of a project is (packet 12, 4.3). */
+export const backfillPosition = syncSchema.table(
+  'backfill_position',
+  {
+    projectKey: text('project_key').primaryKey(),
+    firstRunId: uuid('first_run_id').notNull(),
+    startedAt: timestamptz('started_at').notNull(),
+    phase: text('phase').notNull(),
+    /** Highest issue id (or key number, see `JIRA_CONFIG.backfillPosition`) committed in `issues`, then in `catch-up`. */
+    afterIssueId: bigint('after_issue_id', { mode: 'number' }).notNull().default(0),
+    catchUpFrom: timestamptz('catch_up_from'),
+    /** Start of the run in which the catch-up phase began: the cursor of the finished backfill. */
+    catchUpStartedAt: timestamptz('catch_up_started_at'),
+    afterHistoryId: bigint('after_history_id', { mode: 'number' }).notNull().default(0),
+    pages: integer('pages').notNull().default(0),
+    /** The run whose core step paused for a person. */
+    pausedRunId: uuid('paused_run_id'),
+    completedAt: timestamptz('completed_at'),
+  },
+  (t) => [check('backfill_position_phase_ck', sql`${t.phase} in ('issues','catch-up','histories','core')`)],
+);
 
 /** One-off scrubs that have run, such as `reduce-v1` (the reduction of payloads stored before 13.1). */
 export const scrubMarker = syncSchema.table('scrub_marker', {

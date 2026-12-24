@@ -4,6 +4,8 @@
 //   CHILD_HANG        `fetch`: say FETCHING on standard output and never answer the field list
 //                     anything else: run to the end and say DONE with the status
 //   CHILD_PROJECTS    comma-separated project keys, default DEMO
+//   CHILD_SIGNAL      `1`: handle signals as the commands do, and raise SIGINT when a line arrives on standard input
+//                     (Windows cannot send one from outside)
 //
 // The run is a backfill over the fixture book with a fake Jira. Nothing here reaches a network.
 import { fileURLToPath } from 'node:url';
@@ -20,6 +22,11 @@ const { fakeJira, CLOUD_ID } = await import('@/lib/sync/jira/test-fake');
 const { sandboxDirectory } = await import('@/lib/sync/jira/sandbox-book');
 
 const hang = process.env.CHILD_HANG === 'fetch';
+if (process.env.CHILD_SIGNAL === '1') {
+  const { installInterrupt } = await import('@/lib/sync/watch');
+  installInterrupt();
+  process.stdin.once('data', () => process.emit('SIGINT'));
+}
 const { client } = fakeJira({
   before: async (kind) => {
     if (hang && kind === 'field') {
@@ -30,6 +37,7 @@ const { client } = fakeJira({
 });
 const handle = createDb(process.env.DATABASE_URL);
 const result = await runJiraSync({
+  pointsPerHour: 100_000,
   client,
   cloudId: CLOUD_ID,
   config: JIRA_CONFIG,

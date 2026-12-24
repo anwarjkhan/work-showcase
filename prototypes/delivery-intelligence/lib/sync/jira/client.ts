@@ -13,7 +13,7 @@
  * is an error.
  */
 import { JiraError } from './errors';
-import { assertRequest, createJiraTransport, type AllowedRequest, type JiraTransportOptions } from './transport';
+import { assertRequest, createJiraTransport, type AllowedRequest, type JiraMeter, type JiraTransportOptions } from './transport';
 import type {
   JiraBulkChangelogPage,
   JiraChangelogHistory,
@@ -31,12 +31,16 @@ export {
   JIRA_BASE_URL,
   parseRetryAfter,
   type JiraAuth,
+  type JiraMeter,
+  type MeterKind,
 } from './transport';
 
 export type JiraField = JiraFieldDefinition;
 export type JiraHistory = JiraChangelogHistory;
 
 export interface JiraClientOptions extends JiraTransportOptions {
+  /** Charges every request against the hourly limit. Tests use `testMeter()`. */
+  meter: JiraMeter;
   /** Where cross-check warnings go. Defaults to `console.warn`. */
   warn?: (message: string) => void;
 }
@@ -57,14 +61,14 @@ export interface JiraClient {
   users(accountIds: string[]): Promise<JiraUser[]>;
   /** Reconcile: `fields=id,security` only. Each id says whether its issue has a security level, so the caller can drop it. */
   idsInScope(jql: string): Promise<{ id: string; restricted: boolean }[]>;
+  /** The meter the client charges. A run takes it over to hold it to its reservation. */
+  readonly meter: JiraMeter;
   /** Requests sent to Jira, retries included. Sign-in calls are not counted. */
   readonly requestCount: number;
 }
 
-export const SEARCH_PAGE_SIZE = 100;
-export const CHANGELOG_BATCH_SIZE = 1000;
-export const SPRINT_PAGE_SIZE = 50;
-export const USER_BATCH_SIZE = 50;
+import { CHANGELOG_BATCH_SIZE, SEARCH_PAGE_SIZE, SPRINT_PAGE_SIZE, USER_BATCH_SIZE } from './page-sizes';
+export { CHANGELOG_BATCH_SIZE, SEARCH_PAGE_SIZE, SPRINT_PAGE_SIZE, USER_BATCH_SIZE };
 /** A token loop cannot run for ever. */
 export const MAX_PAGES = 10_000;
 
@@ -137,7 +141,7 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
       if (page > MAX_PAGES) throw tooManyPages(SEARCH_LABEL);
       const body: Record<string, unknown> = { jql, fields, maxResults: SEARCH_PAGE_SIZE };
       if (sentToken !== undefined) body.nextPageToken = sentToken;
-      const res = await request<unknown>({ method: 'POST', path: '/rest/api/3/search/jql', body });
+      const res = await request<unknown>({ method: 'POST', path: '/rest/api/3/search/jql', body, kind: 'search' });
       if (!isRecord(res) || !Array.isArray(res.issues)) throw badShape(SEARCH_LABEL);
       for (const issue of res.issues) {
         if (!isRecord(issue) || !isNonEmptyString(issue.id)) throw badShape(SEARCH_LABEL);
@@ -153,6 +157,7 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
       if (token !== undefined && token === sentToken) {
         throw new JiraError(`${SEARCH_LABEL}: Jira sent the same nextPageToken twice, so the pages would not end.`);
       }
+      options.meter.items('search', res.issues.length);
       yield res.issues as JiraIssue[];
       if (!token) return;
       sentToken = token;
@@ -162,14 +167,14 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
   return {
     async fields() {
       const label = 'GET /rest/api/3/field';
-      const res = await request<unknown>({ method: 'GET', path: '/rest/api/3/field' });
+      const res = await request<unknown>({ method: 'GET', path: '/rest/api/3/field', kind: 'fields' });
       if (!Array.isArray(res) || !res.every((f) => isRecord(f) && isNonEmptyString(f.id) && typeof f.name === 'string')) throw badShape(label);
       return res as JiraField[];
     },
 
     async statuses() {
       const label = 'GET /rest/api/3/status';
-      const res = await request<unknown>({ method: 'GET', path: '/rest/api/3/status' });
+      const res = await request<unknown>({ method: 'GET', path: '/rest/api/3/status', kind: 'statuses' });
       if (!Array.isArray(res) || !res.every((s) => isRecord(s) && isNonEmptyString(s.id) && typeof s.name === 'string')) throw badShape(label);
       return res as JiraStatus[];
     },
@@ -187,7 +192,7 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
           if (page > MAX_PAGES) throw tooManyPages(CHANGELOG_LABEL);
           const body: Record<string, unknown> = { issueIdsOrKeys: batch };
           if (sentToken !== undefined) body.nextPageToken = sentToken;
-          const res = await request<unknown>({ method: 'POST', path: '/rest/api/3/changelog/bulkfetch', body });
+          const res = await request<unknown>({ method: 'POST', path: '/rest/api/3/changelog/bulkfetch', body, kind: 'changelogs' });
           if (!isRecord(res) || !Array.isArray(res.issueChangeLogs)) throw badShape(CHANGELOG_LABEL);
           const token = readToken(CHANGELOG_LABEL, res);
           const entries = res.issueChangeLogs as unknown[];
@@ -197,6 +202,8 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
           if (token !== undefined && token === sentToken) {
             throw new JiraError(`${CHANGELOG_LABEL}: Jira sent the same nextPageToken twice, so the pages would not end.`);
           }
+          // An item is one issue, however many history entries it holds.
+          options.meter.items('changelogs', entries.length);
           for (const entry of entries as JiraBulkChangelogPage['issueChangeLogs']) {
             const list = result.get(entry.issueId);
             if (list) list.push(...entry.changeHistories);
@@ -218,7 +225,8 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
       for (let page = 1; ; page += 1) {
         if (page > MAX_PAGES) throw tooManyPages(label);
         const query = new URLSearchParams({ startAt: String(startAt), maxResults: String(SPRINT_PAGE_SIZE) });
-        const res = await request<unknown>({ method: 'GET', path: `/rest/agile/1.0/board/${boardId}/sprint`, query, boardId });
+        const res = await request<unknown>({ method: 'GET', path: `/rest/agile/1.0/board/${boardId}/sprint`, query, boardId, kind: 'sprints' });
+        if (isRecord(res) && Array.isArray(res.values)) options.meter.items('sprints', res.values.length);
         if (!isRecord(res) || !Array.isArray(res.values)) throw badShape(label);
         const isLast = readIsLast(label, res, true);
         const values = res.values as unknown[];
@@ -251,7 +259,8 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
           for (const id of batch) query.append('accountId', id);
           query.set('startAt', String(startAt));
           query.set('maxResults', String(USER_BATCH_SIZE));
-          const res = await request<unknown>({ method: 'GET', path: '/rest/api/3/user/bulk', query });
+          const res = await request<unknown>({ method: 'GET', path: '/rest/api/3/user/bulk', query, kind: 'users' });
+          if (isRecord(res) && Array.isArray(res.values)) options.meter.items('users', res.values.length);
           if (!isRecord(res) || !Array.isArray(res.values)) throw badShape(label);
           const isLast = readIsLast(label, res, true);
           const values = res.values as unknown[];
@@ -281,6 +290,8 @@ export function createJiraClient(options: JiraClientOptions): JiraClient {
         }
       return ids;
     },
+
+    meter: options.meter,
 
     get requestCount() {
       return transport.requestCount;
