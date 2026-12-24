@@ -141,3 +141,10 @@ Each break is one line. Each one failed the tests named, and was then put back.
 ### The reviewer's probes
 
 I ran `rev123-probe.mjs` after committing `ef50249`. Database probes PD1, PD2 and PD3 pass. The jsdom probe PJ2 passes. PJ1 fails, as S1 intends: it expects the old "Jira, 14 min ago", and the label now reads "Jira, as of 09:00". The tree was clean after the probe. Its "NOT RESTORED" message was only about line endings.
+
+### Checks after the review
+
+- `npm run typecheck` and `npm run lint`, run in parallel: both clean.
+- `npm run build`, run alone with sample data: clean. A scan of `out/_next` finds no `pg-protocol`, `drizzle-orm`, `api.atlassian.com`, `withheld_ref` or `node:crypto`.
+- `npm run e2e:sections` (port 4275): 7 passed. `npm run e2e:previews-off` (port 4276): 2 passed.
+- Full vitest suite after commit `604537f`, with `DATABASE_URL=…/rev_123` and `--maxWorkers=3`: 143 files passed, 3007 tests passed, 1 skipped.
