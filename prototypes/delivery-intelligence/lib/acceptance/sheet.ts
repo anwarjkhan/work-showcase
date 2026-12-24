@@ -73,6 +73,10 @@ export const STEPS = [
 ] as const;
 
 export const SIGNERS = ['Pilot user', 'Product owner'] as const;
+/** On a `run the sync and try again` sheet, in place of the sign-off boxes (orchestrator, 24 December 2026). */
+export const DO_NOT_SIGN = 'Do not sign: the check did not compare the data. Run the sync and the check again.';
+/** The Summary's count for an empty section: no bare "1 row" beside "None found" (review 15.2, S1). */
+export const NONE_FOUND_SUMMARY = 'None found (the section is 1 row long)';
 export const SIGN_OFF = ['Name', 'Date', 'Decision: accept, accept with the actions listed, or do not accept', 'Signature'] as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -139,6 +143,14 @@ const OUTPUT = shape({
 });
 
 const INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?Z$/;
+/** A UTC instant of INSTANT's shape that names a real time: no 31 February, no hour 24. */
+function realInstant(text: string): boolean {
+  const m = INSTANT.exec(text);
+  if (!m) return false;
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number) as [number, number, number, number, number, number];
+  const t = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d && t.getUTCHours() === h && t.getUTCMinutes() === mi && t.getUTCSeconds() === s;
+}
 /** The extract id goes into the file name, so it may hold only these. */
 const FILE_SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
@@ -156,16 +168,14 @@ export function parseOutput(text: string): AcceptanceOutput {
   if (isObject(data) && Object.hasOwn(data, 'format') && data.format !== 1) refuse('format', 'is not 1, the only format this sheet reads');
   OUTPUT(data, 'output');
   const o = data as unknown as AcceptanceOutput;
-  if (!INSTANT.test(o.checkedAt) || Number.isNaN(Date.parse(o.checkedAt))) refuse('output.checkedAt', 'is not a UTC time');
+  if (!realInstant(o.checkedAt)) refuse('output.checkedAt', 'is not a UTC time');
   if (!FILE_SAFE.test(o.extractId)) refuse('output.extractId', 'cannot be used in a file name');
   o.counts.forEach((c, i) => {
     const state = c.missing.length || c.extra.length ? 'different' : 'match';
     if (c.state !== state) refuse(`output.counts[${i}].state`, 'does not agree with its missing and extra lists');
   });
-  o.deferred.forEach((d, i) => {
-    const words = DEFERRED_REASONS[d.reason];
-    if (d.why !== words.why || d.until !== words.until) refuse(`output.deferred[${i}]`, 'does not carry the words of its reason in DEFERRED_REASONS');
-  });
+  // A deferred item's reason must be one of DEFERRED_REASONS' ids (checked above); its why and until are printed as the
+  // JSON gives them, so a JSON made before a change of wording can still be printed (review 15.2, S2).
   const different = o.fields.length + o.counts.filter((c) => c.state === 'different').length;
   if (o.totals.different !== different) refuse('output.totals.different', 'does not match the rows');
   // A page that says pass must not hide a failure.
@@ -186,7 +196,7 @@ export function jiraSiteUrl(raw: string | undefined): string | null {
 /** `acceptance-<extractId>-<checkedAt as yyyyMMddTHHmmssZ>.html`. */
 export function sheetFileName(o: Pick<AcceptanceOutput, 'extractId' | 'checkedAt'>): string {
   const m = INSTANT.exec(o.checkedAt);
-  if (!m || !FILE_SAFE.test(o.extractId)) throw new SheetRefusal('The JSON gives no usable extract id or time for the file name. Nothing was written.');
+  if (!m || !realInstant(o.checkedAt) || !FILE_SAFE.test(o.extractId)) throw new SheetRefusal('The JSON gives no usable extract id or time for the file name. Nothing was written.');
   return `acceptance-${o.extractId}-${m[1]}${m[2]}${m[3]}T${m[4]}${m[5]}${m[6]}Z.html`;
 }
 
@@ -417,10 +427,12 @@ function summaryRows(o: AcceptanceOutput, all: Section[]): SummaryRow[] {
   add('totals.records', 'Records compared', shown(o.totals.records));
   add('totals.fieldsCompared', 'Fields compared', shown(o.totals.fieldsCompared));
   add('totals.different', 'Different (fields and counts)', shown(o.totals.different));
-  for (const s of all) add(`rows.${s.id}`, `Section “${s.title}”`, t(s.rows.length ? ROWS(s.rows.length) : 'None found: 1 row'));
+  for (const s of all) add(`rows.${s.id}`, `Section “${s.title}”`, t(s.rows.length ? ROWS(s.rows.length) : NONE_FOUND_SUMMARY));
   add('warning', 'Keep it safe', t('This sheet holds real data. Keep it, and the JSON it came from, outside the repository.'));
   STEPS.forEach((step, i) => add(`step.${i + 1}`, `Step ${i + 1}`, t(step)));
-  SIGNERS.forEach((who, i) => SIGN_OFF.forEach((what, j) => add(`sign.${i + 1}.${j + 1}`, `${who}: ${what}`, null)));
+  // A check that stopped compared nothing, so there is nothing to accept (review 15.2, S3): no sign-off boxes.
+  if (o.result === 'run the sync and try again') add('sign.none', 'Do not sign', t(DO_NOT_SIGN), 'do-not-sign');
+  else SIGNERS.forEach((who, i) => SIGN_OFF.forEach((what, j) => add(`sign.${i + 1}.${j + 1}`, `${who}: ${what}`, null)));
   return rows;
 }
 
@@ -462,7 +474,8 @@ td.box-narrow { height: 12mm; }
 tfoot td.footer { font-size: 7.5pt; color: #333; background: #f6f6f6; }
 .f-result { font-weight: 700; }
 .result { font-weight: 700; font-size: 11pt; }
-tr.result-row td { border-width: 0.8mm; }
+tr.result-row td, tr.do-not-sign td { border-width: 0.8mm; }
+tr.do-not-sign td { font-weight: 700; font-size: 11pt; color: #9b0000; }
 .result-pass { color: #0b5d1e; }
 .result-pass-with-exceptions { color: #6b4b00; }
 .result-fail, .result-run-the-sync-and-try-again { color: #9b0000; text-transform: none; }
@@ -477,6 +490,7 @@ a.jira-link { color: inherit; }
  * out; `meta.jiraSiteUrl` is `JIRA_SITE_URL` as `jiraSiteUrl` checked it, or null. Pure: it reads and writes nothing.
  */
 export function renderSheet(output: AcceptanceOutput, meta: { jsonSha256: string; jiraSiteUrl?: string | null }): string {
+  if (!Object.hasOwn(RESULT_WORDS, output.result)) throw new SheetRefusal('The output has a result this sheet does not know. Nothing was written.');
   if (!/^[0-9a-f]{64}$/.test(meta.jsonSha256)) throw new Error('renderSheet needs the SHA-256 of the JSON file as 64 lower-case hex characters.');
   const site = meta.jiraSiteUrl ?? null;
   if (site !== null && !SITE_URL_PATTERN.test(site)) throw new SheetRefusal('JIRA_SITE_URL is not a site address the sheet may link to.');

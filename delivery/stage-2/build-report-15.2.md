@@ -135,3 +135,46 @@ Results:
 - **Excel's own behaviour is not tested** (6.3). H04 checks the markup only. The README says the sheet is for printing.
 - **Breaks to the `--out` guard.** The H07 test points `--out` at the app folder. When the guard breaks, the test would write a sheet there, so it removes one from the app folder and from `lib/` when it finishes.
 - **No real Jira, PTS or site.** Every value in the tests and the print check is made up; the host name is `jira.example.com`. No test makes a network call, and every file the tests write is under the OS temp folder.
+
+## After the review
+
+The review is [review-15.2.md](review-15.2.md): ready to merge, no must-fix, four should-fixes and five nits. The orchestrator decided S1 to S4. All four are fixed on `build/15.2`, and so are nits N1, N3, N4 and N5.
+
+### Should fix
+
+| # | Finding | Fix | Tests |
+|---|---|---|---|
+| S1 | "None found: 1 row" on the Summary could be read as one item found | An empty section now reads "None found (the section is 1 row long)" (`NONE_FOUND_SUMMARY`). A section with rows keeps "n rows" | H01 and H03, which also check that the words are never a bare count beside "None found" |
+| S2 | The strict `DEFERRED_REASONS` wording check would make filed JSONs unprintable after a wording change (deviation 3) | Relaxed. The sheet prints the JSON's own why and until, and checks only that the reason is one of `DEFERRED_REASONS`' ids. Deviation 3 above no longer includes the wording check | H05 (an unknown reason id is still refused). H11, new test: other words are printed as the JSON gives them |
+| S3 | A `run the sync and try again` sheet still asked for a decision and signatures | Orchestrator's decision, which the product owner can change. For that result the Summary has no name, date, decision or signature boxes. One row reads "Do not sign: the check did not compare the data. Run the sync and the check again." (`DO_NOT_SIGN`). Every other section stays. Recorded in packet 15, section 8, under the answers at build | New test: the stopped sheet has the Do-not-sign row and no sign-off boxes; the other three results keep all eight |
+| S4 | Neither `wx` nor mode 600 was tested | Two command tests. (1) Mode 600 on POSIX, skipped on Windows (the README says Windows ignores the mode). (2) The race: a `--import` preload hides an existing sheet from the existence checks, as if it appeared between the check and the write. The `wx` write must then refuse and leave that file as it was. The command now reports `EEXIST` with the "already in the --out folder" words | Both tests write only under the OS temp folder |
+
+### Nits
+
+- **Taken:**
+  - **N1.** `checkedAt` must name a real time. 31 February, hour 24 and minute 60 are refused, and 29 February 2028 is allowed.
+  - **N3.** H01 also reads the `field` (`ids`) and `state` cells of the count rows under Differences.
+  - **N4.** `renderSheet` with a result outside the four throws a `SheetRefusal`.
+  - **N5.** An `--out` that names a file says "The --out path is a file, not a folder."
+- **Left as it is:**
+  - **N2**, a `pass` with nothing compared. The packet's rule ("an empty source is never a pass") is enforced by 15.1, which lists an empty source as not checked. Section 6 says nothing about it for the sheet.
+
+### Breaks after the review
+
+Run with `b152-break2.mjs`: one line each, then `lib/acceptance/sheet.test.ts`, then the file restored. The tree held only the intended edits afterwards.
+
+| # | Guard | One-line break | Tests that failed |
+|---|---|---|---|
+| S1 | The none-found words | back to `'None found: 1 row'` | H01, H03 |
+| S2a | Words printed as the JSON gives them | a refusal of other `until` words put back | H11 (older words) |
+| S2b | Reason id checked | `reason: oneOf(...)` to `reason: str` | H05, H11 |
+| S3 | No sign-off on a stopped check | the Do-not-sign branch behind `if (false)` | the stopped-sheet test |
+| S4a | `wx` | `flag: 'wx'` to `'w'` | the race test |
+| S4b | Mode 600 | `mode: 0o600` removed | Not seen by vitest here: the test is POSIX-only and skips on Windows. I checked the same property on Linux instead: the command, run in a `node:22-slim` container with the worktree mounted read-only, writes mode `600`, and `644` with the break |
+| N1 | A real instant | `realInstant` returns `true` | H05 |
+| N4 | Unknown result | the `RESULT_WORDS` check behind `if (false)` | the SheetRefusal test |
+| N5 | `--out` a file | back to the missing-folder words | the `--out` file test |
+
+### Checks after the review
+
+See the hand-off for the full suite on `rev_152` after committing, the build, and the sample sheet printed again.

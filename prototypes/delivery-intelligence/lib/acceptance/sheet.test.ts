@@ -5,14 +5,14 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import { gitRoot } from './paths';
 import { DEFERRED_REASONS } from './rules';
-import { CSP, EXCEPTION_WORDS, jiraSiteUrl, parseOutput, renderSheet, RESULT_WORDS, SheetRefusal, sheetFileName, SIGN_OFF, SIGNERS, STEPS, TEXT_FORMAT } from './sheet';
+import { CSP, DO_NOT_SIGN, EXCEPTION_WORDS, NONE_FOUND_SUMMARY, jiraSiteUrl, parseOutput, renderSheet, RESULT_WORDS, SheetRefusal, sheetFileName, SIGN_OFF, SIGNERS, STEPS, TEXT_FORMAT } from './sheet';
 import { cell, deferredOutput, elements, faultyOutput, parseHtml, passingOutput, readSheet, reviewValues, SHA, summaryValue, textOf, valueOf, type Sheet } from './test-sheet';
 import type { AcceptanceOutput, Result } from './types';
 
@@ -83,12 +83,14 @@ function expectSheetEqualsJson(o: AcceptanceOutput, sheet: Sheet) {
           const i = rows.length + j;
           expect(valueOf(cell(table, i, 'record'))).toBe('count');
           expect(valueOf(cell(table, i, 'key'))).toBe(c.what);
+          expect(valueOf(cell(table, i, 'field'))).toBe('ids');
           expect(valueOf(cell(table, i, 'source'))).toEqual(c.missing);
           expect(valueOf(cell(table, i, 'database'))).toEqual(c.extra);
+          expect(valueOf(cell(table, i, 'state'))).toBe(c.state);
         });
         const n = rows.length + extra.length;
         expect(table.rows.length).toBe(Math.max(n, 1));
-        expect(textOf(summaryValue(sheet, `rows.${table.id}`))).toBe(n ? `${n} ${n === 1 ? 'row' : 'rows'}` : 'None found: 1 row');
+        expect(textOf(summaryValue(sheet, `rows.${table.id}`))).toBe(n ? `${n} ${n === 1 ? 'row' : 'rows'}` : NONE_FOUND_SUMMARY);
         if (key === 'fields') expect(n).toBe(o.totals.different);
         break;
       }
@@ -164,7 +166,9 @@ describe('empty sections', () => {
       const t = sheet.tables.get(id)!;
       expect(t.rows).toHaveLength(1);
       expect(textOf(t.rowNodes[0]!)).toBe('Row 1None found');
-      expect(textOf(summaryValue(sheet, `rows.${id}`))).toBe('None found: 1 row');
+      expect(textOf(summaryValue(sheet, `rows.${id}`))).toBe(NONE_FOUND_SUMMARY);
+      // Never a bare row count beside "None found", which could be read as one item found (review 15.2, S1).
+      expect(textOf(summaryValue(sheet, `rows.${id}`))).not.toMatch(/^None found\W+\d+ rows?$/);
     }
   });
 });
@@ -308,10 +312,11 @@ describe('the JSON is checked first', () => {
     const d = ok() as unknown as AcceptanceOutput;
     (d.deferred[0] as { reason: string }).reason = 'owner-jira';
     refused(d, /deferred\[0\]\.reason is not one of/);
-    const w = ok() as unknown as AcceptanceOutput;
-    w.deferred[0]!.until = 'Never.';
-    refused(w, /deferred\[0\] does not carry the words/);
     refused({ ...ok(), checkedAt: '24 December 2026' }, /checkedAt is not a UTC time/);
+    refused({ ...ok(), checkedAt: '2026-02-31T00:00:00Z' }, /checkedAt is not a UTC time/);
+    refused({ ...ok(), checkedAt: '2026-12-24T24:00:00Z' }, /checkedAt is not a UTC time/);
+    refused({ ...ok(), checkedAt: '2026-12-24T23:60:00Z' }, /checkedAt is not a UTC time/);
+    expect(() => parseOutput(JSON.stringify({ ...ok(), checkedAt: '2028-02-29T23:59:59Z' }))).not.toThrow();
     refused({ ...ok(), extractId: '../pts' }, /extractId cannot be used in a file name/);
     refused('{"format": 1,', /not JSON/);
     refused('[]', /output is not an object/);
@@ -362,6 +367,31 @@ describe('boxes to fill in by hand', () => {
     const html = render(o);
     expect(html).toMatch(/td\.box \{ height: 12mm;/);
     expect(html).toMatch(/td\.box-narrow \{ height: 12mm;/);
+  });
+});
+
+describe('a check that stopped', () => {
+  it('run the sync and try again: no sign-off boxes, one Do not sign row; the other three results keep sign-off', () => {
+    const stopped = read(parseOutput(JSON.stringify({ ...faultyOutput(), result: 'run the sync and try again' })));
+    const rows = stopped.tables.get('summary')!.rowNodes;
+    expect(rows.filter((tr) => tr.attrs['data-key']?.startsWith('sign.'))).toHaveLength(1);
+    expect(textOf(summaryValue(stopped, 'sign.none'))).toBe(DO_NOT_SIGN);
+    expect(DO_NOT_SIGN).toBe('Do not sign: the check did not compare the data. Run the sync and the check again.');
+    const labels = rows.map((tr) => textOf(tr.children[1] as never));
+    expect(labels.some((l) => /Decision|Signature|: Name|: Date/.test(l))).toBe(false);
+    expect(elements(stopped.tables.get('summary')!.node, 'td').filter((td) => td.attrs.class === 'box')).toEqual([]);
+    // The other sections are all still there.
+    expect([...stopped.tables.keys()]).toHaveLength(9);
+    for (const make of [passingOutput, deferredOutput, faultyOutput]) {
+      const sheet = read(make());
+      expect(() => summaryValue(sheet, 'sign.none')).toThrow(/no row/);
+      expect(sheet.tables.get('summary')!.rowNodes.filter((tr) => tr.attrs['data-key']?.startsWith('sign.'))).toHaveLength(SIGNERS.length * SIGN_OFF.length);
+      expect(render(make())).not.toContain('Do not sign');
+    }
+  });
+
+  it('renderSheet refuses a result outside the four with a SheetRefusal', () => {
+    expect(() => render({ ...faultyOutput(), result: 'passed' as Result })).toThrow(SheetRefusal);
   });
 });
 
@@ -473,6 +503,18 @@ describe('deferred items', () => {
     expect(() => summaryValue(read(faultyOutput()), 'because.deferred')).toThrow(/no row/);
   });
 
+  it('H11 a deferred item is printed with the JSON\'s own why and until, so an older JSON can still be printed; only the reason id is checked', () => {
+    const o = deferredOutput();
+    o.deferred[0] = { ...o.deferred[0]!, why: 'Older words for why.', until: 'Older words for until.' };
+    const t = read(parseOutput(JSON.stringify(o))).tables.get('deferred')!;
+    expect(valueOf(cell(t, 0, 'why'))).toBe('Older words for why.');
+    expect(valueOf(cell(t, 0, 'until'))).toBe('Older words for until.');
+    o.deferred.forEach((d, i) => expect(valueOf(cell(t, i, 'until'))).toBe(d.until));
+    const bad = deferredOutput();
+    (bad.deferred[0] as { reason: string }).reason = 'owner-jira';
+    expect(() => parseOutput(JSON.stringify(bad))).toThrow(/deferred\[0\]\.reason is not one of/);
+  });
+
   it('the Summary prints the steps of 6.1 and the counts of every section', () => {
     const sheet = read(faultyOutput());
     STEPS.forEach((s, i) => expect(textOf(summaryValue(sheet, `step.${i + 1}`))).toBe(s));
@@ -579,4 +621,48 @@ describe('the command', () => {
     expect(runSheet(json, out, { JIRA_SITE_URL: 'https://jira.example.com' }).status).toBe(0);
     expect(readFileSync(path.join(out, readdirSync(out)[0]!), 'utf8')).toContain('href="https://jira.example.com/browse/DEMO-3"');
   }, 120_000);
+
+  it('refuses an --out that is a file, saying so', () => {
+    const { json, out } = fresh();
+    const file = path.join(out, 'a-file');
+    writeFileSync(file, 'x');
+    const r = runSheet(json, file);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/is a file, not a folder/);
+  }, 60_000);
+
+  it.skipIf(process.platform === 'win32')('writes the sheet with mode 600 (POSIX; Windows ignores the mode, as the README says)', () => {
+    const { json, out } = fresh();
+    expect(runSheet(json, out).status).toBe(0);
+    expect(statSync(path.join(out, sheetFileName(faultyOutput()))).mode & 0o777).toBe(0o600);
+  }, 60_000);
+
+  it('a sheet that appears after the check is not overwritten: the write itself refuses (wx)', () => {
+    const { json, out } = fresh();
+    const target = path.join(out, sheetFileName(faultyOutput()));
+    writeFileSync(target, 'a sheet written in between');
+    // A preload makes the existence checks miss the file, as if it appeared between the check and the write.
+    const hide = path.join(outside, `hide-${n}.mjs`);
+    writeFileSync(
+      hide,
+      [
+        "import fs from 'node:fs';",
+        "import { syncBuiltinESMExports } from 'node:module';",
+        `const target = ${JSON.stringify(target)};`,
+        'const { existsSync, lstatSync } = fs;',
+        'fs.existsSync = (p, ...a) => (String(p) === target ? false : existsSync(p, ...a));',
+        "fs.lstatSync = (p, ...a) => { if (String(p) === target) throw Object.assign(new Error('hidden'), { code: 'ENOENT' }); return lstatSync(p, ...a); };",
+        'syncBuiltinESMExports();',
+      ].join('\n'),
+    );
+    const r = spawnSync(process.execPath, ['--import', pathToFileURL(hide).href, path.join(APP, 'scripts', 'accept-sheet.mjs'), '--from', json, '--out', out], {
+      cwd: outside,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, NODE_ENV: 'test' },
+      timeout: 60_000,
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/already in the --out folder/);
+    expect(readFileSync(target, 'utf8')).toBe('a sheet written in between');
+  }, 60_000);
 });

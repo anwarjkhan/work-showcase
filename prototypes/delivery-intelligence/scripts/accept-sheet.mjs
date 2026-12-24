@@ -52,7 +52,9 @@ const SHEET_WORDS = {
 
 try {
   const site = jiraSiteUrl(process.env.JIRA_SITE_URL);
-  if (!statSafe(values.out)?.isDirectory()) fail(SHEET_WORDS.noFolder);
+  const out = statSafe(values.out);
+  if (!out) fail(SHEET_WORDS.noFolder);
+  if (!out.isDirectory()) fail('The --out path is a file, not a folder.');
   let bytes;
   try {
     bytes = readFileSync(values.from);
@@ -72,7 +74,12 @@ try {
   if (refusal) fail(refusal);
   const html = renderSheet(output, { jsonSha256, jiraSiteUrl: site });
   // `wx`: never over a file that appeared since the check above.
-  writeFileSync(file, html, { mode: 0o600, flag: 'wx' });
+  try {
+    writeFileSync(file, html, { mode: 0o600, flag: 'wx' });
+  } catch (e) {
+    if (e?.code === 'EEXIST') fail(SHEET_WORDS.exists);
+    throw e;
+  }
   console.log('Wrote', file);
   console.log('Result:', output.result, ' JSON SHA-256:', jsonSha256.slice(0, 12));
 } catch (e) {
