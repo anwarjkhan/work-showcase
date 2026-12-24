@@ -44,7 +44,8 @@ export function fakeJira(hooks: FakeHooks = {}, clientOptions: { timeoutMs?: num
     /** Extra response headers, such as the rate-limit ones. */
     headers: undefined as Record<string, string> | undefined,
   };
-  const client = createJiraClient({
+  // Each client has its own meter, which serves one run at a time: runs at once over one fake take one client each.
+  const makeClient = () => createJiraClient({
     meter: createRunMeter(),
     cloudId: CLOUD_ID,
     ...clientOptions,
@@ -122,5 +123,6 @@ export function fakeJira(hooks: FakeHooks = {}, clientOptions: { timeoutMs?: num
       return Response.json(state.users);
     },
   });
-  return { state, client };
+  const client = makeClient();
+  return { state, client, another: makeClient };
 }

@@ -189,7 +189,9 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
       jira.state.issues = [before];
       expect((await run(jira, options)).status).toBe('succeeded');
       jira.state.issues = [d1, x1, moved];
-      const go = (project: string) => run(jira, { ...options, projectKeys: [project], mode: 'incremental' });
+      // One client each, over the same fake Jira: a client's meter serves one run at a time.
+      const other = { ...jira, client: jira.another() };
+      const go = (project: string) => run(project === A ? jira : other, { ...options, projectKeys: [project], mode: 'incremental' });
       const results =
         how === 'together'
           ? await Promise.all([go(A), go(B)])
