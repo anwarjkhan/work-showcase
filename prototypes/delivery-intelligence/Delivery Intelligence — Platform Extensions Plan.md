@@ -4,19 +4,19 @@ Draft, 19 December 2026. This file is an export of the working plan; diagrams ar
 
 ## Development status
 
-Updated 20 December 2026 on `phase-2-read-sync` at `7352943`. **6 of 120 tasks are merged. The 114 open tasks include 15 implemented locally and awaiting review (05.1, 05.2, 09.4, 09.6 to 09.10, 09.12, 09.13 and 11.1 to 11.5).** The count covers the numbered tasks below. The approved [phase 1](../../delivery/phase-1/gate-pack-01.md) and [phase 3](../../delivery/phase-3/gate-pack-3.1.md) gates predate those tasks.
+Updated 24 December 2026, at the end of build stage 2, on `phase-2-read-sync`. **43 of 120 tasks are merged, each after an independent review.** Of the 77 open tasks, one is built and waits on a person (01.1), and the rest are in stages 3 to 6 or need the firm. The count covers the numbered tasks below. The approved [phase 1](../../delivery/phase-1/gate-pack-01.md) and [phase 3](../../delivery/phase-3/gate-pack-3.1.md) gates predate those tasks.
 
 | Build stage | Merged | Open | Next step |
 | --- | ---: | ---: | --- |
-| 1. Jira and portfolio import | 5 | 7 | Review the seven local changes together, including the sign-in paths, deletion guard and Jira/PTS ownership tests. |
-| 2. Pilot features and preparation | 1 | 31 | Review [WP11](../../delivery/wp11/missing-values.md), including migration `0002`, the slides and Work Product imports. Extend the sync locks (12.1), then schedule sync and reconciliation (12.2) and show freshness (12.3). |
+| 1. Jira and portfolio import | 12 | 0 | Done. 09.4 sign-in had its own review at the end of stage 2 ([review 2.2b](../../delivery/phase-2/review-2.2b.md)). The sandbox gate (packet 2.5) is run by a person in step B. |
+| 2. Pilot features and preparation | 31 | 1 | 01.1 waits for the engineering lead to fill in the decision column of [the repository scan](../../delivery/stage-2/repository-scan.md) for its two owner findings. Two sandbox checks are for a person to run: whether `ORDER BY id` and `id > N` use the numeric issue id ([build report 12.2](../../delivery/stage-2/build-report-12.2.md), P2), and whether `X-RateLimit-Remaining` counts points or requests. |
 | 3. Server and automated checks | 0 | 12 | Design the server (16.1), then build the app schema (17.1 and 17.2) before the action routes (16.4). |
 | 4. Settings and section switches | 0 | 15 | Build the settings service, configuration checks and admin controls. |
 | 5. Access, rules, front door and scale | 0 | 19 | Design permission checks, register the rules and test loading by scope. |
 | 6. Automation and operations | 0 | 20 | Test write-back against simulated Jira and prepare monitoring and guides. |
 | At the firm | 0 | 10 | 01.2, 07.1, 14.1, 28.1 to 28.5, 30.2 and 31.1 need firm inputs. Approvals and live checks are tracked separately. |
 
-See [what to finish next](#what-to-finish-next) for task IDs and dependencies, the [phase 2 plan](../../delivery/phase-2/plan.md) for the sandbox gate and [build order](#build-order-now-then-at-the-firm) for the complete sequence.
+See [what to finish next](#what-to-finish-next) for open questions, the [phase 2 plan](../../delivery/phase-2/plan.md) for the sandbox gate and [build order](#build-order-now-then-at-the-firm) for the complete sequence.
 
 ## Recommendations at a glance
 
@@ -837,22 +837,23 @@ The spec keeps the schema and the normaliser for Opus. The phase 2 packets alrea
 
 ### What to finish next
 
-**Complete on this branch** — [09.1](../../delivery/phase-2/packet-2.2-jira-client.md) specifies both Jira sign-in methods. [09.2, 09.3 and 09.5](../../delivery/phase-2/build-report-2.2a.md) cover site configuration, the read client and field resolution. [09.11 and 03.2](../../delivery/phase-2/build-report-2.4-parser.md) cover CSV parsing and the generated licence inventory. The inventory still needs the firm’s open-source review under WP03.
+Stages 1 and 2 are merged. Every task had an independent review, its findings were fixed, and the full checks passed: typecheck, lint, unit and database tests, the build, and the browser suites (`e2e`, `e2e:db`, `e2e:sections`, `e2e:previews-off`). Build reports and reviews are in [delivery/phase-2](../../delivery/phase-2/) and [delivery/stage-2](../../delivery/stage-2/).
 
-| Integrated locally | Original worktree branch | Before merging |
-| --- | --- | --- |
-| 09.4 Jira sign-in | `build/09.4` | Review both credential paths, token refresh, environment validation and tests for secrets in errors and logs. |
-| 09.6 Database changes | `build/09.6` | Migration `0001` is included locally. Review the fixes and Postgres contract results. |
-| 09.7 Normaliser tests | `build/09.7` | Review the case coverage and correction to the two sample count assertions in N80 and N81. |
-| 05.1 Work Product template | `build/05.1` | Review 0.3.0 together with [05.2 verification](../../delivery/phase-2/build-report-05.2.md). |
+Open questions for the product owner, from stage 2:
 
-**Implemented locally** — [09.8](../../delivery/phase-2/build-report-2.3-normaliser.md) maps the Jira sample to core rows. [09.12](../../delivery/phase-2/build-report-2.4.md) loads portfolio extracts through `import:portfolio`. Both need independent review before integration.
+1. **01.1:** the engineering lead's decision on the two owner findings in [the repository scan](../../delivery/stage-2/repository-scan.md).
+2. **Sites with no issue security (13.1):** should the sync fail, or should the site set up a security scheme first? Today it fails closed with `LEVEL_REFUSED`.
+3. **Deleted issues with the default account (13.1, S5):** a review whose issue the sync can no longer see is held until a person releases it with `sync:held`, so a refusal stands. A review whose issue was really deleted is held too.
+4. **A sheet that did not compare (15.2, S3):** a `run the sync and try again` sheet says "Do not sign" in place of the sign-off rows.
+5. **Freshness wording (12.3, S1):** the label shows the time the data is as of ("Jira, as of 09:04"), not a count of minutes.
+6. **Two assignee rules (15.1, S4):** N88 and N89 were added to [the normaliser cases](../../delivery/phase-2/normaliser-cases.md), following what the sync does.
 
-The [Jira writer, sync and commands](../../delivery/phase-2/build-report-2.3.md) (09.9 and 09.10) and [sandbox book](../../delivery/phase-2/build-report-2.5.md) (09.13) are also implemented locally. The sandbox gate remains open.
+Items 3 to 6 were decided by the orchestrator and recorded in the packets; the product owner can change any of them.
 
-1. Review the seven outstanding stage 1 tasks, including credential handling, restore and deletion behaviour and the PTS merge. Review the sandbox write paths independently before use.
-2. Review [11.1 to 11.5](../../delivery/wp11/missing-values.md) against the sparse sample and complete demo. Continue offline with the project and feed locks (12.1), scheduled runs (12.2) and freshness labels (12.3). The discovery scanner can also continue offline. The static app still defaults to synthetic data.
-3. In step B the product owner runs the sandbox gate, compares the results with the fixture book and records manual cases and workflow differences.
+Follow-ups found at the end of stage 2:
+
+- Each step of the workflow screen takes about twice as long to show its result as before stage 2 (about 120 ms against 65 ms from click to state change). Nothing fails, but it is worth a task of its own.
+- The sandbox gate (step B) is still to be run by a person against the sandbox, with the P2 and rate-limit checks above.
 
 The tables below group tasks by release. Follow the [build order](#build-order-now-then-at-the-firm) for implementation and repeat checks that need the firm’s systems or approval in steps A to E.
 
