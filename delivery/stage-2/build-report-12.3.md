@@ -99,3 +99,45 @@ The jsdom F08 tests did not fail when only the pure guard was broken, because th
 - A project that has runs but has never succeeded does not appear in `projects`, as the packet's query defines. So if PAY is loaded and CARD has only failed, the label shows PAY's age. That follows the packet, but it may deserve a rule of its own.
 - The label reads `seed.meta` from the store (the built data), and `Date.now()` for the age, by design. The store's clock is not used.
 - No screenshots: the two in the scratch folder (`b123-topbar-*.png`) show the first version's sample pill, which was removed (deviation 9). No database build was screenshotted, so the label's look with real data has been checked only in jsdom.
+
+## After the review
+
+Review: `delivery/stage-2/review-12.3.md` (commit 8191d57). Every finding is fixed on `build/12.3`. Two points under "For the reviewer" above are now out of date: a project that has never loaded now counts (M1), and a database build has now been screenshotted (N5). The commits are `ef50249` (the rules, the database query, the tests, the packet and the README) and the next commit (the wrapping layout and this section).
+
+### What changed
+
+- **M1. Every project counts.** The project list now comes from every Jira run's `project_keys` plus every unfinished `backfill_position` row. It no longer comes only from projects that have loaded once. A key with no good run makes the label "Jira, not loaded (CARD)", and that key's failure suffix stays ("over the hourly limit (CARD)"). Reviewer probe PD1 now names CARD.
+- **S2 is fixed by the same change.** The failure query reads any failed or paused run when a key has no good run, so a failure before the first good load keeps its suffix. A portfolio feed that has failed but never loaded shows "Portfolio system, not loaded" with its suffix. Before, it showed nothing. The feed footer on the portfolio screen skips entries with no `lastSyncedAt`, so it does not print an empty date.
+- **M2. Waiting is per project.** The age and the stale state come from the projects that are not waiting. Each waiting project adds "waiting for a person (PAY)" as a suffix. The stale timer still runs for the other projects. When every project waits, the label says "Jira, waiting for a person (PAY, CARD), as of …" with the oldest age, and sets no stale timer. The P1 test was rewritten. Probes PD2 and PJ2 show stale and fire the timer.
+- **S1. The label gives the data's time, not minutes (orchestrator decision).** The label reads "Jira, as of 09:04" and "Jira, stale: as of 08:37 (PAY)", in the browser's local time. When the data is not from today it adds the date ("as of 23 Dec 09:04"). The age ("The data is 27 min old.") is in the tooltip and is worked out when the pointer enters. The F cases' expected words were updated. Packet 12-13, section 5, rule 4 now uses the "as of" wording. The change is recorded in section 9 as "Answer at build, 24 December 2026, by the orchestrator (review 12.3, S1)".
+- **N1. Sample data renders nothing.** The label returns `null`, so the top bar has no empty flex child and no extra gap. `merge-base.test.tsx` passes unchanged.
+- **N2. A pause on another project keeps its suffix.** While PAY waits, a reconcile pause on CARD still shows its own "waiting for a person (CARD)" suffix.
+- **N3. A clock problem clears by itself.** A source in "clock problem" sets the label's one timer for the moment its `asOf` is no longer in the future (`asOf − 60 s`). A test checks that it clears.
+- **N4. Pre-12.1 runs.** A run with no `project_keys` gives no project, so it never adds a `lastFailure`. If such a run is the only one, its start time is the `asOf`. This is harmless for old data.
+- **N5. Long labels on narrow screens.** The label no longer truncates. The words wrap inside the box. Each suffix is one `whitespace-nowrap` span, and its ", " sits outside the span, so a line breaks only between suffixes, never inside one. The page title keeps at least `11rem` (`TopBar.tsx`), so the label cannot squeeze it out. I checked this with a database build of a seeded `rev_123`:
+  - PAY: loaded 40 minutes ago, with two unreadable records and a newer failure.
+  - CARD: never loaded, stopped by the hourly limit.
+  - LOAN: loaded earlier, now paused and waiting for a person.
+  - The feed: as of 30 hours ago.
+
+  At 1366 px the Jira box is 223 by 61 px, on four lines, inside the 68 px top bar. All three suffixes are inside the box and none is clipped. The page title shows in full. At 1920 px it looks the same. Screenshots: `C:/Users/anwar/AppData/Local/Temp/claude/s/794106029177/scratchpad/orch/b123-db-topbar-1366.png` and `…/b123-db-topbar-1920.png`. The jsdom test N5 checks that nothing has `truncate`, `text-ellipsis` or `line-clamp`, and that each suffix is `whitespace-nowrap`.
+
+### Type change
+
+`SourceFreshness.asOf` and `lastSyncedAt` may now be `null` (not loaded). `SourceFreshness` gained `projects: ProjectFreshness[]`, where each entry has a key, an `asOf` or null, a `lastFailure` or null, and `waiting`. Snapshot and synthetic sources fill `projects` with an empty list.
+
+### Breaks after the review
+
+Each break is one line. Each one failed the tests named, and was then put back.
+
+| Rule | Break | Failed |
+|---|---|---|
+| M1 (label) | the not-loaded list forced empty | "F07 M1" (pure), N5 (jsdom) |
+| M2 (label) | `active = waiting.length > 0 ? [] : projects` | M2 (pure), N2, M2 "open page" (jsdom), N5 |
+| S1 (label) | the fresh head used `ageText(...) ago` instead of the time | 12 tests in the pure and jsdom files |
+| M1 (database) | the `keys` CTE kept only succeeded runs | "F07 S2", "F07 M1" (database) |
+| M2 (database) | `false as waiting` | both M2 database tests |
+
+### The reviewer's probes
+
+I ran `rev123-probe.mjs` after committing `ef50249`. Database probes PD1, PD2 and PD3 pass. The jsdom probe PJ2 passes. PJ1 fails, as S1 intends: it expects the old "Jira, 14 min ago", and the label now reads "Jira, as of 09:00". The tree was clean after the probe. Its "NOT RESTORED" message was only about line endings.

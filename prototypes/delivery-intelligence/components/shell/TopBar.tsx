@@ -26,7 +26,7 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--di-topbar-height)] shrink-0 items-center gap-6 border-b border-topbar-line bg-topbar px-[var(--di-gutter)] backdrop-blur-md backdrop-saturate-150">
-      <div className="flex min-w-0 flex-1 flex-col justify-center">
+      <div className="flex min-w-[11rem] flex-1 flex-col justify-center">
         <div className="flex min-w-0 items-center gap-2 text-[11px] font-medium uppercase tracking-[0.09em] text-fg-subtle">
           {route && (
             <span className="min-w-0 truncate" data-testid="topbar-eyebrow">

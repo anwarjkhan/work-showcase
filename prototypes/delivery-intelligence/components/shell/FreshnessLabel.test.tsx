@@ -212,7 +212,7 @@ describe('after the review', () => {
     expect(live().textContent).toContain('Data is now stale.');
   });
 
-  it('N5 on a narrow screen only the head may be shortened; the failure words are their own parts that never shrink', () => {
+  it('N5 on a narrow screen nothing is cut off: the words wrap, and each failure\'s words stay together', () => {
     vi.useFakeTimers({ now: START + 20 * 60_000 });
     const meta = jiraMeta({
       projects: [
@@ -222,13 +222,12 @@ describe('after the review', () => {
     });
     render(<FreshnessLabelView meta={meta} />);
     const head = screen.getByTestId('freshness-head');
-    expect(head.className).toContain('truncate');
     expect(head.textContent).toBe('Jira, not loaded (CARD)');
+    expect(screen.getByTestId('freshness-label').innerHTML).not.toMatch(/truncate|text-ellipsis|line-clamp/);
     const suffixes = screen.getAllByTestId('freshness-suffix');
-    expect(suffixes.map((s) => s.textContent)).toEqual([', last sync failed (PAY)', ', over the hourly limit (CARD)', ', waiting for a person (PAY)']);
+    expect(suffixes.map((s) => s.textContent)).toEqual(['last sync failed (PAY)', 'over the hourly limit (CARD)', 'waiting for a person (PAY)']);
     for (const s of suffixes) {
-      expect(s.className).toContain('shrink-0');
-      expect(s.className).not.toContain('truncate');
+      expect(s.className).toContain('whitespace-nowrap');
     }
   });
 });

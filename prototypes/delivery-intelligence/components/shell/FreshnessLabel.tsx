@@ -76,9 +76,9 @@ export function FreshnessLabelView({ meta }: { meta: Pick<PortfolioMeta, 'source
   if (sample) return null;
   const state = now === null ? 'pending' : worst(items);
   return (
-    <div data-testid="freshness-label" data-state={state} className="flex min-w-0 shrink items-center gap-1.5">
+    <div data-testid="freshness-label" data-state={state} className="flex min-w-0 max-w-[48rem] shrink items-center gap-1.5">
       {items.map((item) => (
-        <span key={item.system} data-testid="freshness-item" data-system={item.system} data-state={item.state} className="flex min-w-0 items-center gap-1">
+        <span key={item.system} data-testid="freshness-item" data-system={item.system} data-state={item.state} className="flex min-w-0 max-w-[26rem] items-center gap-1">
           <Pill item={item} now={now!} />
           {item.unreadableText ? <Unreadable item={item} /> : null}
         </span>
@@ -91,8 +91,8 @@ export function FreshnessLabelView({ meta }: { meta: Pick<PortfolioMeta, 'source
 }
 
 /**
- * The words of one source. On a narrow screen only the head is shortened; the failure words are never cut off
- * (review 12.3, N5). The tooltip adds the data's age, worked out when it is shown.
+ * The words of one source. On a narrow screen they wrap onto up to three short lines; nothing is cut off, and a
+ * failure's words stay together (review 12.3, N5). The tooltip adds the data's age, worked out when it is shown.
  */
 function Pill({ item, now }: { item: FreshnessItem; now: number }) {
   const Icon = ICON[item.state];
@@ -104,15 +104,21 @@ function Pill({ item, now }: { item: FreshnessItem; now: number }) {
       data-testid="freshness-text"
       title={title}
       onPointerEnter={() => setShownAt(Date.now())}
-      className={`inline-flex h-6 min-w-0 items-center gap-1.5 rounded-pill border px-2 text-[11.5px] font-medium whitespace-nowrap ${TONE[item.state]}`}
+      className={`inline-flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] leading-[1.25] font-medium ${TONE[item.state]}`}
     >
       <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={2.2} />
-      <span data-testid="freshness-head" className="min-w-0 truncate">{item.head}</span>
-      {item.suffixes.map((s) => (
-        <span key={s} data-testid="freshness-suffix" className="-ml-1.5 shrink-0">
-          , {s}
-        </span>
-      ))}
+      <span className="min-w-0">
+        <span data-testid="freshness-head">{item.head}</span>
+        {/* The ", " sits outside each suffix, so a line can break between suffixes but never inside one. */}
+        {item.suffixes.map((s) => (
+          <span key={s}>
+            {', '}
+            <span data-testid="freshness-suffix" className="whitespace-nowrap">
+              {s}
+            </span>
+          </span>
+        ))}
+      </span>
     </span>
   );
 }
