@@ -7,12 +7,12 @@
  * puts it in that one header. Nothing here logs, stores or throws that value, and nothing an auth
  * object throws reaches the caller.
  */
-import { bodyNamesLevel, JiraAuthError, JiraBadRequestError, JiraError, JiraNotFoundError, JiraRateLimitError, JiraUnavailableError } from './errors';
+import { bodyNamesLevel, JiraAuthError, JiraBadRequestError, JiraError, JiraNotFoundError, JiraRateLimitError, JiraUnavailableError, type SignInReason } from './errors';
 
 export interface JiraAuth {
   readonly kind: 'api-token' | 'client-credentials';
-  /** The full Authorization header value. May fetch a new token first. */
-  authorization(): Promise<string>;
+  /** The full Authorization header value. May fetch a new token first, within the client's `timeoutMs` when given. */
+  authorization(request?: { timeoutMs?: number }): Promise<string>;
   /** Called after a 401. Drops any cached token; true when one retry with a new header is worth trying. */
   invalidate(): boolean;
 }
@@ -117,6 +117,56 @@ function cleanWait(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+/**
+ * What the client says when sign-in fails, one fixed sentence per reason (review 2.2b, S1). Only the reason code is
+ * read from what sign-in threw, and the status, which is checked to be a number; never its message, cause or any other
+ * property, so nothing the token endpoint sent can reach a run record or a command's output.
+ */
+export const SIGN_IN_SENTENCES: Readonly<Record<SignInReason, string>> = Object.freeze({
+  input: 'sign-in failed: a sign-in credential is blank or not usable. Check the sign-in variables.',
+  'refused-400': 'sign-in was refused (400): the token request was not accepted. Check the client id, and that the app may use client credentials.',
+  'refused-401': 'sign-in was refused (401): the client id or secret was not accepted. Check both.',
+  'refused-403': 'sign-in was refused (403): the app may not get a token. Check its access to this site.',
+  refused: 'sign-in was refused by the token endpoint',
+  redirect: 'sign-in failed: the token endpoint answered with a redirect, which is never followed.',
+  json: 'sign-in failed: the token response was not valid JSON.',
+  'access-token': 'sign-in failed: the token response had no usable access_token.',
+  'token-type': 'sign-in failed: the token response had no token_type of Bearer.',
+  expiry: 'sign-in failed: the token response gave an expires_in that is missing or out of range.',
+});
+/** For anything sign-in throws that carries no reason from the list. */
+export const SIGN_IN_FAILED = "sign-in failed. Check the credentials, the scopes given to them, and the account's project permissions.";
+
+/** ` (503)` for a status that is a whole number in range, else nothing. */
+function statusOf(value: unknown): string {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599 ? ` (${value})` : '';
+}
+
+/** The sentence for a sign-in that failed. A getter that throws, or a reason off the list, gets the general one. */
+function signInFailed(err: unknown): string {
+  try {
+    if (!(err instanceof JiraAuthError)) return SIGN_IN_FAILED;
+    const reason: unknown = err.reason;
+    if (typeof reason !== 'string' || !Object.hasOwn(SIGN_IN_SENTENCES, reason)) return SIGN_IN_FAILED;
+    const sentence = SIGN_IN_SENTENCES[reason as SignInReason];
+    return reason === 'refused' ? `${sentence}${statusOf(err.signInStatus)}.` : sentence;
+  } catch {
+    return SIGN_IN_FAILED;
+  }
+}
+
+/** The sentence for a sign-in service that could not be used for now. */
+function signInUnavailable(err: JiraUnavailableError): string {
+  try {
+    if (err.reason === 'network') return 'sign-in was unavailable (network error)';
+    if (err.reason === 'timeout') return 'sign-in was unavailable (timed out)';
+    if (err.reason === 'unavailable') return `sign-in was unavailable${statusOf(err.signInStatus)}`;
+  } catch {
+    // As below.
+  }
+  return 'sign-in was unavailable';
+}
+
 export interface JiraTransport {
   request<T>(spec: RequestSpec): Promise<T>;
   /** Requests sent to Jira, retries included. Sign-in calls are not counted. */
@@ -168,7 +218,7 @@ export function createJiraTransport(options: JiraTransportOptions, allowed: read
 
       let header: unknown = null;
       try {
-        header = await auth.authorization();
+        header = await auth.authorization({ timeoutMs });
       } catch (err) {
         // Whatever auth threw is dropped: it may carry a secret. Only the kind and a wait survive.
         if (err instanceof JiraRateLimitError) {
@@ -176,9 +226,9 @@ export function createJiraTransport(options: JiraTransportOptions, allowed: read
           retry = { error: new JiraRateLimitError(`${label}: sign-in was rate limited`, { tries, retryAfterMs: waitMs }), waitMs };
         } else if (err instanceof JiraUnavailableError) {
           const waitMs = cleanWait(err.retryAfterMs);
-          retry = { error: new JiraUnavailableError(`${label}: sign-in was unavailable`, { tries, retryAfterMs: waitMs }), waitMs };
+          retry = { error: new JiraUnavailableError(`${label}: ${signInUnavailable(err)}`, { tries, retryAfterMs: waitMs }), waitMs };
         } else {
-          throw new JiraAuthError(`${label}: sign-in failed. Check the credentials, the scopes given to them, and the account's project permissions.`);
+          throw new JiraAuthError(`${label}: ${signInFailed(err)}`);
         }
       }
 

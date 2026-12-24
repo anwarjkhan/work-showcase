@@ -371,6 +371,87 @@ describe('clientCredentialsAuth: errors', () => {
   });
 });
 
+describe('clientCredentialsAuth: the reason of a failure (review 2.2b, S1 and N2 to N4)', () => {
+  /** What fetch throws when `redirect: 'error'` meets a redirect, with secrets wherever else an error can hold text. */
+  const redirected = (init: RequestInit) => {
+    const error = quotingError(init);
+    return Object.assign(new TypeError(error.message, { cause: new Error('unexpected redirect') }), { request: ECHO });
+  };
+
+  it.each<[string, Step, string]>([
+    ['400', () => json({ error: ECHO }, 400, { 'x-echo': BASIC }), 'refused-400'],
+    ['401', () => json({ error: ECHO }, 401, { 'x-echo': BASIC }), 'refused-401'],
+    ['403', () => json({ error: ECHO }, 403, { 'x-echo': BASIC }), 'refused-403'],
+    ['404', () => json({ error: ECHO }, 404), 'refused'],
+    ['text that is not JSON', () => new Response(`<html>${ECHO}</html>`), 'json'],
+    ['null', () => json(null), 'access-token'],
+    ['no access_token', () => tokenResponse({ access_token: undefined }), 'access-token'],
+    ['an access_token with a space', () => tokenResponse({ access_token: `${ACCESS_TOKEN} x` }), 'access-token'],
+    ['no token_type', () => tokenResponse({ token_type: undefined }), 'token-type'],
+    ['another token_type', () => tokenResponse({ token_type: 'mac' }), 'token-type'],
+    ['no expires_in', () => tokenResponse({ expires_in: undefined }), 'expiry'],
+    ['expires_in 0', () => tokenResponse({ expires_in: 0 }), 'expiry'],
+    ['an expires_in over a day', () => tokenResponse({ expires_in: 86_401 }), 'expiry'],
+    ['an expires_in of 1e9', () => tokenResponse({ expires_in: 1e9 }), 'expiry'],
+    ['a redirect', (init) => Promise.reject(redirected(init)), 'redirect'],
+  ])('%s is a JiraAuthError with reason %s', async (_name, step, reason) => {
+    const err = await caught(() => setup([step]).auth.authorization());
+    expect(err).toBeInstanceOf(JiraAuthError);
+    expect((err as JiraAuthError).reason).toBe(reason);
+    expect((err as Error).cause).toBeUndefined();
+    expectClean(everything(err), 'the error');
+  });
+
+  it('keeps the status of a refusal other than 400, 401 or 403, and gives none to a refused shape', async () => {
+    expect(await caught(() => setup([() => json({}, 418)]).auth.authorization())).toMatchObject({ reason: 'refused', signInStatus: 418 });
+    const shape = await caught(() => setup([() => tokenResponse({ token_type: undefined })]).auth.authorization());
+    expect('signInStatus' in (shape as object)).toBe(false);
+  });
+
+  it('accepts a token that lasts exactly a day', async () => {
+    expect(await setup([() => tokenResponse({ expires_in: 86_400 })]).auth.authorization()).toBe(`Bearer ${ACCESS_TOKEN}`);
+  });
+
+  it('tells a network error, a time limit that ran out and a 5xx apart', async () => {
+    const network = await caught(() => setup([(init) => Promise.reject(quotingError(init))]).auth.authorization());
+    expect(network).toMatchObject({ name: 'JiraUnavailableError', reason: 'network' });
+    // Another TypeError whose cause is not the refused redirect stays a network error.
+    const other = await caught(() => setup([() => Promise.reject(new TypeError('fetch failed', { cause: new Error(ECHO) }))]).auth.authorization());
+    expect(other).toMatchObject({ name: 'JiraUnavailableError', reason: 'network' });
+    const timedOut = await caught(() => setup([(init) => Promise.reject(quotingError(init))], { timeoutSignal: () => AbortSignal.abort() }).auth.authorization());
+    expect(timedOut).toMatchObject({ name: 'JiraUnavailableError', reason: 'timeout' });
+    const down = await caught(() => setup([() => json({ error: ECHO }, 503)]).auth.authorization());
+    expect(down).toMatchObject({ name: 'JiraUnavailableError', reason: 'unavailable', signInStatus: 503 });
+    for (const err of [network, other, timedOut, down]) expectClean(everything(err), 'the error');
+  });
+
+  it('a redirect is not retried by the client, and sends nothing to Jira', async () => {
+    const { auth, calls } = setup([(init) => Promise.reject(redirected(init))]);
+    const jira = fakeFetch([() => json([])]);
+    const client = createJiraClient({ meter: testMeter(), cloudId: CLOUD_ID, auth, fetch: jira.fn, sleep: async () => {}, timeoutSignal: never });
+    const err = await caught(() => client.fields());
+    expect(err).toBeInstanceOf(JiraAuthError);
+    expect((err as Error).message).toContain('redirect');
+    expect([calls.length, jira.calls.length]).toEqual([1, 0]);
+  });
+
+  it("uses the client's time limit for sign-in, and the default without one", async () => {
+    const limits: number[] = [];
+    const f = fakeFetch([() => tokenResponse()]);
+    const auth = clientCredentialsAuth({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, fetch: f.fn, timeoutSignal: (ms) => (limits.push(ms), never()) });
+    const jira = fakeFetch([() => json([])]);
+    await createJiraClient({ meter: testMeter(), cloudId: CLOUD_ID, auth, fetch: jira.fn, timeoutSignal: never, timeoutMs: 1234 }).fields();
+    auth.invalidate();
+    await auth.authorization();
+    auth.invalidate();
+    for (const timeoutMs of [0, -1, Number.NaN, Infinity]) {
+      await auth.authorization({ timeoutMs });
+      auth.invalidate();
+    }
+    expect(limits).toEqual([1234, DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS]);
+  });
+});
+
 describe('clientCredentialsAuth: the cache', () => {
   it.each([
     ['an hour: 5 minutes before the end', 3600, 3_300_000],

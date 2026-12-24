@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
 import { createDb, type DbHandle } from '@/lib/db/client';
 import { estateScanHolders } from '@/lib/sync/locks';
 import * as t from '@/lib/db/schema';
@@ -51,9 +51,29 @@ export function scanHarness(name: string) {
     await admin?.query(`drop database if exists ${scratch} with (force)`);
     await admin?.end();
   });
+  /** Ends the backend that holds the scan lock, and waits until the lock is free. */
+  const killLock = async () => {
+    for (const pid of await estateScanHolders(h.db)) await h.db.execute(sql`select pg_terminate_backend(${pid})`);
+    for (let i = 0; i < 100; i += 1) {
+      if ((await estateScanHolders(h.db)).length === 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error('The lock was not freed.');
+  };
+
   beforeEach(async () => {
     clock = Date.parse(SCAN_AT);
     await h.db.execute(sql`truncate estate.scan_run, estate.approved_map cascade`);
+  });
+  // A test that runs out of time leaves its scan going, and that scan keeps the lock, so every later test would be told
+  // another scan is running. Ending the connection that holds it frees the lock, and the abandoned scan stops when it
+  // next checks the lock. Every test has ended its own scans by now, so no test loses a lock it still needs.
+  // A scan left going by such a test also gets no more answers from its fake Jira, so it ends instead of competing
+  // with the next test.
+  let generation = 0;
+  afterEach(async () => {
+    generation += 1;
+    await killLock();
   });
 
   /** Counts Deliverable ID on Epics, by the field in the project's own scheme. The real comparison is a later task. */
@@ -72,14 +92,17 @@ export function scanHarness(name: string) {
     };
   };
 
-  const clientOf = (fake: FakeJira) => (beforeRequest: () => void) =>
-    createEstateClient({
+  const clientOf = (fake: FakeJira) => (beforeRequest: () => void) => {
+    const mine = generation;
+    const fetch = ((input, init) => (mine === generation ? fake.fetch(input, init) : Promise.reject(new Error('The test that started this scan has ended.')))) as typeof globalThis.fetch;
+    return createEstateClient({
       cloudId: SAMPLE_CLOUD_ID,
       auth: { kind: 'api-token', authorization: async () => 'Basic eA==', invalidate: () => false },
-      fetch: fake.fetch,
+      fetch,
       sleep: async () => undefined,
       beforeRequest,
     });
+  };
   const scan = async (fake: FakeJira, options: Partial<ScanOptions> = {}) => {
     const result = await runScan({
       db: h.db,
@@ -102,15 +125,6 @@ export function scanHarness(name: string) {
   const schemes = (runId: string, kind: typeof t.estateScheme.$inferSelect.kind) => h.db.select().from(t.estateScheme).where(and(eq(t.estateScheme.runId, runId), eq(t.estateScheme.kind, kind))).orderBy(t.estateScheme.externalId);
   const run = async (id: string) => (await h.db.select().from(t.estateScanRun).where(eq(t.estateScanRun.id, id)))[0]!;
   const idOf = (fake: FakeJira, key: string) => fake.site().projectIdOf.get(key)!;
-  /** Ends the backend that holds the scan lock, and waits until the lock is free. */
-  const killLock = async () => {
-    for (const pid of await estateScanHolders(h.db)) await h.db.execute(sql`select pg_terminate_backend(${pid})`);
-    for (let i = 0; i < 100; i += 1) {
-      if ((await estateScanHolders(h.db)).length === 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error('The lock was not freed.');
-  };
 
   return {
     /** Made before the first test, so read it inside one. */

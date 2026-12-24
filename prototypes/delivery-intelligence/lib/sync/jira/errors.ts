@@ -10,13 +10,28 @@ export class JiraError extends Error {
   }
 }
 
+/**
+ * Why sign-in failed, from a closed list (review 2.2b, S1). The transport never passes on what sign-in threw: it
+ * reads only this code and gives each its own fixed sentence. `refused` is a status other than 400, 401 or 403.
+ */
+export const SIGN_IN_REASONS = ['input', 'refused-400', 'refused-401', 'refused-403', 'refused', 'redirect', 'json', 'access-token', 'token-type', 'expiry'] as const;
+export type SignInReason = (typeof SIGN_IN_REASONS)[number];
+/** Why the sign-in service could not be used for now. Retried by the client. */
+export type SignInOutage = 'network' | 'timeout' | 'unavailable';
+
 /** 401 after the one retry, 403, or a refused sign-in. Never retried. */
 export class JiraAuthError extends JiraError {
   /** 401 or 403 when Jira itself refused. Absent when the sign-in failed before Jira was asked. */
   declare readonly status?: 401 | 403;
-  constructor(message: string, status?: 401 | 403) {
+  /** Set by sign-in only: why it failed. */
+  declare readonly reason?: SignInReason;
+  /** The token endpoint's status, set with reason `refused`. */
+  declare readonly signInStatus?: number;
+  constructor(message: string, status?: 401 | 403, signIn?: { reason: SignInReason; status?: number }) {
     super(message);
     if (status) this.status = status;
+    if (signIn) this.reason = signIn.reason;
+    if (signIn?.status !== undefined) this.signInStatus = signIn.status;
   }
 }
 
@@ -43,10 +58,16 @@ export class JiraRateLimitError extends JiraError {
 export class JiraUnavailableError extends JiraError {
   readonly retryAfterMs: number | undefined;
   readonly tries: number | undefined;
-  constructor(message: string, options: JiraRetryOptions = {}) {
+  /** Set by sign-in only: why the sign-in service could not be used. */
+  declare readonly reason?: SignInOutage;
+  /** The token endpoint's status, set with reason `unavailable`. */
+  declare readonly signInStatus?: number;
+  constructor(message: string, options: JiraRetryOptions & { reason?: SignInOutage; signInStatus?: number } = {}) {
     super(message);
     this.retryAfterMs = options.retryAfterMs;
     this.tries = options.tries;
+    if (options.reason) this.reason = options.reason;
+    if (options.signInStatus !== undefined) this.signInStatus = options.signInStatus;
   }
 }
 

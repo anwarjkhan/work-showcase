@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { JiraAuthError, JiraError } from './errors';
-import { createJiraTransport, type AllowedRequest, type JiraTransportOptions } from './transport';
+import { inspect } from 'node:util';
+import { JiraAuthError, JiraError, JiraUnavailableError, SIGN_IN_REASONS } from './errors';
+import { createJiraTransport, SIGN_IN_FAILED, SIGN_IN_SENTENCES, type AllowedRequest, type JiraTransportOptions } from './transport';
 
 const ALLOWED: AllowedRequest[] = [{ method: 'GET', label: '/a', pattern: /^\/a$/ }];
 function setup(replies: Array<number | Error>, options: Partial<JiraTransportOptions> = {}) {
@@ -71,5 +72,55 @@ describe('the shared Jira transport', () => {
     const error = await failed.transport.request(get).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(JiraAuthError);
     expect('status' in (error as object)).toBe(false);
+  });
+
+  describe('the sentence for a failed sign-in comes from its reason alone (review 2.2b, S1)', () => {
+    const MARKER = 'SECRET-MARKER-5';
+    /** An error from auth with the marker in its message, cause and other properties. */
+    const loaded = (err: Error) => {
+      Object.assign(err, { cause: new Error(MARKER), body: MARKER, headers: { Authorization: MARKER } });
+      return err;
+    };
+    const failWith = async (err: unknown) => {
+      const auth = { kind: 'client-credentials' as const, authorization: async () => Promise.reject(err), invalidate: () => false };
+      return setup([], { auth, maxTries: 1 }).transport.request(get).then(() => new Error('expected a failure'), (e: unknown) => e as Error);
+    };
+    const shown = (e: Error) => [e.message, String(e.stack), inspect(e, { showHidden: true, depth: null }), JSON.stringify(e)].join('\n');
+
+    it.each(SIGN_IN_REASONS)('reason %s gives its own fixed sentence', async (reason) => {
+      const err = await failWith(loaded(new JiraAuthError(`auth said ${MARKER}`, undefined, { reason, status: 404 })));
+      expect(err).toBeInstanceOf(JiraAuthError);
+      const sentence = reason === 'refused' ? `${SIGN_IN_SENTENCES.refused} (404).` : SIGN_IN_SENTENCES[reason];
+      expect(err.message).toBe(`GET /a: ${sentence}`);
+      expect(shown(err)).not.toContain(MARKER);
+      expect(err.cause).toBeUndefined();
+    });
+
+    it('gives the general sentence for no reason, a reason off the list, or one that throws when read', async () => {
+      const offList = loaded(new JiraAuthError(MARKER));
+      Object.defineProperty(offList, 'reason', { value: MARKER });
+      const throwing = loaded(new JiraAuthError(MARKER));
+      Object.defineProperty(throwing, 'reason', { get: () => { throw new Error(MARKER); } });
+      const inherited = loaded(new JiraAuthError(MARKER));
+      Object.defineProperty(inherited, 'reason', { value: 'toString' });
+      for (const err of [loaded(new JiraAuthError(MARKER)), offList, throwing, inherited, loaded(new Error(MARKER)), MARKER]) {
+        const e = await failWith(err);
+        expect(e.message).toBe(`GET /a: ${SIGN_IN_FAILED}`);
+        expect(shown(e)).not.toContain(MARKER);
+      }
+    });
+
+    it('prints a status only when it is a whole number in range', async () => {
+      for (const status of [3.5, 99, 600, MARKER] as unknown[]) {
+        const err = new JiraAuthError(MARKER, undefined, { reason: 'refused' });
+        Object.defineProperty(err, 'signInStatus', { value: status });
+        expect((await failWith(err)).message).toBe(`GET /a: ${SIGN_IN_SENTENCES.refused}.`);
+      }
+      const down = new JiraUnavailableError(MARKER, { reason: 'unavailable', signInStatus: 503 });
+      expect((await failWith(down)).message).toBe('GET /a: sign-in was unavailable (503) after 1 try');
+      const odd = new JiraUnavailableError(MARKER, { reason: 'unavailable' });
+      Object.defineProperty(odd, 'signInStatus', { value: MARKER });
+      expect((await failWith(odd)).message).toBe('GET /a: sign-in was unavailable after 1 try');
+    });
   });
 });
