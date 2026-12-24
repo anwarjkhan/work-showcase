@@ -22,9 +22,10 @@ import { sandboxDirectory, sandboxIssues, expectedBook, byCode } from './sandbox
 import type { JiraChangelogHistory, JiraIssue, JiraSprint } from './types';
 import { takeWriterLock, tryProjectLock, writerLockWaiters } from '../locks';
 import { dryRunJira, runJiraSync } from './run';
+import { createRunMeter } from './budget';
 
 const cloudId = '00000000-0000-0000-0000-000000000001';
-const options = { cloudId, config: JIRA_CONFIG, projectKeys: ['DEMO'], boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
+const options = { pointsPerHour: 100_000_000, cloudId, config: JIRA_CONFIG, projectKeys: ['DEMO'], boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
 /** What a Jira search returns for the security filter: only restricted issues, only open ones, or (ignoring it) all. */
 function levelFilter(jql: string, ignore: boolean) {
   const restricted = (i: JiraIssue) => (i.fields as { security?: unknown }).security != null;
@@ -51,6 +52,7 @@ function fake() {
     boards: undefined as Record<string, JiraSprint[]> | undefined,
   };
   const client = createJiraClient({
+    meter: createRunMeter(),
     cloudId,
     auth: { kind: 'api-token', authorization: async () => 'Basic fake', invalidate: () => false },
     sleep: async () => {},
@@ -63,7 +65,11 @@ function fake() {
       if (path.endsWith('/search/jql')) {
         requests.push(body);
         if (state.rejectLevel && /\blevel\b/.test(String(body.jql))) return Response.json({ errorMessages: ['Field level does not exist.'] }, { status: 400 });
-        const level = levelFilter(String(body.jql), state.ignoreLevel);
+        const filter = levelFilter(String(body.jql), state.ignoreLevel);
+        // A backfill step asks for one project at a time, so for those queries the fake answers by project, as Jira does.
+        const one = /^\(project = "([A-Z0-9]+)".* AND id > /.exec(String(body.jql))?.[1];
+        const other = (i: JiraIssue) => ['DEMO', 'XYZ', 'NEWP', 'EMPTY'].includes(i.fields.project.key) && i.fields.project.key !== one;
+        const level = (i: JiraIssue) => filter(i) && (!one || !other(i));
         if (state.issues) return Response.json({ issues: state.issues.filter(level), isLast: true });
         const page = body.nextPageToken ? (state.brokenPage ? {} : fx.searchPage2) : fx.searchPage1;
         return Response.json('issues' in page ? { ...page, issues: (page.issues as JiraIssue[]).filter(level) } : page);
@@ -131,7 +137,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
   }, 30000);
   beforeEach(async () => {
     await db.execute(
-      sql`truncate core.hub,core.portfolio,core.deliverable,core.pm_node,core.work_item,core.reported_status,core.sprint,raw.portfolio_import,raw.jira_issue,raw.jira_user,raw.jira_sprint,raw.jira_changelog,raw.jira_issue_link,sync.sync_cursor,sync.sync_run cascade`,
+      sql`truncate core.hub,core.portfolio,core.deliverable,core.pm_node,core.work_item,core.reported_status,core.sprint,raw.portfolio_import,raw.jira_issue,raw.jira_user,raw.jira_sprint,raw.jira_changelog,raw.jira_issue_link,sync.sync_cursor,sync.sync_run,sync.budget_use,sync.backfill_position cascade`,
     );
   });
 
@@ -398,7 +404,9 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     expect(result.status).toBe('failed');
     expect(result.errors.at(-1)?.message).toContain('separate migrated database');
     expect(await active()).toEqual([expect.objectContaining({ id: 'demo', source: 'synthetic', title: 'Keep' })]);
-    expect(await raw()).toHaveLength(0);
+    // A backfill's issue steps commit; only the core step, which failed, writes what screens read.
+    expect(await raw()).toHaveLength(65);
+    expect(await live()).toHaveLength(0);
     expect(await db.select().from(t.syncCursor)).toHaveLength(0);
   });
   it('refuses a different site or disappearing history and retains the last successful data', async () => {
@@ -459,7 +467,9 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     expect(runs.map((r) => r.status)).toEqual(['failed', 'failed']);
     expect(JSON.stringify(runs)).not.toContain('private payload');
     expect(JSON.stringify(runs)).toContain('unexpected error');
-    expect(await raw()).toHaveLength(0);
+    // The issue steps of the backfill committed; nothing was written for screens.
+    expect(await raw()).toHaveLength(65);
+    expect(await live()).toHaveLength(0);
   });
 
   // -------------------------------------------------------------------------
@@ -470,7 +480,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
   async function dump() {
     const tables = await db.execute<{ s: string; n: string }>(
       sql`select table_schema s, table_name n from information_schema.tables
-        where table_schema in ('core','raw') or (table_schema='sync' and table_name<>'sync_run') order by 1,2`,
+        where table_schema in ('core','raw') or (table_schema='sync' and table_name not in ('sync_run', 'budget_use', 'backfill_position')) order by 1,2`,
     );
     const out: Record<string, unknown> = {};
     for (const { s, n } of tables.rows) {
@@ -479,6 +489,7 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
     }
     return out;
   }
+  const withoutRaw = (all: Record<string, unknown>) => Object.fromEntries(Object.entries(all).filter(([name]) => !name.startsWith('raw.')));
   const runWith = (client: ReturnType<typeof fake>['client'], over: Partial<Parameters<typeof runJiraSync>[0]>) =>
     runJiraSync({ ...options, pool: handle.pool, client, mode: 'backfill', ...over });
   const later = '2026-11-19T08:00:00.000Z';
@@ -546,11 +557,22 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
           issueKeys: all.slice(0, 6).map((i) => i.key),
         }),
       ]);
-      expect(await dump()).toEqual(before);
+      // A backfill's issue steps commit raw; only its core step is rolled back.
+      const kept = async () => (mode === 'backfill' ? withoutRaw(await dump()) : await dump());
+      expect(await kept()).toEqual(mode === 'backfill' ? withoutRaw(before) : before);
       const [record] = await db.select().from(t.syncRun).where(eq(t.syncRun.id, paused.runId));
       expect(record).toMatchObject({ status: 'paused', mode, recordCount: 0 });
       expect((record!.findings as { code: string }[]).some((f) => f.code === 'retirements')).toBe(true);
 
+      if (mode === 'backfill') {
+        // Confirmed, the core step is done again from the saved rows: Jira is not read for issues (packet 12, 4.3).
+        state.requests.length = 0;
+        const confirmed = await run(client, mode, paused.runId);
+        expect(confirmed.status).toBe('succeeded');
+        expect(state.requests.every((r) => r.jql.includes('level is not EMPTY'))).toBe(true);
+        expect((await live()).map((w) => w.jiraId).sort()).toEqual(all.slice(6).map((i) => Number(i.id)));
+        return;
+      }
       // One more than the list, then as many as the list but not the same ones.
       for (const issues of [renamed(0, 7), renamed(1, 7), renamed(6, 8)]) {
         state.issues = issues;
@@ -800,7 +822,8 @@ describe.skipIf(!url)('Jira sync on isolated Postgres', () => {
       const { client, state } = fake();
       const updated = (n: number, at: string) => edit(story(n), { fields: { updated: at } });
       state.issues = [updated(1, '2026-11-18T00:00:00.000Z'), updated(2, '2026-11-17T00:00:00.000Z')];
-      await run(client);
+      // An incremental with no cursor reads the project in full. A backfill sets the cursor to its catch-up's start.
+      await run(client, 'incremental');
       expect(await cursorOf('DEMO')).toBe('2026-11-18T00:00:00.000Z');
       state.issues = [updated(3, '2026-11-10T00:00:00.000Z')];
       await run(client, 'incremental');

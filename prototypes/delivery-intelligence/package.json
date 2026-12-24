@@ -26,6 +26,8 @@
     "sync:jira": "node scripts/jira-sync.mjs",
     "sync:jira:dry": "node scripts/jira-sync.mjs --dry-run",
     "sync:held": "node scripts/sync-held.mjs",
+    "sync:watch": "node scripts/sync-schedule.mjs",
+    "sync:due": "node scripts/sync-schedule.mjs --once",
     "jira:sandbox-seed": "node scripts/jira-sandbox-seed.mjs",
     "estate:scan": "node scripts/estate-scan.mjs",
     "import:portfolio": "node scripts/portfolio-import.mjs",

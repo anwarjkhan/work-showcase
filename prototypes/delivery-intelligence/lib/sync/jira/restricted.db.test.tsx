@@ -107,7 +107,7 @@ describe.skipIf(!url)('restricted issues on isolated Postgres', () => {
   });
 
   type Fake = ReturnType<typeof fakeJira>;
-  const options = { cloudId: CLOUD_ID, config: JIRA_CONFIG, projectKeys: ['DEMO'], boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
+  const options = { pointsPerHour: 100_000_000, cloudId: CLOUD_ID, config: JIRA_CONFIG, projectKeys: ['DEMO'], boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
   const run = (fake: Fake, mode: 'backfill' | 'incremental' | 'reconcile' = 'backfill', over: Partial<Parameters<typeof runJiraSync>[0]> = {}) =>
     runJiraSync({ ...options, pool: scratch.handle.pool, client: fake.client, mode, ...over });
   const withIssues = (issues: JiraIssue[], histories: { issueId: string; changeHistories: JiraChangelogHistory[] }[] = []) => {

@@ -13,6 +13,8 @@ export interface JiraEnv {
   projectKeys: string[];
   /** Empty means no sprints are read. */
   boardIds: number[];
+  /** `JIRA_BOARD_PROJECTS`: which projects each board belongs to. Unset means every board belongs to every project. */
+  boardProjects?: Map<number, string[]>;
   auth: JiraAuth;
 }
 
@@ -65,9 +67,31 @@ export function readJiraEnv(env: Readonly<Record<string, string | undefined>> = 
   const boardItems = boardText === '' ? [] : items(boardText);
   if (!boardItems.every(isBoardId)) problems.push('JIRA_BOARD_IDS is not valid (it must be comma-separated positive whole numbers)');
 
+  const boardProjects = readBoardProjects(read('JIRA_BOARD_PROJECTS'), boardItems.filter(isBoardId).map(Number), projectKeys, problems);
+
   const makeAuth = readSignIn(read, required, 'JIRA', problems);
   if (problems.length > 0 || !makeAuth) throw new JiraError(`The Jira environment cannot be used: ${problems.join('; ')}.`);
-  return { cloudId, projectKeys, boardIds: boardItems.map(Number), auth: makeAuth() };
+  return { cloudId, projectKeys, boardIds: boardItems.map(Number), ...(boardProjects ? { boardProjects } : {}), auth: makeAuth() };
+}
+
+/** `12:PAY,13:PAY,20:CARD`. Every configured board must be in it, and it names only configured boards and projects. */
+function readBoardProjects(text: string, boardIds: number[], projectKeys: string[], problems: string[]) {
+  if (text === '') return undefined;
+  const map = new Map<number, string[]>();
+  for (const pair of text.split(',').map((p) => p.trim())) {
+    const found = /^([1-9][0-9]*):([A-Z][A-Z0-9]{1,9})$/.exec(pair);
+    if (!found) {
+      problems.push('JIRA_BOARD_PROJECTS is not valid (it must be comma-separated board:PROJECT pairs, such as 12:PAY)');
+      return undefined;
+    }
+    const [, board, project] = found;
+    const id = Number(board);
+    map.set(id, [...(map.get(id) ?? []), project!]);
+  }
+  if ([...map.keys()].some((id) => !boardIds.includes(id))) problems.push('JIRA_BOARD_PROJECTS names a board that is not in JIRA_BOARD_IDS');
+  if (boardIds.some((id) => !map.has(id))) problems.push('JIRA_BOARD_PROJECTS does not name every board in JIRA_BOARD_IDS');
+  if ([...map.values()].flat().some((key) => !projectKeys.includes(key))) problems.push('JIRA_BOARD_PROJECTS names a project that is not in JIRA_PROJECT_KEYS');
+  return map;
 }
 
 /** The sign-in, made only when asked for. Null, with a problem added, when no method can be chosen. */

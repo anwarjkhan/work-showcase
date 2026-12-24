@@ -37,8 +37,21 @@ export interface JiraTransportOptions {
   maxRetryAfterMs?: number;
   /** One request, response body included, may take this long before it counts as a network error. Finite, above 0. Default 60 seconds. */
   timeoutMs?: number;
+  /** The points meter of the sync (packet 12, 4.2). The estate scan has none. */
+  meter?: JiraMeter;
   /** Called just before each request goes out, retries included. Throw to stop it, for a request budget. Not awaited, so never async. */
   beforeRequest?: () => void;
+}
+
+export type MeterKind = 'search' | 'changelogs' | 'users' | 'sprints' | 'fields' | 'statuses';
+
+export interface JiraMeter {
+  /** Before every try, retries included, before the sign-in call. Throws (or rejects with) JiraBudgetError to stop. */
+  beforeRequest(label: string, attempt: number): void | Promise<void>;
+  /** After every try: charges the try and reads the rate-limit headers. A try with no response passes empty headers. */
+  afterResponse(label: string, headers: Headers): void;
+  /** After a page is parsed: charges its items. */
+  items(label: string, items: number): void;
 }
 
 export const JIRA_BASE_URL = 'https://api.atlassian.com/ex/jira';
@@ -73,6 +86,8 @@ export interface RequestSpec {
   query?: URLSearchParams;
   body?: unknown;
   boardId?: number;
+  /** What the meter charges for. */
+  kind?: MeterKind;
 }
 
 const HTTP_DATE = /^[A-Za-z]{3}, \d{1,2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
@@ -146,6 +161,9 @@ export function createJiraTransport(options: JiraTransportOptions, allowed: read
     let reauthenticated = false;
     for (;;) {
       tries += 1;
+      const kind = spec.kind ?? label;
+      // Outside every try, so a JiraBudgetError is never retried or turned into another error.
+      await options.meter?.beforeRequest(kind, tries);
       let retry: { error: JiraRateLimitError | JiraUnavailableError; waitMs?: number } | null = null;
 
       let header: unknown = null;
@@ -190,6 +208,7 @@ export function createJiraTransport(options: JiraTransportOptions, allowed: read
           res = null;
           retry = { error: new JiraUnavailableError(`${label}: network error`, { tries }) };
         }
+        options.meter?.afterResponse(kind, res?.headers ?? new Headers());
 
         if (res) {
           const status = res.status;

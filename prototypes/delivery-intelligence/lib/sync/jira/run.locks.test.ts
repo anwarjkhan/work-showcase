@@ -19,6 +19,7 @@ import { CsvFolderFeed } from '../portfolio/csv-folder-feed';
 import { importExtract } from '../portfolio/import';
 import { edit, fixtureIssue, inwardLink, outwardLink, RUN_AT } from './normalise/test-input';
 import { sandboxDirectory } from './sandbox-book';
+import { readLedger } from './budget';
 import { runJiraSync, type JiraResult } from './run';
 import { CLOUD_ID, fakeJira, type FakeHooks } from './test-fake';
 import type { JiraIssue } from './types';
@@ -27,7 +28,7 @@ const url = process.env.DATABASE_URL;
 const A = 'DEMO',
   B = 'XYZ';
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const base = { cloudId: CLOUD_ID, config: JIRA_CONFIG, boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
+const base = { pointsPerHour: 100_000_000, cloudId: CLOUD_ID, config: JIRA_CONFIG, boardIds: [42], directory: sandboxDirectory, now: RUN_AT };
 const story = (n: number, project = A) =>
   edit(fixtureIssue('DEMO-20'), { id: String(40000 + n), key: project + '-' + (2000 + n), parent: null, noLinks: true });
 const LATER = '2026-11-19T08:00:00.000Z';
@@ -164,7 +165,7 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
   async function dump() {
     const tables = await db.execute<{ s: string; n: string }>(
       sql`select table_schema s, table_name n from information_schema.tables
-        where table_schema in ('core','raw') or (table_schema='sync' and table_name not in ('sync_run')) order by 1,2`,
+        where table_schema in ('core','raw') or (table_schema='sync' and table_name not in ('sync_run', 'budget_use', 'backfill_position')) order by 1,2`,
     );
     const out: Record<string, unknown> = {};
     for (const { s, n } of tables.rows) {
@@ -308,13 +309,19 @@ describe.skipIf(!url)('12.1: the run lock and the two connections', () => {
     expect(await writerFree()).toBe(true);
     const [hung] = (await runs()).filter((r) => r.status === 'running');
     expect(hung).toMatchObject({ status: 'running', finishedAt: null, projectKeys: [A] });
-    expect(await dump()).toEqual(before);
-    const next = await run(good, { mode: 'incremental' });
+    // Core is as it was. A backfill's issue steps may have committed raw rows.
+    const core = (all: Record<string, unknown>) => Object.fromEntries(Object.entries(all).filter(([name]) => name.startsWith('core.')));
+    expect(core(await dump())).toEqual(core(before));
+    // The killed run's reservation never closed, so it still counts in full in the hour.
+    const reserved = await db.select().from(t.budgetUse).where(eq(t.budgetUse.runId, hung!.id));
+    expect(reserved).toEqual([expect.objectContaining({ pointsUsed: null, releasedAt: null })]);
+    expect((await readLedger(db, new Date(RUN_AT))).find((r) => r.points === reserved[0]!.pointsReserved)).toBeDefined();
+    // Killed in the write phase the backfill is unfinished, so only a backfill goes on.
+    const next = await run(good, { mode: during === 'writing' ? 'backfill' : 'incremental' });
     expect(next.status).toBe('succeeded');
     const [marked] = await db.select().from(t.syncRun).where(eq(t.syncRun.id, hung!.id));
     expect(marked).toMatchObject({ status: 'failed', errors: [{ code: 'interrupted' }] });
     expect(marked!.finishedAt).not.toBeNull();
-    // The reservation of the killed run still counts in the hour: the ledger arrives with 12.2.
   }
   it('L05 a process killed during fetching frees its locks at once, leaves the record running and core as it was; the next run marks it interrupted', () => killed('fetching'), 180000);
   it('L06 a process killed during the write phase: as L05', () => killed('writing'), 180000);

@@ -30,7 +30,7 @@ export function idScope(ids: number[]): string {
  * Every query the sync sends, except the restricted query, is built here. The scope goes in brackets, because AND
  * binds tighter than OR: appending the filter to an OR of clauses would filter only the last one.
  */
-export function openOnly(scope: string, order?: 'updated' | 'id'): string {
+export function openOnly(scope: string, order?: 'updated' | 'id' | 'key'): string {
   if (typeof scope !== 'string' || !scope.trim()) throw new JiraError('A Jira query needs a scope.');
   return `(${scope}) AND level is EMPTY` + (order ? ` ORDER BY ${order} ASC` : '');
 }

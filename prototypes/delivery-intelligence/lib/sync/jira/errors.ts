@@ -50,6 +50,16 @@ export class JiraUnavailableError extends JiraError {
   }
 }
 
+/** The hourly points limit: ours, or Jira's own header. The request was not sent. Never retried. */
+export class JiraBudgetError extends JiraError {
+  constructor(message = 'Jira, over the hourly limit.') {
+    super(message);
+  }
+}
+
+/** A backfill step's grant is used up: commit the step, then ask for another reservation. */
+export class JiraStepFull extends JiraBudgetError {}
+
 /** 404. Names the board id when the path was a board. */
 export class JiraNotFoundError extends JiraError {
   readonly boardId: number | undefined;

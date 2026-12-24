@@ -54,6 +54,6 @@ export async function openScratch(prefix = 'di_sync_', migrations = '../db/migra
 /** Empties every table a sync run writes, and the run records. */
 export async function emptySyncTables(handle: DbHandle) {
   await handle.db.execute(
-    sql`truncate core.hub,core.portfolio,core.deliverable,core.pm_node,core.work_item,core.reported_status,core.sprint,raw.portfolio_import,raw.jira_issue,raw.jira_user,raw.jira_sprint,raw.jira_changelog,raw.jira_issue_link,sync.sync_cursor,sync.sync_run cascade`,
+    sql`truncate core.hub,core.portfolio,core.deliverable,core.pm_node,core.work_item,core.reported_status,core.sprint,raw.portfolio_import,raw.jira_issue,raw.jira_user,raw.jira_sprint,raw.jira_changelog,raw.jira_issue_link,sync.sync_cursor,sync.sync_run,sync.budget_use,sync.backfill_position cascade`,
   );
 }
