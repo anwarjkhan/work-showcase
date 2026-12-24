@@ -11,3 +11,10 @@ export const PORTFOLIO_FEED = {
   maxRejectedRows: 5,
   maxFileBytes: 20 * 1024 * 1024,
 } as const;
+
+/**
+ * The column of the PTS extract that will carry the deliverable owner (decision 18; packet 15, `owner-pts`). A seam,
+ * set when the firm's extract adds it. While no file the extract's manifest lists has a column of this name, the
+ * acceptance check defers the deliverable owner; once one does, the owner is compared like any other PTS field.
+ */
+export const PTS_OWNER_COLUMN = 'Deliverable Owner';

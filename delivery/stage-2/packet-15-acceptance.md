@@ -253,3 +253,11 @@ Each case has a passing test named by its id. Each fault in A01 to A29 was confi
 | P6 | Rule 6 drops PTS rows whose ref or key is withheld, on both sides, through `isWithheld`; A19 includes such a row |
 | Minor: work-product slot | A lowered work product slot is `deferred` with `held-slot`, like a review slot (rule 7, A25) |
 | Minor: owner column | `owner-pts` applies while the extract's manifest lists no `PTS_OWNER_COLUMN` column, a seam with the default `Deliverable Owner` |
+
+### Answers at build, 24 December 2026, by the orchestrator
+
+| Question | Answer |
+|---|---|
+| `isWithheld` did not exist | 15.1 adds `isWithheld(kind, value, hashes)` to `lib/sync/jira/restricted.ts`: SHA-256 hex of `ref:` + ref or `key:` + key, as the purge writes and `withheld()` in `lib/db/upsert.ts` reads, over the hashes the caller read from `sync.withheld_ref`; a database test shows the two agree |
+| `lib/config/pts.ts` did not exist | `PTS_OWNER_COLUMN` lives in `lib/config/portfolio-feed.ts` (default `Deliverable Owner`), which rule 2 already allows |
+| What A21 forbids | It fails when any file reached through the import graph is on rule 2's forbidden list, or when the check imports a file of `lib/` outside `lib/acceptance/` that is not on the allowed list; other files reached through allowed ones, and packages, are allowed |
