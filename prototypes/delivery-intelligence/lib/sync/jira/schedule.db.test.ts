@@ -579,7 +579,10 @@ describe.skipIf(!url)('12.2: schedule, budget, backfill and reconcile', () => {
     expect(await records()).toHaveLength(1);
     const ran = command('scripts/jira-sync.mjs', ['--mode', 'backfill', '--yes']);
     expect(ran.status, ran.stderr).toBe(0);
-    expect((await records()).map((r) => r.status)).toEqual(['succeeded', 'succeeded']);
+    const all = await records();
+    expect(all.map((r) => r.status)).toEqual(['succeeded', 'succeeded']);
+    // It started again from nothing: the row is the second run's, read from phase `issues`, not the first's core redone.
+    expect(await position()).toMatchObject({ firstRunId: all[1]!.id, completedAt: expect.any(String) });
   }, 180000);
 
   it('B23 SIGINT during a run: exit code 130, the record stays running, and the next run marks it interrupted', async () => {
