@@ -14,7 +14,7 @@ import { JiraBudgetError, JiraError, JiraStepFull } from './errors';
 import { clean } from './normalise/clean';
 import { issueTypeIds } from './normalise/issue-types';
 import { newest, saveHistories, writePage } from './raw';
-import { keepHistory, openOnly, projectScope, type Tokens } from './restricted';
+import { keepHistory, openOnly, type Tokens } from './restricted';
 import type { JiraChangelogHistory, JiraIssue } from './types';
 
 export type Position = typeof t.backfillPosition.$inferSelect;
@@ -151,7 +151,7 @@ async function issueStep(db: Database, row: Position, ctx: BackfillContext): Pro
   const project = row.projectKey;
   const catchUp = row.phase === 'catch-up';
   const at = after(config, project, row.afterIssueId);
-  let scope = projectScope([project]);
+  let scope: string;
   let answerBy = Infinity;
   if (catchUp) {
     const from = Date.parse(row.catchUpFrom!);
@@ -202,7 +202,12 @@ async function issueStep(db: Database, row: Position, ctx: BackfillContext): Pro
 
 const HISTORY_TYPES = new Set<string | undefined>(['tech-deliverable', 'outcome', 'acceptance-criterion', 'pdlc-review']);
 
-/** Phase `histories`: whole batches, saved after the writer lock, in the step that moves `after_history_id`. */
+/**
+ * Phase `histories`: whole batches, saved after the writer lock, in the step that moves `after_history_id`. A batch
+ * starts only when its first page fits in the step; once started, one `changelogs` call may reserve again as often as
+ * it needs, because Jira answers a batch only as a whole and a batch cut by a grant would be read again for ever
+ * (review 12.2, S2). No writer lock is held during the call, so the lock order of 2.2 holds.
+ */
 async function historyStep(db: Database, row: Position, ctx: BackfillContext): Promise<JiraBudgetError | undefined> {
   const project = row.projectKey;
   const typeId = issueTypeIds(ctx.config.issueTypes);
@@ -226,7 +231,14 @@ async function historyStep(db: Database, row: Position, ctx: BackfillContext): P
   try {
     for (let i = 0; i < wanted.length; i += CHANGELOG_BATCH_SIZE) {
       const batch = wanted.slice(i, i + CHANGELOG_BATCH_SIZE).map(String);
-      const got = await ctx.client.changelogs(batch);
+      if (!ctx.meter.fits('changelogs')) throw new JiraStepFull();
+      ctx.meter.policy = 'again';
+      let got: Map<string, JiraChangelogHistory[]>;
+      try {
+        got = await ctx.client.changelogs(batch);
+      } finally {
+        ctx.meter.policy = 'stop';
+      }
       // A missing entry can mean hidden history. Preserve the raw history and flag any regression.
       const missing = batch.filter((id) => !got.has(id));
       if (missing.length) {

@@ -3,7 +3,7 @@
  * points before it spends them, and the meter, which holds the Jira client to the reservation. Every number in the
  * points table is a placeholder estimate.
  */
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { asc, eq, gt } from 'drizzle-orm';
 import type { JiraConfig } from '@/lib/config/jira';
 import type { Database } from '@/lib/db/client';
 import * as t from '@/lib/db/schema';
@@ -142,6 +142,8 @@ export interface RunMeter extends JiraMeter {
   readonly nearLimit: number;
   /** Points used in the open step. */
   readonly usedInStep: number;
+  /** Whether the worst try of `label` still fits in the open step's grant. */
+  fits(label: string): boolean;
 }
 
 export function createRunMeter(): RunMeter {
@@ -171,6 +173,9 @@ export function createRunMeter(): RunMeter {
     },
     get usedInStep() {
       return used;
+    },
+    fits(label) {
+      return Boolean(session && step) && used + worstCost(session!.points, label) <= grant;
     },
     start(next) {
       // One client serves one run at a time: two runs on one meter would charge each other's grants.

@@ -18,7 +18,7 @@ import { dueRuns, readScheduleState, scheduleConfig } from '../schedule';
 import { emptySyncTables, openScratch, type Scratch } from '../test-db';
 import { runTick, type TickDeps } from '../watch';
 import { loadedProjects } from './backfill';
-import { readLedger, reserve } from './budget';
+import { readLedger, reserve, type RunMeter } from './budget';
 import { allFixtureIssues, edit, fixtureIssue, RUN_AT } from './normalise/test-input';
 import { dryRunJira, runJiraSync, type JiraResult } from './run';
 import { sandboxDirectory } from './sandbox-book';
@@ -343,6 +343,72 @@ describe.skipIf(!url)('12.2: schedule, budget, backfill and reconcile', () => {
     await db.update(t.backfillPosition).set({ completedAt: null, pausedRunId: (await records())[0]!.id });
     expect(await run(jira, 'backfill', { confirmDeletions: unknown, now: at(1) })).toMatchObject({ status: 'refused', reason: 'confirmation-unknown' });
     expect(jira.client.requestCount).toBe(sent);
+  }, 60000);
+
+  it('B12 S2 a history batch that needs more than one grant is read over several reservations and the backfill completes', async () => {
+    const jira = jiraWith(
+      stories(5).map((s) => {
+        s.fields.issuetype = { ...s.fields.issuetype, name: 'Tech Deliverable' };
+        return s;
+      }),
+    );
+    // Each batch is answered over four pages of 600 issue entries, as a bulkfetch of long histories may be: 2,404 points,
+    // where a backfill grant at this limit is 2,503 and the step has spent some of it already.
+    const meter = jira.client.meter as RunMeter;
+    let pages = 0;
+    jira.client.changelogs = async (ids: string[]) => {
+      for (let page = 0; page < 4; page++) {
+        await meter.beforeRequest('changelogs', 1);
+        meter.afterResponse('changelogs', new Headers());
+        meter.items('changelogs', 600);
+        pages += 1;
+      }
+      return new Map(ids.map((id) => [id, []]));
+    };
+    const done = await run(jira, 'backfill', { pointsPerHour: 10010 });
+    expect(done.status).toBe('succeeded');
+    expect(pages).toBe(4);
+    expect(await position()).toMatchObject({ phase: 'core', completedAt: expect.any(String) });
+    const rows = await ledger();
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every((r) => r.releasedAt && r.pointsUsed !== null)).toBe(true);
+  }, 60000);
+
+  it('S01 a catch-up that spans runs: the finished backfill\'s cursor is the start of the run in which the catch-up began', async () => {
+    let now = RUN_AT;
+    const jira = jiraWith(stories(3), () => now);
+    let searches = 0;
+    // Jira says no room on the issues page (the second search, after the restricted query), so the run stops right
+    // after its issues phase has committed the move to `catch-up`.
+    jira.state.hooks.before = (kind) => {
+      if (kind === 'search' && ++searches === 2) jira.state.headers = { 'x-ratelimit-remaining': '0' };
+    };
+    const first = await run(jira, 'backfill', { now: () => now });
+    expect(first).toMatchObject({ status: 'failed', errors: [{ code: 'jira-limit' }] });
+    const stopped = (await position())!;
+    expect(stopped).toMatchObject({ phase: 'catch-up', completedAt: null });
+    expect(Date.parse(stopped.catchUpStartedAt!)).toBe(Date.parse(RUN_AT));
+    jira.state.hooks.before = undefined;
+    jira.state.headers = undefined;
+    now = at(2);
+    expect((await run(jira, 'backfill', { now: () => now })).status).toBe('succeeded');
+    const [cursor] = await db.select().from(t.syncCursor).where(eq(t.syncCursor.projectKey, A));
+    expect(new Date(cursor!.lastUpdated).toISOString()).toBe(RUN_AT);
+  }, 60000);
+
+  it('S02 a catch-up page that Jira answers too late fails the run, as for an incremental search', async () => {
+    let now = RUN_AT;
+    const jira = jiraWith(stories(3), () => now);
+    let searches = 0;
+    // The third search is the catch-up's first page (after the restricted query and the issues); the clock passes the
+    // minute the query asked for before it is answered.
+    jira.state.hooks.before = (kind) => {
+      if (kind === 'search' && ++searches === 3) now = new Date(Date.parse(RUN_AT) + 3 * 60000).toISOString();
+    };
+    const late = await run(jira, 'backfill', { now: () => now });
+    expect(late.status).toBe('failed');
+    expect(late.errors.at(-1)!.message).toContain('Jira answered the search too late');
+    expect(await position()).toMatchObject({ phase: 'catch-up', completedAt: null });
   }, 60000);
 
   // ---- Catch-up after budget stops ----
