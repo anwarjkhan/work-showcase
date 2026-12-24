@@ -103,4 +103,13 @@ Review `review-2.2b.md` (task 09.4) passed with no must-fix and three should-fix
 | S3 | `env.ts` adds `+ pair` to the `JIRA_BOARD_PROJECTS` message, the review's break 21 | `not in an error, for any variable` failed |
 | Lock cleanup | `afterEach` without `killLock()`, with the hanging test | 21 of 21 failed, against 1 of 21 with it |
 
-The results of the checks are in the commit message for this change.
+### Checks after the fix
+
+Run from `C:/dev/work-showcase/_build/rev094/prototypes/delivery-intelligence` at `d9fd19b`, with `DATABASE_URL=postgres://di:di@localhost:54329/rev_094f`. Another agent's e2e run was using the machine at the same time.
+
+| Command | Result |
+|---|---|
+| `npx tsc --noEmit -p .` and `npx eslint .`, in parallel | Both exit 0 |
+| `NO_COLOR=1 npx vitest run --maxWorkers=3` | Exit 1, 88 minutes under heavy load: 3189 passed, 13 failed, 3 skipped. 11 failures were 20-second timeouts in `lib/estate/assess.test.ts` and `maps.test.ts`, each on its own. None was `Another estate scan is running.`, so the cleanup held. The other 2 were one test in `lib/sync/jira/run.test.ts` and one in `components/sections/merge-base.test.tsx`, each recorded at over 4,500 seconds (the machine stalled), plus a second test in `run.test.ts` that failed right after with `refused`, behind the stalled run |
+| Those four files, each alone | All passed: `run.test.ts` 114, `merge-base.test.tsx` 2, `assess.test.ts` 33, `maps.test.ts` 26 |
+| `npm run build`, alone | Exit 0 |
