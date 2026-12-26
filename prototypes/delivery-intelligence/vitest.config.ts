@@ -20,8 +20,9 @@ export default defineConfig({
   test: {
     // Database test files take turns, and emptying the tables is slow while every other test runs.
     hookTimeout: 60_000,
-    // The scripts and slide packs some tests run take seconds on a busy computer.
-    testTimeout: 20_000,
+    // The scripts, slide packs and estate scans some tests run take seconds: up to 14 for one estate scan test
+    // with the computer to itself, and more beside another suite. The limit is there to stop a test that hangs.
+    testTimeout: 60_000,
     // Logic tests run in Node; a test that renders React can opt in with
     // `// @vitest-environment jsdom` at the top of the file.
     environment: 'node',
