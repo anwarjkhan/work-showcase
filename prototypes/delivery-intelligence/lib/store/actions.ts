@@ -247,11 +247,13 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     const findings = out.findings.map((f, i) => ({ ...f, id: `${runId}-f${i + 1}`, detectedAt: completedAt, agentRunId: runId }));
     let nextData = state.data;
     // A person's rejection stands: the same change may be proposed again, but then it waits for a person, even
-    // where the item's risk tier now allows it to be applied at once.
-    const lastDecided = new Map(state.proposals.filter((p) => p.decision).map((p) => [`${p.agentId}|${patchKey(p.patch)}`, p.status]));
+    // where the item's risk tier now allows it to be applied at once. The person refused the change, not the agent,
+    // so it does not matter which agent proposes it. The latest decision on the change counts.
+    const patchOf = new Map(state.proposals.map((p) => [p.id, patchKey(p.patch)]));
+    const lastDecided = new Map(state.approvals.map((a) => [patchOf.get(a.proposalId), a.decision]));
     const proposals: ProposedChange[] = out.proposals.map((spec, i) => {
       let status = initialStatus(spec);
-      if (status === 'auto-applied' && lastDecided.get(`${spec.agentId}|${patchKey(spec.patch)}`) === 'rejected') status = 'pending';
+      if (status === 'auto-applied' && lastDecided.get(patchKey(spec.patch)) === 'rejected') status = 'pending';
       if (status === 'auto-applied') {
         const applied = applyPatch(nextData, spec.patch, completedAt);
         if (applied.ok) nextData = applied.data;

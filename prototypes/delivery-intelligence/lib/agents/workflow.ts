@@ -55,6 +55,20 @@ export function updateStage(run: PdlcRun, stageId: PdlcStageId, fn: (s: PdlcStag
 const REVIEW_RANK: Record<PdlcReviewState['state'], number> = { returned: 0, 'not-requested': 1, pending: 1, approved: 2 };
 const PRODUCT_RANK: Record<PdlcWorkProductState['state'], number> = { missing: 0, drafted: 1, complete: 2 };
 
+/** One list of slots as changed: a held slot is not raised, not dropped, and does not lose its mark. */
+function keepHeldSlots<T extends { state: string; held?: true }>(before: readonly T[], after: readonly T[], idOf: (slot: T) => string, rank: Record<T['state'], number>): T[] {
+  const kept = after.map((slot): T => {
+    const old = before.find((x) => idOf(x) === idOf(slot));
+    if (!old?.held) return slot;
+    if (rank[slot.state as T['state']] > rank[old.state as T['state']]) return old;
+    return slot.held ? slot : { ...slot, held: true };
+  });
+  before.forEach((old, i) => {
+    if (old.held && !after.some((x) => idOf(x) === idOf(old))) kept.splice(i, 0, old);
+  });
+  return kept;
+}
+
 /**
  * The run as changed, but with no held review or work product looking better than it did (packet 13, 6.4). An
  * agent's run, a move back or another review can set several slots at once; only a person who releases the hold
@@ -66,15 +80,11 @@ export function keepHeld(before: PdlcRun, after: PdlcRun): PdlcRun {
     const was = before.stages[id];
     const now = after.stages[id];
     if (!was || !now) continue;
-    const reviews = now.reviews.map((r) => {
-      const old = was.reviews.find((x) => x.roleId === r.roleId);
-      return old?.held && REVIEW_RANK[r.state] > REVIEW_RANK[old.state] ? old : r;
-    });
-    const workProducts = now.workProducts.map((wp) => {
-      const old = was.workProducts.find((x) => x.id === wp.id);
-      return old?.held && PRODUCT_RANK[wp.state] > PRODUCT_RANK[old.state] ? old : wp;
-    });
-    stages[id] = { ...now, reviews, workProducts };
+    stages[id] = {
+      ...now,
+      reviews: keepHeldSlots(was.reviews, now.reviews, (r) => r.roleId, REVIEW_RANK),
+      workProducts: keepHeldSlots(was.workProducts, now.workProducts, (wp) => wp.id, PRODUCT_RANK),
+    };
   }
   return { ...after, stages };
 }

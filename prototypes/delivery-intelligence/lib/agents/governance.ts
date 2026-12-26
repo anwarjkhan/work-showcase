@@ -27,6 +27,7 @@ import { RISK_TIER_POLICIES, autonomyFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import { coreRoleHolder } from '@/lib/engine/core-team';
 import { countsAsPass, isDated, latestRecord } from '@/lib/engine/evidence';
+import { HOLD_RELEASERS } from '@/lib/engine/pdlc';
 import { indexPortfolio } from '@/lib/store/indexes';
 import { resolveRef } from './refs';
 import type { AutonomyCeiling, CoreRole, Evidence, EvidenceKind, GovernanceMode, PdlcStageId, PortfolioData, ProposalStatus, ProposedChange, ProposedChangeSpec, RiskTier } from '@/lib/types';
@@ -147,17 +148,21 @@ export function reviewVerb(roleId: CoreRole, decision: 'approve' | 'return' = 'a
 
 /**
  * "Waiting on the In-Business Risk Lead (Jordan Ellis) to name the obligations that apply."
- * for the reviews of `stageId` before `roleId` that are not yet approved, or null when none is.
+ * for the reviews of `stageId` before `roleId` that are not yet approved, or null when none is. A held review waits
+ * for its release, not for the person in its seat, so it is named that way.
  */
 export function waitingOnSentence(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole): string | null {
   const run = data.pdlcRuns.find((r) => r.deliverableId === deliverableId);
   if (!run) return null;
   const order = stageDefinition(stageId).reviews;
-  const earlier = order.slice(0, Math.max(0, order.indexOf(roleId))).filter((r) => run.stages[stageId]?.reviews.find((x) => x.roleId === r)?.state !== 'approved');
+  const slot = (r: CoreRole) => run.stages[stageId]?.reviews.find((x) => x.roleId === r);
+  const earlier = order.slice(0, Math.max(0, order.indexOf(roleId))).filter((r) => slot(r)?.state !== 'approved');
   if (earlier.length === 0) return null;
-  const parts = earlier.map((r) => `${roleWithHolder(data, deliverableId, r)} to ${reviewConfirmation(stageId, r).confirms}`);
+  const held = earlier.filter((r) => slot(r)?.held);
+  const release = held.length > 0 ? `The ${held.map((r) => terms.coreRoles[r]).join(' and ')} ${held.length === 1 ? 'review is' : 'reviews are'} held. The ${HOLD_RELEASERS} must release ${held.length === 1 ? 'it' : 'them'} first.` : null;
+  const parts = earlier.filter((r) => !slot(r)?.held).map((r) => `${roleWithHolder(data, deliverableId, r)} to ${reviewConfirmation(stageId, r).confirms}`);
   const joined = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-  return `Waiting on ${joined}.`;
+  return [release, parts.length > 0 ? `Waiting on ${joined}.` : null].filter(Boolean).join(' ');
 }
 
 /**
@@ -165,7 +170,7 @@ export function waitingOnSentence(data: PortfolioData, deliverableId: string, st
  * decides it here, either way, until a person releases the hold. It does not say why, which could give away
  * that a restricted issue exists.
  */
-export const HELD_REVIEW_REASON = `This review is held. The ${terms.coreRoles['product-manager']} or the product owner must release it first.`;
+export const HELD_REVIEW_REASON = `This review is held. The ${HOLD_RELEASERS} must release it first.`;
 
 /** Whether a review slot of a deliverable's stage is held. */
 function isHeldReview(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole): boolean {

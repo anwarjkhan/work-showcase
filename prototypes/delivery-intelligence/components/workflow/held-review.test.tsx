@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ApprovalsScreen } from '@/components/agents/ApprovalsScreen';
 import { PageMetaProvider } from '@/components/shell/page-meta';
 import { HELD_REVIEW_REASON } from '@/lib/agents/governance';
 import { DemoStoreProvider } from '@/lib/store/provider';
@@ -15,7 +16,7 @@ vi.mock('next/navigation', () => ({
 
 afterEach(cleanup);
 
-function mount(held: boolean) {
+function mount(held: boolean, screen_ = <WorkflowScreen id="td-2001" />) {
   const store = createDemoStore();
   const run = store.getState().data.pdlcRuns.find((r) => r.deliverableId === 'td-2001')!;
   const stage = run.stages[run.currentStage];
@@ -32,20 +33,34 @@ function mount(held: boolean) {
   render(
     <DemoStoreProvider store={store}>
       <PageMetaProvider>
-        <WorkflowScreen id="td-2001" />
+        {screen_}
       </PageMetaProvider>
     </DemoStoreProvider>,
   );
-  return within(screen.getByTestId(`review-${roleId}`));
+  return roleId;
 }
+const row = (held: boolean) => within(screen.getByTestId(`review-${mount(held)}`));
 
 it('offers its seat holder a review that is not held', () => {
-  expect(mount(false).queryAllByRole('button').length).toBeGreaterThan(0);
+  expect(row(false).queryAllByRole('button').length).toBeGreaterThan(0);
 });
 
 it('offers nobody a held review, and says who can release it', () => {
-  const row = mount(true);
-  expect(row.queryAllByRole('button')).toHaveLength(0);
-  expect(row.getByText(HELD_REVIEW_REASON)).toBeTruthy();
-  expect(row.getByTestId('held-slot')).toBeTruthy();
+  const held = row(true);
+  expect(held.queryAllByRole('button')).toHaveLength(0);
+  expect(held.getByText(HELD_REVIEW_REASON)).toBeTruthy();
+  expect(held.getByTestId('held-slot')).toBeTruthy();
+});
+
+it('is not put on the Approvals screen as something to confirm, only as blocked, with the reason', () => {
+  const text = (held: boolean) => {
+    mount(held, <ApprovalsScreen />);
+    const own = screen.getAllByTestId('approvals-review-row').find((x) => x.dataset.deliverableId === 'td-2001')!.textContent!;
+    cleanup();
+    return own;
+  };
+  expect(text(false)).toMatch(/Confirm as/);
+  expect(text(true)).toMatch(/review is blocked/);
+  expect(text(true)).toContain(HELD_REVIEW_REASON);
+  expect(text(true)).not.toMatch(/Confirm as|Approve the gate as/);
 });

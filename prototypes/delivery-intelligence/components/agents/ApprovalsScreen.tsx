@@ -98,7 +98,7 @@ function ApprovalsBody() {
                     <div className="font-mono text-[11.5px] text-fg-muted">{d?.ref}</div>
                   </div>
                   <div className="min-w-0 text-[12.5px] text-fg-muted">
-                    <span className="font-medium text-fg">{r.step.label}</span>
+                    <span className="font-medium text-fg">{r.blocked ? `The ${r.step.roleLabel} review is blocked` : r.step.label}</span>
                     <span className="block">{r.step.detail}</span>
                     {r.blocked ? (
                       <Badge size="sm" tone="amber" className="mt-1" data-testid="approvals-review-blocked">
