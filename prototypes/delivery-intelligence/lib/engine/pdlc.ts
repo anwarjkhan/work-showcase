@@ -32,8 +32,11 @@ export interface TransitionCheck {
   /** Sentence for the UI: why it is allowed or refused. */
   reason: string;
   /** Reviews still to approve before moving forward. */
-  outstandingReviews: { roleId: ReviewRoleId; state: ReviewState; reviewerId: string | null }[];
+  outstandingReviews: { roleId: ReviewRoleId; state: ReviewState; reviewerId: string | null; held?: true }[];
 }
+
+/** Who may release a held slot (decision 21), after "the". */
+export const HOLD_RELEASERS = `${terms.coreRoles['product-manager']} or the product owner`;
 
 const stageName = (id: PdlcStageId) => stageDefinition(id).name;
 
@@ -43,7 +46,7 @@ export function outstandingReviews(run: PdlcRun, stageId: PdlcStageId): Transiti
   return stageDefinition(stageId).reviews
     .map((roleId) => {
       const r = stage?.reviews.find((x) => x.roleId === roleId);
-      return { roleId, state: r?.state ?? ('not-requested' as ReviewState), reviewerId: r?.reviewerId ?? null };
+      return { roleId, state: r?.state ?? ('not-requested' as ReviewState), reviewerId: r?.reviewerId ?? null, ...(r?.held ? { held: true as const } : {}) };
     })
     .filter((r) => r.state !== 'approved');
 }
@@ -56,7 +59,11 @@ export function canMoveForward(run: PdlcRun): TransitionCheck {
   }
   const outstanding = outstandingReviews(run, from);
   if (outstanding.length > 0) {
-    const parts = outstanding.map((r) => `the ${terms.coreRoles[r.roleId]} to ${reviewConfirmation(from, r.roleId).confirms} (${lowerFirst(reviewStateLabel(r.state))})`);
+    const parts = outstanding.map((r) =>
+      r.held
+        ? `the ${HOLD_RELEASERS} to release the held ${terms.coreRoles[r.roleId]} review (${lowerFirst(reviewStateLabel(r.state))})`
+        : `the ${terms.coreRoles[r.roleId]} to ${reviewConfirmation(from, r.roleId).confirms} (${lowerFirst(reviewStateLabel(r.state))})`,
+    );
     return {
       allowed: false,
       direction: 'forward',

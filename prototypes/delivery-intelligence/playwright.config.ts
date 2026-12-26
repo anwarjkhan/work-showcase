@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { LABELS_OFF_STATE } from './e2e/helpers';
+import { labelsOffState } from './e2e/helpers';
 
 // Browser tests run against the static export (the artefact we ship), served
 // on loopback by scripts/serve-static.mjs. `npm run e2e` builds first.
@@ -32,7 +32,7 @@ export default defineConfig({
     {
       name: 'chromium-1920-labels-off',
       testIgnore: /labels\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 }, launchOptions, storageState: LABELS_OFF_STATE },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 }, launchOptions, storageState: labelsOffState(BASE_URL) },
     },
   ],
   webServer: {

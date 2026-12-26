@@ -27,6 +27,7 @@ import { RISK_TIER_POLICIES, autonomyFor } from '@/lib/config/risk-tiers';
 import { terms } from '@/lib/config/terminology';
 import { coreRoleHolder } from '@/lib/engine/core-team';
 import { countsAsPass, isDated, latestRecord } from '@/lib/engine/evidence';
+import { HOLD_RELEASERS } from '@/lib/engine/pdlc';
 import { indexPortfolio } from '@/lib/store/indexes';
 import { resolveRef } from './refs';
 import type { AutonomyCeiling, CoreRole, Evidence, EvidenceKind, GovernanceMode, PdlcStageId, PortfolioData, ProposalStatus, ProposedChange, ProposedChangeSpec, RiskTier } from '@/lib/types';
@@ -43,6 +44,7 @@ export type GovernanceCode =
   | 'role-unfilled'
   | 'review-out-of-order'
   | 'evidence-required'
+  | 'slot-held'
   | 'not-acceptance-owner';
 
 /** The rules as sentences, for the Agent centre and About screens. */
@@ -146,17 +148,33 @@ export function reviewVerb(roleId: CoreRole, decision: 'approve' | 'return' = 'a
 
 /**
  * "Waiting on the In-Business Risk Lead (Jordan Ellis) to name the obligations that apply."
- * for the reviews of `stageId` before `roleId` that are not yet approved, or null when none is.
+ * for the reviews of `stageId` before `roleId` that are not yet approved, or null when none is. A held review waits
+ * for its release, not for the person in its seat, so it is named that way.
  */
 export function waitingOnSentence(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole): string | null {
   const run = data.pdlcRuns.find((r) => r.deliverableId === deliverableId);
   if (!run) return null;
   const order = stageDefinition(stageId).reviews;
-  const earlier = order.slice(0, Math.max(0, order.indexOf(roleId))).filter((r) => run.stages[stageId]?.reviews.find((x) => x.roleId === r)?.state !== 'approved');
+  const slot = (r: CoreRole) => run.stages[stageId]?.reviews.find((x) => x.roleId === r);
+  const earlier = order.slice(0, Math.max(0, order.indexOf(roleId))).filter((r) => slot(r)?.state !== 'approved');
   if (earlier.length === 0) return null;
-  const parts = earlier.map((r) => `${roleWithHolder(data, deliverableId, r)} to ${reviewConfirmation(stageId, r).confirms}`);
+  const held = earlier.filter((r) => slot(r)?.held);
+  const release = held.length > 0 ? `The ${held.map((r) => terms.coreRoles[r]).join(' and ')} ${held.length === 1 ? 'review is' : 'reviews are'} held. The ${HOLD_RELEASERS} must release ${held.length === 1 ? 'it' : 'them'} first.` : null;
+  const parts = earlier.filter((r) => !slot(r)?.held).map((r) => `${roleWithHolder(data, deliverableId, r)} to ${reviewConfirmation(stageId, r).confirms}`);
   const joined = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-  return `Waiting on ${joined}.`;
+  return [release, parts.length > 0 ? `Waiting on ${joined}.` : null].filter(Boolean).join(' ');
+}
+
+/**
+ * Refusal for a held review (packet 13, 6.4, and decision 21): a purge took away an issue behind it, so nobody
+ * decides it here, either way, until a person releases the hold. It does not say why, which could give away
+ * that a restricted issue exists.
+ */
+export const HELD_REVIEW_REASON = `This review is held. The ${HOLD_RELEASERS} must release it first.`;
+
+/** Whether a review slot of a deliverable's stage is held. */
+function isHeldReview(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole): boolean {
+  return data.pdlcRuns.find((r) => r.deliverableId === deliverableId)?.stages[stageId]?.reviews.find((r) => r.roleId === roleId)?.held === true;
 }
 
 /** Refusal for a review whose core role has no named person. */
@@ -166,8 +184,8 @@ export function roleUnfilledReason(deliverableRef: string, roleId: CoreRole): st
 
 /**
  * G2 and G6 for deciding one PDLC review: a named person (never an agent), holding
- * that core role on the deliverable, not holding a second core role there, with the
- * stage's earlier reviews approved. Stage and state checks stay with the store action.
+ * that core role on the deliverable, not holding a second core role there, on a review
+ * that is not held, with the stage's earlier reviews approved. Stage and state checks stay with the store action.
  */
 export function checkReviewDecision(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole, personId: string | null | undefined, decision: 'approve' | 'return' = 'approve'): Check {
   const verb = decision === 'approve' ? (roleId === GATE_ROLE ? 'approve a stage gate' : 'confirm a PDLC review') : 'return a PDLC review';
@@ -183,6 +201,7 @@ export function checkReviewDecision(data: PortfolioData, deliverableId: string, 
   if (holder !== personId) {
     return { ok: false, code: 'not-role-holder', reason: `Only the ${role} of ${d.ref}, ${name(holder)}, can ${reviewVerb(roleId, decision)} this review; ${name(personId as string)} cannot.` };
   }
+  if (isHeldReview(data, deliverableId, stageId, roleId)) return { ok: false, code: 'slot-held', reason: HELD_REVIEW_REASON };
   const waiting = waitingOnSentence(data, deliverableId, stageId, roleId);
   if (waiting) return { ok: false, code: 'review-out-of-order', reason: waiting };
   if (decision === 'approve') {

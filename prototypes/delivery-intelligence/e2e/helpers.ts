@@ -73,9 +73,9 @@ export async function number(page: Page, testId: string): Promise<number> {
   return Number(text.replace(/[^0-9]/g, ''));
 }
 
-/** localStorage key and the Playwright storage state that starts every page with labels off. */
+/** localStorage key, and the Playwright storage state that starts every page of `baseUrl` with labels off. Browser storage belongs to one origin, port included. */
 export const LABELS_KEY = 'di-labels';
-export const LABELS_OFF_STATE = {
+export const labelsOffState = (baseUrl: string) => ({
   cookies: [],
-  origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [{ name: LABELS_KEY, value: 'off' }] }],
-};
+  origins: [{ origin: new URL(baseUrl).origin, localStorage: [{ name: LABELS_KEY, value: 'off' }] }],
+});
