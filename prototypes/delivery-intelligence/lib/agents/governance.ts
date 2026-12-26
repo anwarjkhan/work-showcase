@@ -43,6 +43,7 @@ export type GovernanceCode =
   | 'role-unfilled'
   | 'review-out-of-order'
   | 'evidence-required'
+  | 'slot-held'
   | 'not-acceptance-owner';
 
 /** The rules as sentences, for the Agent centre and About screens. */
@@ -159,6 +160,18 @@ export function waitingOnSentence(data: PortfolioData, deliverableId: string, st
   return `Waiting on ${joined}.`;
 }
 
+/**
+ * Refusal for a held review (packet 13, 6.4, and decision 21): a purge took away an issue behind it, so nobody
+ * decides it here, either way, until a person releases the hold. It does not say why, which could give away
+ * that a restricted issue exists.
+ */
+export const HELD_REVIEW_REASON = `This review is held. The ${terms.coreRoles['product-manager']} or the product owner must release it first.`;
+
+/** Whether a review slot of a deliverable's stage is held. */
+function isHeldReview(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole): boolean {
+  return data.pdlcRuns.find((r) => r.deliverableId === deliverableId)?.stages[stageId]?.reviews.find((r) => r.roleId === roleId)?.held === true;
+}
+
 /** Refusal for a review whose core role has no named person. */
 export function roleUnfilledReason(deliverableRef: string, roleId: CoreRole): string {
   return `${deliverableRef} has no ${terms.coreRoles[roleId]} named, so this review cannot be decided until one joins the ${terms.coreTeam.name}.`;
@@ -166,8 +179,8 @@ export function roleUnfilledReason(deliverableRef: string, roleId: CoreRole): st
 
 /**
  * G2 and G6 for deciding one PDLC review: a named person (never an agent), holding
- * that core role on the deliverable, not holding a second core role there, with the
- * stage's earlier reviews approved. Stage and state checks stay with the store action.
+ * that core role on the deliverable, not holding a second core role there, on a review
+ * that is not held, with the stage's earlier reviews approved. Stage and state checks stay with the store action.
  */
 export function checkReviewDecision(data: PortfolioData, deliverableId: string, stageId: PdlcStageId, roleId: CoreRole, personId: string | null | undefined, decision: 'approve' | 'return' = 'approve'): Check {
   const verb = decision === 'approve' ? (roleId === GATE_ROLE ? 'approve a stage gate' : 'confirm a PDLC review') : 'return a PDLC review';
@@ -183,6 +196,7 @@ export function checkReviewDecision(data: PortfolioData, deliverableId: string, 
   if (holder !== personId) {
     return { ok: false, code: 'not-role-holder', reason: `Only the ${role} of ${d.ref}, ${name(holder)}, can ${reviewVerb(roleId, decision)} this review; ${name(personId as string)} cannot.` };
   }
+  if (isHeldReview(data, deliverableId, stageId, roleId)) return { ok: false, code: 'slot-held', reason: HELD_REVIEW_REASON };
   const waiting = waitingOnSentence(data, deliverableId, stageId, roleId);
   if (waiting) return { ok: false, code: 'review-out-of-order', reason: waiting };
   if (decision === 'approve') {

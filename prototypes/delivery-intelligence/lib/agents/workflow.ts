@@ -18,9 +18,10 @@ import type {
   PdlcStageId,
   PdlcStageState,
   PdlcReviewState,
+  PdlcWorkProductState,
   PortfolioData,
 } from '@/lib/types';
-import { checkReviewDecision, roleUnfilledReason } from './governance';
+import { checkReviewDecision, HELD_REVIEW_REASON, roleUnfilledReason } from './governance';
 import { stageAgentId } from './registry';
 
 /** Work product an agent's draft fills in, per stage. */
@@ -49,6 +50,33 @@ export function producingStage(kind: EvidenceKind): PdlcStageId | null {
 
 export function updateStage(run: PdlcRun, stageId: PdlcStageId, fn: (s: PdlcStageState) => PdlcStageState): PdlcRun {
   return { ...run, stages: { ...run.stages, [stageId]: fn(run.stages[stageId]) } };
+}
+
+const REVIEW_RANK: Record<PdlcReviewState['state'], number> = { returned: 0, 'not-requested': 1, pending: 1, approved: 2 };
+const PRODUCT_RANK: Record<PdlcWorkProductState['state'], number> = { missing: 0, drafted: 1, complete: 2 };
+
+/**
+ * The run as changed, but with no held review or work product looking better than it did (packet 13, 6.4). An
+ * agent's run, a move back or another review can set several slots at once; only a person who releases the hold
+ * can lift one that is held. Every change to a run goes through this (`withRun` in lib/store/actions.ts).
+ */
+export function keepHeld(before: PdlcRun, after: PdlcRun): PdlcRun {
+  const stages = { ...after.stages };
+  for (const id of PDLC_STAGE_IDS) {
+    const was = before.stages[id];
+    const now = after.stages[id];
+    if (!was || !now) continue;
+    const reviews = now.reviews.map((r) => {
+      const old = was.reviews.find((x) => x.roleId === r.roleId);
+      return old?.held && REVIEW_RANK[r.state] > REVIEW_RANK[old.state] ? old : r;
+    });
+    const workProducts = now.workProducts.map((wp) => {
+      const old = was.workProducts.find((x) => x.id === wp.id);
+      return old?.held && PRODUCT_RANK[wp.state] > PRODUCT_RANK[old.state] ? old : wp;
+    });
+    stages[id] = { ...now, reviews, workProducts };
+  }
+  return { ...after, stages };
 }
 
 export function setWorkProduct(stage: PdlcStageState, id: string, state: 'drafted' | 'complete', ref: PdlcStageState['workProducts'][number]['ref']): PdlcStageState {
@@ -89,7 +117,7 @@ export interface ReviewView extends PdlcReviewState {
   /** Why not (or why it can be decided), for a tooltip. */
   decideReason: string;
   /**
-   * Set when even the role holder could not decide it now on Core Four grounds (an empty seat):
+   * Set when even the role holder could not decide it now (an empty seat, or a held review):
    * switching persona will not help. Null otherwise.
    */
   holderBlocked: string | null;
@@ -122,7 +150,7 @@ export interface NextReviewStep {
   detail: string;
   /** True when the acting persona must switch to `personId` first (`actions.setActingAs(personId)`). */
   needsActAs: boolean;
-  /** Set when no one can decide it until the Core Four is fixed (empty seat, or a person in two seats). */
+  /** Set when no one can decide it yet: an empty seat, or a held review. */
   blocked: string | null;
 }
 
@@ -252,6 +280,7 @@ export function describeWorkflow(data: PortfolioData, results: EngineResult, del
         canDecide = check.ok;
         decideReason = check.ok ? `${personName ?? 'The holder'} can decide this now.` : check.reason;
         if (!personId) holderBlocked = roleUnfilledReason(deliverable.ref, r.roleId);
+        else if (r.held) holderBlocked = HELD_REVIEW_REASON;
       }
       return {
         ...r,

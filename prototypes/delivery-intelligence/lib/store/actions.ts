@@ -30,7 +30,7 @@ import {
   type ScriptedAgentRun,
 } from '@/lib/agents';
 import { activeProvider } from '@/lib/agents/provider';
-import { AGENT_WORK_PRODUCT, checkSimulateWorkClosed, EVIDENCE_WORK_PRODUCT, latestEvidence, producingStage, setWorkProduct, updateStage } from '@/lib/agents/workflow';
+import { AGENT_WORK_PRODUCT, checkSimulateWorkClosed, EVIDENCE_WORK_PRODUCT, keepHeld, latestEvidence, producingStage, setWorkProduct, updateStage } from '@/lib/agents/workflow';
 import { GOVERNANCE_MODES } from '@/lib/config/governance-modes';
 import { CONDITIONAL_PASS_KINDS, GATE_ROLE, neighbourStage, reviewConfirmation, stageDefinition, stageEvidenceKinds } from '@/lib/config/pdlc';
 import { buildScopeTree, isSelectable } from '@/lib/config/portfolios';
@@ -177,7 +177,8 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
 
   const withRun = (d: PortfolioData, run: PdlcRun): PortfolioData => ({
     ...d,
-    pdlcRuns: d.pdlcRuns.map((r) => (r.deliverableId === run.deliverableId ? run : r)),
+    // No change to a run lifts a held slot.
+    pdlcRuns: d.pdlcRuns.map((r) => (r.deliverableId === run.deliverableId ? keepHeld(r, run) : r)),
     // Keep the deliverable's recorded stage in step with the run.
     deliverables: d.deliverables.map((x) => (x.id === run.deliverableId && x.pdlcStage !== run.currentStage ? { ...x, pdlcStage: run.currentStage } : x)),
   });
@@ -245,8 +246,12 @@ export function createDemoActions(store: DemoStoreApi): DemoActions {
     const steps = out.steps.map((s, i) => ({ ...s, id: `${runId}-s${i + 1}`, runId, index: i, status: 'done' as const }));
     const findings = out.findings.map((f, i) => ({ ...f, id: `${runId}-f${i + 1}`, detectedAt: completedAt, agentRunId: runId }));
     let nextData = state.data;
+    // A person's rejection stands: the same change may be proposed again, but then it waits for a person, even
+    // where the item's risk tier now allows it to be applied at once.
+    const lastDecided = new Map(state.proposals.filter((p) => p.decision).map((p) => [`${p.agentId}|${patchKey(p.patch)}`, p.status]));
     const proposals: ProposedChange[] = out.proposals.map((spec, i) => {
       let status = initialStatus(spec);
+      if (status === 'auto-applied' && lastDecided.get(`${spec.agentId}|${patchKey(spec.patch)}`) === 'rejected') status = 'pending';
       if (status === 'auto-applied') {
         const applied = applyPatch(nextData, spec.patch, completedAt);
         if (applied.ok) nextData = applied.data;
