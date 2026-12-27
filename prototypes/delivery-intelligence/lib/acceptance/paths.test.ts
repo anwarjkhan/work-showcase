@@ -50,6 +50,10 @@ describe('the --json file', () => {
 
   it('A20 compares letter case only on Windows, and needs the root plus a separator', () => {
     expect(isInside('C:\\Dev\\Repo\\out', 'c:\\dev\\repo', 'win32')).toBe(true);
+    expect(isInside('C:/Dev/Repo/out', 'c:\\dev\\repo\\', 'win32')).toBe(true);
+    expect(isInside('C:\\Dev\\Repo-copy\\out', 'c:\\dev\\repo', 'win32')).toBe(false);
+    expect(isInside('C:\\out', 'C:\\', 'win32')).toBe(true);
+    expect(isInside('/out', '/', 'linux')).toBe(true);
     expect(isInside('/srv/Repo/out', '/srv/repo', 'linux')).toBe(false);
     expect(isInside('/srv/repo/out', '/srv/repo', 'linux')).toBe(true);
     expect(isInside('/srv/repo', '/srv/repo', 'linux')).toBe(true);

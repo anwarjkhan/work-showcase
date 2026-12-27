@@ -19,15 +19,18 @@ export function gitRoot(folder: string): string | null {
   }
 }
 
-/** Whether `inner` is `outer` or below it. Both are real paths. */
+/** Whether `inner` is `outer` or below it. Both are real paths of `platform`, whose rules are used on any computer. */
 export function isInside(inner: string, outer: string, platform: NodeJS.Platform = process.platform): boolean {
+  const windows = platform === 'win32';
+  const rules = windows ? path.win32 : path.posix;
   const fold = (p: string) => {
-    const resolved = path.resolve(p);
-    return platform === 'win32' ? resolved.toLowerCase() : resolved;
+    const resolved = rules.resolve(p);
+    return windows ? resolved.toLowerCase() : resolved;
   };
   const a = fold(inner);
-  const b = fold(outer).replace(/[\\/]+$/, '');
-  return a === b || a.startsWith(b + path.sep) || (platform === 'win32' && a.startsWith(b + '/'));
+  const b = fold(outer);
+  // A root such as `/` or `C:\\` already ends with the separator.
+  return a === b || a.startsWith(b.endsWith(rules.sep) ? b : b + rules.sep);
 }
 
 /** What a refusal says, for each output the acceptance commands write. */
